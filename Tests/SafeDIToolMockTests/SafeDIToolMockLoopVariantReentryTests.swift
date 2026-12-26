@@ -3512,7 +3512,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	/// 12, 24 and 48 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheLoop_whenLoopOfMockGrows(loop: GrowingLoop) async throws {
+	mutating func generate_growsFasterThanTheLoopOnlyInListedDebt_whenLoopOfMockGrows(loop: GrowingLoop) async throws {
 		var workBySize = [[GenerationWork.Step: Int]]()
 		for size in [12, 24, 48] {
 			try await workBySize.append(stepsByKind(generating: loop.sources(size)))
@@ -3526,7 +3526,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				stepsThatGrowFaster[step] = counts
 			}
 		}
-		#expect(stepsThatGrowFaster == loop.heldWork)
+		#expect(stepsThatGrowFaster == loop.growthDebt)
 		// A step that grows with the cube of the size adds eight times as much from 24 to 48 as from 12 to 24, and none adds more.
 		// Few ways are told apart in a small loop, so the hashing of their forms, which starts late, is held to the comparing instead.
 		#expect(stepsThatGrowFaster.filter { step, counts in step != .hashingFormsOfSeamWays && counts[2] - counts[1] > 8 * (counts[1] - counts[0]) } == [:])
@@ -4846,9 +4846,10 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		/// Rings that share no type.
 		case separateRings
 
-		/// The steps that grow faster than the loop, each held to its counts at every size.
+		/// Growth debt that 2.4.6 has too: the steps that grow faster than the loop, each held to its counts at every size so that
+		/// none gets worse.
 		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-		var heldWork: [GenerationWork.Step: [Int]] {
+		var growthDebt: [GenerationWork.Step: [Int]] {
 			switch self {
 			case .ring:
 				// Each type of the loop is reached over both ways in, and each way is compared by the labels of the types above it.

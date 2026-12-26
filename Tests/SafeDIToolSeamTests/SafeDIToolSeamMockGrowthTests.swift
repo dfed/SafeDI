@@ -106,12 +106,12 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	/// 4, 8 and 16 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: Shape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToSize_whenShapeOfMocksDoubles(shape: Shape) async throws {
+	mutating func generate_growsFasterThanTheShapeOnlyInListedDebt_whenShapeOfMocksDoubles(shape: Shape) async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: shape.modules, by: GenerationWork.Step.allCases)
 
 		// A step in line with the size adds twice as much from 8 to 16 as from 4 to 8.
 		let stepsThatGrowFaster = work.filter { _, counts in counts[2] - counts[1] > 2 * (counts[1] - counts[0]) }
-		#expect(stepsThatGrowFaster == shape.heldWork)
+		#expect(stepsThatGrowFaster == shape.growthDebt)
 		// A step that grows with the square of the size adds four times as much from 8 to 16 as from 4 to 8, and none adds more.
 		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 4 * (counts[1] - counts[0]) } == [:])
 		#expect(work.values.contains { counts in counts[2] > counts[0] })
@@ -133,9 +133,10 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		/// Loops of a public mock that read a lazy value only if available.
 		case loopsThatSeeLazyValue
 
-		/// The steps that grow faster than the size, each held to its counts at every size.
+		/// Growth debt that 2.4.6 has too: the steps that grow faster than the size, each held to its counts at every size so that
+		/// none gets worse.
 		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-		var heldWork: [GenerationWork.Step: [Int]] {
+		var growthDebt: [GenerationWork.Step: [Int]] {
 			switch self {
 			case .filledCalls, .filledCallsThatReadCaller, .loopsThatSeeLazyValue:
 				[:]
