@@ -442,6 +442,30 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each link receives a value of its own, as an app’s own root builds them too. What a mock may leave without a value is
+	/// looked for only where a type reads something only if available, as the last link does in one of the two modules.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForNoValuesLeftOut_whenNoTypeOfMockReadsAnythingOnlyIfAvailable() async throws {
+		var steps = [[Int]]()
+		for readsOnlyIfAvailable in [false, true] {
+			var stepsByLinkCount = [Int]()
+			for linkCount in [10, 20] {
+				let types = (0..<linkCount).flatMap { link in
+					[
+						Self.type("Value\(link)", []),
+						Self.type("Link\(link)", [
+							"@Received\(readsOnlyIfAvailable && link + 1 == linkCount ? "(onlyIfAvailable:true)" : "") value\(link): Value\(link)\(readsOnlyIfAvailable && link + 1 == linkCount ? "?" : "")",
+						] + (link + 1 < linkCount ? ["@Instantiated next: Link\(link + 1)"] : []), hasMock: link == 0),
+					]
+				}
+				try await stepsByLinkCount.append(cost(ofFiles: ["Links.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+			}
+			steps.append(stepsByLinkCount)
+		}
+		#expect(steps == [[190, 685], [964, 3_364]])
+	}
+
 	/// `Page` builds values only if available that nothing builds, in a loop of `Stop`s with one way round through a `Sendable`
 	/// builder, so that the mock offers an override for none of them. No `Stop` is asked for them.
 	@Test(arguments: [(stops: 1, values: 1), (stops: 1, values: 0), (stops: 0, values: 1)])

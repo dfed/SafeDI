@@ -2288,7 +2288,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		handChangedRows()
-		if forMockGeneration {
+		if forMockGeneration, readsOnlyIfAvailable || roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
 			let hasPublicMock = roots.contains { bodies[$0].isPublicMock }
@@ -2333,6 +2333,13 @@ struct TypeBodies: Sendable {
 		for (value, isPlain) in functionOfLevelIsPlain where !isPlain {
 			spellFunctionOfLevelSendable(value)
 		}
+	}
+
+	/// Whether a type of the module reads a value from above only if available. Where none does, no caller may leave a row
+	/// without a value, so no answer changes once every row has one. The work grows with the bodies' rows.
+	var readsOnlyIfAvailable: Bool {
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.rows.count }, by: .answeringReadsFromAbove)
+		return bodies.contains { $0.rows.contains { !$0.isRequired } }
 	}
 
 	/// Whether the function of a level that a body hands on by `use` captures more than a level that is `Sendable`: a level that
