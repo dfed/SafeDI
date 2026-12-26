@@ -1534,7 +1534,8 @@ extension DependencyTreeGenerator {
 	/// EXPERIMENT: the places of each case of one call judged once per distinct answer, each answer by the place whose
 	/// path sorts first in source order, against the tree of the case's emitted fill. With `onlyFirstOfEachCase` a case's
 	/// labels are judged in source order until one has a finding, which says that the case's fill is an error, and why: the
-	/// places of a case are filled by one function, so a finding of any label says it of the whole case.
+	/// places of a case are filled by one function, so a finding of any label says it of the whole case. A finding that stands at
+	/// a library type's declaration (`FillFinding.standsInFill`) is that reason only where the fill has no other.
 	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
@@ -1594,16 +1595,30 @@ extension DependencyTreeGenerator {
 			}
 			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] }).map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: onlyFirstOfEachCase ? FillTreeReads.SourceSpan(of: $0.reads) : nil) }
 			var firstSpanWithFinding: FillTreeReads.SourceSpan?
+			// The first finding that stands at a library type's declaration, wherever in the fill its label is received, with what
+			// this case's fill receives. It is the reason only where none stands in the fill.
+			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
+			var receivesOfCase = SeamTreeReceives()
 			for (entry, tree, reads, span) in onlyFirstOfEachCase ? judgedLabels.sorted(by: { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }) : judgedLabels {
-				// A finding stands where a type receives its label, so no finding of the labels left stands before the one found.
+				// A finding in the fill stands where a type receives its label, so none of the labels left stands before the one found.
 				if let firstSpanWithFinding, let span, firstSpanWithFinding.ends(before: span) {
 					break
 				}
-				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
-				findings += findingsOfLabel
-				if firstSpanWithFinding == nil, !findingsOfLabel.isEmpty {
-					firstSpanWithFinding = span
+				guard onlyFirstOfEachCase else {
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+					continue
 				}
+				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
+				let findingsInFill = findingsOfLabel.filter(\.standsInFill)
+				if !findingsInFill.isEmpty {
+					findings += findingsInFill
+					firstSpanWithFinding = firstSpanWithFinding ?? span
+				} else if findingAtLibraryType == nil {
+					findingAtLibraryType = findingsOfLabel.first
+				}
+			}
+			if firstSpanWithFinding == nil, let findingAtLibraryType {
+				findings.append(receivesOfCase.completing(findingAtLibraryType))
 			}
 		}
 		return findings
@@ -2369,6 +2384,30 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
+
+		/// Whether the finding is reported where a type of the fill's tree reads or builds a value, not at the declaration of a
+		/// library type.
+		var standsInFill: Bool {
+			switch kind {
+			case .fieldNotReadable,
+			     .fieldHeldOnlyOptionally,
+			     .declarationHiddenByField,
+			     .sendableWrapperReadBesidePlainMemo,
+			     .declarationBoundOnCycleReentry,
+			     .declarationBoundAfterSite,
+			     .receivesInstantiatorBuildingSite,
+			     .declarationBoundOnPathToReenteringCall,
+			     .fieldOfReenteringPlace,
+			     .closesCycleInSeamTree:
+				true
+			case .fieldFormsDifferBetweenPlaces,
+			     .parameterReceivedInAnotherForm,
+			     .publicMockHandsOptionalWrapperOfRequiredValue,
+			     .placeInsideFillOfCaseOfBothRootEnums:
+				false
+			}
+		}
+
 		/// The places whose fills gave the finding, each as the call that fills it holds it. A message
 		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
 		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
