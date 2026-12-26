@@ -268,6 +268,19 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [22, 42, 82])
 	}
 
+	/// A comment that named every window left `nil` named 256, 1,024 and 4,096 of them.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesAsManyPlacesInCommentsAsAreLeftNil_whenOneTypeFillsEveryWindow() async throws {
+		var placesNamed = [Int]()
+		for windows in [16, 32, 64] {
+			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			placesNamed.append((output.modules["App"]?.generatedFiles["App.swift"] ?? "").components(separatedBy: "for `Room`’s `window").count - 1)
+		}
+		#expect(placesNamed == [16, 32, 64])
+	}
+
 	// MARK: Apps
 
 	/// What makes the `Lamp` that the `Pane` reads.
