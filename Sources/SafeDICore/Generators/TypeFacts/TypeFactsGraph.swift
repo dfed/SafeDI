@@ -4248,22 +4248,30 @@ struct FillsOfCall {
 		return bindingIDsByEdge
 	}
 
-	/// The positions of the fill edges whose places stay `nil`: the fill's tree reads a label that leaves the place `nil`
-	/// (`ScopeRecord.labelsLeavingPlaceNilBySite`). One fill serves every place of a case, so what holds for one of them
-	/// holds for all. A public mock's call hands no place `nil`.
+	/// The positions of the edges of the fills that are errors, because their tree reads a label they are not handed
+	/// (`ScopeRecord.labelsNotHandedToFillBySite`). One fill serves every place of a case, so what holds for one of them holds
+	/// for all.
 	/// - Parameter fillReads: Whether the tree of an edge's fill requires one of `labels` from above it, or reads one other than
 	///   `ownLabel` only if available.
-	func edgesOfPlacesLeftNil(fillReads: (_ labels: Set<String>, _ edge: Int32, _ ownLabel: String) -> Bool) -> [Int32] {
-		let labelsLeavingPlaceNilBySite = scope.labelsLeavingPlaceNilBySite
-		guard !labelsLeavingPlaceNilBySite.isEmpty else { return [] }
-		var caseKeysLeftNil = Set<String>()
+	func edgesOfRefusedFills(fillReads: (_ labels: Set<String>, _ edge: Int32, _ ownLabel: String) -> Bool) -> [Int32] {
+		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
+		guard !labelsNotHandedToFillBySite.isEmpty else { return [] }
+		var refusedCaseKeys = Set<String>()
 		for (edge, hole) in fillEdges {
 			// A fill that reads the place it builds only if available is handed `nil` for it, as inline, and is made.
-			if let labels = labelsLeavingPlaceNilBySite[hole.site], fillReads(labels, edge, hole.property.label) {
-				caseKeysLeftNil.insert(hole.fillCaseKey)
+			if let labels = labelsNotHandedToFillBySite[hole.site], fillReads(labels, edge, hole.property.label) {
+				refusedCaseKeys.insert(hole.fillCaseKey)
 			}
 		}
-		return caseKeysLeftNil.isEmpty ? [] : fillEdges.filter { caseKeysLeftNil.contains($0.hole.fillCaseKey) }.map(\.edge)
+		return refusedCaseKeys.isEmpty ? [] : fillEdges.filter { refusedCaseKeys.contains($0.hole.fillCaseKey) }.map(\.edge)
+	}
+
+	/// The positions of the edges of the fills that SafeDI 2.4.6 passed `nil` in place of, or whose place it never asked for
+	/// (`PlacesLeftNil.Place`), each with which of the two it is. Read only where a fill is one, so a world without one walks no level of the libraries it calls.
+	func fillsOfPlacesNeverAskedFor() -> [(edge: Int32, place: PlacesLeftNil.Place)] {
+		guard !isPublicMockCall, let calledBuilders else { return [] }
+		let sites = SeamSignature.sitesBefore(ofPlacesReachedFrom: calledBuilders.builders, enumsByKey: calledBuilders.enumsByKey)
+		return fillEdges.compactMap { edge, hole in PlacesLeftNil.Place(hole, sites: sites).map { (edge, $0) } }
 	}
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands

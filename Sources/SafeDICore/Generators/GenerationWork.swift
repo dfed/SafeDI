@@ -682,16 +682,16 @@ public struct GenerationWork: Sendable {
 		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
 		/// each label. No step where a library has no such loop.
 		case findingValuesMadeAnew
-		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels()`):
-		/// each of its levels and their cases, once for each call record of a library type that lacks a value on the way to a
-		/// place built only if available that the module fills, and once a module for each library type called where a type that
-		/// would fill such a place is an error.
+		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
+		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
+		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.
 		case findingPlacesAskedForBefore
-		/// Finding which places built only if available stay `nil`, because their fill reads a label it is never handed
-		/// (`FillsOfCall.edgesOfPlacesLeftNil(fillReads:)`): each label the tree of a type that fills one reads, once a world for each
-		/// such type, and for each place the labels it lacks or those its fill reads, whichever are fewer. Where such a fill is an
-		/// error of the module’s own judge, also each place of a finding: once where it is recorded, if its fill closes a cycle, and
-		/// once where its call is told to hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
+		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
+		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each
+		/// place the labels it lacks or those its fill reads, whichever are fewer (`FillsOfCall.edgesOfRefusedFills(fillReads:)`);
+		/// and where a fill is an error, each edge of the world and each step of the walk up from it, once a world. Where the module’s own judge finds one,
+		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
+		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
