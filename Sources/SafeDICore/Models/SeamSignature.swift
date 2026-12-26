@@ -651,7 +651,9 @@ public struct SeamSignature: Sendable {
 			public let calledSeamType: TypeDescription?
 			/// Whether a `@Sendable` function beneath the closed-on scope's own builds the place. A value the closed-on type
 			/// received would be bound outside that function, which hands the place's builder no value bound outside it, so
-			/// the message does not offer that receive.
+			/// the message does not offer that receive. It is `true` as well where the cycle closes beneath what fills another
+			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
+			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
 		}
 
@@ -1606,6 +1608,14 @@ public struct SeamSignature: Sendable {
 			HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: builtType.spelledCanonically)
 		}
 
+		/// The `holeType` of the place that `property` is, declared by `dependency`.
+		static func holeType(of property: Property, declaredBy dependency: Dependency?) -> HoleType {
+			HoleType(
+				instantiatedType: (dependency?.asInstantiatedType ?? property.typeDescription.asInstantiatedType).spelledCanonically,
+				builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically,
+			)
+		}
+
 		/// The label the tier at `tier` takes the place's builder under.
 		func builderLabel(inTierAt tier: AccessLevel) -> String {
 			narrowerTierBuilderLabels[tier] ?? builderLabel
@@ -1685,8 +1695,9 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = []) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false) {
 		self.seamType = seamType
+		self.isOfModuleWithRequiredPlaceBeneathFulfillersLevel = isOfModuleWithRequiredPlaceBeneathFulfillersLevel
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1749,8 +1760,13 @@ public struct SeamSignature: Sendable {
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
 	public let holes: [Hole]
+	/// Whether the module that declares the seam has a library type with a required place beneath a fulfiller’s own level
+	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that calls the seam then
+	/// leaves no place `nil` where filling it is an error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither
+	/// the call shape nor the guard covers it.
+	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
-	/// both sets.
+	/// more than one set.
 	struct SitesBefore {
 		/// Those that SafeDI 2.4.6 asked for: reached without the level of a library type that fills a place and is filled itself.
 		/// Such a level describes a library type and holds the fills of that type's own builders, while any other level holds
@@ -1759,21 +1775,45 @@ public struct SeamSignature: Sendable {
 		/// (`Builder.leadsOnlyThroughFulfillersLevels`). Nor did SafeDI 2.4.6 ask for what a fill of a called library type’s place
 		/// leads to where it never asked for that place, since it gave the place `nil`.
 		let askedFor: Set<Hole.Site>
-		/// Those that such a level holds, where the code of SafeDI 2.4.6 passed `nil`: code that doesn’t compile for a required
-		/// place.
-		let passedNil: Set<Hole.Site>
+		/// Those that such a level holds, whatever its library type fills and is filled with itself.
+		let beneathFulfillersLevels: Set<Hole.Site>
+
+		/// Whether `hole` can stay `nil` where its fill is an error: a place built only if available that is reached only as those
+		/// are that `askedFor` leaves out.
+		func canStayNil(_ hole: Hole) -> Bool {
+			hole.builtType.isOptional && !askedFor.contains(hole.site)
+		}
 	}
 
-	/// The places SafeDI 2.4.6 asked for and those it passed `nil` for.
+	/// Whether the seam passes up a required place that its tree reaches through the own level of a library type that fills a
+	/// place and is filled itself (`SitesBefore.beneathFulfillersLevels`).
+	var hasRequiredPlaceBeneathFulfillersLevel: Bool {
+		// Read of every seam a run computes, so the places asked for are found only for one that has such a place at all.
+		let requiredSites = Set(holes.lazy.filter { !$0.builtType.isOptional }.map(\.site))
+		return !requiredSites.isEmpty && !sitesBefore().beneathFulfillersLevels.isDisjoint(with: requiredSites)
+	}
+
+	/// Whether a module that calls the seam can leave one of its places `nil` (`SitesBefore.canStayNil(_:)`).
+	var hasPlaceThatCanStayNil: Bool {
+		let optionalSites = Set(holes.lazy.filter(\.builtType.isOptional).map(\.site))
+		return !optionalSites.isEmpty && !optionalSites.isSubset(of: sitesBefore().askedFor)
+	}
+
+	/// The places SafeDI 2.4.6 asked for, and those beneath a fulfiller’s own level.
 	func sitesBefore() -> SitesBefore {
 		Self.sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
 	}
 
 	/// `sitesBefore()` of the signature whose builders and scope enums a call holds (`CalledBuilders`): one rule for the
 	/// driver, which leaves a refused fill out, and for the facts, which then ask the caller for nothing the fill reads
-	/// (`FillsOfCall.fillsOfPlacesNeverAskedFor()`).
+	/// (`FillsOfCall.edgesOfPlacesThatCanStayNil()`).
 	static func sitesBefore(ofPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> SitesBefore {
 		let keysLeadingToPlaces = keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		/// Whether a case of the enum of `key` fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the
+		/// place filled answers, or the case for one that no caller is handed.
+		func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key) -> Bool {
+			enumsByKey[placeKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(placeKey)
+		}
 		func sitesReached(from keys: [ScopeEnum.Key]) -> Set<Hole.Site> {
 			var sites = Set<Hole.Site>()
 			var visitedKeys = Set<ScopeEnum.Key>()
@@ -1790,8 +1830,7 @@ public struct SeamSignature: Sendable {
 					     let .inner(innerKey, _, _):
 						keysToVisit.append(innerKey)
 					case let .fill(filledKey, _, innerKey, _, _):
-						// The enum of the place filled answers, or the case for one that no caller is handed.
-						if filledKey.seamType != visitedKey.describedType, enumsByKey[filledKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(filledKey) {
+						if filledKey.seamType != visitedKey.describedType, fillsPlaceAskedForBefore(enumCase, placeKey: filledKey) {
 							keysToVisit.append(innerKey)
 						}
 					}
@@ -1808,7 +1847,10 @@ public struct SeamSignature: Sendable {
 				}
 			}
 		}
-		return SitesBefore(askedFor: sitesReached(from: builders.map(\.enumKey)), passedNil: sitesReached(from: ownLevelKeys))
+		return SitesBefore(
+			askedFor: sitesReached(from: builders.map(\.enumKey)),
+			beneathFulfillersLevels: sitesReached(from: ownLevelKeys),
+		)
 	}
 
 	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level
@@ -2187,6 +2229,10 @@ public struct SeamSignature: Sendable {
 			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). Only the seam’s own module, which declares the member, reads it:
 			/// `false` in an enum read from a file.
 			var isLevelSentToActor = false
+			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
+			/// the case is in a loop that leads from the actor back through another library type
+			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Read where `isLevelSentToActor` is.
+			var isLevelOfLoopTakenByActor = false
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {
@@ -2742,6 +2788,7 @@ extension SeamSignature: Codable {
 			builders: container.decode([Builder].self, forKey: .builders),
 			scopeEnums: container.decode([ScopeEnum].self, forKey: .scopeEnums),
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
+			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: container.decode(Bool.self, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
 		)
 	}
 
@@ -2755,6 +2802,7 @@ extension SeamSignature: Codable {
 		try container.encode(builders, forKey: .builders)
 		try container.encode(scopeEnums, forKey: .scopeEnums)
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
+		try container.encode(isOfModuleWithRequiredPlaceBeneathFulfillersLevel, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
 	}
 
 	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
@@ -2767,6 +2815,7 @@ extension SeamSignature: Codable {
 		case builders
 		case scopeEnums
 		case typesDeclaredEscaping
+		case isOfModuleWithRequiredPlaceBeneathFulfillersLevel
 	}
 }
 
@@ -2898,6 +2947,11 @@ public struct SeamCall: Sendable {
 	var holeTypesLeftNil: Set<SeamSignature.HoleType> {
 		reasonsLeftNil.isEmpty ? [] : Set(holes.lazy.filter { reasonsLeftNil[$0.fillCaseKey] != nil }.map(\.holeType))
 	}
+
+	/// Whether the calling module leaves no place `nil` where filling it is an error, because a library type it declares or
+	/// calls is of a module with a required place beneath a fulfiller’s own level
+	/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`).
+	var leavesNoPlaceNil = false
 
 	/// The `SeamSignature.guardTypeName` of the signature the call was generated from.
 	public let guardTypeName: String

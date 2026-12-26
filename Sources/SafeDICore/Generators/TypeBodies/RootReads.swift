@@ -61,6 +61,8 @@ struct RootReads {
 		var isSentToActor = false
 		/// Whether the function takes a closure that reads the level (`TypeBody.Row.isReadByClosureForActor`).
 		var isReadByClosureForActor = false
+		/// Whether that closure’s result isn’t `sending` (`TypeBody.Row.isReadFromLoopOfActor`).
+		var isReadFromLoopOfActor = false
 		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
@@ -228,6 +230,7 @@ struct RootReads {
 				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
 				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 				rows[function.firstRow + row].isReadByClosureForActor = held.isReadByClosureForActor
+				rows[function.firstRow + row].isReadFromLoopOfActor = held.isReadFromLoopOfActor
 			}
 		}
 		for (function, shared) in sharedRows {

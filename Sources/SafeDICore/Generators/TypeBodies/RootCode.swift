@@ -533,6 +533,32 @@ struct RootCode {
 
 	// MARK: Statements
 
+	/// The labels of the values a library's initializer takes that its code reads: in the root's own body, as an argument of a
+	/// function it calls, or captured by one of its functions. A deferred value of no other label needs a wrapper, and Swift
+	/// 6.2 warns of one that nothing reads: "initialization of immutable value 'leaf' was never used".
+	func labelsReadOfForwarded() -> Set<String> {
+		guard let root = reads.functions.first else { return [] }
+		let body = module.bodies[root.body]
+		var positions = Set<Int>()
+		func read(_ answer: TypeBody.Answer) {
+			if case let .forwarded(position) = answer {
+				positions.insert(Int(position))
+			}
+		}
+		body.reads.map(\.answer).forEach(read)
+		for call in body.calls {
+			let called = call.isInPlace ? nil : reads.function(ofBody: call.body)
+			for (row, answer) in call.answers.enumerated() where called.map({ reads.rows[reads.index(ofRow: Int32(row), in: $0)].isParameter }) ?? true {
+				read(answer)
+			}
+		}
+		for value in reads.rows.compactMap(\.capturedValue) where value >= body.items.count {
+			positions.insert(value - body.items.count)
+		}
+		GenerationWork.record(body.reads.count + reads.rows.count, by: .settlingReadsOfRoot)
+		return Set(positions.map { body.forwarded[$0].label })
+	}
+
 	/// The root's statements, each indented as a root's are.
 	func statements() throws -> [GeneratedCode] {
 		guard let root = reads.functions.first else { return [] }
@@ -1324,8 +1350,11 @@ struct RootCode {
 		}
 		return if taken.isReadByClosureForActor {
 			// `sending` has Swift check in the closure that the level holds nothing the caller still reaches. Without it, Swift
-			// 6.2.3 lets the actor take a value that isn’t `Sendable` and that the caller keeps, with no diagnostic.
-			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: .attributed(type, specifiers: ["sending"], attributes: [])))
+			// 6.2.3 lets the actor take a value that isn’t `Sendable` and that the caller keeps, with no diagnostic. In a loop that
+			// leads from the actor back through another library type, the level’s member doesn’t say it, so the closure doesn’t
+			// either: with `sending` here alone, Swift 6.2.3 refuses every such level (“task or actor isolated value cannot be
+			// sent”).
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isReadFromLoopOfActor ? type : .attributed(type, specifiers: ["sending"], attributes: [])))
 		} else if taken.takesMaker {
 			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
 			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports
@@ -1451,8 +1480,10 @@ struct RootCode {
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
-		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
-		let level = Self.source(readingAlong: use.way, from: handed, writtenIn: body.library)
+		// The way leads to the level that another is made around, where one is.
+		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
+		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library) : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
+		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }
 		let enumCase = scopeEnum.cases[position]
 		let member = "\(level).\(enumCase.name)"

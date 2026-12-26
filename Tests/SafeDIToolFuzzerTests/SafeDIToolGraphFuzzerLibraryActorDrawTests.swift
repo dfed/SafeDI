@@ -72,6 +72,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				#expect(actors.contains { $0.ledger == ledger && $0.isHeldByPage == isHeldByPage }, "\(String(describing: ledger)), held by Page \(isHeldByPage)")
 			}
 		}
+		for loopThroughPage in GraphFuzzerLibraryActorDraw.LoopThroughPage.allCases {
+			for isInPlace in [false, true] {
+				#expect(actors.contains { $0.loopThroughPage == loopThroughPage && ($0.place != nil) == isInPlace }, "\(loopThroughPage), in a place \(isInPlace)")
+			}
+			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
+				#expect(actors.contains { $0.loopThroughPage == loopThroughPage && $0.again == again }, "\(loopThroughPage), \(String(describing: again))")
+			}
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}

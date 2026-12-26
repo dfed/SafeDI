@@ -30,7 +30,9 @@ import Testing
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
 ///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed.
+///   floor’s seeds to pass, and only a judged graph passes. Without the fix of the refused loop SafeDI refuses every seed.
+///   Without the fix of the root’s older lamp, `generate_refusesTheGraph…` finds that SafeDI builds every graph it expects
+///   an error for.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -64,7 +66,13 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			#expect(draws.count { $0.cellars == cellars } >= 5, "\(cellars) cellars")
 		}
 		for isDrawn in [false, true] {
-			#expect(draws.count { $0.handsEveryRoundItsLamp == isDrawn } >= 10, "hands every round its lamp \(isDrawn)")
+			#expect(draws.count { $0.handsEveryRoundItsWindow == isDrawn } >= 10, "hands every round its window \(isDrawn)")
+			#expect(draws.count { $0.rootMakesLamp == isDrawn } >= 10, "root makes the lamp \(isDrawn)")
+			#expect(draws.count { $0.paneReadsLamp == isDrawn } >= 10, "pane reads the lamp \(isDrawn)")
+			#expect(draws.count { $0.passageHoldsWindow == isDrawn } >= 10, "passage holds a window \(isDrawn)")
+			#expect(draws.count { $0.roomHoldsSkylight == isDrawn } >= 10, "room holds a second window \(isDrawn)")
+			// The shape whose later rounds were handed the root’s lamp, here with a pane that reads none.
+			#expect(draws.count { $0.readingEarlierLamp != nil && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "root’s lamp in the level’s stead, window only if available \(isDrawn)")
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
 			for maker in GraphFuzzerLoopThroughAnotherLibraryDraw.MakerOfLamp.allCases {
 				#expect(draws.contains { $0.doorIsSendable == isDrawn && $0.makerOfLamp == maker }, "\(maker), Sendable door \(isDrawn)")
@@ -84,6 +92,29 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 		for (seed, outcome) in zip(seeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
+	}
+
+	/// Where the root makes the older lamp and the way round another, a pane that reads the lamp is refused in every form of the
+	/// window. The same graph with a pane that reads none passes above.
+	@Test
+	func generate_refusesTheGraph_whenThePaneReadsTheLampThatTheWayRoundMakesAnew() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		let draws = (UInt64(0)..<Self.floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).readingEarlierLamp }
+		#expect(draws.count >= 10)
+		var refusedSeeds = [UInt64]()
+		for draw in draws {
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerLoopThroughAnotherLibraryDraw.modules(of: draw), integration: draw.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("error: `\(draw.typePrefix)Pane` receives `lamp: \(draw.typePrefix)Lamp`, which ") {
+				refusedSeeds.append(draw.seed)
+			}
+		}
+		#expect(refusedSeeds == draws.map(\.seed))
 	}
 
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.

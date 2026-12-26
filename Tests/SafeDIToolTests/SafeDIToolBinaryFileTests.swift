@@ -657,6 +657,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		signatureWriter.write([SeamSignature.Builder]())
 		signatureWriter.write([SeamSignature.ScopeEnum]())
 		signatureWriter.write(Set<TypeDescription>())
+		signatureWriter.write(true)
 		let signature: SeamSignature = try read(signatureWriter.encoded)
 		let signatures = try [StoredSeamSignature(seamType: TypeDescription.sample(isDistinct: true), signature: signature), StoredSeamSignature.sample(isDistinct: false)]
 		func file(holding seamSignatures: [StoredSeamSignature]) -> ModuleInfoFile {

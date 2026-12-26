@@ -88,7 +88,7 @@ final class Scope: Hashable {
 	let isUnavailableDependency: Bool
 
 	/// How a tree that reaches this scope calls the seam it stands for, or `nil` for a scope that builds its type.
-	let seamCall: SeamCall?
+	var seamCall: SeamCall?
 
 	/// How a mock tree that reaches this scope calls the public mock another module generated for its type, which the
 	/// tree cannot build itself: `instantiable` then declares the mock's signature as its dependencies and builds
