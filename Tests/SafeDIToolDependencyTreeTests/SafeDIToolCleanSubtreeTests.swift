@@ -691,6 +691,53 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksNoRouteOfMocksAgain_whenRunThatReadStoredSignatureIsRefusedAndRunsAgain() async throws {
+		// The app reads the stored signature of `Panel`, and a refused run that read one runs again without it. `Screen5` hides
+		// the `x: X` that `Leaf` receives from `Root`, which the walk of the trees finds in either run. The mocks’ scopes are
+		// built right before their routes are walked: in the first run and not in the second. The executor then compares the error
+		// with that of a run over files that hold no signature, a first run too, which builds them once more.
+		func modules(generatesMock: Bool) -> [ModuleFixture] {
+			[
+				ModuleFixture(
+					name: "Panels",
+					packageName: "Shop",
+					swiftFileContent: [seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: [])],
+				),
+				ModuleFixture(
+					name: "App",
+					packageName: "Shop",
+					swiftFileContent: [
+						"import Panels\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let x: X", "@Instantiated let context: Context", "@Instantiated let panel: Panel", "@Instantiated let screen0Builder: Instantiator<Screen0>"])
+							.replacingOccurrences(of: "(isRoot: true)", with: generatesMock ? "(isRoot: true, generateMock: true)" : "(isRoot: true)"),
+						seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let x: X"]),
+						seamFixtureType(named: "Context", isFinalClass: true, declarations: []),
+						seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+						seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
+					] + Self.screensOpeningEachOtherWithoutLayers(screenCount: 8, additionalDeclarations: [5: ["@Instantiated let x: Y"], 2: ["@Instantiated let leafBuilder: Instantiator<Leaf>"]]),
+					dependencies: ["Panels"],
+				),
+			]
+		}
+		let withoutMock = try await run(modules(generatesMock: false), skippingCleanSubtrees: true)
+		let (stream, continuation) = AsyncStream.makeStream(of: String?.self)
+		let withMock = try await GenerationLayerObservation.$observer.withValue(TaskLocalFunction { runModuleName, layer in
+			if case .mockScopes = layer {
+				continuation.yield(runModuleName)
+			}
+		}) {
+			try await run(modules(generatesMock: true), skippingCleanSubtrees: true)
+		}
+		continuation.finish()
+		var modulesWhoseRunsBuildMockScopes = [String?]()
+		for await moduleName in stream {
+			modulesWhoseRunsBuildMockScopes.append(moduleName)
+		}
+		#expect(withMock.outcome == withoutMock.outcome)
+		#expect(modulesWhoseRunsBuildMockScopes == ["App", "App"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_walksNoRoute_whenItsTaskIsCancelled() async throws {
 		let run = try await Self.observingValidationWalk(skippingCleanSubtrees: true) {
 			let task = Task { [filesToDelete] in
@@ -1140,7 +1187,12 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 	/// the file's.
 	private mutating func run(_ modules: [ModuleFixture], skippingCleanSubtrees: Bool) async throws -> Run {
 		try await Self.observingValidationWalk(skippingCleanSubtrees: skippingCleanSubtrees) {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let output: MultiModuleTestOutput
+			do {
+				output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			} catch let error as SafeDIToolMultiModuleTestError {
+				return .error(Self.withFixtureNames("\(error.underlyingError)"))
+			}
 			var generatedFiles = [String: String]()
 			for (moduleName, module) in output.modules {
 				for (fileName, file) in module.generatedFiles {

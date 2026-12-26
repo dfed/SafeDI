@@ -1013,6 +1013,8 @@ public struct Generate: AsyncParsableCommand {
 						generatesDOTTree: false,
 						namesNodeRecordRefusals: treeForcersOutput != nil,
 					),
+					// A run that reads no stored signature follows one that threw, most likely the trees’ error, which this run throws too.
+					startsMocksBesideTrees: readsStoredSeamSignatures,
 				)
 				let results = try generated.trees.get()
 				warnings.append(contentsOf: results.warnings)
@@ -1389,23 +1391,33 @@ public struct Generate: AsyncParsableCommand {
 	///
 	/// Where the trees throw, the mocks are cancelled, since the caller reads nothing of them: the walk of the mocks' routes,
 	/// which on a large loop takes far longer than finding the trees' error, stops at its next step.
+	/// - Parameter startsMocksBesideTrees: Whether the mocks begin with the trees. Where they don’t, they begin once the trees
+	///   have generated: beside a second walk of a large loop, the trees’ walk takes up to 1.6 times as long.
 	private static func generatingTreesAndMocks(
 		treesGenerator: DependencyTreeGenerator,
 		treesRequest: DependencyTreeGenerator.GenerationRequest,
 		mocksGenerator: DependencyTreeGenerator?,
 		mocksRequest: DependencyTreeGenerator.GenerationRequest,
+		startsMocksBesideTrees: Bool,
 	) async -> GeneratedTreesAndMocks {
 		await withTaskGroup(of: Result<DependencyTreeGenerator.GenerationResults, any Error>.self, returning: GeneratedTreesAndMocks.self) { taskGroup in
-			if let mocksGenerator {
+			func startMocks() {
+				guard let mocksGenerator else { return }
 				taskGroup.addTask {
 					await result(of: mocksRequest, on: mocksGenerator)
 				}
+			}
+			if startsMocksBesideTrees {
+				startMocks()
 			}
 			let trees = await result(of: treesRequest, on: treesGenerator)
 			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`),
 			// one of the exceptions "Observers record and never choose a path" in `.claude/rules/test-design.md` names.
 			if case .failure = trees, ValidationWalkObservation.foldComparison == nil {
 				taskGroup.cancelAll()
+			}
+			if case .success = trees, !startsMocksBesideTrees {
+				startMocks()
 			}
 			return await GeneratedTreesAndMocks(trees: trees, mocks: taskGroup.next())
 		}
