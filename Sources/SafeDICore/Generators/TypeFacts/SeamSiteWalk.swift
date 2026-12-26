@@ -282,6 +282,10 @@ struct SeamSiteWalk {
 	/// from it, so that no loop is read again for them.
 	var reentryMemo = SeamCycleReentryMemo()
 
+	/// The sites of the places that the seam's builders ask for, or `nil` until those are shaped. Only a site that a caller
+	/// sees can refuse what fills a place, and the walk also finds sites in later rounds that the builders give no case.
+	var sitesAskedFor: Set<SeamSignature.Hole.Site>?
+
 	/// What the calls beneath a key's scope close on above it, for the keys that `closings(of:)` was asked about.
 	var closingsByKey = [SeamRouteKey: Closings]()
 
@@ -1057,6 +1061,8 @@ struct SeamSiteWalk {
 		var labelsOfRoundsByPlace = [PlaceOfType: Set<String>]()
 		for (placed, contents, _) in sites {
 			guard let contents, !contents.cycleReentryDeclarations.isEmpty else { continue }
+			let site = SeamSignature.Hole.Site(seamType: seamType, path: namingPathByFirstPath[placed.path] ?? placed.path)
+			guard givenWalk.sitesAskedFor?.contains(site) != false else { continue }
 			labelsOfRoundsByPlace[PlaceOfType(placed, contents: contents), default: []].formUnion(GenerationWork.taking(contents.cycleReentryDeclarations, by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
 		}
 		let placedSites = sites.enumerated().map { index, entry in

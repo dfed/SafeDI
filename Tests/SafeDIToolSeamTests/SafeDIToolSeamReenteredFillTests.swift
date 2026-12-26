@@ -52,6 +52,22 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	// MARK: Tests
 
+	/// `DefaultFirst` declares `x` and then calls `SubB` again, so the gadget of that `SubB` reads the `x` of its own round. `Top`’s
+	/// `SubB` has none above it but `Host`’s, where `Host` declares one. The errors of the other order are in
+	/// `SafeDIToolSeamPlaceErrorWordingTests`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheValueDeclaredBeforeTheCall_whenAFillBuildsTheLibraryAgain(valueOnHost: Bool) async throws {
+		let fixture = Fixture(
+			xIsFinalClass: true,
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			hostDeclarations: (valueOnHost ? ["@Instantiated let x: X"] : []) + ["@Instantiated let top: Top"],
+			gadgetDeclarations: [valueOnHost ? "@Received let x: X" : "@Received(onlyIfAvailable: true) let x: X?"],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsForwardedValueOfReenteredSeam_whenCallingTypeDeclaresValueOfSameLabelBeforeCall() async throws {

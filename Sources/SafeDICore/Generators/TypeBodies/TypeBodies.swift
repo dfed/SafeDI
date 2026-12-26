@@ -359,11 +359,13 @@ struct TypeBodies: Sendable {
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
 	/// By the library, the hole types of the places that a type leads to through its `Sendable` level though the property isn’t
 	/// `Sendable`, as in a loop that some `Sendable` builder is on, where the plain level’s member takes values that the
-	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. The library’s signature lists the values as
-	/// handed on, so no module that fills the place could tell: the library itself is refused.
+	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. Where the library’s signature lists the
+	/// values as handed on at each such place, no module that fills it could tell, so the library itself is refused.
 	private var holeTypesReadWithoutValues = [TypeDescription: Set<SeamSignature.HoleType>]()
 	/// `TypeBody.Library.plainLevels(readingFromAbove:forPlacesOf:)`, by what it is asked.
 	private var levelsReadingFromAbove = [ReadFromAbove: Set<SeamSignature.ScopeEnum.Key>]()
+	/// `TypeBody.Library.labelsRefusedByHoleType()`, by the library.
+	private var labelsRefusedByHoleType = [TypeDescription: [SeamSignature.HoleType: Set<String>]]()
 
 	private struct ReadFromAbove: Hashable {
 		let library: TypeDescription
@@ -499,12 +501,16 @@ struct TypeBodies: Sendable {
 	/// Notes the places of the hole type of `member`, a member of the `Sendable` family that returns `returned`, whose types
 	/// would read a value that only `plainMember`, the plain family’s, takes. A value that every way on to a place declares
 	/// anew is no loss. Nor is one that no type of the module’s trees receives: the loop hands it on for the app alone, and most
-	/// apps read none, so refusing the library would refuse apps that are right.
+	/// apps read none, so refusing the library would refuse apps that are right. Nor is one that the
+	/// signature lists as lost at a place of the hole type: the app that reads it there is refused, and any other is right.
 	private mutating func noteValuesLost(reading member: TypeBody.LevelStep, inPlaceOf plainMember: TypeBody.LevelStep?, returning returned: TypeBody.Level?, in library: TypeBody.Library) {
 		let holeType = member.scopeEnum.key.holeType
 		guard let plainMember, holeTypesReadWithoutValues[library.type]?.contains(holeType) != true else { return }
 		let labelsTaken = Set((member.scopeEnum.cases[member.position].values?.fields ?? []).map(\.property.label))
 		for field in plainMember.scopeEnum.cases[plainMember.position].values?.fields ?? [] where labelsRead.contains(field.property.label) && !labelsTaken.contains(field.property.label) {
+			let labelsRefused = labelsRefusedByHoleType[library.type] ?? library.labelsRefusedByHoleType()
+			labelsRefusedByHoleType[library.type] = labelsRefused
+			guard labelsRefused[holeType]?.contains(field.property.label) != true else { continue }
 			if let levelReturned = returned?.keys.last {
 				let read = ReadFromAbove(library: library.type, holeType: holeType, label: field.property.label)
 				let levels = levelsReadingFromAbove[read] ?? library.plainLevels(readingFromAbove: read.label, forPlacesOf: holeType)

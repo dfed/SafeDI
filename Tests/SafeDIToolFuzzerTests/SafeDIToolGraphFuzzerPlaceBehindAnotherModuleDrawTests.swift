@@ -52,7 +52,9 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBehindAnotherModuleDraw.draw(seed:))
-		for answer in GraphFuzzerPlaceBehindAnotherModuleDraw.Answer.allCases {
+		// One graph in twenty or so has a `Street` that holds nothing else than a `Gate` of its own module.
+		#expect(draws.contains { $0.answer == .handsTheFirstRoundItsWindow })
+		for answer in GraphFuzzerPlaceBehindAnotherModuleDraw.Answer.allCases where answer != .handsTheFirstRoundItsWindow {
 			#expect(draws.count { $0.answer == answer } >= 10, "\(answer)")
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.answer == answer && $0.isReversed == isDrawn }, "\(answer), reversed \(isDrawn)")
