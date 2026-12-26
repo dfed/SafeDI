@@ -139,6 +139,53 @@ struct SafeDIToolMockConfigurationOrderTests: ~Copyable {
 		)
 	}
 
+	/// The same for a loop that goes through a fill: `Page` fills the place of `Screen`, a type of another module whose
+	/// initializer isn’t public, so the mock can only call `Screen`’s public mock. 2.4.6 builds the way back, `screenBuilder`,
+	/// before the place where the loop is entered at `Frame` alone, and in declared order where it is entered at `Screen` too.
+	@Test(arguments: [["Frame"], ["Frame", "Screen"], ["Screen", "Frame"]], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_publishesValuesOfReleasedVersion_whenCycleGoesThroughFillOfAnotherModulesPublicMock(entries: [String], isReversed: Bool) async throws {
+		func type(_ name: String, _ declarations: [String], conformances: String = "") -> String {
+			seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: "\(conformances), Sendable")
+		}
+		func mocked(_ type: String) -> String {
+			type.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+		}
+		let badge = "@Instantiated let badge: any Badge"
+		let screen = "@Instantiated let screenBuilder: SendableInstantiator<Screen>"
+		let base = [
+			"public protocol Content: AnyObject, Sendable {}",
+			mocked(type("Screen", ["@Instantiated let frameBuilder: SendableInstantiator<Frame>"])).replacingOccurrences(of: "public init(", with: "init("),
+			type("Frame", ["@Instantiated(fulfilledByType: \"Page\") let contentBuilder: SendableErasedInstantiator<(), any Content>"]),
+		]
+		let library = [
+			"public protocol Badge: AnyObject, Sendable {}",
+			mocked(type("Shelf", entries.map { "@Instantiated let \($0.lowercased())Builder: SendableInstantiator<\($0)>" })),
+			type("Page", isReversed ? [screen, badge] : [badge, screen], conformances: ", Content")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Content.self])\n"),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: base),
+				ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: library.map { "import Base\n\n\($0)" }, dependencies: ["Base"]),
+			],
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let generated = try #require(output.modules["Library"]?.generatedFiles["Library.swift"])
+		let start = try #require(generated.range(of: "nonisolated public struct badge_Values")).lowerBound
+		let end = try #require(generated.range(of: "\n\n", range: start..<generated.endIndex)).lowerBound
+		#expect(generated[start..<end] == (isReversed || entries == ["Frame"] ? """
+		nonisolated public struct badge_Values {
+		                public let screenBuilder: SendableInstantiator<Screen>
+		            }
+		""" : "nonisolated public struct badge_Values {}"))
+		// As in 2.4.6, the mock’s code compiles with a warning: `Page`’s mock is handed a builder it doesn’t read.
+		#expect(try !compileVerificationIsEnabled || #require(output.compilation).modules.map(\.exitCode) == [0, 0])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

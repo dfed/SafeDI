@@ -18,17 +18,19 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Which builds every way from a declaration of a library's or a public mock's own tree to one of its open places goes through.
+/// Which builds every way from a declaration of a library's own tree to one of its open places goes through.
 ///
 /// A property that leads to a place only through what fills another library's place, and there only through the type that
 /// declares it, further around a cycle, is built before the places beside it (`SiblingOrder.Start.afterSiblings`).
 /// `WaysToPlaces` asks for the order the library's code builds in, and
-/// `TypeFactsGraph.carrierEdges(of:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values the library publishes
+/// `TypeFactsGraph.carrierEdges(of:forMockGeneration:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values the library publishes
 /// with each place. Both have to answer alike, or a place hands on a value that isn't built yet, or withholds one that is.
 ///
 /// A property that leads back without a fill keeps its declared order beside the places, as in 2.4.6. The type declared at a
-/// place above it may be read a round later, and a public mock publishes the values built before the property to tests that
-/// read them, so building the property earlier would take a value away from either.
+/// place above it may be read a round later, so building the property earlier would take a value away.
+///
+/// No mock asks: a public mock publishes the values built before a property to tests that read them, so its properties keep
+/// the order 2.4.6 builds them in, also where the way goes through a fill (`TypeFactsGraph.declarationsByValue`).
 ///
 /// It turns the ways around, so that they lead from the places, and finds the dominators of each build once. The declarations
 /// that build one type for one property count as one build, since a call of a library builds a type of the cycle under a
