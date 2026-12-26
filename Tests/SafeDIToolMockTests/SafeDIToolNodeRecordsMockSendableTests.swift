@@ -373,7 +373,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		try await RecordedMockValues.expect(
 			.digest(of: name, in: [
 				"nested": "406c549441a20427",
-				"root": "7c162ff055715a0e",
+				"root": "f8b1695659d966da",
 			]),
 			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: probes,
