@@ -33,7 +33,8 @@ import Testing
 /// Cells not listed, each with its reason:
 /// - The value beside the call read as a lazy wrapper: `Kit` declares it by value, so the tool refuses the read.
 /// - The alias, or the value nothing reads, in a loop entered by value or through a lazy wrapper: the tool refuses the loop.
-/// - The alias's value as a plain lazy wrapper beneath a `@Sendable` builder: the tool refuses to capture it.
+/// - The alias's value, or the `leaf` received beside a place, as a plain lazy wrapper beneath a `@Sendable` builder: the
+///   tool refuses to capture it.
 /// - A call inside a loop of `App`'s own: `GraphFuzzerPublicMockCallInLoopDraw` draws it.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerPublicMockCallFromAppDraw {
@@ -51,6 +52,12 @@ enum GraphFuzzerPublicMockCallFromAppDraw {
 		/// `Link` receives a builder of `Sheet`, which builds the next `Link` and reads the label of its own builder as a title,
 		/// which nothing builds. The mock offers the title only because it also calls a public mock that takes a builder.
 		case loopReadsWhatNothingBuilds
+		/// `Panel`, which `Player`'s public mock builds, leaves its `need` open, and `Header`, which `Panel` builds beside it,
+		/// receives a `leaf` that nothing builds. `App`'s `Provider`, which fills the place, reads the label as a `Badge`. No
+		/// type builds a nearer value, so the badge a test sets reaches it.
+		case siblingOfPlaceReceivesItsFillsLabel
+		/// The same, with `Panel` itself as the type that receives the `leaf`.
+		case typeOfPlaceReceivesItsFillsLabel
 	}
 
 	struct Cell: Equatable {
@@ -59,7 +66,7 @@ enum GraphFuzzerPublicMockCallFromAppDraw {
 		let screenMockIsPublic: Bool
 		/// How the public mock's type is built, or in `loopReadsWhatNothingBuilds` the loop's own type.
 		let edge: Edge
-		/// Whether the value read only if available is a `LazilyInstantiated`.
+		/// Whether the value read only if available, or the `leaf` received beside a place, is a `LazilyInstantiated`.
 		let readsLazily: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
@@ -78,6 +85,8 @@ enum GraphFuzzerPublicMockCallFromAppDraw {
 				[(shape, .instantiator, false), (shape, .instantiator, true), (shape, .sendableInstantiator, false)]
 			case .loopReadsWhatNothingBuilds:
 				[(shape, .instantiator, false), (shape, .instantiator, true), (shape, .sendableInstantiator, false), (shape, .sendableInstantiator, true)]
+			case .siblingOfPlaceReceivesItsFillsLabel, .typeOfPlaceReceivesItsFillsLabel:
+				[(shape, .value, false)] + Edge.allCases.map { (shape, $0, $0 != .sendableInstantiator) }
 			}
 		}
 		return forms.enumerated().flatMap { index, form in
@@ -171,8 +180,25 @@ enum GraphFuzzerPublicMockCallFromAppDraw {
 			]
 			app = []
 			screen = [("@Instantiated", "player", "\(prefix)Player"), ("@Instantiated", "link", "\(prefix)Link")]
+		case .siblingOfPlaceReceivesItsFillsLabel, .typeOfPlaceReceivesItsFillsLabel:
+			let leaf = [(attribute: "@Received", label: "leaf", type: cell.readsLazily ? "LazilyInstantiated<\(prefix)Leaf>" : "\(prefix)Leaf")]
+			let isReceivedBySibling = cell.shape == .siblingOfPlaceReceivesItsFillsLabel
+			kit = [
+				"public protocol \(prefix)Need: AnyObject, Sendable {}\n",
+				type("Leaf", []),
+				type("Header", isReceivedBySibling ? leaf : []),
+				type("Panel", [
+					("@Instantiated(onlyIfAvailable: true)", "need", "(any \(prefix)Need)?"),
+					("@Instantiated", "header", "\(prefix)Header"),
+				] + (isReceivedBySibling ? [] : leaf)),
+				type("Player", attribute: "@Instantiable(generateMock: .public)", initializer: "init", [("@Instantiated", "panel", "\(prefix)Panel")]),
+			]
+			app = [type("Provider", attribute: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Need.self])", conformance: "Need", [
+				("@Received(onlyIfAvailable: true)", "leaf", "(any \(prefix)Badge)?"),
+			])]
+			screen = [("@Instantiated", "player", cell.edge.spelling(of: "\(prefix)Player"))]
 		}
-		let values = ["Engine", "Page", "Title"].map { name in
+		let values = ["Engine", "Page", "Title", "Badge"].map { name in
 			"""
 			public protocol \(prefix)\(name): AnyObject, Sendable {
 			    var name: String { get }
@@ -247,6 +273,12 @@ enum GraphFuzzerPublicMockCallFromAppDraw {
 				// Nothing reads the title: the label holds the builder of a sheet wherever a sheet is built. A public mock offers
 				// no override of the player that another module's public mock builds.
 				probe("set", arguments: [engine] + offered(["sheet_\(prefix)Title: \(onlyIfAvailable("\(prefix)NamedTitle(\"title\")"))"], beside: cell.screenMockIsPublic ? [] : ["player: { _ in .holding(\"set\") }"]), reading: reads, expected: cell.screenMockIsPublic ? "passed nil" : "set nil"),
+			]
+		case .siblingOfPlaceReceivesItsFillsLabel, .typeOfPlaceReceivesItsFillsLabel:
+			let reads = ["(screen.player\(cell.edge.step).panel.need as? \(prefix)Provider)?.leaf?.name ?? \"nil\""]
+			return [
+				probe("unset", arguments: [], reading: reads, expected: "nil"),
+				probe("set", arguments: offered(["leaf_\(prefix)Badge: \(prefix)NamedBadge(\"badge\")"], beside: []), reading: reads, expected: "badge"),
 			]
 		}
 	}
