@@ -93,6 +93,23 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		#expect(steps == [[62, 94, 158], [94, 142, 238], [158, 238, 398]])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeAnewInProportionToTheLoop_whenLibraryEntersItAtEachType() async throws {
+		var steps = [Int]()
+		for cellars in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Loop(entry: .everyType, makerOfLamp: .nobody, isWindowRequired: false, cellars: cellars).app.modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew || $1.step == .answeringReadsFromAbove ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [])
+	}
+
 	// MARK: Apps
 
 	/// One app of the loop.
@@ -104,6 +121,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case roomAndPassage = "room and passage"
 			/// `House` builds a `Hallway`, which builds both.
 			case hallway
+			case everyType
 		}
 
 		/// The type besides `House` that makes a `Lamp`.
@@ -211,6 +229,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case .passage: ["@Instantiated public let passage: Passage"]
 			case .roomAndPassage: ["@Instantiated public let room: Room", "@Instantiated public let passage: Passage"]
 			case .hallway: ["@Instantiated public let hallway: Hallway"]
+			case .everyType: ["@Instantiated public let room: Room", "@Instantiated public let passage: Passage"] + (0..<numberOfCellars).map { "@Instantiated public let cellar\($0): Cellar\($0)" }
 			}
 		}
 
