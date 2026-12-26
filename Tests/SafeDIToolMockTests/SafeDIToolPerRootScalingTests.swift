@@ -279,8 +279,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
-		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
-		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),
 		.listingFilledFamiliesOfCalls: Unit(of: .world, asserting: .noInteraction),
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
@@ -344,7 +342,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// tree" under "Listed growth debt". `SafeDIToolMockLibraryTypesGrowthTests` holds what it adds per mock and type.
 		.foldingReceivesBeneathOwnLabel: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingReceivesHandedOnInLoops: Unit(of: .world, asserting: .noInteraction),
-		.readingHandedMemosOfFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
 		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesSendableBuildersFill: Unit(of: .world, asserting: .noInteraction),
@@ -369,7 +366,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingReceivedCycleFacts: Unit(of: .module, asserting: .noInteraction),
 		// Once per distinct way the module's mock roots enter a loop, however many of them enter it so.
 		.askingMockRootWorld: Unit(of: .world, asserting: .noInteraction),
-		.answeringFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.hidingOnlyIfAvailableReceives: Unit(of: .record, asserting: .noInteraction),
 		.findingReceivesOfOwnLabel: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFacts: Unit(of: .record, asserting: .flatInRoots),
@@ -514,14 +510,14 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		var generatedFiles = [String: [String: String]]()
 		let output = try await executeSafeDIToolMultiModuleTest(
-	modules: modules,
-	integration: .moduleInfo,
-	compileVerification: .skipped,
-	filesToDelete: &filesMade,
-)
-for (name, module) in output.modules {
-	generatedFiles[name] = module.generatedFiles
-}
+			modules: modules,
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesMade,
+		)
+		for (name, module) in output.modules {
+			generatedFiles[name] = module.generatedFiles
+		}
 		var treeSkips = [String: [String]]()
 		return generatedFiles
 	}
@@ -533,14 +529,14 @@ for (name, module) in output.modules {
 		defer { filesToDelete += filesMade }
 		var outputLines = 0
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
-	let output = try await executeSafeDIToolMultiModuleTest(
-		modules: modules,
-		integration: .moduleInfo,
-		compileVerification: .skipped,
-		filesToDelete: &filesMade,
-	)
-	outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
-}
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesMade,
+			)
+			outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
+		}
 		var workByStep = [GenerationWork.Step: Int]()
 		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount

@@ -191,7 +191,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
 		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
-			.answeringFilledCalls,
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
 			.askingWhetherFileIsOwn,
@@ -200,7 +199,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.checkingForwardedPropertiesOfMockTree,
 			.collectingCycleReentriesFromFacts,
 			.collectingTypesOfATree,
-			.countingRoutesOfDeclarations,
 			.findingCallersOfVariants,
 			.findingDeclarationsHiddenByReenteringCalls,
 			.findingEscapingTypeNames,
@@ -245,7 +243,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.holdingReadColumns,
 			.holdingWorldFacts,
 			.indexingFormsAnswered,
-			.indexingOwnDeclarationsByLabel,
 			.keyingRowsReorderedByPlaces,
 			.judgingPublicMockTierOmissionsFromPlaces,
 			.judgingSeamTierOmissionsFromPlaces,
@@ -267,7 +264,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.promotingMockRoot,
 			.readingFillTrees,
 			.readingFormsWhereCallsMerge,
-			.readingHandedMemosOfFilledCall,
 			.passingOptionalReads,
 			.readingMockRootBuiltNodes,
 			.readingForwardedValuesOfOverrides,

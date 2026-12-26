@@ -73,17 +73,6 @@ public struct GenerationWork: Sendable {
 		/// once, so the step grows with them, never with their places times their inner levels, nor with one inner seam's
 		/// labels times another's enums, and is 0 where no place's route leads through an inner seam's enum.
 		case readingInnerRoutes
-		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
-		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:)`):
-		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
-		/// calls, so the step grows with the world, never with the world times the calls.
-		case indexingOwnDeclarationsByLabel
-		/// Counting the routes to each declaration of a world: one element per variant each time.
-		/// A world counts them once, for every filled call it judges.
-		case countingRoutesOfDeclarations
-		/// Reading the memos the world found each fill of a filled call takes (`TypeFactsGraph.fillHandedMemos`), for the facts of the call's fills: one element per fill of the call, each
-		/// time the facts are made.
-		case readingHandedMemosOfFilledCall
 		/// Listing the families of hole type the calls of a mock root's world fill, with the calls' builders of each
 		/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`): one element per call listed.
 		case listingFilledFamiliesOfCalls
@@ -541,11 +530,6 @@ public struct GenerationWork: Sendable {
 		/// (`MockRootTreeChecks.asksWorldForCycleLabels`): each question asked, one per
 		/// question and root.
 		case askingMockRootWorld
-		/// Answering whether a mock root's calls that fill builders need its tree:
-		/// each declaration of
-		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
-		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
-		case answeringFilledCalls
 		/// Each word the bindings and rebound members of a world's declarations hide in the fold of the receives only if
 		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): the fold holds each label's
 		/// folded receives in one range of columns, and a binding hides its label's range, one word per 64 of the label's
