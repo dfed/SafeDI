@@ -328,7 +328,7 @@ extension TypeFactsGraph {
 				}
 			}
 			// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller.
-			let (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
+			var (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
 			func rows(_ idsByEdge: [Int32: [Int32]]) -> BitRows {
 				BitRows(rowCount: graph.edgeCount, space: propertySpace) { edge, insert in
 					for id in idsByEdge[Int32(edge)] ?? [] {
@@ -337,23 +337,70 @@ extension TypeFactsGraph {
 					}
 				}
 			}
-			let hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
-			requiredIncludingFillsRows = ReadsFromAbove(
-				graph: graph,
-				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
-				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
-				hiddenAtEdge: hiddenFromCaller,
-			).rows
-			let onlyIfAvailableIncludingFillsRows = ReadsFromAbove(
-				graph: graph,
-				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
-				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-					provided(by: node, insert)
-					providesAFormRead(by: node, insert)
-				},
-				hiddenAtEdge: hiddenFromCaller,
-			).rows
-			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
+			func foldedIncludingFills(hiddenAtEdge hiddenFromCaller: BitRows) -> (required: BitRows, onlyIfAvailable: BitRows) {
+				let required = ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
+					hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
+					hiddenAtEdge: hiddenFromCaller,
+				).rows
+				let onlyIfAvailable = ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+					hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						provided(by: node, insert)
+						providesAFormRead(by: node, insert)
+					},
+					hiddenAtEdge: hiddenFromCaller,
+				).rows
+				return (required, onlyIfAvailable)
+			}
+			var hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
+			var rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
+			// A place built only if available that SafeDI 2.4.6 never asked for stays `nil` where its fill reads a label no fill
+			// of it is handed (`DependencyTreeGenerator.placesLeftNil(for:of:)`), so all its fill reads is hidden from the
+			// caller. Found here and not from the findings, because every module that calls a library type works out that type's
+			// signature, and only the type's own module judges its fills. Every place is judged by the reads as they are with
+			// every fill made, as the findings are; a place that 2.4.6 asked for is never left `nil`, and what a place beneath
+			// it left `nil` would read is hidden from its own reads by the second fold.
+			// The labels each fill's tree reads, once however many places the type fills.
+			var labelsReadByTarget = [Int32: (required: Set<String>, onlyIfAvailable: Set<String>)]()
+			var comparedLabelCount = 0
+			func labelsRead(byTarget target: Int32) -> (required: Set<String>, onlyIfAvailable: Set<String>) {
+				if let known = labelsReadByTarget[target] {
+					return known
+				} else {
+					let required = rowsIncludingFills.required.columns(inRow: Int(target)).map { propertyValues[Int($0)].label }
+					let onlyIfAvailable = rowsIncludingFills.onlyIfAvailable.columns(inRow: Int(target)).map { propertyValues[Int($0)].label }
+					comparedLabelCount += required.count + onlyIfAvailable.count
+					let labels = (required: Set(required), onlyIfAvailable: Set(onlyIfAvailable))
+					labelsReadByTarget[target] = labels
+					return labels
+				}
+			}
+			/// Whether the tree of an edge's fill reads one of `labels`, `ownLabel` only if it requires it: the smaller set is
+			/// looked up in the other, so that a place that lacks many labels costs no more than what its fill reads.
+			func fillReads(_ labels: Set<String>, atEdge edge: Int32, butOnlyIfAvailable ownLabel: String) -> Bool {
+				func contain(_ readLabels: Set<String>, where isCompared: (String) -> Bool) -> Bool {
+					let (fewer, more) = readLabels.count < labels.count ? (readLabels, labels) : (labels, readLabels)
+					comparedLabelCount += fewer.count
+					return fewer.contains { isCompared($0) && more.contains($0) }
+				}
+				let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
+				return contain(readLabels.required) { _ in true } || contain(readLabels.onlyIfAvailable) { $0 != ownLabel }
+			}
+			let edgesOfPlacesLeftNil = fillsOfCalls.flatMap { $0.edgesOfPlacesLeftNil(fillReads: fillReads) }
+			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
+			if !edgesOfPlacesLeftNil.isEmpty {
+				for edge in edgesOfPlacesLeftNil {
+					let target = Int(graph.edgeTargets[Int(edge)])
+					hiddenFromCallerIDsByEdge[edge, default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
+				}
+				hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
+				rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
+			}
+			requiredIncludingFillsRows = rowsIncludingFills.required
+			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			// Most nodes read nothing only if available, and gather no set of what they require.

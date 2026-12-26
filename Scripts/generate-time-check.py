@@ -1636,6 +1636,31 @@ def shape_library_fills_filled_themselves(fills):
     ]
 
 
+def shape_library_places_left_nil(places):
+    """Module `Plans`: a protocol per place, `Home`, `Den`, `Lamp`, and `Block`, a seam that builds the only `Home`. Module
+    `Houses`: `House`, the seam that is that `Home`, which builds a `Lamp` and a `Den`. Module `Rooms`: `Room`, the seam that is
+    that `Den` and holds `places` places only if available. Module `Streets`: `Street`, a seam that instantiates `Block` and
+    fills it with the other two. Module `App`: the root, and one type that fulfills every place and reads the `Lamp`,
+    which nothing hands it. One finding stands for all the places, and each is left `nil` with a comment that says why."""
+    public = "Instantiable, @unchecked Sendable"
+    plans = "import SafeDI\n\npublic protocol Home: Sendable {}\n\npublic protocol Den: Sendable {}\n\n" + "".join(f"public protocol Window{index}: Sendable {{}}\n" for index in range(places)) + "\n"
+    plans += declaration("@Instantiable", "Lamp", [], conformances=public)
+    plans += declaration("@Instantiable(generateDependencyTree: true)", "Block", [('@Instantiated(fulfilledByType: "House")', "houseBuilder", "ErasedInstantiator<(), any Home>")], conformances=public)
+    houses = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self])", "House", [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "den", "any Den")], conformances=f"{public}, Home")
+    rooms = declaration("@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])", "Room", [("@Instantiated(onlyIfAvailable: true)", f"window{index}", f"(any Window{index})?") for index in range(places)], conformances=f"{public}, Den")
+    streets = declaration("@Instantiable(generateDependencyTree: true)", "Street", [("@Instantiated", "block", "Block")], conformances=public)
+    windows = [f"Window{index}" for index in range(places)]
+    app = declaration(f"@Instantiable(fulfillingAdditionalTypes: [{', '.join(f'(any {window}).self' for window in windows)}])", "Pane", [("@Received", "lamp", "Lamp")], conformances=", ".join([public] + windows))
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "street", "Street")], conformances=public)
+    return [
+        ("Plans", [], plans),
+        ("Houses", ["Plans"], "import SafeDI\nimport Plans\n\n" + houses),
+        ("Rooms", ["Plans"], "import SafeDI\nimport Plans\n\n" + rooms),
+        ("Streets", ["Plans", "Houses", "Rooms"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\n\n" + streets),
+        ("App", ["Plans", "Houses", "Rooms", "Streets"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\nimport Streets\n\n" + app),
+    ]
+
+
 def shape_layers_building_both_of_the_next(layers):
     """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
     so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
@@ -2200,6 +2225,13 @@ GROWTH_ROWS = {
     # shape the library's builders followed every way to a type, so their time doubled with each layer.
     "LBB-library-layers-building-both-of-the-next": (lambda layers: shape_layers_building_both_of_the_next(layers), (8, 16), {}),
     "LBD-library-layers-building-both-of-the-next-deeper": (lambda layers: shape_layers_building_both_of_the_next(layers), (12, 20), {}),
+    # LPN and LPO: one library type with 16, 32 and 64 places that the app leaves `nil`, each with a comment that says why. A
+    # comment that named every place left `nil` made the code 168,482, 455,970 and 1,408,802 bytes (2.71 and 3.09); naming
+    # its own place alone, it is 109,984, 213,072 and 419,248 (1.94 and 1.97). The size isn't judged: each place a library
+    # passes up is stored with the values bound beside it, so `Streets`' file grows faster than the places, as release
+    # 2.4.6's does where the library calls `Room` itself (755,769 bytes there and 751,146 here at 256 places).
+    "LPN-library-places-left-nil": (lambda places: shape_library_places_left_nil(places), (16, 32), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
+    "LPO-library-places-left-nil-more": (lambda places: shape_library_places_left_nil(places), (32, 64), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
