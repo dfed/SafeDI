@@ -23,9 +23,8 @@ extension DependencyTreeGenerator {
 	/// error its own world does not answer (`FillFindingsFromFacts.Decline`): what the fills' trees read in a loop that a
 	/// call leads back to waits for the facts of that loop there. One world holds the declarations of all of `roots`, as a
 	/// module's production roots have one, where each call makes its own fills and nothing waits. The roots are judged there
-	/// together first, and only where that finds something each alone, to tell which has none: a run that fails reads the
-	/// fills' trees once more for each refused root, and twice where a message leaves out types of a way
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots:in:callerModule:declaredTypeNames:)`).
+	/// as one, once more where a message leaves out types of a way, and never each alone
+	/// (`FillFindingsFromFacts.reportedTogether(ofRoots:in:callerModule:declaredTypeNames:)`).
 	///
 	/// The findings of every root, with `recordedFindings`, those of the mock roots whose own worlds answered, are one error,
 	/// each finding reported once. A root without any can't be written for a reason SafeDI doesn't know, and says so.
@@ -40,12 +39,10 @@ extension DependencyTreeGenerator {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> [DependencyTreeGeneratorError] {
 		guard !roots.isEmpty || !recordedFindings.isEmpty else { return [] }
-		let judgements = fillJudgements(ofMockRoots: roots, recordFacts: &recordFacts)
-		var errors = zip(roots, judgements).compactMap { root, judgement in
-			judgement == nil ? DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(.treeCheck), root: root.instantiable) : nil
-		}
+		let (recorded, positionsOfRootsWithoutFindings) = fillJudgement(ofMockRoots: roots, recordFacts: &recordFacts)
+		var errors = positionsOfRootsWithoutFindings.map { DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(.treeCheck), root: roots[$0].instantiable) }
 		let findings = Self.fillFindings(
-			of: (recordedFindings + judgements.compactMap(\.self)).map(FillFindingsSource.facts),
+			of: (recordedFindings + [recorded].compactMap(\.self)).map(FillFindingsSource.facts),
 			callerModule: seams.currentModule,
 			compilesGeneratedMocks: compilesGeneratedMocks,
 		)
@@ -55,15 +52,16 @@ extension DependencyTreeGenerator {
 		return errors
 	}
 
-	/// What the fills of each of `roots` are found to do wrong, judged from one world of them all.
-	private func fillJudgements(
+	/// What the fills of `roots` are found to do wrong, judged from one world of them all, and the positions of the roots
+	/// without a finding.
+	private func fillJudgement(
 		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) -> [FillFindingsFromFacts.Recorded?] {
-		guard !roots.isEmpty else { return [] }
+	) -> (recorded: FillFindingsFromFacts.Recorded?, positionsOfRootsWithoutFindings: [Int]) {
+		guard !roots.isEmpty else { return (nil, []) }
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0.scope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let world = ModuleFillJudgeWorld(walk: TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFacts))
-		return FillFindingsFromFacts.reportedInPlaceOfTrees(
+		return FillFindingsFromFacts.reportedTogether(
 			ofRoots: rootDeclarations.compactMap(world.graph.index(of:)).map(DeclarationID.init),
 			in: world,
 			callerModule: seams.currentModule,
