@@ -393,6 +393,12 @@ struct TypeBody: Sendable {
 		var spelling: Int32
 		var isRequired: Bool
 		var readers: Readers
+		/// Whether each type that reads the row instantiates its value only if available, where nothing in the module builds it.
+		/// What a type instantiates otherwise and nothing builds is required: `mock()` takes it.
+		var isDeclaredOnlyIfAvailable: Bool {
+			!isRequired && !readers.contains(.receiving)
+		}
+
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
 		/// Whether a closure that an `actor`’s initializer takes captures the value, in or beneath the body. Nothing outside the

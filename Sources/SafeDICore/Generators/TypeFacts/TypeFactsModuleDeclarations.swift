@@ -137,12 +137,14 @@ struct TypeFactsModuleDeclarations {
 	}
 
 	/// For each declaration, the first that builds the same type for the same property, where a lazily instantiated property
-	/// is the constant it stands for: a scope closes a cycle on either.
-	func declarationsByValue() -> [Int] {
+	/// is the constant it stands for: a scope closes a cycle on either. Every other property stays a node for each of its
+	/// declarations unless `joinsEveryBuild`.
+	func declarationsByValue(joinsEveryBuild: Bool) -> [Int] {
 		guard let orderColumns else { return Array(graph.nodes.indices) }
 		return TypeFactsGraph.declarationsByValue(
 			nodeProperties: orderColumns.nodeProperties,
 			childProperties: orderColumns.childProperties,
+			joinsEveryBuild: joinsEveryBuild,
 			builtType: { graph.nodes[$0].scope.instantiable.concreteInstantiable },
 		)
 	}

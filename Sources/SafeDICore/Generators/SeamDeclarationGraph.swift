@@ -364,8 +364,9 @@ enum SeamDeclarationGraph {
 					}
 					let target = nodeIndex(of: Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType))
 					// Only a cycle’s closing call makes the function of a property without a `Sendable` wrapper `@Sendable`.
-					// A public mock (`fulfillersHaveLevels` is false) builds that function’s places with the `@Sendable` builder from
-					// the second round on, so its plain builder takes no level for them.
+					// A public mock (`fulfillersHaveLevels` is false) builds that function’s places with the `@Sendable` builder in
+					// every round, as in SafeDI 2.4.6, so its plain builder takes no level for them. Item 132 of the 2.4.8 list gives
+					// both this rule for libraries (see `TypeBodies.bind`).
 					let kinds: [PlaceEdge] = if fulfillersHaveLevels, inSendableFunction, !property.propertyType.isSendable {
 						[.declaration(inSendableFunction: true), .declarationInPlainCopyOfCycleFunction]
 					} else {

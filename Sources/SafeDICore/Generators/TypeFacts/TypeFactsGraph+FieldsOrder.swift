@@ -82,7 +82,18 @@ extension TypeFactsGraph {
 		).rows : BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in }
 		// A hole inside a fill is a place too, whose siblings in the fill's tree start before it.
 		let worldHoldsHoles = holesArePlaces && nodes.contains { $0.key.leaf == .hole }
-		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties, forMockGeneration: forMockGeneration) : [:])
+		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, forMockGeneration: forMockGeneration, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [:])
+
+		let waitsByType = worldHoldsHoles && !forMockGeneration ? waitsByTypeOfScopesLeadingToPlaces(
+			of: graph,
+			builtTypes: builtTypes,
+			nodeProperties: nodeProperties,
+			childProperties: childProperties,
+			carrierEdges: carrierEdges,
+			followsEdge: followsEdge,
+			siblingOrderReceives: siblingOrderReceives,
+			facts: propertyFactsOfNodes,
+		) : [:]
 
 		// The order each scope builds its children in, and the loops of builders among them.
 		var positions = [Int32](repeating: -1, count: graph.edgeCount)
@@ -104,7 +115,7 @@ extension TypeFactsGraph {
 			let children = childEdges.map { edge in
 				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
-			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes, waits: waitsByType[TypeInTree(tree: nodes[index].key.tree, type: builtTypes[index])] ?? [:])
 			if let observer, !forMockGeneration, hasRoot {
 				observer(TypeFactsBuildOrderObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
@@ -185,6 +196,66 @@ extension TypeFactsGraph {
 			inlinePositions[edge] = positions[edge]
 		}
 		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+	}
+
+	/// For each type of a library's tree that a place or a way to one stands in and that several declarations build, the
+	/// siblings each of its properties waits on at any of them. The library's code builds such a type in one order wherever it
+	/// stands, but a declaration further around a cycle may not show what a property reads: what fills a place of another
+	/// library is entered again there and reads nothing of the scope. So every declaration orders its children by what the
+	/// type's declarations read together, and by what each child's type reads at its first declaration.
+	private static func waitsByTypeOfScopesLeadingToPlaces(
+		of graph: OrderedGraph<TypeFactsDeclaration>,
+		builtTypes: [Int32],
+		nodeProperties: [Int32],
+		childProperties: [(instance: Int32, aliasFulfilling: Int32)],
+		carrierEdges: [Int: SiblingOrder.Start],
+		followsEdge: (Int) -> Bool,
+		siblingOrderReceives: TypeFactsReceives,
+		facts: TypeFactsPropertyFacts,
+	) -> [TypeInTree: [Int32: Set<Int32>]] {
+		var nodesByType = [TypeInTree: [Int]]()
+		for index in graph.nodes.indices where graph.nodes[index].key.leaf == .none && graph.edgeIndices(from: index).contains(where: { followsEdge($0) && carrierEdges[$0] != nil }) {
+			nodesByType[TypeInTree(tree: graph.nodes[index].key.tree, type: builtTypes[index]), default: []].append(index)
+		}
+		var firstNodeByType = [TypeInTree: Int32]()
+		for index in graph.nodes.indices where graph.nodes[index].key.leaf == .none {
+			let type = TypeInTree(tree: graph.nodes[index].key.tree, type: builtTypes[index])
+			if firstNodeByType[type] == nil {
+				firstNodeByType[type] = Int32(index)
+			}
+		}
+		return nodesByType.compactMapValues { nodes in
+			var waits = [Int32: Set<Int32>]()
+			for (position, node) in nodes.enumerated() {
+				let children = graph.edgeIndices(from: node).filter(followsEdge).map { edge in
+					SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
+				}
+				var dependencies = SiblingOrder.siblingGraph(of: children, receives: siblingOrderReceives, facts: facts).dependencies
+				// The children's types are the same at each of the declarations, so one asks for all.
+				if position == 0 {
+					let childrenAtFirstDeclaration = children.map { child in
+						guard graph.nodes[Int(child.node)].key.leaf == .none else { return child }
+						var childAtFirstDeclaration = child
+						childAtFirstDeclaration.node = firstNodeByType[TypeInTree(tree: graph.nodes[Int(child.node)].key.tree, type: builtTypes[Int(child.node)])] ?? child.node
+						return childAtFirstDeclaration
+					}
+					for (index, siblings) in SiblingOrder.siblingGraph(of: childrenAtFirstDeclaration, receives: siblingOrderReceives, facts: facts).dependencies.enumerated() {
+						dependencies[index].formUnion(siblings)
+					}
+				}
+				GenerationWork.record(children.count + dependencies.lazy.map(\.count).reduce(0, +), by: .orderingSiblings)
+				for (child, siblings) in zip(children, dependencies) where !siblings.isEmpty {
+					waits[child.property, default: []].formUnion(siblings.lazy.map { children[$0].property })
+				}
+			}
+			return waits.isEmpty ? nil : waits
+		}
+	}
+
+	/// A type as one tree builds it.
+	private struct TypeInTree: Hashable {
+		let tree: Int32
+		let type: Int32
 	}
 
 	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.

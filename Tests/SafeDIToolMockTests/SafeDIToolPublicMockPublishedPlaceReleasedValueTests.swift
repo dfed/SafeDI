@@ -269,17 +269,18 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	}
 
 	/// A child of the mocked type holds a place of both builders, and a loop that a thread-safe builder closes builds the child
-	/// again. The plain builder’s value reaches the child the mock makes itself, and no later round. The thread-safe builder’s
-	/// reaches every round, but for the first where the plain one is set too.
+	/// again. The mock reads the thread-safe builder in every round, as SafeDI 2.4.6’s does, so the plain one’s value reaches
+	/// none. A running app of these types reads the plain one in the first round; making a mock do so is item 132 of the list
+	/// of work after SafeDI 2.4.7.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_readsPlainBuilderInFirstRoundAlone_whenChildOfMockedTypeInItsLoopHoldsPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_readsThreadSafeBuilderAlone_whenChildOfMockedTypeInItsLoopHoldsPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectPrint(
 			of: .publishedPlaceOfBothBuildersInChildOfMockedType,
 			order: order,
 			printed: #"""
 			Garden.mock, gnome 1 in a plain builder: Garden 1
-			  bench: Bench 2 seats=2
+			  bench: Bench 2 gnome=nil seats=2
 			    annexBuilder(): Shed 3 shelves=3
 			      garden: Garden 4
 			        bench: Bench 5 gnome=nil seats=2
@@ -301,28 +302,27 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			            shedBuilder(): Shed 21 shelves=3
 			              garden: Garden 22
 			                bench: Bench 23 gnome=nil seats=2
-			    gnome: Statue 24 height=1
-			  shedBuilder(): Shed 25 shelves=3
-			    garden: Garden 26
-			      bench: Bench 27 gnome=nil seats=2
-			        annexBuilder(): Shed 28 shelves=3
-			          garden: Garden 29
-			            bench: Bench 30 gnome=nil seats=2
-			              annexBuilder(): Shed 31 shelves=3
-			                garden: Garden 32
-			                  bench: Bench 33 gnome=nil seats=2
-			            shedBuilder(): Shed 34 shelves=3
-			              garden: Garden 35
-			                bench: Bench 36 gnome=nil seats=2
-			      shedBuilder(): Shed 37 shelves=3
-			        garden: Garden 38
-			          bench: Bench 39 gnome=nil seats=2
-			            annexBuilder(): Shed 40 shelves=3
-			              garden: Garden 41
-			                bench: Bench 42 gnome=nil seats=2
-			          shedBuilder(): Shed 43 shelves=3
-			            garden: Garden 44
-			              bench: Bench 45 gnome=nil seats=2
+			  shedBuilder(): Shed 24 shelves=3
+			    garden: Garden 25
+			      bench: Bench 26 gnome=nil seats=2
+			        annexBuilder(): Shed 27 shelves=3
+			          garden: Garden 28
+			            bench: Bench 29 gnome=nil seats=2
+			              annexBuilder(): Shed 30 shelves=3
+			                garden: Garden 31
+			                  bench: Bench 32 gnome=nil seats=2
+			            shedBuilder(): Shed 33 shelves=3
+			              garden: Garden 34
+			                bench: Bench 35 gnome=nil seats=2
+			      shedBuilder(): Shed 36 shelves=3
+			        garden: Garden 37
+			          bench: Bench 38 gnome=nil seats=2
+			            annexBuilder(): Shed 39 shelves=3
+			              garden: Garden 40
+			                bench: Bench 41 gnome=nil seats=2
+			          shedBuilder(): Shed 42 shelves=3
+			            garden: Garden 43
+			              bench: Bench 44 gnome=nil seats=2
 			Garden.mock, gnome 2 in a thread-safe builder: Garden 1
 			  bench: Bench 2 seats=2
 			    annexBuilder(): Shed 3 shelves=3
@@ -412,7 +412,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			              garden: Garden 28
 			                bench: Bench 29 seats=2
 			                  gnome: Statue 30 height=2
-			    gnome: Statue 31 height=1
+			    gnome: Statue 31 height=2
 			  shedBuilder(): Shed 32 shelves=3
 			    garden: Garden 33
 			      bench: Bench 34 seats=2
@@ -505,21 +505,20 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	}
 
 	/// The mocked type is in a thread-safe loop itself, and the place is beneath a child it opens with a plain builder. The
-	/// code that builds a round decides which builder fills it. Plain code builds the first, and reads the plain builder, or
-	/// the thread-safe one where a test sets that alone. Later rounds stand in a thread-safe function, which can't call the
-	/// plain builder. A running app whose types fill both places gives the same values in both property orders. SafeDI
-	/// 2.4.6's mock never read the plain builder here, which lost what a test set.
+	/// mock never reads the plain builder there, as SafeDI 2.4.6’s doesn’t, so what a test sets in it alone reaches no round. A
+	/// running app of these types reads it in the first round; making a mock do so is item 132 of the list of work after
+	/// SafeDI 2.4.7.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_fillsEachRoundWithBuilderItsCodeReads_whenMockedTypeIsInThreadSafeLoopWithItsChild(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_readsThreadSafeBuilderAlone_whenMockedTypeIsInThreadSafeLoopWithItsChild(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectPrint(
 			of: .publishedPlaceBeneathChildOfMockedTypeInThreadSafeLoop,
 			order: order,
 			printed: """
 			neither: nil, then nil, nil, nil
-			plain alone: plain, then nil, nil, nil
+			plain alone: nil, then nil, nil, nil
 			thread-safe alone: thread-safe, then thread-safe, thread-safe, thread-safe
-			both: plain, then thread-safe, thread-safe, thread-safe
+			both: thread-safe, then thread-safe, thread-safe, thread-safe
 			""",
 		)
 	}
@@ -931,15 +930,17 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	}
 
 	/// The mocked type stands in its loop itself, which a plain way and a thread-safe one lead around. The plain builder fills
-	/// the places of the first round alone, those of the mocked type and of the child it makes.
+	/// the mocked type’s own place alone, and the thread-safe one every other, as with SafeDI 2.4.6. A running app of these
+	/// types reads the plain one for the first child too; making a mock do so is item 132 of the list of work after SafeDI
+	/// 2.4.7.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_readsPlainBuilderInFirstRoundAlone_whenMockedTypeIsInLoopWithPlainAndThreadSafeWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_readsPlainBuilderAtItsOwnPlaceAlone_whenMockedTypeIsInLoopWithPlainAndThreadSafeWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectPrint(
 			of: .publishedPlaceInPlainAndThreadSafeWayAroundMockedType,
 			order: order,
 			printed: """
-			desks: plain plain thread-safe thread-safe thread-safe thread-safe
+			desks: plain thread-safe thread-safe thread-safe thread-safe thread-safe
 			twins: plain thread-safe thread-safe thread-safe
 			""",
 		)

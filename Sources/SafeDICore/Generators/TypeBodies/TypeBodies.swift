@@ -827,8 +827,8 @@ struct TypeBodies: Sendable {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
 		var startingLast = library.propertiesStartingLast[type] ?? [:]
-		while true {
-			let children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		/// The properties that start last though a child before them hands their label on.
+		func propertiesHandedTooEarly(among children: [TypeFactsModuleDeclarations.Child]) -> Set<Property> {
 			var labelsHandedBefore = Set<String>()
 			var handedTooEarly = Set<Property>()
 			for child in children {
@@ -838,14 +838,21 @@ struct TypeBodies: Sendable {
 				}
 				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])
 			}
-			guard !handedTooEarly.isEmpty else { return children }
-			// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
-			// many as `startingLast` holds.
+			return handedTooEarly
+		}
+		var children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		var handedTooEarly = propertiesHandedTooEarly(among: children)
+		// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
+		// many as `startingLast` holds.
+		while !handedTooEarly.isEmpty {
 			for property in handedTooEarly {
 				startingLast[property] = nil
 			}
 			GenerationWork.record(children.count, by: .bindingTypeBodies)
+			children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+			handedTooEarly = propertiesHandedTooEarly(among: children)
 		}
+		return children
 	}
 
 	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
@@ -943,10 +950,11 @@ struct TypeBodies: Sendable {
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
 				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
 				body.items.append(item)
-				// A mock calls one function for a type of a loop from outside the loop and around it, so what that function calls
-				// counts by its type. The mocked type's own body builds the first round alone.
+				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike. In a
+				// library type's initializer a plain way reads the plain builder (`SeamDeclarationGraph`'s edges for the plain copy
+				// of a loop's function). Item 132 of the 2.4.8 list gives mocks that rule too.
 				let isInLoopWithSendableWay = declarations.forMockGeneration
-					? !body.isRoot && waysToPlaces?.isInLoopWithSendableWay(typeBuiltBy: declaration, making: child.declaration) == true
+					? waysToPlaces?.isInLoopWithSendableWay(child.declaration) == true
 					: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay, isInLoop: waysToPlaces?.isInLoop(typeBuiltBy: declaration, making: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
@@ -2574,7 +2582,7 @@ struct TypeBodies: Sendable {
 	/// Whether each type that reads `row` instantiates its value only if available, where nothing in the module builds it, or
 	/// stands beneath a type that does.
 	func isUnprovided(_ row: TypeBody.Row) -> Bool {
-		values[Int(row.value)].passesUnprovided || !row.readers.contains(.receiving)
+		values[Int(row.value)].passesUnprovided || row.isDeclaredOnlyIfAvailable
 	}
 
 	/// A property as the calls on one loop of types tell it apart from the others that build its type: a constant and both lazy

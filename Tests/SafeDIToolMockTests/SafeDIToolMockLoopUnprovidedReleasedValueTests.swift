@@ -260,6 +260,37 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Nothing in the module builds the `Lamp` that `Screen` requires, so `mock()` takes it, beside the override that `Vault`
+	/// reads. `Door` builds `Screen` again in a thread-safe builder.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsItsOwnParameterToLaterRounds_whenAnotherTypeInstantiatesTheValueOnlyIfAvailable(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "lamp", "Lamp"),
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+					("@Instantiated", "vault", "Vault"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated", "screenBuilder", "SendableInstantiator<Screen>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			passing: "lamp: Lamp(\"passed\"), ",
+			overriding: "lamp_Lamp",
+			reversesProperties: reversesProperties,
+			running: """
+			let second = screen.doorBuilder.instantiate().screenBuilder.instantiate()
+			let third = second.doorBuilder.instantiate().screenBuilder.instantiate()
+			print([screen.lamp, screen.vault.lamp, second.lamp, second.vault.lamp, third.lamp, third.vault.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["passed", "set", "passed", "nil", "passed", "nil"]"#,
+		)
+	}
+
 	/// `Notes`, an app’s root, says what the erased `Lamp` is made of, so the mock makes one for `Screen`’s `Desk`, which requires
 	/// it. `Vault` names nothing that fulfills its own, so it and the `Peek` it builds have none, as in the app.
 	@Test(arguments: [false, true], [("Peek", false), ("Peek", true), ("SendableInstantiator<Peek>", false), ("SendableInstantiator<Peek>", true)])
@@ -557,10 +588,10 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		}
 	}
 
-	/// Generates the code of `types`, whose first one is mocked, and of `declarations`, compiles it with a `main.swift` that sets
-	/// `override` in `screen`, if any, and goes on with `program`, runs it, and expects it to print `expected`.
+	/// Generates the code of `types`, whose first one is mocked, and of `declarations`, compiles it with a `main.swift` that hands
+	/// `mock()` `arguments`, sets `override` in `screen`, if any, and goes on with `program`, runs it, and expects it to print `expected`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], besides declarations: String = "", overriding override: String? = "lamp", reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], besides declarations: String = "", passing arguments: String = "", overriding override: String? = "lamp", reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let fixtureFiles = ["Types.swift": """
 		import SafeDI
 		public final class Lamp: Sendable {
@@ -574,7 +605,7 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation)),
 			running: """
-			let screen = Screen.mock(\(override.map { "safeDIOverrides: .init(\($0): Lamp(\"set\"))" } ?? ""))
+			let screen = Screen.mock(\(arguments)\(override.map { "safeDIOverrides: .init(\($0): Lamp(\"set\"))" } ?? ""))
 			\(program)
 			""",
 			filesToDelete: &filesToDelete,
