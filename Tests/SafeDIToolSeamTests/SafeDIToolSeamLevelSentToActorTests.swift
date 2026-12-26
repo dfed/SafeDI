@@ -516,6 +516,34 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhosePinReadsLedger(ledger), reversed: reversed)
 	}
 
+	/// The app’s `Seal` fills the place that `TitledRow` leaves open, a class that fills the place of the actor `List`. `Home`’s
+	/// member takes `Home`’s clock, which isn’t `Sendable`, whether or not the app’s type reads it.
+	@Test(arguments: PlaceBeneathActor.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatTheAppPutsBeneathActor_whenTypeThatFillsTheActorsPlaceLeavesOneOpen(place: PlaceBeneathActor, reversed: Bool) async throws {
+		for swiftLanguageMode in ["5", "6"] {
+			try await expectSameValuesAsInOneModule(Self.appWhoseSealStandsBeneathActor(place, sharedWithActor: nil, swiftLanguageMode: swiftLanguageMode), reversed: reversed)
+		}
+	}
+
+	/// Swift 5 doesn’t check what an actor shares, so the `Seal` reads the same clock as the rest of the app, as in one module.
+	@Test(arguments: PlaceBeneathActor.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheSharedClockToWhatStandsBeneathActor_whenSwift5CompilesTheApp(place: PlaceBeneathActor, reversed: Bool) async throws {
+		for clock in ClockKeeper.allCases {
+			try await expectSameValuesAsInOneModule(Self.appWhoseSealStandsBeneathActor(place, sharedWithActor: clock, swiftLanguageMode: "5"), reversed: reversed)
+		}
+	}
+
+	/// The actor would share the clock with the library or with the app, which goes on using it.
+	@Test(arguments: PlaceBeneathActor.all, ClockKeeper.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenWhatStandsBeneathActorReadsClockThatIsNotSendable(place: PlaceBeneathActor, clock: ClockKeeper) async throws {
+		for reversed in [false, true] {
+			try await expectSwiftRefusesApp(Self.appWhoseSealStandsBeneathActor(place, sharedWithActor: clock, swiftLanguageMode: "6"), reversed: reversed)
+		}
+	}
+
 	/// An actor that a library builds, which isn’t a library type itself, builds itself again and keeps the level for that.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2277,6 +2305,118 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 			openedValues: "Root()",
+		)
+	}
+
+	/// The place that `TitledRow` leaves open for the app, beneath the actor `List`.
+	struct PlaceBeneathActor: CustomTestStringConvertible {
+		let isOnlyIfAvailable: Bool
+		/// Whether a class of `Home`’s module, `Panel`, holds the `List` and fills the place of a third library, `Frame`.
+		let isInsideFillOfFrame: Bool
+		/// Whether `TitledRow` holds a builder of the next `List`.
+		let isInLoop: Bool
+
+		static let all = [
+			PlaceBeneathActor(isOnlyIfAvailable: true, isInsideFillOfFrame: false, isInLoop: false),
+			PlaceBeneathActor(isOnlyIfAvailable: true, isInsideFillOfFrame: false, isInLoop: true),
+			PlaceBeneathActor(isOnlyIfAvailable: true, isInsideFillOfFrame: true, isInLoop: false),
+			PlaceBeneathActor(isOnlyIfAvailable: false, isInsideFillOfFrame: false, isInLoop: false),
+		]
+
+		var testDescription: String {
+			"\(isOnlyIfAvailable ? "only if available" : "required")\(isInsideFillOfFrame ? " inside a fill" : "")\(isInLoop ? " in a loop" : "")"
+		}
+	}
+
+	/// Who keeps the clock that the app’s type beneath the actor reads.
+	enum ClockKeeper: CaseIterable {
+		case library
+		case app
+	}
+
+	/// Two libraries, or three, and an app: the actor `List` leaves its row open, `Home`’s module fills it with `TitledRow`, a
+	/// class that leaves a badge open, and the app fills that with `Seal`, which reads the clock that `clock` keeps, if any.
+	private static func appWhoseSealStandsBeneathActor(_ place: PlaceBeneathActor, sharedWithActor clock: ClockKeeper?, swiftLanguageMode: String) -> LibraryOwnTreeApp {
+		let badge = place.isOnlyIfAvailable ? "(any Badge)?" : "any Badge"
+		let held = place.isInsideFillOfFrame ? (label: "frame", type: "Frame") : (label: "list", type: "List")
+		let importOfFrames = place.isInsideFillOfFrame ? "\nimport Frames" : ""
+		let seal = switch clock {
+		case .library: "public init(clock: Clock) { self.clock = clock }\n\t@Received public let clock: Clock"
+		case .app: "public init(watch: Watch) { self.watch = watch }\n\t@Received public let watch: Watch"
+		case nil: "public init() {}"
+		}
+		let frames = """
+		// module: Frames package: Shop
+		public protocol Content {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Frame: Instantiable {
+			public init(content: any Content) { self.content = content }
+			@Instantiated public let content: any Content
+		}
+
+		"""
+		let panel = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Content).self])
+		public final class Panel: Instantiable, Content {
+			public init(list: List) { self.list = list }
+			@Instantiated public let list: List
+		}
+
+		"""
+		return LibraryOwnTreeApp(
+			name: "place-beneath-actor",
+			text: """
+			// module: Lists package: Shop
+			public protocol Row {}
+			@Instantiable(generateDependencyTree: true)
+			public actor List: Instantiable {
+				public init(row: any Row) { self.row = row }
+				@Instantiated public let row: any Row
+			}
+			\(place.isInsideFillOfFrame ? frames : "")// module: Homes package: Shop
+			import Lists\(importOfFrames)
+			public protocol Badge {}
+			@Instantiable
+			public final class Clock: Instantiable {
+				public init() {}
+				public var ticks = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Row).self])
+			public final class TitledRow: Instantiable, Row {
+				public init(badge: \(badge)\(place.isInLoop ? ", listBuilder: Instantiator<List>" : "")) { self.badge = badge\(place.isInLoop ? "; self.listBuilder = listBuilder" : "") }
+				@Instantiated\(place.isOnlyIfAvailable ? "(onlyIfAvailable: true)" : "") public let badge: \(badge)\(place.isInLoop ? "\n\t@Instantiated public let listBuilder: Instantiator<List>" : "")
+			}
+			\(place.isInsideFillOfFrame ? panel : "")@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable {
+				public init(clock: Clock, \(held.label): \(held.type)) { self.clock = clock; self.\(held.label) = \(held.label) }
+				@Instantiated public let clock: Clock
+				@Instantiated public let \(held.label): \(held.type)
+			}
+			// module: App package: Shop
+			import Lists\(importOfFrames)
+			import Homes
+			@Instantiable
+			public final class Watch: Instantiable {
+				public init() {}
+				public var ticks = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Seal: Instantiable, Badge {
+				\(seal)
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(watch: Watch, home: Home) { self.watch = watch; self.home = home }
+				@Instantiated public let watch: Watch
+				@Instantiated public let home: Home
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+			swiftLanguageMode: swiftLanguageMode,
 		)
 	}
 
