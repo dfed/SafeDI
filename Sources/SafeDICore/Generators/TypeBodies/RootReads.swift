@@ -375,7 +375,7 @@ struct RootReads {
 		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
 		let value = values[Int(held.value)]
-		return (value.passesUnprovided || !held.readers.contains(.receiving)) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
+		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
 	}
 
 	/// Whether a `@Sendable` function gets `value`, which nothing provides, where `answer` finds it in the function `caller`:
@@ -560,7 +560,7 @@ struct RootReads {
 				let value = Int(rows[row].rootValue)
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
-				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.nameHandedOn(of: property)
+				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.name(of: property)
 				rowSteps += body.reads(ofRow: row - function.firstRow).count
 				let itemStoodInFor = Self.item(of: body, bindingAgain: property, named: name, readThroughRow: row - function.firstRow)
 				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
