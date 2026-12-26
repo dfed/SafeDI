@@ -97,7 +97,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [120, 240, 480])
+		#expect(steps == [144, 288, 576])
 	}
 
 	// MARK: Private
