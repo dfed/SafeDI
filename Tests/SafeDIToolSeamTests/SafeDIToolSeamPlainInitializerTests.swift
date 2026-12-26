@@ -945,6 +945,154 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		}
 	}
 
+	/// A person hands `House` a plain builder and a `@Sendable` one for one place. `Room` and `Hall` build each other, and the
+	/// cycle closes behind `Room`’s `SendableInstantiator`, which makes `Hall`’s function `@Sendable`, also where `House`
+	/// builds a `Hall` through a plain `Instantiator` of its own. What that one builds before the cycle closes comes from the
+	/// plain builder, whichever property `House` declares first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func handWrittenCall_buildsPlacesOutsideTheCycleWithThePlainBuilder_whenACycleClosesBehindASendableBuilder(hallFirst: Bool) async throws {
+		let entries = ["@Instantiated let entryRoom: Room", "@Instantiated let entryHallBuilder: Instantiator<Hall>"]
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: Self.configuration.merging(["Feature.swift": [
+			"public protocol Shading {}",
+			"""
+			public struct Shade: Shading {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    public let name: String
+			}
+			""",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated let shade: any Shading"]),
+			seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let lampBuilder: Instantiator<Lamp>", "@Instantiated let hallBuilder: SendableInstantiator<Hall>"]),
+			seamFixtureType(named: "Hall", isFinalClass: true, declarations: ["@Instantiated let roomBuilder: Instantiator<Room>"]),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: hallFirst ? entries.reversed() : entries),
+		].joined(separator: "\n\n")]) { first, _ in first })]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let house = #"House(shadingBuilder: { Shade(name: "plain") }, shadingSendableBuilder: { Shade(name: "sendable") })"#
+
+		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [
+			DifferentialValueProbe(name: "room", expression: "\(house).entryRoom.lampBuilder.instantiate().shade"),
+			DifferentialValueProbe(name: "room’s hall", expression: "\(house).entryRoom.hallBuilder.instantiate().roomBuilder.instantiate().lampBuilder.instantiate().shade"),
+			DifferentialValueProbe(name: "hall", expression: "\(house).entryHallBuilder.instantiate().roomBuilder.instantiate().lampBuilder.instantiate().shade"),
+			DifferentialValueProbe(name: "hall, entered again", expression: "\(house).entryHallBuilder.instantiate().roomBuilder.instantiate().hallBuilder.instantiate().roomBuilder.instantiate().lampBuilder.instantiate().shade"),
+		], filesToDelete: &filesToDelete)
+
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe room
+		Shade
+		  name: String "plain"
+		probe room’s hall
+		Shade
+		  name: String "sendable"
+		probe hall
+		Shade
+		  name: String "plain"
+		probe hall, entered again
+		Shade
+		  name: String "sendable"
+
+		""")
+	}
+
+	/// The same where the type that closes the cycle holds the place itself, two lazy properties beneath the room `House` builds.
+	/// Their functions aren’t `@Sendable`, so they build the lamp with the plain builder, although the cycle has a `Sendable` way.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func handWrittenCall_buildsPlacesWithThePlainBuilder_whenLazyPropertiesLeadToTheTypeThatClosesTheCycle(hallFirst: Bool) async throws {
+		let entries = ["@Instantiated let entryRoom: Room", "@Instantiated let entryHallBuilder: Instantiator<Hall>"]
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: Self.configuration.merging(["Feature.swift": [
+			"public protocol Shading {}",
+			"""
+			public struct Shade: Shading {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    public let name: String
+			}
+			""",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated let shade: any Shading"]),
+			seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let landing: LazilyInstantiated<Landing>"]),
+			seamFixtureType(named: "Landing", isFinalClass: true, declarations: ["@Instantiated let hall: LazilyInstantiated<Hall>"]),
+			seamFixtureType(named: "Hall", isFinalClass: true, declarations: ["@Instantiated let lampBuilder: Instantiator<Lamp>", "@Instantiated let roomBuilder: SendableInstantiator<Room>"]),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: hallFirst ? entries.reversed() : entries),
+		].joined(separator: "\n\n")]) { first, _ in first })]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let house = #"House(shadingBuilder: { Shade(name: "plain") }, shadingSendableBuilder: { Shade(name: "sendable") })"#
+
+		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [
+			DifferentialValueProbe(name: "room", expression: "\(house).entryRoom.landing.instance.hall.instance.lampBuilder.instantiate().shade"),
+			DifferentialValueProbe(name: "room, entered again", expression: "\(house).entryRoom.landing.instance.hall.instance.roomBuilder.instantiate().landing.instance.hall.instance.lampBuilder.instantiate().shade"),
+			DifferentialValueProbe(name: "hall", expression: "\(house).entryHallBuilder.instantiate().lampBuilder.instantiate().shade"),
+			DifferentialValueProbe(name: "hall, entered again", expression: "\(house).entryHallBuilder.instantiate().roomBuilder.instantiate().landing.instance.hall.instance.lampBuilder.instantiate().shade"),
+		], filesToDelete: &filesToDelete)
+
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe room
+		Shade
+		  name: String "plain"
+		probe room, entered again
+		Shade
+		  name: String "sendable"
+		probe hall
+		Shade
+		  name: String "plain"
+		probe hall, entered again
+		Shade
+		  name: String "sendable"
+
+		""")
+	}
+
+	/// Every function on the way from this `House` to the place is one the cycle makes `@Sendable`, so `House` takes the
+	/// `@Sendable` builder alone, as in SafeDI 2.4.6, and every place takes that one. A plain builder too would be a parameter
+	/// that code written against 2.4.6 doesn’t pass.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func handWrittenCall_passesTheSendableBuilderAlone_whenTheCycleMakesTheOnlyFunctionThatLeadsToThePlaceSendable() async throws {
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: Self.configuration.merging(["Feature.swift": [
+			"public protocol Shading {}",
+			"""
+			public struct Shade: Shading {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    public let name: String
+			}
+			""",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated let shade: any Shading"]),
+			seamFixtureType(named: "Hall", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let roomBuilder: SendableInstantiator<Room>"]),
+			seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let hall: LazilyInstantiated<Hall>"]),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let entryRoom: Room"]),
+		].joined(separator: "\n\n")]) { first, _ in first })]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let house = #"House(shadingSendableBuilder: { Shade(name: "sendable") })"#
+
+		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [
+			DifferentialValueProbe(name: "room", expression: "\(house).entryRoom.hall.instance.lamp.shade"),
+			DifferentialValueProbe(name: "room, entered again", expression: "\(house).entryRoom.hall.instance.roomBuilder.instantiate().hall.instance.lamp.shade"),
+		], filesToDelete: &filesToDelete)
+
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe room
+		Shade
+		  name: String "sendable"
+		probe room, entered again
+		Shade
+		  name: String "sendable"
+
+		""")
+	}
+
 	// MARK: The code the tool emits
 
 	/// `User`, an `@Instantiable` type a root can build.

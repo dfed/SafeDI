@@ -2071,7 +2071,10 @@ struct TypeBodies: Sendable {
 					defer { swap(&bodies[index].reads, &caller.reads) }
 					return make(&caller)
 				}
-				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
+				// Around a loop with a `Sendable` way, the `Sendable` family hands the plain levels too, but of the `Sendable` builder. So a
+				// function of a library's type that isn't `@Sendable` itself reads the plain family, and builds with the plain builder. A
+				// mock's loop reads the `Sendable` builder from its second round on.
+				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay && (forMockGeneration || caller.isSendable || level.isReturnedByClosure)
 				let isMockRoot = forMockGeneration && bodies[index].isRoot
 				// Where the mock's plain builders have no member for the item, all its places read the `Sendable` ones.
 				let hasPlainMember = (isMockRoot || forMockGeneration && !made.isInLoop) && hasPlainMember(for: item, leadingTo: level, in: bodies[index])

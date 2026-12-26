@@ -756,6 +756,15 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier_Leaf<__safeDI_Built> {
+		        public let aBuilder: (SendableInstantiator<Leaf>, SendableInstantiator<Leaf>?) -> __safeDI_EngineCarrier_A<__safeDI_Built>
+
+		        public init(aBuilder: @escaping (SendableInstantiator<Leaf>, SendableInstantiator<Leaf>?) -> __safeDI_EngineCarrier_A<__safeDI_Built>) {
+		            self.aBuilder = aBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_EngineCarrier_A<__safeDI_Built> {
 		        public let engine: (SendableInstantiator<Leaf>?, Instantiator<Reader>) -> __safeDI_Built
 		        public let b: (SendableInstantiator<Leaf>?, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>
@@ -776,21 +785,14 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		    nonisolated public final class __safeDI_EngineCarrier_Leaf<__safeDI_Built> {
-		        public let aBuilder: (SendableInstantiator<Leaf>, SendableInstantiator<Leaf>?) -> __safeDI_EngineCarrier_A<__safeDI_Built>
-
-		        public init(aBuilder: @escaping (SendableInstantiator<Leaf>, SendableInstantiator<Leaf>?) -> __safeDI_EngineCarrier_A<__safeDI_Built>) {
-		            self.aBuilder = aBuilder
-		        }
-		    }
-
-		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_EngineSendableCarrier<__safeDI_Built>: Sendable {
 		        public let midBuilder_Sendable: __safeDI_EngineSendableCarrier_Mid<__safeDI_Built>
+		        public let twin: @Sendable () -> __safeDI_EngineCarrier_Leaf<__safeDI_Built>
 		        public let twin_Sendable: __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>
 
-		        public init(midBuilder_Sendable: __safeDI_EngineSendableCarrier_Mid<__safeDI_Built>, twin_Sendable: __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>) {
+		        public init(midBuilder_Sendable: __safeDI_EngineSendableCarrier_Mid<__safeDI_Built>, twin: @escaping @Sendable () -> __safeDI_EngineCarrier_Leaf<__safeDI_Built>, twin_Sendable: __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>) {
 		            self.midBuilder_Sendable = midBuilder_Sendable
+		            self.twin = twin
 		            self.twin_Sendable = twin_Sendable
 		        }
 		    }
@@ -871,7 +873,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_make_twin() -> SendableInstantiator<Leaf> {
 		            SendableInstantiator<Leaf> {
-		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin_Sendable.aBuilder_Sendable().b_Sendable().leaf(), up_above: __safeDI_engineSendableBuilder.twin_Sendable)
+		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin(), up_above: __safeDI_engineSendableBuilder.twin_Sendable)
 		            }
 		        }
 		        let twin = __safeDI_make_twin()
@@ -910,7 +912,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		}
 
 		extension Root {
-		    public enum __safeDI_Root_A22491DFF48051ED {}
+		    public enum __safeDI_Root_5BA7BDC434C5D427 {}
 		}
 		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Root+SafeDI.swift"] ?? "")")
 	}
