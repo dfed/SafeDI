@@ -45,7 +45,7 @@ extension TypeFactsGraph {
 		edgeIsFill: [Bool],
 		carrierEdges knownCarrierEdges: [Int: SiblingOrder.Start]? = nil,
 		forMockGeneration: Bool,
-		seeds: [Seed]?,
+		hasRoot: Bool,
 		readsEveryRoot: Bool = false,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
@@ -64,7 +64,7 @@ extension TypeFactsGraph {
 		// The shared graph holds no place, and may hold no node. A module's declarations are read by the bodies of apps and
 		// of libraries, so a hole is no place there and the library's bodies ask for an order of their own
 		// (`TypeFactsModuleDeclarations.children(of:startingAfterSiblings:)`).
-		let holesArePlaces = if !readsEveryRoot, seeds == nil, let rootInstantiable = nodes.first?.scope.instantiable {
+		let holesArePlaces = if !readsEveryRoot, hasRoot, let rootInstantiable = nodes.first?.scope.instantiable {
 			rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
 		} else {
 			false
@@ -105,7 +105,7 @@ extension TypeFactsGraph {
 				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
-			if let observer, !forMockGeneration, seeds == nil {
+			if let observer, !forMockGeneration, hasRoot {
 				observer(TypeFactsBuildOrderObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
 					order: labels(of: childEdges, in: order, of: graph),

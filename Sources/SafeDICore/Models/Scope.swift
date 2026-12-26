@@ -201,7 +201,7 @@ final class Scope: Hashable {
 
 	/// The properties a scope of `instantiable` creates: those its type instantiates, is forwarded, or declares as an alias,
 	/// each with the by-value form of a lazily instantiated one. A scope's own (`createdProperties`), and a record's, which
-	/// a mock root's cycle validation reads (`DependencyTreeGenerator.closingReceive(of:declaredBy:)`), are this.
+	/// a mock root's cycle validation reads (`DependencyTreeGenerator.closesByReceiving(of:declaredBy:)`), are this.
 	static func createdProperties(of instantiable: Instantiable) -> Set<Property> {
 		Set(
 			instantiable

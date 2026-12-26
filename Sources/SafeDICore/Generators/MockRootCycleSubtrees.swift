@@ -24,7 +24,7 @@
 /// mock root of the map, whose trees build one record for each shared type.
 ///
 /// A dependency closes a cycle only on an entry of the stack of properties it is built beneath, an entry of its label: so
-/// the fold keeps the labels of the subtree's dependencies that might close one (`DependencyTreeGenerator.closingReceive`,
+/// the fold keeps the labels of the subtree's dependencies that might close one (`DependencyTreeGenerator.closesByReceiving`,
 /// or a constant instantiation) and of every entry inside it. Where none of them is on the stack above a subtree, every
 /// cycle the walk finds in the subtree closes on an entry inside it, and the walk takes the same steps in it beneath every
 /// stack, so what it finds there is decided once per map (`firstErrorInside`, which `DependencyTreeGenerator`'s
@@ -318,7 +318,7 @@ struct MockRootCycleSubtrees: Sendable {
 			let instantiable = record.instantiable
 			for dependency in instantiable.dependencies where !dependency.isForwarded && dependency.canCloseDependencyCycle {
 				let property = (dependency.source.fulfillingProperty ?? dependency.property).asValidatedForDependencyCycles
-				guard DependencyTreeGenerator.closingReceive(of: dependency, declaredBy: instantiable) != nil || property.propertyType.isConstant else { continue }
+				guard DependencyTreeGenerator.closesByReceiving(of: dependency, declaredBy: instantiable) || property.propertyType.isConstant else { continue }
 				ownLabels.append(property.label)
 				if !ScopeGenerator.isBuilder(property) {
 					ownErrorLabels.append(property.label)

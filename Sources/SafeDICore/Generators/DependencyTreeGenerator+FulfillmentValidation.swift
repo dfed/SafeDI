@@ -259,7 +259,7 @@ extension DependencyTreeGenerator {
 			let nodes = walk.graph.nodes
 			guard walk.cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count, declaration: { nodes[$0] }).twins.contains(where: { $0 >= 0 }) else { continue }
 			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), hasRoot: true, recordFacts: &recordFacts)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
 			}
@@ -1189,7 +1189,7 @@ extension DependencyTreeGenerator {
 						declaredProperty: requiredReceivedProperty.aliasProperty ?? requiredReceivedProperty.property,
 						declarationLocation: requiredReceivedProperty.declarationLocation,
 						directParent: walks[walkIndex].directParent,
-						closingReceive: CycleClosingReceive(),
+						closesByReceive: true,
 						lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
 							closingCycleWith: requiredReceivedProperty.property,
 							validatedPropertiesInCycle: propertiesInCycle,
@@ -2589,7 +2589,7 @@ extension DependencyTreeGenerator {
 							declaredProperty: dependency.property,
 							declarationLocation: dependency.declarationLocation,
 							directParent: walkedScope.instantiable.concreteInstantiable,
-							closingReceive: CycleClosingReceive(),
+							closesByReceive: true,
 							lazilyInstantiatedProperties: [],
 						)
 					}
@@ -3023,14 +3023,14 @@ extension DependencyTreeGenerator {
 				let propertyForDependency = declaredPropertyForDependency.asValidatedForDependencyCycles
 				// A stack entry matches only a property of its label, and nearly every dependency's label is on no entry.
 				guard childPropertyStack.contains(where: { $0.label == propertyForDependency.label }) else { continue }
-				let closingReceive = Self.closingReceive(of: dependency, in: scope)
+				let closesByReceive = Self.closesByReceiving(of: dependency, in: scope)
 				// `throwIfInvalidCycle` throws for an instantiation only when every property on the cycle, its own included, is
 				// constant, so an instantiation of an instantiator closes no cycle it could report.
-				guard closingReceive != nil || propertyForDependency.propertyType.isConstant, let cycleIndex = Self.indexOfEntryClosedOn(
+				guard closesByReceive || propertyForDependency.propertyType.isConstant, let cycleIndex = Self.indexOfEntryClosedOn(
 					by: declaredPropertyForDependency,
 					builtType: { Self.concreteTypeBuilt(for: $0, by: scope) },
 					receivedForms: [propertyForDependency],
-					closesByReceive: closingReceive != nil,
+					closesByReceive: closesByReceive,
 					propertyStack: childPropertyStack,
 					concreteTypeOfEntry: { childParentTypeStack[$0] },
 					nearestDeclaration: nearestDeclaration,
@@ -3041,17 +3041,17 @@ extension DependencyTreeGenerator {
 				// cycle-closing scope appears to raise the count wherever this does, so this raise is one of those
 				// `cleanSubtreeKeyLabels(of:)` lists as kept with no graph that needs it. A receive is accepted only of an
 				// instantiator still being built, which judges nothing; any other throws.
-				if closingReceive == nil {
+				if !closesByReceive {
 					memoBlockingEventCount += 1
 				}
 				let propertiesInCycle = [propertyForDependency] + childPropertyStack[0...cycleIndex]
 				try throwIfInvalidCycle(
 					propertiesInCycle: propertiesInCycle,
 					// A receive is reported as declared; an instantiation as the property it instantiates.
-					declaredProperty: closingReceive == nil ? declaredPropertyForDependency : dependency.property,
+					declaredProperty: closesByReceive ? dependency.property : declaredPropertyForDependency,
 					declarationLocation: dependency.declarationLocation,
 					directParent: scope.instantiable.concreteInstantiable,
-					closingReceive: closingReceive,
+					closesByReceive: closesByReceive,
 					lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
 						closingCycleWith: declaredPropertyForDependency,
 						validatedPropertiesInCycle: propertiesInCycle,

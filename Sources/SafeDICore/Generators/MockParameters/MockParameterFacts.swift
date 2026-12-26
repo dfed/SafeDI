@@ -49,7 +49,7 @@ struct MockParameterFacts {
 		let receiveColumns = TypeFactsGraph.receiveColumns(
 			of: walk,
 			forMockGeneration: true,
-			seeds: nil,
+			hasRoot: true,
 			mockRootPins: nil,
 			makesFillsAtEveryCall: false,
 			nodeProperties: nodeProperties,
@@ -62,7 +62,7 @@ struct MockParameterFacts {
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: true,
-			seeds: nil,
+			hasRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receiveColumns.childProperties,

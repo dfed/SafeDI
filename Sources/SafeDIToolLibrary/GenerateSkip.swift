@@ -118,7 +118,6 @@ enum GenerateSkip {
 			&& command.moduleTypesOutput == nil
 			&& command.combinedOutput == nil
 			&& command.dotFileOutput == nil
-			&& command.treeForcersOutput == nil
 	}
 
 	/// Where the record of the run whose manifest is at `manifestPath` goes: beside the manifest, as scan's cache is.

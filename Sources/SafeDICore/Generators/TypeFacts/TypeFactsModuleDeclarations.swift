@@ -47,7 +47,7 @@ struct TypeFactsModuleDeclarations {
 		let receives = TypeFactsGraph.receiveColumns(
 			of: walk,
 			forMockGeneration: forMockGeneration,
-			seeds: nil,
+			hasRoot: true,
 			mockRootPins: nil,
 			makesFillsAtEveryCall: true,
 			nodeProperties: nodeProperties,
@@ -60,7 +60,7 @@ struct TypeFactsModuleDeclarations {
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: forMockGeneration,
-			seeds: nil,
+			hasRoot: true,
 			readsEveryRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,

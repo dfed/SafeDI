@@ -287,20 +287,15 @@ public actor DependencyTreeGenerator {
 		///     warnings about their trees.
 		///   - mocks: What to generate mocks with, or `nil` to generate none.
 		///   - generatesDOTTree: Whether to draw the roots' and seams' trees as a DOT graph.
-		///   - namesNodeRecordRefusals: Whether the report of what forced each tree (`GenerationResults.treeForcers`) names,
-		///     for each root of a module with seams, the kind node records refuse its world with, which only a measurement
-		///     reads: making the records costs a run that builds the tree anyway.
-		public init(generatesDependencyTrees: Bool, mocks: MockRequest?, generatesDOTTree: Bool, namesNodeRecordRefusals: Bool = false) {
+		public init(generatesDependencyTrees: Bool, mocks: MockRequest?, generatesDOTTree: Bool) {
 			self.generatesDependencyTrees = generatesDependencyTrees
 			self.mocks = mocks
 			self.generatesDOTTree = generatesDOTTree
-			self.namesNodeRecordRefusals = namesNodeRecordRefusals
 		}
 
 		public let generatesDependencyTrees: Bool
 		public let mocks: MockRequest?
 		public let generatesDOTTree: Bool
-		public let namesNodeRecordRefusals: Bool
 	}
 
 	/// What `generate(_:)` generates mocks with.
@@ -341,8 +336,6 @@ public actor DependencyTreeGenerator {
 		/// modules that call the seams (`SeamResolution.ForeignSeam.storedSignature`); empty unless the request generates
 		/// dependency trees, so a module info written without them makes its callers compute the signatures.
 		public let storedSeamSignatures: [StoredSeamSignature]
-		/// What made this run build each root's and seam's tree (`TreeForcer`); empty unless the request builds trees.
-		public let treeForcers: TreeForcerReport
 	}
 
 	/// Generates what `request` asks for, building each layer of the work once, in order, and handing it down as a value:
@@ -369,15 +362,12 @@ public actor DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		// The report of what forced each tree names what node records refuse of each root.
 		let trees = try await buildsDependencyTrees
-			? RootScopeInfo.$keepsRootScopes.withValue(request.namesNodeRecordRefusals) {
-				try await dependencyTrees(
-					unreadTypeComment: seamsUnreadTypeComment,
-					ownAccessProof: ownAccessProof,
-					drawsTrees: request.generatesDOTTree,
-				)
-			}
+			? dependencyTrees(
+				unreadTypeComment: seamsUnreadTypeComment,
+				ownAccessProof: ownAccessProof,
+				drawsTrees: request.generatesDOTTree,
+			)
 			: nil
 		// The checks run in this task, not the one that plans the code: their walks are as deep as the trees, and a task
 		// frees the memory its frames took when it ends, which on a deep module took as long as releasing the trees.
@@ -387,11 +377,6 @@ public actor DependencyTreeGenerator {
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
-		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
-		for root in trees?.roots ?? [] {
-			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers))
-		}
-		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
 			trees.storedSeamSignatures
 		} else {
@@ -435,31 +420,25 @@ public actor DependencyTreeGenerator {
 		FreedMemory.returnToSystem()
 		// The roots' plans are spelled in a child task while the mocks are made. No `TaskLocal.withValue` scope opens in
 		// this frame while it runs: Swift 6.2 (Xcode 26) miscompiles that, and the task allocator aborts with "freed pointer
-		// was not the last allocation" (`generateMocks(of:publicMockContext:listsMockRoots:)`).
+		// was not the last allocation" (`generateMocks(of:publicMockContext:)`).
 		// safedi-source-rule: allow asyncLet — no task-local scope opens in this frame while the child runs, as the comment above says
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			let listed = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext, listsMockRoots: request.namesNodeRecordRefusals)
-			mocks = listed.mocks
-			if let mockRoots = listed.mockRoots {
-				treeForcers.mockRoots = mockRoots
-			}
+			mocks = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext)
 		}
-		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
+		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures)
 	}
 
-	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report that lists each mock root.
-	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
-		let mocks = try await generateMockCode(
+	/// The mocks `mockRequest` asks for.
+	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?) async throws -> MockGenerationResult {
+		try await generateMockCode(
 			mockConditionalCompilation: mockRequest.mockConditionalCompilation,
 			currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
 			additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
 			storesPublicMockPlans: mockRequest.storesPublicMockPlans,
 			publicMockContext: publicMockContext,
 		)
-		guard listsMockRoots else { return (mocks, nil) }
-		return (mocks, MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource)))
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
@@ -637,24 +616,6 @@ public actor DependencyTreeGenerator {
 		/// built from (`TypeFactsImports`). Read where the tree is built, so that the table the root's scope is frozen
 		/// into, a copy of the module's frozen map, is freed with the build rather than kept for every root at once.
 		let fulfillers: Set<FulfillerImports.Fulfiller>
-		/// The root's scope, frozen, from which node records are made beside its tree after it is built: kept only where
-		/// a test observes node records, roots are laid out from them, or the run names what they refuse (`kept(_:)`), and `nil` otherwise, so that its
-		/// table is freed with the build. A production root, of a module with seams or without, or a seam's own root,
-		/// whose records a test only compares.
-		let rootScope: ConstructionScope?
-
-		/// Whether a root's scope is kept after its tree is built (`rootScope`): set where the run names what node records
-		/// refuse (`GenerationRequest.namesNodeRecordRefusals`).
-		@TaskLocal static var keepsRootScopes = false
-
-		/// `rootScope`, where a test observes node records, roots are laid out from them (`NodeRecordsObservation.laysOutRoots`),
-		/// or the run names what they refuse, which read it once the root's tree is built; `nil` otherwise.
-		static func kept(_ rootScope: ConstructionScope) -> ConstructionScope? {
-			NodeRecordsObservation.observer == nil && !NodeRecordsObservation.laysOutRoots && !keepsRootScopes ? nil : rootScope
-		}
-
-		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
-		var treeForcers: [TreeForcer] = []
 		/// The root's DOT graph where the caller draws the trees, drawn from its world's facts, or from the module's
 		/// declarations in a module without seams (`TypeFactsDOT`).
 		var dotGraph: String?
@@ -675,14 +636,12 @@ public actor DependencyTreeGenerator {
 		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
 		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, rootScope: ConstructionScope?, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
 			self.built = built
 			self.fulfillers = fulfillers
-			self.rootScope = rootScope
-			self.treeForcers = treeForcers
 			self.sendableCaptures = sendableCaptures
 			self.seamTierOmissions = seamTierOmissions
 			self.unpassableCycleLabels = unpassableCycleLabels
@@ -943,7 +902,6 @@ public actor DependencyTreeGenerator {
 		var jobs = [RootWritingJob]()
 		jobs.reserveCapacity(rootsToWrite.count)
 		for (index, root) in rootsToWrite.enumerated() where !refused.contains(index) {
-			NodeRecordsObservation.treeForcersObserver?(root.scope.instantiable.concreteInstantiable.asSource, [])
 			jobs.append(RootWritingJob(
 				root: root,
 				body: bodies.roots[index],
@@ -1007,7 +965,6 @@ public actor DependencyTreeGenerator {
 				sourceFilePath: job.sourceFilePath,
 				built: .nodeRecords(NodeRecordsLayout(code: code, seamCallOmitsProvidedValue: job.seamTierOmissions != nil)),
 				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
-				rootScope: RootScopeInfo.kept(scope),
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
 				unpassableCycleLabels: [],

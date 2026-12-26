@@ -290,7 +290,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
 		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
 		case findingReceivesHandedOnInLoops
-		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
+		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:hasRoot:recordFacts:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
 		/// Joining what reaches each optional read of a world over the calls that pass it through (`SlotPasses.join(_:)`): each
@@ -536,7 +536,7 @@ public struct GenerationWork: Sendable {
 		case foldingReceivedCycleFacts
 		/// Asking a mock root's world a question of its promotion its scopes leave to it
 		/// (`MockRootTreeChecks.asksWorldForCycleLabels`): each question asked, one per
-		/// question and root. 
+		/// question and root.
 		case askingMockRootWorld
 		/// Answering whether a mock root's calls that fill builders need its tree:
 		/// each declaration of
@@ -665,14 +665,4 @@ struct NamesConsultedInTurn: Sendable {
 
 	private let sets: [Set<String>]
 	private let exception: String?
-}
-
-/// Whether a test binds the observers a run reads on its production path. Each such observer's task-local holds its
-/// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
-/// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
-/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver` and
-/// `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
-/// them binds this too, which the test support does around every run it makes.
-public enum TestObservation {
-	@TaskLocal public static var bindsObservers = false
 }

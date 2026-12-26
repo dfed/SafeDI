@@ -255,7 +255,3 @@ extension PublicMockPlan {
 		return builders
 	}
 }
-
-extension ScopeGenerator {}
-
-extension MockLowering {}

@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The home of each mocked type the module's pass of rows lays out (`MockWorldsSharing.homes()`): a `static func` in the
+/// The home of each mocked type the module's pass of rows lays out: a `static func` in the
 /// type's own extension that builds the type as each `mock()` of the module builds it, which every `mock()` and every
 /// other home calls in place of declaring the row's function. A home takes what the row's function captured, then the
 /// function's own parameters, and holds the function's body beneath the functions of the rows it calls that are no home.
@@ -103,7 +103,3 @@ enum MockHomes {
 		return textsByHost.mapValues { $0.sorted { $0.type < $1.type } }
 	}
 }
-
-extension MockHomes {
-}
-

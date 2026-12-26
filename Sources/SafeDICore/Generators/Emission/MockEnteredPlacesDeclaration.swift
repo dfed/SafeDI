@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The declarations a mock root's functions on its tree's cycles enter places with (`NodeRecords+MockCycle.swift`).
+/// The declarations a mock root's functions on its tree's cycles enter places with (`MockEnteredSlot`).
 extension MockEnteredSlot {
 	/// The lines, unindented, a mock root writes once before its functions where its tree holds a cycle: a struct that
 	/// boxes a place's configuration; a class of the places entered along one path, each pointing at the one above it; a

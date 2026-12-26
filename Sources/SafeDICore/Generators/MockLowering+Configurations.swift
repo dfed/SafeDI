@@ -47,7 +47,6 @@ extension MockLowering {
 		var rootedStructs = [String: String]()
 		var sharedExtensions = [(typeName: String, structCode: String)]()
 		let rootsInOrder = zip(roots, recordsByRoot).sorted { $0.0.mockedType < $1.0.mockedType }
-		let recordsInRootOrder = rootsInOrder.map(\.1)
 		let recordsReadingConfiguration = Self.recordsReadingConfiguration(of: recordsByRoot)
 		// The declarations the shared file's configurations build, with the mocked type of each root
 		// one comes from, as `generateMockCode`'s `recordFulfillers(configuredBy:inMockOf:)` records them.
@@ -142,9 +141,6 @@ extension MockLowering {
 			"\(body)\n"
 		}
 	}
-}
-
-extension MockLowering.ConfigurationRecord {
 }
 
 extension MockLowering.ConfigurationRecord {

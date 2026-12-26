@@ -26,17 +26,17 @@
 struct MockTypeBodies: Sendable {
 	/// The module's mock roots, in type order, with what each binds.
 	struct BoundRoots {
-		/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
-		///   records, all of them, since the mocks of a module share its types' configurations.
-		init?(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
+		/// Throws at a mock these bodies cannot write: one that takes two values of one label and type.
+		init(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) throws {
 			var typeFacts = TypeFactsModuleSet()
 			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-			guard declarations.graph.nodes.allSatisfy({ $0.scope.seamCall == nil }) else { return nil }
 			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
 			buildersOfFillPlaces = MockTypeBodies.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
 			for (instantiable, unbuilt) in roots {
 				let closuresOfValues = MockTypeBodies.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
-				guard let bound = MockTypeBodies.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, amongClosuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces) else { return nil }
+				guard let bound = MockTypeBodies.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, amongClosuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces) else {
+					throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(.nothingWritten(.mock), root: instantiable)
+				}
 				boundByRoots.append(bound)
 				closuresOfValuesByRoot.append(closuresOfValues)
 			}

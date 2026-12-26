@@ -158,12 +158,12 @@ extension TypeFactsGraph {
 	/// declarations, and its worklist its variants, before the next root's, so a tree's IDs of each kind are consecutive.
 	func tree(ofRoot index: Int) -> TypeFactsTree {
 		let roots = graph.rootNodes
-		let seedVariants = variants.seedVariants
+		let rootVariants = variants.rootVariants
 		let isLast = index + 1 == roots.count
 		let declarations = roots[index]..<(isLast ? graph.nodes.count : roots[index + 1])
-		let variantIDs = Int(seedVariants[index])..<(isLast ? variantCount : Int(seedVariants[index + 1]))
+		let variantIDs = Int(rootVariants[index])..<(isLast ? variantCount : Int(rootVariants[index + 1]))
 		return TypeFactsTree(
-			rootVariant: seedVariants[index],
+			rootVariant: rootVariants[index],
 			declarations: TypeFactsTreeIDs(declarations),
 			variants: TypeFactsTreeIDs(variantIDs),
 			calls: TypeFactsTreeIDs(variants.callOffset(of: variantIDs.lowerBound)..<variants.callOffset(of: variantIDs.upperBound)),
@@ -185,7 +185,7 @@ extension TypeFactsGraph {
 		let edgeOpens = edgeFacts.map(\.opens)
 		let closingCalls = !edgeOpens.contains(where: \.isSendable) ? nil : ClosingCalls(of: variants, in: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: [])
 		let loopEntries = closingCalls.map { (calls: $0, entersLoopWithSendableWay: Self.callsEnteringLoops(of: $0)) }
-		return variants.seedVariants.enumerated().map { index, rootVariant in
+		return variants.rootVariants.enumerated().map { index, rootVariant in
 			tree(
 				from: rootVariant,
 				declarations: forms.declarations(ofRoot: index).map { Int32(graph.index(of: $0) ?? 0) },

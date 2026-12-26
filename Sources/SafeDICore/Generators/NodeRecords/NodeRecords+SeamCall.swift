@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 extension NodeRecords {
-
 	/// Whether `declaration` is built as a call of another module's seam: a node whose construction is the call, or, once
 	/// records of filled calls are on, a fill's node, which its call builds as the fill's tree builds it, a call of a seam
 	/// too, which its scope says, claimed as such a call is, whether it passes the seam
@@ -29,11 +28,9 @@ extension NodeRecords {
 		case .seamCall:
 			true
 		case .fill:
-			NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) && world.scope(of: declaration).seamCall != nil
+			world.scope(of: declaration).seamCall != nil
 		case .initializer, .handWrittenMock, .publicMockCall, .constructionFunction:
 			false
 		}
 	}
-
 }
-

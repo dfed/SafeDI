@@ -405,5 +405,3 @@ extension MockLowering.PublicConstructionRecord {
 		return lines
 	}
 }
-
-extension MockLowering.PublicConstructionRecord.ChildMember {}

@@ -35,9 +35,7 @@ extension DependencyTreeGenerator {
 		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 	}
 
-	/// The module's mock roots and what the bodies of its types bind for each (`MockTypeBodies`), or `nil` where the module
-	/// holds something those bodies do not build: its mocks are then laid out from their node records, whose roots are named
-	/// from their worlds.
+	/// The module's mock roots and what the bodies of its types bind for each (`MockTypeBodies`).
 	///
 	/// No world is built for a root: its parameters, a public mock's findings and the plan its module stores are read from
 	/// the facts of the module's declarations (`MockParameterFacts`), so what a root adds is what it writes itself.
@@ -127,10 +125,7 @@ extension DependencyTreeGenerator {
 		}
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
 		let rootsInTypeOrder = roots.roots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
-		guard let bound = MockTypeBodies.BoundRoots(rootsInTypeOrder) else {
-			fatalError("REHEARSAL: a mock takes two values of one label and type")
-		}
-		return (roots: roots, bound: bound)
+		return try (roots: roots, bound: MockTypeBodies.BoundRoots(rootsInTypeOrder))
 	}
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's
@@ -204,7 +199,7 @@ extension DependencyTreeGenerator {
 			names: names,
 			rootLevelNodes: facts.rootLevelNodes[position],
 			children: facts.rootChildren[position],
-			receiverModulesByLabel: isPublicMock ? publicFacts?.receiverModulesByLabel(ofRoot: position) : nil,
+			receiverModulesByLabel: isPublicMock ? publicFacts?.receiverModulesByLabel(ofRoot: position) ?? [:] : [:],
 			flatParameterMockDefaults: flatParameterMockDefaults,
 		)
 		guard isPublicMock, let publicFacts else { return NamedMockRoot(unbuilt: unbuilt, publicMock: nil) }
@@ -264,12 +259,11 @@ extension UnbuiltMockRoot {
 		names: MockParameterFacts.RootNames,
 		rootLevelNodes: [MockLowering.LevelNode],
 		children: [MockParameterFacts.RootChild],
-		receiverModulesByLabel: [String: Set<String?>]?,
+		receiverModulesByLabel: [String: Set<String?>],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 	) {
 		self = Self(
 			worldRoot: worldRoot,
-			namedFrom: nil,
 			treeNames: names.treeNames,
 			inputs: names.inputs,
 			childrenInBuildOrder: children.map(\.property),
@@ -277,9 +271,6 @@ extension UnbuiltMockRoot {
 			inlinePositionsOfChildren: children.map(\.inlinePosition),
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names.treeNames, inputs: names.inputs),
 			rootLevelNodes: rootLevelNodes,
-			loopMembersBoundNowhere: [],
-			foreignPublicMockTypesBuiltInline: [],
-			rowsDeclaration: nil,
 			receiverModulesByLabel: receiverModulesByLabel,
 		)
 	}

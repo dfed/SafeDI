@@ -241,9 +241,8 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 
-	/// The roots the world is built from: one for a world's graph, one per seed for the mock worlds' shared graph
-	/// (`MockWorldsSharedGraph`). A world of several roots (every production root and seam, or every
-	/// mock root, of one validation call) seeds a variant per root from that root's answers and shares the rest where
+	/// The roots the world is built from: one for a world's graph, none for a graph that joins several mocks'
+	/// worlds. A world of several roots (every production root and seam of one validation call) has a variant per root from that root's answers and shares the rest where
 	/// they agree; nothing per root lives on a variant.
 	var rootCount: Int { get }
 	/// The variant a root's body is.
@@ -425,11 +424,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	var rootCount: Int {
-		variants.seedVariants.count
+		variants.rootVariants.count
 	}
 
 	func rootVariant(_ root: Int) -> VariantID {
-		variants.seedVariants[root]
+		variants.rootVariants[root]
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {

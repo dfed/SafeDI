@@ -186,8 +186,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		labelTexts[Int(label)]
 	}
 
-	/// A graph with no root (the mock worlds' shared graph, whose variants start from the calls the worlds make into it,
-	/// `MockWorldsSharedGraph`) answers a variant that is none of its own: it equals no variant, and nothing reads its
+	/// A graph with no root (one that joins several mocks' worlds) answers a variant that is none of its own: it equals no variant, and nothing reads its
 	/// edges, since no body of such a graph is the root's.
 	var rootVariant: VariantID {
 		hasRoot ? rootVariant(0) : TypeFactsGraph.noRoot
@@ -223,12 +222,12 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 /// the world's fold, whatever the root is laid out from.
 ///
 /// A record reads only what every call into its variant gives alike: the variant's key and its declaration's own facts
-/// (`NodeRecordVariantFacts`), never one call's sources. Each `PlaceRead.source` is the label `createInitializerArguments`
+/// (`NodeRecordVariantFacts`), never one call's sources. The source of a read is the label `createInitializerArguments`
 /// names, which the engine resolves per view, or the instance of a lazily instantiated property declared above the node,
 /// which a receive by value reads where the variant's key says a lazy wrapper answers it
 /// (`lazilyInstantiatedInstanceProperties(of:variant:in:)`). That holds only while both key projections are inert: no receive only if available,
 /// and no cycle, so nothing is still being built where it is read. A node that receives a property only if available
-/// (`receivesOnlyIfAvailable`) reads what each call of its variant finds (`OnlyIfAvailableAnswers`, from the calls and
+/// (`receivesOnlyIfAvailable`) reads what each call of its variant finds (from the calls and
 /// `TypeFactsEdge.buildPosition`, since the world's answers do not model sibling order), never a variant's keys, and a
 /// world whose calls of one variant find different answers is refused. Records still carry today's `functionName`, which
 /// the engine's allocator names apart.

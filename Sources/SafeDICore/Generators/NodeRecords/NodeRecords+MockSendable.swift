@@ -31,14 +31,13 @@
 /// the local, and hands it to the wrapper's function.
 ///
 /// A node on a cycle reads no local: its function takes the places the mock's cycles enter, and is handed its
-/// configuration with them (`NodeRecords+MockCycle.swift`). The closure that calls it is `@Sendable` too, so a body that
+/// configuration with them (`MockEnteredSlot`). The closure that calls it is `@Sendable` too, so a body that
 /// takes no places, whose own overrides that closure could not capture, binds the configuration it hands to the same
 /// local before the node's place.
 ///
 /// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is
 /// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's.
 extension NodeRecords {
-
 	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function
 	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
 	/// is built in a function the root's body declares once, before the local, so it is handed the local.

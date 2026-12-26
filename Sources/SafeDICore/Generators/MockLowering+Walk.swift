@@ -259,8 +259,6 @@ extension MockLowering {
 	}
 }
 
-extension MockLowering.ConfigurationRecord {}
-
 extension MockLowering {
 	/// The parameters of a node's construction that the closure overriding how the node is built is handed: every argument
 	/// of its construction initializer but one left to its default that no dependency names. It holds the two arrays it
@@ -307,8 +305,6 @@ extension MockLowering {
 		private let isolation: String
 	}
 }
-
-extension MockLowering {}
 
 /// The attributes a builder closure type of a mock spells, so that a closure a caller writes for the builder, such as a
 /// preview's, runs in the isolation the user spelled: the built type's `mockAttributes`, where either

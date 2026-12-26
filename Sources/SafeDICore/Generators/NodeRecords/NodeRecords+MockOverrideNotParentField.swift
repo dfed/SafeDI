@@ -190,7 +190,7 @@ struct MockRootNames: Sendable {
 		unavailableDependencyOverrideNames[property]
 	}
 
-	/// The edges between two types of a cycle that the module's configurations leave out (`NodeRecords+MockCycle.swift`).
+	/// The edges between two types of a cycle that the module's configurations leave out (`MockEnteredSlot`).
 	let edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>
 
 	/// The name of each value of the root's level a node binds again under its label where it receives it, by label and

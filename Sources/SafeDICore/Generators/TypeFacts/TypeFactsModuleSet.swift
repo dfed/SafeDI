@@ -39,7 +39,7 @@ struct TypeFactsModuleSet {
 			walk: TypeFactsWalk(root: scope),
 			forMockGeneration: false,
 			mockRootNames: MockRootNames(),
-			seeds: nil,
+			hasRoot: true,
 			recordFacts: &recordFacts,
 		)
 	}
@@ -59,7 +59,7 @@ extension TypeFactsGraph {
 			roots: newestFirst.map(TypeFactsDeclaration.init(mockWorldRoot:)),
 			forMockGeneration: true,
 			mockRootNames: MockRootNames(),
-			seeds: [],
+			hasRoot: false,
 			recordFacts: &recordFacts,
 		)
 	}

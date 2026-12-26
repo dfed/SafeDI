@@ -333,11 +333,9 @@ extension DependencyTreeGenerator {
 				records: MockRootPromotionCheckOutcomes.text(ofMockRoot: mockRootRecord, in: mockRootTable),
 			))
 		}
-		// The root of the mock root's world, which node records are made of,
-		// where a test observes them.
+		// The root of the mock root's world.
 		let worldRoot = ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		TypeFactsReportObservation.observe(root: worldRoot, forMockGeneration: true)
-		NodeRecordsObservation.recordsMockWorldRoot?(instantiable.concreteInstantiable, MockWorldRoot(scope: worldRoot, receivesPassedNil: receivesPassedNil))
 		return PromotedMockRoot(
 			instantiable: instantiable,
 			mockRootScope: mockRootScope,
@@ -1589,8 +1587,8 @@ extension DependencyTreeGenerator {
 				guard dependency.canCloseDependencyCycle,
 				      propertyStack.contains(where: { $0.label == propertyForDependency.label })
 				else { continue }
-				let closingReceive = Self.closingReceive(of: dependency, declaredBy: instantiable)
-				guard closingReceive != nil || propertyForDependency.propertyType.isConstant else { continue }
+				let closesByReceive = Self.closesByReceiving(of: dependency, declaredBy: instantiable)
+				guard closesByReceive || propertyForDependency.propertyType.isConstant else { continue }
 				let receivedForms: [Property] = if dependency.isInstantiated {
 					[propertyForDependency]
 				} else {
@@ -1603,7 +1601,7 @@ extension DependencyTreeGenerator {
 						return builtChildren.first { $0.property == property }?.record.instantiable.concreteInstantiable
 					},
 					receivedForms: receivedForms,
-					closesByReceive: closingReceive != nil,
+					closesByReceive: closesByReceive,
 					propertyStack: propertyStack,
 					concreteTypeOfEntry: { recordToWalk.recordStack[$0].instantiable.concreteInstantiable },
 					nearestDeclaration: { recordToWalk.nearestDeclaration(of: $0, mockRootDeclarations: declarations) },
@@ -1613,10 +1611,10 @@ extension DependencyTreeGenerator {
 				let propertiesInCycle = [propertyForDependency] + propertyStack[0...cycleIndex]
 				guard let error = invalidCycle(
 					propertiesInCycle: propertiesInCycle,
-					declaredProperty: closingReceive == nil ? declaredPropertyForDependency : dependency.property,
+					declaredProperty: closesByReceive ? dependency.property : declaredPropertyForDependency,
 					declarationLocation: dependency.declarationLocation,
 					directParent: instantiable.concreteInstantiable,
-					closingReceive: closingReceive,
+					closesByReceive: closesByReceive,
 					lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
 						closingCycleWith: declaredPropertyForDependency,
 						validatedPropertiesInCycle: propertiesInCycle,
@@ -1681,10 +1679,10 @@ extension DependencyTreeGenerator {
 				      // entry, so the forms are made only for one whose label is.
 				      propertyStack.contains(where: { $0.label == propertyForDependency.label })
 				else { continue }
-				let closingReceive = Self.closingReceive(of: dependency, in: scope)
+				let closesByReceive = Self.closesByReceiving(of: dependency, in: scope)
 				// `throwIfInvalidCycle` throws for an instantiation only when every property on the cycle, its own included, is
 				// constant, so an instantiation of an instantiator closes no cycle it could report.
-				guard closingReceive != nil || propertyForDependency.propertyType.isConstant else { continue }
+				guard closesByReceive || propertyForDependency.propertyType.isConstant else { continue }
 				// A mock promotes a received optional property as the non-optional value it builds, so a receive of the
 				// non-optional form inside the tree it builds reaches it too.
 				let receivedForms: [Property] = if dependency.isInstantiated {
@@ -1696,7 +1694,7 @@ extension DependencyTreeGenerator {
 					by: declaredPropertyForDependency,
 					builtType: { Self.concreteTypeBuilt(for: $0, by: scope) },
 					receivedForms: receivedForms,
-					closesByReceive: closingReceive != nil,
+					closesByReceive: closesByReceive,
 					propertyStack: propertyStack,
 					concreteTypeOfEntry: { scopeToWalk.scopeStack[$0].instantiable.concreteInstantiable },
 					nearestDeclaration: { scopeToWalk.nearestDeclaration(of: $0, mockRootScope: mockRootScope) },
@@ -1707,10 +1705,10 @@ extension DependencyTreeGenerator {
 				try throwIfInvalidCycle(
 					propertiesInCycle: propertiesInCycle,
 					// A receive is reported as declared; an instantiation as the property it instantiates.
-					declaredProperty: closingReceive == nil ? declaredPropertyForDependency : dependency.property,
+					declaredProperty: closesByReceive ? dependency.property : declaredPropertyForDependency,
 					declarationLocation: dependency.declarationLocation,
 					directParent: scope.instantiable.concreteInstantiable,
-					closingReceive: closingReceive,
+					closesByReceive: closesByReceive,
 					lazilyInstantiatedProperties: Self.lazilyInstantiatedProperties(
 						closingCycleWith: declaredPropertyForDependency,
 						validatedPropertiesInCycle: propertiesInCycle,

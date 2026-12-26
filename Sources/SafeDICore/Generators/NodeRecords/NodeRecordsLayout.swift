@@ -17,6 +17,18 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-extension NodeRecords {
 
+/// A production root's code laid out from its node records, and the facts the checks of its tree read instead of it.
+struct NodeRecordsLayout: Sendable {
+	/// The extension that declares the root's generated initializer.
+	let code: String
+	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
+	/// which the tier omission check judges from the world.
+	let seamCallOmitsProvidedValue: Bool
+	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`), whose world is judged for the
+	/// values the tiers its seam calls omit where `seamCallOmitsProvidedValue`.
+	init(code: String, seamCallOmitsProvidedValue: Bool = false) {
+		self.code = code
+		self.seamCallOmitsProvidedValue = seamCallOmitsProvidedValue
+	}
 }

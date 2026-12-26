@@ -61,7 +61,7 @@ extension TypeFactsGraph {
 	static func receiveColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
-		seeds _: [Seed]?,
+		hasRoot _: Bool,
 		mockRootPins: TypeFactsMockRootPins?,
 		makesFillsAtEveryCall: Bool,
 		nodeProperties: [Int32],
@@ -172,7 +172,7 @@ extension TypeFactsGraph {
 		}
 		ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
 		// A seam call whose tree requires a pass-through through an alias received only if available requires it too.
-		var ownRequiredThroughAlias = nodes.enumerated().map { index, node -> [Int32] in
+		var ownRequiredThroughAlias = nodes.enumerated().map { _, node -> [Int32] in
 			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
 			return seamCall.requiredThroughAliasProperties.sorted().map { ids.id(of: $0) }
 		}

@@ -410,7 +410,7 @@ extension Dependency {
 extension Dependency.Source {
 	/// Whether the dependency is `@Received` under its declared label and type. An aliased dependency is not: the
 	/// generated code binds it from its fulfilling property. Cycle validation counts a required alias as receiving
-	/// that property; see `DependencyTreeGenerator.closingReceive(of:in:)`.
+	/// that property; see `DependencyTreeGenerator.closesByReceiving(of:in:)`.
 	var isReceived: Bool {
 		switch self {
 		case .received:

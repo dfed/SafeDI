@@ -220,7 +220,7 @@ struct TypeFactsOutcomes: Sendable {
 			readsOnlyIfAvailable: ((_ variant: Int, _ position: Int) -> Bool)? = nil,
 			isFill: ((_ variant: Int) -> Bool)? = nil,
 		) {
-			rootVariants = hasRoot ? variants.seedVariants : []
+			rootVariants = hasRoot ? variants.rootVariants : []
 			self.rootTakesMockValues = rootTakesMockValues
 			cellReadsOnlyIfAvailable = []
 			variantIsFill = []
@@ -365,15 +365,13 @@ struct TypeFactsOutcomes: Sendable {
 
 		/// Per read of each root, the first root's first, what the world binds for it: a seam root’s parameter, or none.
 		var rootSources: [AnswerSource]
-		/// The roots' variants, in order: none for the mock worlds' shared graph, whose variants start from seeds. Only a
+		/// The roots' variants, in order: none for a graph that joins several mocks' worlds. Only a
 		/// graph of one root takes mock values (`rootTakesMockValues`).
 		var rootVariants: [Int32]
 		/// Whether the root's body takes values `mock()` is passed: a mock root's, whose call hands a read none of its
 		/// declarations answers the mock root's value (`TypeFactsCallAnswers.mockRootValue`). A production root takes none,
 		/// so its call hands such a read `nil`.
 		var rootTakesMockValues = true
-		// No seed's outcomes: a world folded whole is built from its root or, as the shared graph's rows are, from no
-		// seed; the seeds of the mock worlds' shared graph join their outcomes round by round (`Rounds.add`).
 	}
 
 	/// What a variant’s body uses for the value of one read: its form, the statement of the root’s body it reads where it
@@ -503,17 +501,6 @@ struct TypeFactsOutcomes: Sendable {
 			self.rules = rules
 			isKnown = rules.map { $0 == .keysVariant }
 			isQueued = [Bool](repeating: false, count: rules.count)
-			logsChanges = false
-		}
-
-		/// No cell yet, logging each cell whose outcome changes: the fold over rounds of seeds.
-		init(loggingChanges _: Void) {
-			readsBeforeFunction = []
-			outcomes = []
-			rules = []
-			isKnown = []
-			isQueued = []
-			logsChanges = true
 		}
 
 		var count: Int {
@@ -544,9 +531,6 @@ struct TypeFactsOutcomes: Sendable {
 			guard rules[cell] != .keysVariant, !isKnown[cell] || joined != outcomes[cell] else { return }
 			outcomes[cell] = joined
 			isKnown[cell] = true
-			if logsChanges {
-				changedCells.append(Int32(cell))
-			}
 			if !isQueued[cell] {
 				isQueued[cell] = true
 				changed.append(Int32(cell))
@@ -564,10 +548,7 @@ struct TypeFactsOutcomes: Sendable {
 		private var isKnown: [Bool]
 		private var isQueued: [Bool]
 		private var changed = [Int32]()
-		private let logsChanges: Bool
-		private var changedCells = [Int32]()
 	}
-
 }
 
 /// What one call hands its callee's read (`TypeFactsWorld.callAnswer(ofCall:of:at:)`): the per-call fact a variant's

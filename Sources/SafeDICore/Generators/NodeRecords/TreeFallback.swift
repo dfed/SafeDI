@@ -19,8 +19,7 @@
 // SOFTWARE.
 
 /// A place where generation still builds the place tree, and why: one case per kind of fallback, each carrying its typed
-/// reason, so that a reason with no case does not compile. Counted by `TreeFallbackObservation`, which only a test sets.
-/// The counter, its cases and this type expire when the tree is deleted; a kind whose count reaches 0 gets a fatal mode.
+/// reason, so that a reason with no case does not compile.
 enum TreeFallback: Hashable, Sendable {
 	/// A seam's own root built as a tree, and why.
 	case seamOwnRootTree(SeamOwnRootTreeReason)
@@ -89,22 +88,5 @@ enum SeamOwnRootTreeReason: Hashable, Sendable, CustomStringConvertible {
 		case .passedUpPlacesNotReadFromFacts:
 			"passed-up places not read from facts"
 		}
-	}
-}
-
-/// Each mock root a run generates, every one laid out from its records: the `mock root` lines of `--tree-forcers-output`.
-struct MockRootReport: Sendable {
-	/// The mocked types in the order the run generated them, each once.
-	let roots: [String]
-
-	/// - Parameter roots: The mocked types in the order the run generated them; a type generated twice is listed once.
-	init(roots: [String]) {
-		var listed = Set<String>()
-		self.roots = roots.filter { listed.insert($0).inserted }
-	}
-
-	/// A line per mock root, `mock root<tab><root><tab>none`: no root walks a tree.
-	var lines: [String] {
-		roots.map { "mock root\t\($0)\tnone" }
 	}
 }

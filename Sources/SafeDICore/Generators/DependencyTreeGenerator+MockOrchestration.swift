@@ -86,34 +86,13 @@ extension DependencyTreeGenerator {
 		let typeDescriptionToScopeMap = mockScopes.typeDescriptionToScopeMap
 		let flatParameterMockDefaults = mockScopes.flatParameterMockDefaults
 
-		// Create mock-root ScopeGenerators using the production Scope tree.
 		var seen = Set<TypeDescription>()
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
 		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
-		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
-		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
-		// scopes hold a call the module's checks of calls could report keeps its tree.
-		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
-		var unbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot)]()
-		// The types with another module's public mock that the worlds of those roots build inline, which the check of
-		// hand-written mocks named like such a mock reads beside the types the built trees reach.
-		var foreignPublicMockTypesUnbuiltRootsBuildInline = Set<TypeDescription>()
-		// A root left with no tree folds them over its world, whatever the switch says, but where the module shares its mock
-		// worlds: there its `Sendable` configuration types are folded with every other world's once the roots are accepted
-		// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`), and its imports are read once
-		// the pre-pass has decided its world, from the shared graph where it is clean
-		// and folded over its world otherwise.
-		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 		// The `@Sendable` captures of a wrapper that is not `Sendable` each mock root's world holds, folded where the root is
 		// made, whatever its code is laid out from, in the order the roots are made.
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
-		// The public mocks the module's own files declare, whose plans its module info carries.
-		var ownPublicMockTypes = Set<TypeDescription>()
-		// The plan of each of the module's own public mocks left unbuilt, read from its world, which its module stores
-		// whether or not its records refuse it after.
-		var ownPublicMockPlansOfWorlds = [TypeDescription: OwnPublicMockPlan]()
-		// One memo for the mock roots, shared between them as `sharingBetweenMockRoots` says.
 		var mockRootErrors = [DependencyTreeGeneratorError]()
 		// Skip types where generateMock is not enabled (unless explicitly listed
 		// in additionalMocksToGenerate), duplicates, and types not in the scope map.
@@ -127,12 +106,12 @@ extension DependencyTreeGenerator {
 				(instantiable.generatesMock || additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource))
 					&& seen.insert(instantiable.concreteInstantiable).inserted
 			}
-		// A test's second run promotes, names and lays out the mock roots in reverse order (`MockRootOrder`); the lowered roots
+		// A test's second run promotes and names the mock roots in reverse order (`MockRootOrder`); the lowered roots
 		// are put back in type order below, so the files must not change.
 		if MockRootOrder.promotesInReverse {
 			mockRootCandidates.reverse()
 		}
-		// The types whose `mock()` this run writes, where a test observes the homes their mocks would call (`MockHome`).
+		// The types whose `mock()` this run writes, each promoted.
 		var promotedMockRoots = [(instantiable: Instantiable, promoted: PromotedMockRoot, isDeclaredInCurrentModule: Bool)]()
 		for instantiable in mockRootCandidates {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
@@ -169,24 +148,13 @@ extension DependencyTreeGenerator {
 				mockRootErrors.append(error)
 			}
 		}
-		// Where the module shares its mock worlds, the worlds' table and shared graph, with each world's top graph, are built
-		// from every promoted root's world root before any root is named, with the columns folded once over the shared graph;
-		// and each world's join with them finds whether any world holds an erased instantiator whose
-		// first generic argument is not the forwarded properties of the type it builds. Where one does, every root is named
-		// as it is without sharing, so the tree that reports the mismatch is built exactly where it is then, and the module's
-		// first error is the same.
-		// Its call parts are made here, in this serial phase, before any root is named, and the
-		// graph is read only from then on.
-		// Every mock graph this serial phase builds (the shared graph with each world's top graph, and each world built
-		// whole to name a root or make a call part) reads and makes its records' facts in one store, so a record that every
-		// world reaches, such as a call each root makes of another module's public mock and its fills, has its facts made
-		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
-		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
+		// Every mock graph this serial phase builds reads and makes its records' facts in one store, so a record that many
+		// worlds reach has its facts made once for the module. It is frozen after the roots are named, for the lowering to read
+		// (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
 		// The ways the errors of the module's mock roots name, each found once.
 		var closedWays = mockScopes.placeWays.map(DependencyTreeGeneratorError.FillFinding.ClosedWays.init)
-		// Where the bodies of the module's types build its mocks, its roots are named from facts worked out once for all of
-		// them, and no world is made for any of them; the rest of this phase then has no root left to name.
+		// The module's mock roots are named from facts worked out once for all of them, and no world is made for any of them.
 		let rootsFromFacts = try await mockRootsFromParameterFacts(
 			promotedMockRoots,
 			flatParameterMockDefaults: flatParameterMockDefaults,
@@ -195,24 +163,15 @@ extension DependencyTreeGenerator {
 			foreignPublicMockPlans: &foreignPublicMockPlans,
 			recordFacts: &moduleRecordFacts,
 		)
-		do {
-			unbuiltMockRoots = rootsFromFacts.roots.roots
-			mockRootErrors += rootsFromFacts.roots.errors
-			publicMockTierOmissionsByMockedType = rootsFromFacts.roots.publicMockTierOmissionsByMockedType
-			ownPublicMockTypes = Set(rootsFromFacts.roots.ownPublicMockPlans.keys)
-			ownPublicMockPlansOfWorlds = rootsFromFacts.roots.ownPublicMockPlans
-			foreignPublicMockTypesUnbuiltRootsBuildInline = rootsFromFacts.roots.foreignPublicMockTypesBuiltInline
-		}
+		let unbuiltMockRoots = rootsFromFacts.roots.roots
+		mockRootErrors += rootsFromFacts.roots.errors
+		let publicMockTierOmissionsByMockedType = rootsFromFacts.roots.publicMockTierOmissionsByMockedType
 		let frozenModuleRecordFacts = moduleRecordFacts.frozen()
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
-		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
-		// unbuilt is in none of these walks: its world judged what its calls omit,
-		// its records list its calls under another mock condition
-		// (`MockRootTreeChecks.callsUnderOtherMockCondition`), and the types with such a mock that it calls or builds inline are
-		// read from its world (`UnbuiltMockRoot.foreignPublicMockTypesBuiltInline`).
+		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous.
 		if !seams.foreignPublicMocks.isEmpty {
-			for type in foreignPublicMockTypesUnbuiltRootsBuildInline.sorted() {
+			for type in rootsFromFacts.roots.foreignPublicMockTypesBuiltInline.sorted() {
 				let handWrittenMockLocations = mockScopes.handWrittenMockLocationsByConcreteType[type, default: []]
 				if !handWrittenMockLocations.isEmpty {
 					mockRootErrors.append(.handWrittenMockSharesPublicMockName(type, declaringModuleName: seams.foreignPublicMocks[type]?.declaringModule.moduleName, declaredAt: Array(handWrittenMockLocations)))
@@ -220,8 +179,6 @@ extension DependencyTreeGenerator {
 			}
 			var callsUnderOtherMockCondition = [ScopeGenerator.PublicMockCallUnderOtherMockCondition]()
 			var omissions = [ScopeGenerator.PublicMockTierOmission]()
-			// A root left unbuilt lists its own from its records (`MockRootTreeChecks.callsUnderOtherMockCondition`), and its
-			// omissions from its world.
 			for (instantiable, _, promoted) in unbuiltMockRoots {
 				callsUnderOtherMockCondition += promoted.scopeTreeChecks.callsUnderOtherMockCondition
 				omissions += publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] ?? []
@@ -265,21 +222,11 @@ extension DependencyTreeGenerator {
 				)
 			}
 
-		// Each root is lowered in one task, at most `BoundedConcurrency.mockRootWidth` roots at once, from its finished
-		// generator tree (`ScopeGenerator.lowerMockRoot(context:)`), which records the configurations its tree reads.
-		//
-		// The sendable configuration types are unioned across every root before any root is lowered: a struct is shared
-		// across every root that references the type, so the annotation has to agree, and each root's lowering reads the
-		// union. Each is read as `MockRootTreeFacts` says.
-		//
-		// Where the module shares its mock worlds, the roots left unbuilt fold their `Sendable` configuration types together,
-		// each declaration they reach once per context for the module, from their worlds' roots alone, with no top graph and
-		// no world folded whole; where the module has too few mock roots to share, each folds its world.
-		var sendableConfigurationTypeNames = Set<String>()
+		// The sendable configuration types are unioned across every root before any root is lowered: a struct is shared across
+		// every root that references the type, so the annotation has to agree, and each root's lowering reads the union. The
+		// module's roots fold them together, each declaration they reach once per context.
 		var sendableConfigurationFolds = TypeFactsSendableConfigurations.ModuleFolds()
-		// One root left unbuilt's `Sendable` configuration names, its world folded whole: where the module has too few mock
-		// roots to share and the root's facts were not folded with it, and for the oracle below.
-		sendableConfigurationTypeNames = TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt: unbuiltMockRoots.map { (root: $0.promoted.worldRoot, mockedTypeIsActor: $0.instantiable.declarationType == .actorType) }, folds: &sendableConfigurationFolds)
+		var sendableConfigurationTypeNames = TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt: unbuiltMockRoots.map { (root: $0.promoted.worldRoot, mockedTypeIsActor: $0.instantiable.declarationType == .actorType) }, folds: &sendableConfigurationFolds)
 		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: typeDescriptionToScopeMap, cycleEdges: cycleEdges)
 		let mockDeclarationLocations = mockDeclarationLocationsOfTypesWithHandWrittenMocks()
 
@@ -291,18 +238,17 @@ extension DependencyTreeGenerator {
 			guard let isOwnFile else { return true }
 			return instantiable.sourceFilePath.map(isOwnFile) ?? false
 		}
-		// The bodies of the types the module's mocks build, made once for all of them; where the module holds something they
-		// do not build, its roots are laid out from their node records.
+		// The bodies of the types the module's mocks build, made once for all of them.
 		let typeBodies = try MockTypeBodies(
-				of: rootsFromFacts.bound,
-				cycleEdges: cycleEdges,
-				handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
-				sendableConfigurationTypeNames: sendableConfigurationTypeNames,
-				declaredTypeNames: declaredTypeNames,
-				instantiables: typeDescriptionToFulfillingInstantiableMap,
-				foreignPublicMocks: foreignPublicMocks,
-				isDeclaredInModule: isDeclaredInModule,
-			)
+			of: rootsFromFacts.bound,
+			cycleEdges: cycleEdges,
+			handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
+			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+			declaredTypeNames: declaredTypeNames,
+			instantiables: typeDescriptionToFulfillingInstantiableMap,
+			foreignPublicMocks: foreignPublicMocks,
+			isDeclaredInModule: isDeclaredInModule,
+		)
 		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
 		let captures = foldsCaptures ? RootCaptures.captures(ofEveryRootOf: typeBodies.module) : []
 		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: captures)
@@ -415,7 +361,7 @@ extension DependencyTreeGenerator {
 		var storedPublicMockPlans = [StoredPublicMockPlan]()
 		if storesPublicMockPlans, publicMockContext != nil {
 			// In mocked type order, the roots left unbuilt among the others.
-			for (_, ownPlan) in ownPublicMockPlansOfWorlds.sorted(by: { $0.key < $1.key }) {
+			for (_, ownPlan) in rootsFromFacts.roots.ownPublicMockPlans.sorted(by: { $0.key < $1.key }) {
 				storedPublicMockPlans.append(StoredPublicMockPlan(ownPlan))
 			}
 		}

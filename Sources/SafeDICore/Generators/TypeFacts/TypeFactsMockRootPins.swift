@@ -54,7 +54,7 @@ struct TypeFactsMockRootPins: Sendable {
 		var onlyIfAvailableByNode = [[(property: Property, dependency: Dependency)]]()
 		var declaredLabelsByNode = [Set<String>]()
 		requiredByNode.reserveCapacity(nodes.count)
-		for (index, node) in nodes.enumerated() {
+		for node in nodes {
 			guard node.key.leaf == .none else {
 				requiredByNode.append([])
 				onlyIfAvailableByNode.append([])
