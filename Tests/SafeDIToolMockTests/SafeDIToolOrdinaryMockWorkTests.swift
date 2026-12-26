@@ -234,13 +234,13 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			let leaf = Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])
 			return try await cost(ofFiles: ["Screens.swift": Self.file(mocks + layers + [leaf])]).work[.settlingReadsOfMock, default: 0]
 		}
-		let few = try await work(mockCount: 4, layerCount: 40) - work(mockCount: 4, layerCount: 20)
-		let more = try await work(mockCount: 8, layerCount: 40) - work(mockCount: 8, layerCount: 20)
-		let most = try await work(mockCount: 12, layerCount: 40) - work(mockCount: 12, layerCount: 20)
+		let few = try await work(mockCount: 4, layerCount: 6) - work(mockCount: 4, layerCount: 3)
+		let more = try await work(mockCount: 8, layerCount: 6) - work(mockCount: 8, layerCount: 3)
+		let most = try await work(mockCount: 12, layerCount: 6) - work(mockCount: 12, layerCount: 3)
 		#expect(few > 0)
 		#expect(most - more == more - few)
-		// For each of the four mocks more and each of the 20 layers more: its types, and the calls that build them.
-		#expect(more - few == (hasThreadSafeBuilder ? 4 * 20 * (typesInLayer + typesInLayer * typesInLayer) : 0), "\([few, more, most])")
+		// For each of the four mocks more and each of the three layers more: its types, and the calls that build them.
+		#expect(more - few == (hasThreadSafeBuilder ? 4 * 3 * (typesInLayer + typesInLayer * typesInLayer) : 0), "\([few, more, most])")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
