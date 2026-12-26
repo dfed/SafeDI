@@ -834,6 +834,7 @@ actor ScopeGenerator: Sendable {
 				levelForms: &levelForms,
 				calledRootsTakingValue: calledRootsTakingValue,
 				carrierValues: carrierValues,
+				membersSendLevels: false,
 				builder: builderParameter,
 				building: { _, builder in ".init(\(ReservedName.noScopeArgumentLabel): \(builder))" },
 				buildingCalledRoot: { _, takesValue, fillLevel in ".init(\(ReservedName.noScopeArgumentLabel): { \(takesValue ? "_ in " : "")\(fillLevel) })" },
