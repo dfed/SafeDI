@@ -928,11 +928,13 @@ actor ScopeGenerator: Sendable {
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
 	/// `narrowestTierStatements`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
+	/// `unavailableProperties`. `labelsReadByTree` holds the labels of the parameters the statements read, and
+	/// `typesDeclaredEscaping` the types of the seam's tree declared so.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierStatements: [GeneratedCode],
+		labelsReadByTree: Set<String>,
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 	) throws -> String {
@@ -958,10 +960,13 @@ actor ScopeGenerator: Sendable {
 			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
 		}
 		// The narrowest tier holds each deferred parameter in a `LazilyInstantiated` under its label, which the tree reads
-		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads.
+		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads. A
+		// parameter that only a type in a later round of a loop asks for can go unread, where each round binds a value of its
+		// own: it gets no wrapper, since the compiler warns of a constant nothing reads.
 		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
+		let labelsRead = labelsReadByTree.union(instantiable.dependencies.map(\.property.label))
 		let memoLines = signature.parameters.compactMap { parameter -> String? in
-			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil else { return nil }
+			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil, labelsRead.contains(parameter.property.label) else { return nil }
 			let wrapperType = TypeDescription.simple(
 				name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
 				generics: [parameter.property.typeDescription],

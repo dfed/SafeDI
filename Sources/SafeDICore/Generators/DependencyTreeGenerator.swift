@@ -996,6 +996,7 @@ public actor DependencyTreeGenerator {
 						of: scope.instantiable,
 						seamRoot: seamRoot,
 						narrowestTierStatements: rootCode.statements(),
+						labelsReadByTree: rootCode.namesOfForwardedValuesRead(),
 						unavailableProperties: [],
 						// What the library hands its caller is spelled as any type of its tree declares it.
 						typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
