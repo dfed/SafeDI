@@ -100,3 +100,54 @@ enum PlacesLeftNil {
 		return stepsLeftNil.filter { !stepsToErrorsThatStay.contains($0.step) }
 	}
 }
+
+/// The ways through a module's scopes to its calls of library types, which a walk up from a fill follows (`PlacesLeftNil`).
+struct WaysThroughScopes {
+	/// A step from a scope to one it builds: to the scope of a property, or to the fill of a place of the call it is.
+	typealias Step = (source: Int, place: (calledType: TypeDescription, hole: SeamSignature.Hole)?)
+
+	/// - Parameter scopes: Each scope once, in a fixed order.
+	init(_ scopes: [Scope]) {
+		let indexByType = Dictionary(scopes.enumerated().map { ($0.element.instantiable.concreteInstantiable, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		func addStep(from source: Int, to target: Scope, filling place: (calledType: TypeDescription, hole: SeamSignature.Hole)?) {
+			indexByType[target.instantiable.concreteInstantiable].map { stepsByTarget[$0, default: []].append(steps.count) }
+			steps.append((source, place))
+		}
+		for (index, scope) in scopes.enumerated() {
+			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) {
+				addStep(from: index, to: builtScope, filling: nil)
+			}
+			let type = scope.instantiable.concreteInstantiable
+			for case let .fill(hole, fill) in scope.holeArguments {
+				stepByPlace[type, default: [:]][hole.fillCaseKey] = steps.count
+				addStep(from: index, to: fill, filling: (type, hole))
+			}
+		}
+	}
+
+	private(set) var steps = [Step]()
+	/// The step that fills each place, by the type called and the place's case.
+	private(set) var stepByPlace = [TypeDescription: [String: Int]]()
+	private var stepsByTarget = [Int: [Int]]()
+
+	/// Adds a step from the scope at `source` to nothing this holds, and returns it.
+	mutating func addStep(outOf source: Int) -> Int {
+		steps.append((source, nil))
+		return steps.count - 1
+	}
+
+	/// The steps that fill the places left `nil` because of `refused`, as `PlacesLeftNil.steps(for:stepsInto:source:place:)`
+	/// finds them. `seamRoots` holds the signature of each type called.
+	func stepsLeftNil(for refused: [Int], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [(step: Int, refused: Int)] {
+		// What SafeDI 2.4.6 wrote at the places of each type called, found once.
+		var sitesBeforeByCalledType = [TypeDescription: SeamSignature.SitesBefore]()
+		return PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, place: { step in
+			guard let (calledType, hole) = steps[step].place,
+			      let signature = (seamRoots[calledType] ?? nil)?.signature
+			else { return nil }
+			let sites = sitesBeforeByCalledType[calledType] ?? signature.sitesBefore()
+			sitesBeforeByCalledType[calledType] = sites
+			return PlacesLeftNil.Place(hole, sites: sites)
+		})
+	}
+}

@@ -516,37 +516,9 @@ extension DependencyTreeGenerator {
 	private func placesLeftNil(for judgements: [FillFindingsFromFacts.Recorded?], in scopes: [TypeDescription: Scope], of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> PlacesLeftNilByType {
 		let findings = judgements.lazy.compactMap(\.self).flatMap(\.findings)
 		guard !findings.isEmpty else { return [:] }
-		// Each step from a scope to one it builds: to the scope of a property, or to the fill of a place of the call it is.
-		var steps = [(source: Int, place: (calledType: TypeDescription, hole: SeamSignature.Hole)?)]()
-		var stepsByTarget = [Int: [Int]]()
-		var stepByPlace = [TypeDescription: [String: Int]]()
-		let scopesInOrder = scopes.keys.sortedBySpelling().compactMap { type in
-			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? (type: type, scope: $0) : nil }
-		}
-		let indexByType = Dictionary(scopesInOrder.enumerated().map { ($0.element.type, $0.offset) }, uniquingKeysWith: { first, _ in first })
-		func addStep(from source: Int, to target: Scope, filling place: (calledType: TypeDescription, hole: SeamSignature.Hole)?) {
-			indexByType[target.instantiable.concreteInstantiable].map { stepsByTarget[$0, default: []].append(steps.count) }
-			steps.append((source, place))
-		}
-		for (index, (type, scope)) in scopesInOrder.enumerated() {
-			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) {
-				addStep(from: index, to: builtScope, filling: nil)
-			}
-			for case let .fill(hole, fill) in scope.holeArguments {
-				stepByPlace[type, default: [:]][hole.fillCaseKey] = steps.count
-				addStep(from: index, to: fill, filling: (type, hole))
-			}
-		}
-		// What SafeDI 2.4.6 wrote at the places of each type called, found once.
-		var sitesBeforeByCalledType = [TypeDescription: SeamSignature.SitesBefore]()
-		func place(_ step: Int) -> PlacesLeftNil.Place? {
-			guard let (calledType, hole) = steps[step].place,
-			      let signature = (seamRoots[calledType] ?? nil)?.signature
-			else { return nil }
-			let sites = sitesBeforeByCalledType[calledType] ?? signature.sitesBefore()
-			sitesBeforeByCalledType[calledType] = sites
-			return PlacesLeftNil.Place(hole, sites: sites)
-		}
+		let ways = WaysThroughScopes(scopes.keys.sortedBySpelling().compactMap { type in
+			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? $0 : nil }
+		})
 		// Each fill that is an error, by its step, with what the first finding of it says.
 		var refused = [Int]()
 		var messageByRefusedStep = [Int: () -> String]()
@@ -555,15 +527,15 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 			for place in filledPlaces {
 				let calledType = place.hole.passedUpRoute.first?.declaringType ?? place.hole.scopeSeamType
-				if let step = stepByPlace[calledType]?[place.hole.fillCaseKey], messageByRefusedStep[step] == nil {
+				if let step = ways.stepByPlace[calledType]?[place.hole.fillCaseKey], messageByRefusedStep[step] == nil {
 					refused.append(step)
 					messageByRefusedStep[step] = { finding.message(naming: place) }
 				}
 			}
 		}
 		var placesLeftNil = PlacesLeftNilByType()
-		for (step, refusedStep) in PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, place: place) {
-			if let (calledType, hole) = steps[step].place, let message = messageByRefusedStep[refusedStep]?() {
+		for (step, refusedStep) in ways.stepsLeftNil(for: refused, calling: seamRoots) {
+			if let (calledType, hole) = ways.steps[step].place, let message = messageByRefusedStep[refusedStep]?() {
 				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = step == refusedStep ? message : "what fulfills it leads to a place that nothing can fill. \(message)"
 			}
 		}
@@ -1440,6 +1412,13 @@ extension DependencyTreeGenerator {
 				refusal: TreeFallback.seamOwnRootTree,
 			)
 		}
+		// The places each call hands `nil` because their fill leads to a required one: no initializer takes a builder for them.
+		let placesLeadingToRequiredOnes = Set(scopeMap.values).flatMap { scope -> [PlaceLeftNil] in
+			guard let seamCall = scope.seamCall, !seamCall.reasonsLeftNil.isEmpty else { return [] }
+			return seamCall.holes.filter { seamCall.reasonsLeftNil[$0.fillCaseKey] != nil }.map {
+				PlaceLeftNil(ownerType: scope.instantiable.concreteInstantiable, property: $0.property, site: $0.site, holeTypeNamedBefore: nil, accessCause: nil)
+			}
+		}
 		step { reading in
 			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
@@ -1455,12 +1434,12 @@ extension DependencyTreeGenerator {
 					holeTypesLeftNil: Set(placesLeftNil.compactMap(\.holeTypeNamedBefore)),
 				)
 			}
-			reading.shapedBuilders = shaped(leavingOut: [])
+			reading.shapedBuilders = shaped(leavingOut: placesLeadingToRequiredOnes)
 			if !reading.shapedBuilders.placesLeftNil.isEmpty {
 				// The seam's widest initializer can't take a builder for these, so they stay `nil`, as they were in SafeDI 2.4.6, and
 				// the builders are shaped again without them.
 				reading.placesLeftNil = reading.shapedBuilders.placesLeftNil
-				reading.shapedBuilders = shaped(leavingOut: reading.placesLeftNil)
+				reading.shapedBuilders = shaped(leavingOut: placesLeadingToRequiredOnes + reading.placesLeftNil)
 			}
 			reading.world = nil
 			reading.siteWalk = nil
@@ -1923,6 +1902,7 @@ extension DependencyTreeGenerator {
 				Self.populatePropertiesToGenerate(of: scope, from: typeDescriptionToScopeMap, instantiables: instantiables, callerModule: callerModule)
 			}
 		}
+		Self.leaveNilPlacesThatLeadToRequiredOnes(in: scopes, calling: seamRoots)
 		// Which labels each fill reads only if available, once every scope's tree is complete, for a place whose fields hold a
 		// `LazilyInstantiated`: a fill takes such a wrapper optionally where the caller hands it
 		// (`Scope.Fill.optionalLazilyInstantiatedLabels`). No other fill's parameters depend on it, so no other fill is walked.
@@ -1937,6 +1917,63 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return typeDescriptionToScopeMap
+	}
+
+	/// Leaves each place `nil` that is built only if available, that SafeDI 2.4.6 never asked for, and whose fill leads to a
+	/// required place that no type of the module fulfills (`PlacesLeftNil`). SafeDI 2.4.6 gave the outer place `nil`, so its
+	/// caller was never asked for the required one, and an app that can’t fill it was built. A place built only if available
+	/// needs none of this: a caller that can’t fill it hands `nil`.
+	///
+	/// Deliberate gap (items 143 and 149 of the 2.4.8 list): a caller that can fill the required place gets `nil` too, where one
+	/// module builds both.
+	private static func leaveNilPlacesThatLeadToRequiredOnes(in scopes: [Scope], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) {
+		let fillsPlaceBuiltOnlyIfAvailable = scopes.contains { scope in
+			scope.holeArguments.contains { argument in
+				if case let .fill(hole, _) = argument {
+					hole.builtType.isOptional
+				} else {
+					false
+				}
+			}
+		}
+		guard fillsPlaceBuiltOnlyIfAvailable else { return }
+		var requiredPlaces = [(scope: Int, ownerType: TypeDescription, property: Property)]()
+		for (index, scope) in scopes.enumerated() {
+			let requiredPlace = scope.holeArguments.lazy.compactMap { argument in
+				if case let .passUp(hole) = argument, !hole.builtType.isOptional {
+					(ownerType: hole.ownerType, property: hole.property)
+				} else {
+					nil
+				}
+			}.first ?? scope.propertiesToGenerate.lazy.compactMap { propertyToGenerate in
+				if case let .hole(property, _, _) = propertyToGenerate, !property.typeDescription.isOptional {
+					(ownerType: scope.instantiable.concreteInstantiable, property: property)
+				} else {
+					nil
+				}
+			}.first
+			if let requiredPlace {
+				requiredPlaces.append((index, requiredPlace.ownerType, requiredPlace.property))
+			}
+		}
+		guard !requiredPlaces.isEmpty else { return }
+		var ways = WaysThroughScopes(scopes)
+		var requiredPlaceByStep = [Int: (ownerType: TypeDescription, property: Property)]()
+		for (scope, ownerType, property) in requiredPlaces {
+			requiredPlaceByStep[ways.addStep(outOf: scope)] = (ownerType, property)
+		}
+		for (step, requiredStep) in ways.stepsLeftNil(for: requiredPlaceByStep.keys.sorted(), calling: seamRoots) {
+			guard let (_, hole) = ways.steps[step].place, let requiredPlace = requiredPlaceByStep[requiredStep] else { continue }
+			let scope = scopes[ways.steps[step].source]
+			scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] = "what fulfills it leads to `\(requiredPlace.ownerType.asSource)`’s `\(requiredPlace.property.asSource)`, which no type SafeDI can see here fulfills."
+			scope.holeArguments = scope.holeArguments.map { argument in
+				if case let .fill(filled, _) = argument, filled.fillCaseKey == hole.fillCaseKey {
+					.passUp(filled)
+				} else {
+					argument
+				}
+			}
+		}
 	}
 
 	/// Fills `scope.propertiesToGenerate` from `typeDescriptionToScopeMap`, as `createTypeDescriptionToScopeMapping`
