@@ -335,6 +335,21 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
 	}
 
+	/// A library type that takes a value in a wrapper asks which of the values it takes its code reads. Each screen’s functions
+	/// have a row for every screen built before it, so asking visits what is captured and what the library’s own body hands,
+	/// and not those rows.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesInProportionToTheScreens_whenLibraryTypeTakesAValueInAWrapper() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [8, 16, 32]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.screensBesideReaderOfReceivedValue(count: size)]))
+		}
+		#expect(work.allSatisfy { $0[.settlingReadsOfRoot, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenLibraryTypesReceiveTheirOwnLazyValue() async throws {
@@ -379,6 +394,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			ModuleFixture(name: "Rooms", packageName: "Shop", swiftFileContent: rooms),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
 		]
+	}
+
+	/// A library type that builds `count` screens, which all lead to one open place, and a desk behind an `Instantiator`. The
+	/// desk receives a leaf that the library’s caller builds.
+	private static func screensBesideReaderOfReceivedValue(count: Int) -> ModuleFixture {
+		let screens = (0..<count).map { finalClass("Screen\($0)", ["@Instantiated let panel: Panel"]) }
+		let home = seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let screen\($0): Screen\($0)" } + ["@Instantiated let deskBuilder: Instantiator<Desk>"])
+		return module([
+			placeProtocol("Place"),
+			finalClass("Leaf"),
+			finalClass("Desk", ["@Received let leaf: Leaf"]),
+			finalClass("Panel", ["@Instantiated let place: any Place"]),
+			home,
+		] + screens)
 	}
 
 	/// `count` library types of `Core`, each with a place for a `Service` of its own beneath a page that forwards an event, and

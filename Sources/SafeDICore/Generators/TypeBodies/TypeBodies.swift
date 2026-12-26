@@ -1976,6 +1976,8 @@ struct TypeBodies: Sendable {
 		for (read, made) in body.reads.enumerated() {
 			if case let .row(row) = made.answer {
 				readsByRow[Int(row)].append(Int32(read))
+			} else if case let .forwarded(position) = made.answer {
+				bodies[index].forwardedPositionsRead.insert(Int(position))
 			}
 		}
 		bodies[index].rowReads = readsByRow.flatMap(\.self)
