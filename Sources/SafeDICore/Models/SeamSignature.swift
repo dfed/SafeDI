@@ -3060,7 +3060,8 @@ struct CalledBuilders: Sendable {
 			siteCount = sites.count
 			// Each enum's sites, as `SeamSignature.ScopeEnum.sitesReached(from:in:)` finds them. Enums that hold one another in a
 			// loop reach the same sites, and a loop is numbered after every loop it holds an enum of, so one pass in that order
-			// unites what is already found and walks down from no enum again.
+			// unites what is already found and walks down from no enum again. A union takes one word for every 64 sites, as each
+			// set of bits does.
 			let loopByEnum = ScopeGenerator.stronglyConnectedComponents(of: heldEnumNumbers.map(Set.init))
 			var enumsByLoop = [[Int]](repeating: [], count: (loopByEnum.max() ?? -1) + 1)
 			for (number, loop) in loopByEnum.enumerated() {
@@ -3072,7 +3073,7 @@ struct CalledBuilders: Sendable {
 			for (loop, enums) in enumsByLoop.enumerated() {
 				var reachedBits = SiteBits(count: sites.count)
 				for enumNumber in enums {
-					steps += 1 + ownSiteNumbers[enumNumber].count + heldEnumNumbers[enumNumber].count * reachedBits.words.count
+					steps += 1 + ownSiteNumbers[enumNumber].count + heldEnumNumbers[enumNumber].count
 					for siteNumber in ownSiteNumbers[enumNumber] {
 						reachedBits.insert(siteNumber)
 					}

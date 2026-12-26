@@ -294,7 +294,7 @@ public struct GenerationWork: Sendable {
 		/// types this grows with the chain's square, as in 2.4.6.
 		case listingTypesBeneathLibraryTypes
 		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level
-		/// once, with the places it holds and, for each level it holds, a word for every 64 places of the call. Each library type
+		/// once, with the places and levels it holds, whose places are united as bits, 64 at a time. Each library type
 		/// makes the call of every one beneath it, so a chain of library types grows with its cube, where 2.4.6 grows with its
 		/// fourth power.
 		case findingPlacesOfCalledLevels
