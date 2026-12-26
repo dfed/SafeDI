@@ -101,9 +101,108 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		try await expectInlineValues(place: "(any Gone)?", rootsValueIsOfAnotherType: true, isReversed: isReversed, isMock: isMock)
 	}
 
+	/// The same where the read stands further from the root, or what declares the values isn’t the root itself.
+	@Test(arguments: FurtherWay.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenTheReadOfThePlacesLabelIsFurtherAway(way: FurtherWay, isReversed: Bool) async throws {
+		try await expectInlineValues(way, isReversed: isReversed, isMock: false)
+	}
+
+	@Test(arguments: FurtherWay.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineValues_whenTheReadOfThePlacesLabelIsFurtherAway(way: FurtherWay, isReversed: Bool) async throws {
+		try await expectInlineValues(way, isReversed: isReversed, isMock: true)
+	}
+
+	/// The mock builds the library type first, whichever the root declares first, so its overrides are in that order too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInTheOrderItBuilds_whenRootsValueHasTheLabelOfThePlaceItsTypeFills(isReversed: Bool) async throws {
+		let modules = Self.modules(.fillAsRootsValue, isReversed: isReversed, isMock: true) { Self.withPublicMock($0) }
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let overrides = try #require(output.modules["App"]?.generatedFiles["App.swift"]?.components(separatedBy: "struct SafeDIOverrides {").last?.components(separatedBy: ") {").first)
+		#expect(overrides.components(separatedBy: "\n").compactMap { $0.contains(": ") ? $0.components(separatedBy: ":").first?.trimmingCharacters(in: .whitespaces) : nil } == ["screen", "gone"])
+	}
+
+	// MARK: FurtherWay
+
+	/// Where the type that reads the place’s label stands, and what declares the app’s value of it.
+	enum FurtherWay: CaseIterable {
+		case fillAsRootsValue
+		/// A type that the filling type builds reads the values.
+		case readByBuiltType
+		/// Another module’s library type calls the library type.
+		case beneathTwoLibraries
+		/// What fills the library type’s one place calls another library type, whose place has the label.
+		case callInsideFill
+		/// The root holds its value lazily.
+		case lazyRootsValue
+		/// The library type opens a type of its own that holds the place and opens the library type again.
+		case laterRoundOfLibrarysLoop
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private mutating func expectInlineValues(_ way: FurtherWay, isReversed: Bool, isMock: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let probedPaths = switch way {
+		case .fillAsRootsValue, .readByBuiltType, .beneathTwoLibraries, .callInsideFill: [""]
+		case .lazyRootsValue: ["", ".gone.instance"]
+		case .laterRoundOfLibrarysLoop: ["", ".screen.rowBuilder.instantiate()", ".screen.rowBuilder.instantiate().screenBuilder.instantiate().rowBuilder.instantiate()"]
+		}
+		try await expectInlineValues(isMock: isMock, probedPaths: probedPaths, sourceLocation: sourceLocation) { libraryType in
+			Self.modules(way, isReversed: isReversed, isMock: isMock, libraryType: libraryType)
+		}
+	}
+
+	/// The modules of `way`, each library type’s source as `libraryType` makes it.
+	private static func modules(_ way: FurtherWay, isReversed: Bool, isMock: Bool, libraryType: (String) -> String) -> [ModuleFixture] {
+		func inOrder(_ declarations: [String]) -> [String] {
+			isReversed ? declarations.reversed() : declarations
+		}
+		func plainType(_ name: String, _ declarations: [String]) -> String {
+			seamFixtureType(named: name, isFinalClass: true, declarations: inOrder(declarations))
+		}
+		func library(_ name: String, _ declarations: [String]) -> String {
+			libraryType(seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: inOrder(declarations)))
+		}
+		func filling(_ protocolName: String, _ declarations: [String]) -> String {
+			LibraryAppType("Real\(protocolName)", .fulfilling(protocolName), declarations).source(reversed: false, isInOneModule: false, isSendable: false)
+		}
+		func root(_ declarations: [String]) -> String {
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: inOrder(declarations))
+				.replacingOccurrences(of: "(isRoot: true)", with: isMock ? "(generateMock: true)" : "(isRoot: true)")
+		}
+		let screen = "@Instantiated public let screen: Screen"
+		let gone = "@Instantiated public let gone: any Gone"
+		let readsGone = "@Received(onlyIfAvailable: true) public let gone: (any Gone)?"
+		let reads = ["@Received(onlyIfAvailable: true) public let screen: Screen?", readsGone]
+		// The sources of the library, of the library built on it where there is one, and of the app.
+		let (libraryTypes, middleTypes, appTypes): ([String], [String], [String]) = switch way {
+		case .fillAsRootsValue:
+			([library("Screen", [gone])], [], [filling("Gone", reads), root([screen, gone])])
+		case .readByBuiltType:
+			([library("Screen", [gone])], [], [filling("Gone", ["@Instantiated public let reader: Reader"]), plainType("Reader", reads), root([screen, gone])])
+		case .beneathTwoLibraries:
+			([library("Screen", [gone])], [library("Shell", [screen])], [filling("Gone", ["@Received(onlyIfAvailable: true) public let shell: Shell?", readsGone]), root(["@Instantiated public let shell: Shell", gone])])
+		case .callInsideFill:
+			([library("Desk", [gone]), library("Screen", ["@Instantiated public let other: any Other"])], [], [filling("Gone", reads), filling("Other", ["@Instantiated public let desk: Desk"]), root([screen, gone])])
+		case .lazyRootsValue:
+			([library("Screen", [gone])], [], [filling("Gone", reads), root([screen, "@Instantiated public let gone: LazilyInstantiated<any Gone>"])])
+		case .laterRoundOfLibrarysLoop:
+			([library("Screen", ["@Instantiated public let rowBuilder: Instantiator<Row>"]), plainType("Row", [gone, "@Instantiated public let screenBuilder: Instantiator<Screen>"])], [], [filling("Gone", reads), root([screen, gone])])
+		}
+		let middle = middleTypes.isEmpty ? [] : [ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middleTypes.map { "import Library\n\n\($0)" }, dependencies: ["Library"])]
+		let imports = middle.isEmpty ? "import Library" : "import Library\nimport Middle"
+		return [ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: ["public protocol Gone: AnyObject {}\n\npublic protocol Other: AnyObject {}"] + libraryTypes)] + middle
+			+ [ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appTypes.map { "\(imports)\n\n\($0)" }, dependencies: ["Library"] + middle.map(\.name))]
+	}
+
+	/// `libraryType`’s source with a public mock and an initializer that only its own module can call.
+	private static func withPublicMock(_ libraryType: String) -> String {
+		libraryType.replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public").replacingOccurrences(of: "public init", with: "init")
+	}
 
 	/// Expects `Root` to build the values it builds where no type is a seam: `Outer` with `Inner` and the place `outerPlace`, or `gone`,
 	/// whose place is `gone`, and `gone` itself, whose type fills each place of its protocol unless `rootsValueIsOfAnotherType`.
@@ -137,14 +236,10 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		}
 	}
 
-	/// Expects `Root` of `modules`, or its mock, to build the values it builds where no type is a seam. `modules` is handed
+	/// Expects `Root` of `modules`, or its mock, to build at each of `probedPaths` the values it builds where no type is a seam. `modules` is handed
 	/// what to make of each library type’s source: for a mock, one that only its own module can build but by its public mock.
-	private mutating func expectInlineValues(isMock: Bool, sourceLocation: SourceLocation, modules: (_ libraryType: (String) -> String) -> [ModuleFixture]) async throws {
-		let seamModules = modules { type in
-			isMock
-				? type.replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public").replacingOccurrences(of: "public init", with: "init")
-				: type
-		}
+	private mutating func expectInlineValues(isMock: Bool, probedPaths: [String] = [""], sourceLocation: SourceLocation, modules: (_ libraryType: (String) -> String) -> [ModuleFixture]) async throws {
+		let seamModules = modules { isMock ? Self.withPublicMock($0) : $0 }
 		let inlineModules = modules { inlineFixture([$0])[0] }
 		let output = try await executeSafeDIToolMultiModuleTest(modules: seamModules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		guard compileVerificationIsEnabled else { return }
@@ -152,7 +247,7 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: seamModules),
 			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
-			probes: [DifferentialValueProbe(isMock ? "Root.mock()" : "Root()")],
+			probes: probedPaths.map { DifferentialValueProbe("\(isMock ? "Root.mock()" : "Root()")\($0)") },
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)

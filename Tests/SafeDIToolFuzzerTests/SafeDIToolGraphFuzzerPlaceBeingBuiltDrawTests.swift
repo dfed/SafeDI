@@ -40,8 +40,11 @@ import Testing
 /// `SafeDIToolSeamCallAgainstOneModuleTests`, in `generate_handsFillNil_whenItReadsThePlaceStillBeingBuiltAndTheLabelIsDeclaredFurtherOutToo`.
 ///
 /// Seeds whose `RootLogger` reads `nil` for the library type where what fills a place counts as a reader of `Root`'s value of the
-/// place's label (without `labelsBeingBuilt` in `TypeFactsGraph+FieldsReceives.swift`): 4, 6, 11, 13, 15, 16, 19, 21, 23, 26, 28, 30,
+/// place's label (without `labelBeingBuilt` in `TypeFactsGraph+FieldsReceives.swift`): 4, 6, 11, 13, 15, 16, 19, 21, 23, 26, 28, 30,
 /// 32, 35, 41, 44, 52, 53, 56 and 58. The smallest graph of that repair is in `SafeDIToolSeamFillReadsPlacesLabelTests`.
+///
+/// Seeds whose mock doesn't compile where a call's fills count as declarations beside each other (`childrenOfLabels` in
+/// `NodeRecords+OnlyIfAvailable.swift` with fills): 3, 7 and 41. The smallest graph is in that suite too.
 struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -74,6 +77,7 @@ struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.hasLibraryBetween == isDrawn && $0.integration == integration }, "between \(isDrawn) \(integration)")
 			}
+			#expect(draws.contains { $0.hasMock && $0.libraryBetweenHasThePlace && $0.otherPropertiesAreReversed == isDrawn }, "place between too in a mock, others reversed \(isDrawn)")
 		}
 	}
 
