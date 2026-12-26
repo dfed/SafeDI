@@ -1257,6 +1257,9 @@ struct RootCode {
 		let read = levelReadBeforeFillersMember(use, in: function)
 		let body = module.bodies[reads.functions[function].body]
 		let use = body.levelUses[Int(use)]
+		if let levelMadeAround = use.levelMadeAround, let made = use.made {
+			return source(ofLevel: levelMadeAround, around: source(ofMade: made, of: read, in: body), in: body)
+		}
 		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, in: function) } ?? read
 	}
 
@@ -1282,10 +1285,11 @@ struct RootCode {
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
-		// The way leads to the level that another is made around, where one is.
-		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
-		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library) : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
-		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
+		// The way leads to the level that another is made around, where one is. What the body makes itself, `levelRead` puts there.
+		let levelMadeAroundAnswer = use.made == nil ? use.levelMadeAround : nil
+		let wayToHeldLevel = levelMadeAroundAnswer == nil ? [] : use.way
+		let handed = (levelMadeAroundAnswer.map { source(ofLevel: $0, around: found.exists ? Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library) : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
+		let level = Self.source(readingAlong: levelMadeAroundAnswer == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else {
 			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
 		}
