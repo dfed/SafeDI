@@ -19,6 +19,8 @@
 // SOFTWARE.
 
 import Foundation
+import SwiftParser
+import SwiftSyntax
 
 // MARK: - Cross-module matrix: listed sets
 
@@ -72,6 +74,12 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// or built other values than 2.4.6 on the line before one of those fixes, in its written or its reversed property order
 	/// (which the other listed sets don't run), so that a repaired fault that comes back fails here.
 	case landings
+	/// The apps of SafeDI's own tests that only compared the 2.4.6 generator's mocks and roots with the ones that replaced
+	/// them, and that no other test of the generator reads: once the old generator is gone, comparing them with the last
+	/// release is what checks them. `Scripts/write-former-tests-apps.py` wrote the list: it gives an initializer that traps an
+	/// assignment for each property, leaves out apps of more than 50 types, and names each seed's tests in
+	/// `Scripts/former-tests-apps.tsv`. Its probes also pass a value at each place `safeDIOverrides` offers.
+	case formerTests = "former-tests"
 
 	/// The modules an app of up to five modules is written in, in dependency order. An app of six modules also has
 	/// `GraphFuzzerModule.topCaller` above them.
@@ -114,6 +122,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleFormMock.tables
 		case .landings:
 			GraphFuzzerCrossModuleLandings.tables
+		case .formerTests:
+			GraphFuzzerCrossModuleFormerTests.tables
 		}
 	}
 
@@ -128,7 +138,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
 	/// and 300 of them, which hold about 90% of their pairs; for `reentry`, `recv` and `formmock`, every pair and then the
 	/// apps that hold the most triples; for `landings`, every value, the fix and the fault it repaired among them, and then
-	/// the most pairs. A release judges every app.
+	/// the most pairs; for `formerTests`, every value and then the most pairs. A release judges every app.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -151,6 +161,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			120
 		case .landings:
 			240
+		case .formerTests:
+			150
 		}
 	}
 
@@ -158,7 +170,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// says. 2.4.6’s code for three of them doesn’t compile, so they are class A and are listed here alone.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
-		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings:
+		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings, .formerTests:
 			[]
 		case .received:
 			[
@@ -168,12 +180,18 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		}
 	}
 
+	/// The seeds of the apps whose loops stand one behind another, so that generated code reads one override in each loop
+	/// behind the place. Seeds 376 and 377 are larger copies of 375, which take ten minutes and 3 GB each when compared so.
+	private static let seedsOfLoopsOneBehindAnother: Set<UInt64> = [374, 375]
+
 	/// The source of the app of `seed`.
 	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
 		let tables = tables
-		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables) else {
+		guard tables.apps.indices.contains(Int(clamping: seed)), var app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables) else {
 			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
+		app.passesOverrides = self == .formerTests
+		app.followsWaysToOverriddenPlaces = self == .formerTests && Self.seedsOfLoopsOneBehindAnother.contains(seed)
 		return app
 	}
 }
@@ -226,6 +244,11 @@ enum GraphFuzzerCrossModuleLandings {
 	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
 }
 
+/// The tables of the `former-tests` set (`GraphFuzzerCrossModuleFormerTestsGraphs.swift`).
+enum GraphFuzzerCrossModuleFormerTests {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
 /// The tables of the `connect` set (`GraphFuzzerCrossModuleConnectGraphs.swift`).
 enum GraphFuzzerCrossModuleConnect {
 	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
@@ -273,8 +296,14 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	let modules: [Module]
+	/// Whether the probes also call each mock once for each place its `safeDIOverrides` offers.
+	var passesOverrides = false
+	/// Whether a probe that overrides a place tells apart where a path leaves the way to it.
+	var followsWaysToOverriddenPlaces = false
 
-	/// The names of the classes and actors the app declares `@Instantiable`.
+	/// The names of the classes and actors the app declares.
+	private let classNames: Set<String>
+	/// Those of `classNames` the app declares `@Instantiable`.
 	private let instantiableClassNames: Set<String>
 
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
@@ -343,7 +372,9 @@ struct GraphFuzzerCrossModuleListedApp {
 				}
 			})
 		}
-		instantiableClassNames = Set(modules.flatMap(\.declarations).flatMap { Self.instantiableClassHeaders(in: Self.text(of: $0)).map(\.name) })
+		let texts = modules.flatMap(\.declarations).map(Self.text(of:))
+		classNames = Set(texts.flatMap(Self.typeHeaders(in:)).filter { !$0.isStructure }.map(\.name))
+		instantiableClassNames = Set(texts.flatMap(Self.instantiableClassHeaders(in:)).map(\.name))
 	}
 
 	/// The type an `@Instantiable` class's or structure's text declares, its properties those of its lines that begin with a
@@ -481,13 +512,22 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	/// The class that fulfills each protocol a probe passes a value of: an `@Instantiable` class that conforms to it, or a
-	/// stand-in class SafeDI doesn't read, declared beside the protocol.
+	/// stand-in class SafeDI doesn't read, declared beside a protocol without requirements.
 	private var fulfillingTypeNames: [String: String] {
 		var fulfilling = [String: String]()
 		for declared in protocols {
-			fulfilling[declared.name] = instantiableTypes.first { $0.protocolNames.contains(declared.name) }?.name ?? standInName(of: declared.name)
+			if let conformingType = instantiableTypes.first(where: { $0.protocolNames.contains(declared.name) }) {
+				fulfilling[declared.name] = conformingType.name
+			} else if !namesOfProtocolsWithRequirements.contains(declared.name) {
+				fulfilling[declared.name] = standInName(of: declared.name)
+			}
 		}
 		return fulfilling
+	}
+
+	/// The protocols the app's texts declare with a body of more than `{}`, which a stand-in class doesn't meet.
+	private var namesOfProtocolsWithRequirements: Set<String> {
+		Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^(?:public )?protocol (\w+)[^{\n]*\{$"#, in: text) })
 	}
 
 	private func standInName(of protocolName: String) -> String {
@@ -495,7 +535,10 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	private var standInNames: [String] {
-		protocols.map(\.name).filter { name in !instantiableTypes.contains { $0.protocolNames.contains(name) } }.map(standInName(of:))
+		let namesOfProtocolsWithRequirements = namesOfProtocolsWithRequirements
+		return protocols.map(\.name).filter { name in
+			!namesOfProtocolsWithRequirements.contains(name) && !instantiableTypes.contains { $0.protocolNames.contains(name) }
+		}.map(standInName(of:))
 	}
 
 	/// The type aliases the app's texts declare, each with the type it names.
@@ -516,6 +559,33 @@ struct GraphFuzzerCrossModuleListedApp {
 		return aliases
 	}
 
+	/// The parameters of the first initializer of each class, structure and actor the app declares outside another. One
+	/// that spells no initializer has the one Swift gives it, which the probes can call.
+	var initializerParameters: [String: [GraphFuzzerLoopMatrixSource.InitializerParameter]] {
+		var initializerParameters = [String: [GraphFuzzerLoopMatrixSource.InitializerParameter]]()
+		for statement in Parser.parse(source: matrixText).statements {
+			guard case let .decl(declaration) = statement.item,
+			      let group = declaration.asProtocol((any DeclGroupSyntax).self),
+			      let name = declaration.asProtocol((any NamedDeclSyntax).self)?.name.text,
+			      declaration.is(ClassDeclSyntax.self) || declaration.is(StructDeclSyntax.self) || declaration.is(ActorDeclSyntax.self)
+			else { continue }
+			let members = group.memberBlock.members
+			if let initializer = members.lazy.compactMap({ $0.decl.as(InitializerDeclSyntax.self) }).first {
+				initializerParameters[name] = initializer.signature.parameterClause.parameters.map { parameter in
+					GraphFuzzerLoopMatrixSource.InitializerParameter(label: parameter.firstName.text, type: parameter.type.trimmedDescription)
+				}
+			} else {
+				initializerParameters[name] = members.compactMap { $0.decl.as(VariableDeclSyntax.self) }.filter { variable in
+					!variable.modifiers.contains { ["static", "class"].contains($0.name.text) }
+				}.flatMap(\.bindings).compactMap { binding in
+					guard binding.initializer == nil, binding.accessorBlock == nil, let type = binding.typeAnnotation?.type else { return nil }
+					return GraphFuzzerLoopMatrixSource.InitializerParameter(label: binding.pattern.trimmedDescription, type: type.trimmedDescription)
+				}
+			}
+		}
+		return initializerParameters
+	}
+
 	/// What the probes read: the app's `@Instantiable` classes, the plain types they can build and the stand-ins.
 	var source: GraphFuzzerLoopMatrixSource {
 		var source = GraphFuzzerLoopMatrixSource(
@@ -532,6 +602,12 @@ struct GraphFuzzerCrossModuleListedApp {
 		source.routeTypeNames = Set(routeTypeNames)
 		source.callsBuildersOfSeveralForwardedProperties = true
 		source.passesNilWhereAnOptionalHasNoSample = true
+		if passesOverrides {
+			source.passesOverrides = true
+			source.followsWaysToOverriddenPlaces = followsWaysToOverriddenPlaces
+			source.initializerParameters = initializerParameters
+			source.actorNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^(?:public |package )?actor (\w+)"#, in: text) })
+		}
 		source.genericTypeAliases = typeAliases.filter { $0.key.hasSuffix(">") }
 		source.structureNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^public struct (\w+)"#, in: text) })
 		source.supportingDeclarations += erasingTypeNames.map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") }
@@ -539,10 +615,10 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	/// Every type name the app declares, the stand-ins' included, which the seed's prefix goes before.
-	private var declaredNames: [String] {
-		var names = [GraphFuzzerLoopMatrixSource.creationCounterName] + instantiableTypes.map(\.name) + standInNames + nestedStructures.map(\.name)
+	var declaredNames: [String] {
+		var names = [GraphFuzzerLoopMatrixSource.creationCounterName, GraphFuzzerLoopMatrixSource.structureIdentityName] + instantiableTypes.map(\.name) + standInNames + nestedStructures.map(\.name)
 		for (_, text) in texts {
-			names += Self.matches(of: #"(?m)^(?:public |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)
+			names += Self.matches(of: #"(?m)^(?:public |package |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)
 		}
 		var seen = Set<String>()
 		return names.filter { seen.insert($0).inserted }
@@ -569,6 +645,9 @@ struct GraphFuzzerCrossModuleListedApp {
 			var parts = [lines.joined(separator: "\n")]
 			if index == 0 {
 				parts.append(DifferentialValueCreationStamp.counterDeclaration(named: GraphFuzzerLoopMatrixSource.creationCounterName))
+				if passesOverrides {
+					parts.append(DifferentialValueCreationStamp.identityDeclaration(ofTypeNamed: GraphFuzzerLoopMatrixSource.structureIdentityName, counterNamed: GraphFuzzerLoopMatrixSource.creationCounterName))
+				}
 			}
 			for declaration in module.declarations {
 				parts.append(fixtureText(of: declaration))
@@ -601,25 +680,50 @@ struct GraphFuzzerCrossModuleListedApp {
 	/// `declaration` as the fixture spells it before the seed's prefix: with a creation stamp as the first member of each class
 	/// and actor it declares `@Instantiable`, a nested one and each clause's of an `#if` among them. A class that inherits
 	/// from an `@Instantiable` class of the app inherits its stamp, and an extension's type and a class without the
-	/// attribute get none.
+	/// attribute get none. In an app with `passesOverrides` each class and actor gets a stamp, `@Instantiable` or not, and each
+	/// structure an identity, since a value handed on, one built anew and one swapped for it read alike otherwise.
 	func fixtureText(of declaration: Declaration) -> String {
 		var text = Self.text(of: declaration)
-		for header in Self.instantiableClassHeaders(in: text).reversed() where instantiableClassNames.isDisjoint(with: header.inheritedNames) {
-			text.insert(contentsOf: "\n\(header.indentation)    \(GraphFuzzerLoopMatrixSource.creationStamp)\n", at: header.end)
+		let stampedClassNames = passesOverrides ? classNames : instantiableClassNames
+		let headers = passesOverrides ? Self.typeHeaders(in: text) : Self.instantiableClassHeaders(in: text)
+		for header in headers.reversed() where header.isStructure || stampedClassNames.isDisjoint(with: header.inheritedNames) {
+			let property = header.isStructure ? GraphFuzzerLoopMatrixSource.structureIdentity : GraphFuzzerLoopMatrixSource.creationStamp
+			text.insert(contentsOf: "\n\(header.indentation)    \(property)\n", at: header.end)
 		}
 		return text
 	}
 
-	/// Where `text` opens each class and actor it declares `@Instantiable`, and the names after its colon.
-	private static func instantiableClassHeaders(in text: String) -> [(name: String, inheritedNames: [String], indentation: String, end: String.Index)] {
-		guard let expression = try? NSRegularExpression(pattern: #"(?m)^([ \t]*)@Instantiable\b.*\n(?:[ \t]*@.*\n)*[ \t]*(?:\w+ )*(?:class|actor) (\w+)([^{\n]*)\{$"#) else { return [] }
+	/// Where a text opens a type it declares.
+	private struct TypeHeader {
+		let isStructure: Bool
+		let name: String
+		/// The names after the type's colon.
+		let inheritedNames: [String]
+		let indentation: String
+		let end: String.Index
+	}
+
+	/// Each class and actor `text` declares `@Instantiable`.
+	private static func instantiableClassHeaders(in text: String) -> [TypeHeader] {
+		headers(in: text, matching: #"(?m)^([ \t]*)@Instantiable\b.*\n(?:[ \t]*@.*\n)*[ \t]*(?:\w+ )*(class|actor) (\w+)([^{\n]*)\{$"#)
+	}
+
+	/// Each class, actor and structure `text` declares, one without members, `struct Mark {}`, among them.
+	private static func typeHeaders(in text: String) -> [TypeHeader] {
+		headers(in: text, matching: #"(?m)^([ \t]*)(?:\w+ )*(class|actor|struct) (\w+)([^{\n]*)\{(?=\}?$)"#)
+	}
+
+	private static func headers(in text: String, matching pattern: String) -> [TypeHeader] {
+		guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
 		return expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
 			guard let indentation = Range(match.range(at: 1), in: text),
-			      let name = Range(match.range(at: 2), in: text),
-			      let inheritance = Range(match.range(at: 3), in: text),
+			      let keyword = Range(match.range(at: 2), in: text),
+			      let name = Range(match.range(at: 3), in: text),
+			      let inheritance = Range(match.range(at: 4), in: text),
 			      let header = Range(match.range, in: text)
 			else { return nil }
-			return (
+			return TypeHeader(
+				isStructure: text[keyword] == "struct",
 				name: String(text[name]),
 				inheritedNames: text[inheritance].split(whereSeparator: { ":, ".contains($0) }).map(String.init),
 				indentation: String(text[indentation]),
