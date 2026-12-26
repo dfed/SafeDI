@@ -20032,7 +20032,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        userService: UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
-		        let __safeDI_userService = { userService }
+		        func __safeDI_userService() -> UserService { userService }
 		        func __safeDI_accountView(safeDIOverrides: AccountView.SafeDIMockConfiguration) -> AccountView {
 		            let userService = __safeDI_userService()
 		            let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(userService) } else { Settings(userService: userService) }

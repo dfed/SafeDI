@@ -141,17 +141,23 @@ struct MockTypeBodies: Sendable {
 		let source: Source
 
 		enum Source: Equatable {
-			/// The parameter of the given name is the value.
-			case value(name: String)
+			/// The parameter of the given name is the value, of the given type.
+			case value(name: String, type: TypeDescription)
 			/// The parameter bound under the given name builds the value, or what `wrapper` holds.
 			case builder(name: String, wrapper: String?)
 		}
 
 		/// The line of `mock()` that makes the closure.
+		///
+		/// What returns a value is a local function: Swift 6.2 counts what captures one by the values it captures, but
+		/// what captures a closure that isn’t `@Sendable` as holding the closure, however `Sendable` the value is. An
+		/// `actor`’s initializer takes no builder that does (“sending 'againBuilder' risks causing data races”).
+		/// What such a closure returns counts as a new value, so Swift would also let an `actor` hold a value that isn’t
+		/// `Sendable` while the test goes on using it.
 		var line: String {
 			switch source {
-			case let .value(name: valueName):
-				"let \(name) = { \(valueName) }"
+			case let .value(name: valueName, type: type):
+				"func \(name)() -> \(type.asSource) { \(valueName) }"
 			case let .builder(name: builderName, wrapper: wrapper):
 				"let \(name): \(closure.typeDescription.asSource) = { \(wrapper.map { "\($0)(\(builderName))" } ?? "\(builderName)()") }"
 			}
@@ -217,7 +223,7 @@ struct MockTypeBodies: Sendable {
 	private static func closuresOfValues(takenBy signature: MockLowering.RootSignature, amongClosuresOfTakenValues closures: [Property: TypeBodies.ClosuresOfTakenValue]) -> [ClosureOfValue] {
 		signature.uncoveredRootParameters.compactMap { parameter in
 			guard !parameter.isSendableAutoclosure, let closure = closures[parameter.property]?.plain else { return nil }
-			return ClosureOfValue(closure: closure, name: MockLowering.sendableAutoclosureLocalName(of: parameter.label), source: .value(name: parameter.label))
+			return ClosureOfValue(closure: closure, name: MockLowering.sendableAutoclosureLocalName(of: parameter.label), source: .value(name: parameter.label, type: parameter.property.typeDescription))
 		} + signature.passedUpBuilders.flatMap { builder in
 			builder.places.map { place in
 				ClosureOfValue(
@@ -276,7 +282,7 @@ struct MockTypeBodies: Sendable {
 		let flatReceivedParameters = signature.flatReceivedParameters.filter { !labelsOfBuilders.contains($0.name) }
 		let namesReadThroughClosures = Set(closuresOfValues.compactMap { closure in
 			switch closure.source {
-			case let .value(name): name
+			case let .value(name: name, type: _): name
 			case .builder: nil
 			}
 		})
