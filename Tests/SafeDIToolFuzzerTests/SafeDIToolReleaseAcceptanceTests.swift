@@ -579,7 +579,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				3,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsInEachRoundReason, seeds: [
-				25, 26, 144, 176, 512, 514, 535,
+				25, 26, 144, 176, 177, 512, 514, 535,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsGivenNothingInEachRoundReason, seeds: [
 				499,
