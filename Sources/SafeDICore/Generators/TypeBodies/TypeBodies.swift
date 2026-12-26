@@ -26,14 +26,14 @@
 struct TypeBodies: Sendable {
 	/// - Throws: What an initializer's arguments throw, and an error for a library's place that is left unfilled though the
 	///   module may hold a type for it (`PlaceWithoutFillError`).
-	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
-		try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: [])
+	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], callerModuleName: String?) throws {
+		try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, callerModuleName: callerModuleName, givenLevelsLacking: [])
 		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
 		// bodies are then made once more, with the types of the loop making the levels they are handed none of, or reading the
 		// `Sendable` one where a place that fills another library's hands no plain one.
 		let levelsLacking = levelsLackingAtRoots
 		if !levelsLacking.isEmpty {
-			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
+			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, callerModuleName: callerModuleName, givenLevelsLacking: levelsLacking)
 			handNoLevelOfAnEarlierRound()
 			handNothingForOptionalLevels()
 		}
@@ -42,7 +42,7 @@ struct TypeBodies: Sendable {
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
 	/// the bodies read before in vain, name one of its library's.
-	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
+	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], callerModuleName: String?, givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
 		self.instantiables = instantiables
 		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
@@ -71,6 +71,7 @@ struct TypeBodies: Sendable {
 			try bind(next.body, as: next.declaration, in: declarations, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		readLevelsThroughWidestCalls(in: declarations)
+		findWrappersOfLoopFields(callerModuleName: callerModuleName)
 		settleReads()
 	}
 
@@ -1053,6 +1054,11 @@ struct TypeBodies: Sendable {
 		return labels
 	}
 
+	/// Has a read of the field `field` as `wrapper` made around the field's instance (`TypeBody.Member.wrappersMadeOfFields`).
+	mutating func setWrapper(_ wrapper: TypeDescription, ofField field: Int, inMember member: Int, ofBody body: Int) {
+		bodies[body].members[member].wrappersMadeOfFields[field] = wrapper
+	}
+
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
 	/// bound from: the order of the levels around it, the names spelled `@escaping`, how its result is spelled, and where what
 	/// it hands is declared. What names its function is read through the call that reaches the fewest. One step for each value
@@ -1853,7 +1859,7 @@ struct TypeBodies: Sendable {
 			case .ofLibrarysValue:
 				Self.form(of: value, givenByInstanceOf: member.fields[field]) ?? (value.isBesideInstance ? Self.form(of: value, givenBy: member.fields[field]) : nil)
 			case nil:
-				Self.form(of: value, givenBy: member.fields[field])
+				Self.form(of: value, givenBy: member.fields[field]) ?? (member.wrappersMadeOfFields[field] == value.property.typeDescription.unwrapped ? [.exists, .isWrappedAtRead] : nil)
 			}
 			if let form {
 				return (.field(member: spot, field: Int32(field)), form)

@@ -755,6 +755,9 @@ struct TypeBody: Sendable {
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
 		/// of the case, in any call that shares the level's function.
 		var loopParameters = Set<LoopParameter>()
+		/// The lazy wrapper that a read of the case's fill is given around a field's instance, by the field's index, where every
+		/// declaration the instance can come from is such a wrapper (`TypeBodies.findWrappersOfLoopFields(callerModuleName:)`).
+		var wrappersMadeOfFields = [Int: TypeDescription]()
 		/// The place the member fills, for a member that calls a fill: the case's first place (`SeamSignature.CasePlace.hole`).
 		let place: SeamSignature.Hole?
 	}
@@ -967,6 +970,9 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+	/// The read is of a lazy wrapper, which is made at the read around the instance that a library hands
+	/// (`TypeBody.Member.wrappersMadeOfFields`).
+	static let isWrappedAtRead = ReadForm(rawValue: 32)
 }
 
 extension TypeBody.ReadValue {

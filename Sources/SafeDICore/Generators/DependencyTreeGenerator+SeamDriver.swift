@@ -472,7 +472,7 @@ extension DependencyTreeGenerator {
 				judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: judge.findingsOfEachRoot(), readFrom: placeWays)
 			}
 		}
-		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
+		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, callerModuleName: seams.currentModule.moduleName)
 		if let error = world.erasedInstantiatorMismatch {
 			throw error
 		}

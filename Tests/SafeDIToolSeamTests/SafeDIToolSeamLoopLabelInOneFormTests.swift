@@ -45,46 +45,53 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 
 	@Test(arguments: App.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsInlineValues_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(app: App) async {
+	mutating func generate_buildsInlineValues_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(app: App) async throws {
 		guard compileVerificationIsEnabled else { return }
-		var files = [URL]()
-		defer { filesToDelete += files }
-		await withKnownIssue("A library’s loop takes a label only in the forms the library receives, so SafeDI refuses the app (`unpassableCycleLabel`). Once a library hands its fills the wrapper, SafeDI builds the app and needs no `loopLabelsHandedInOneForm`.") {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules, integration: .moduleInfo, filesToDelete: &files)
-			let inlineModules = app.modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
-			let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			try await expectDifferentialValuesAgree(
-				feature: DifferentialValuePath(output: output, modules: app.modules),
-				knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
-				probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().hub.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()")],
-				filesToDelete: &files,
-			)
+		try await expectInlineValues(of: app.modules, at: ["Root()", "Root().hub.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"])
+	}
+
+	/// What stands around the loop, or beneath the fill, doesn’t matter as long as each declaration a read of the fill can find
+	/// is the wrapper.
+	@Test(arguments: AppAroundTheLoop.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenOnlyWrappersOfTheLabelStandAroundLibrarysLoop(app: AppAroundTheLoop, isReversed: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		try await expectInlineValues(of: app.modules(isReversed: isReversed), at: ["Root()"] + app.rounds)
+	}
+
+	/// The library above, or the app, has a type of the name of one in the loop, which the library’s file names without its
+	/// module. The code is that of an app where the name is another.
+	@Test(arguments: ["A", "B", "Reader"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsAppAsForDistinctNames_whenLibraryAboveKeepsTypeOfTheNameOfOneInTheLoopAndFillReadsWrapper(name: String, isReversed: Bool) async throws {
+		var files = [String]()
+		for keptName in [name, "Shelf"] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryAboveKeepsType(named: keptName, rootDeclaresInstance: false, isReversed: isReversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.append(file.replacing(#/_[0-9A-F]{16}(?![0-9A-Za-z])/#, with: "").replacing("_Shelf<", with: "_\(name)<"))
 		}
+		#expect(files[0] == files[1])
 	}
 
 	@Test(arguments: [false, true])
 	mutating func generate_throwsSameUnpassableCycleLabelInEitherOrder_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(isReversed: Bool) async {
-		let app = App(readerRead: .instance, fillRead: .wrapper, declares: .rootOnly, isReversed: isReversed)
+		let modules = [
+			Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>", isReversed: isReversed),
+			Self.app(building: "hub: Hub", rootDeclaresInstance: true, fill: [App.Read.wrapper.declaration], isReversed: isReversed),
+		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: A -> LiveApi. A dependency cycle builds `A` again beneath `B`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
 			\(fixtures["Feature"]!["B.swift"]):\(isReversed ? 9 : 8):5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: app.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
 	@Test
 	mutating func generate_throwsUnpassableCycleLabelAtTheFirstReader_whenTypeBeneathFillAndRenameReadTheWrapper() async {
-		// `LiveApi` reads nothing itself: `First`, which it builds, renames the wrapper, and `Second` receives it.
-		let modules = [
-			Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>"),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: ["@Instantiated let second: Second", "@Instantiated let first: First"], types: [
-				Self.type("First", [App.Read.renamedWrapper.declaration]),
-				Self.type("Second", [App.Read.wrapper.declaration]),
-			]),
-		]
+		let modules = Self.readersBeneathTheFill(rootDeclaresInstance: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["First.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: A -> LiveApi -> First. A dependency cycle builds `A` again beneath `B`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
@@ -97,19 +104,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnpassableCycleLabel_whenFillBeneathMiddleLibrarysFillReadsWrapperAndTypeBeneathItReadsInstance(isReversed: Bool) async {
-		// `Other` fills `api` with `MiddleApi`, which holds the place `service`, and the app's `LiveService` fills that.
-		let modules = [
-			Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>", isReversed: isReversed),
-			Self.module("Other", [
-				"public protocol Service: AnyObject, Sendable {}",
-				LibraryAppType("MiddleApi", .fulfilling("Api"), ["@Instantiated public let service: any Service"]).source(reversed: false, isInOneModule: false, isSendable: true),
-				Self.type("Middle", isSeam: true, ["@Instantiated public let hub: Hub"]),
-			], importing: ["Feature"]),
-			Self.module("App", [
-				LibraryAppType("LiveService", .fulfilling("Service"), [App.Read.wrapper.declaration, "@Instantiated let reader: Reader"]).source(reversed: isReversed, isInOneModule: false, isSendable: true),
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let middle: Middle"], conformances: ", @unchecked Sendable"),
-			], importing: ["Feature", "Other"]),
-		]
+		let modules = Self.fillBeneathMiddleLibrarysFill(rootDeclaresInstance: true, isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveService.swift"]):\(isReversed ? 12 : 11):5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: A -> MiddleApi -> LiveService. A dependency cycle builds `A` again beneath `B`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
@@ -139,17 +134,9 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	/// their texts order them.
 	@Test
 	mutating func generate_throwsUnpassableCycleLabelsInTheOrderOfTheirTexts_whenSixLoopsShareOneReader() async {
-		let indices = 0..<6
-		let modules = [
-			Self.featureOfTypesSharingReader(indices.map { index in
-				("Page\(index)", ["@Instantiated public let tagged\(5 - index)Builder: SendableInstantiator<Tagged\(5 - index)>"])
-			}, declaringTagAgain: indices.map { index in
-				("Tagged\(index)", ["@Instantiated public let page\(5 - index)Builder: SendableInstantiator<Page\(5 - index)>"])
-			}),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
-		]
+		let modules = Self.sixLoopsSharingReader(rootDeclaresInstance: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			indices.map { Self.diagnostic(page: "Page\($0)", tagged: "Tagged\(5 - $0)", fixtures: fixtures) }.joined(separator: "\n")
+			(0..<6).map { Self.diagnostic(page: "Page\($0)", tagged: "Tagged\(5 - $0)", fixtures: fixtures) }.joined(separator: "\n")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -161,7 +148,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	mutating func generate_throwsUnpassableCycleLabel_whenAppDeclaresTypeOfTheNameOfOneTheLibrarysLoopKeeps(name: String) async {
 		let modules = [
 			Self.featureKeepingItsLoop(isReversed: false),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let own: \(name)", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration], types: [Self.type(name)]),
+			Self.app(building: "own: Own", rootDeclaresInstance: true, fill: [App.Read.wrapper.declaration], types: [Self.type(name), Self.type("Own", ["@Instantiated let named: \(name)", "@Instantiated let hub: Hub"])]),
 		]
 		let (a, b) = (name == "A" ? "Feature.A" : "A", name == "B" ? "Feature.B" : "B")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -179,14 +166,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	/// each type of that name on the way.
 	@Test(arguments: ["A", "B", "Reader", "Shelf"], [false, true])
 	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAboveKeepsTypeOfTheNameOfOneTheLibrarysLoopKeeps(name: String, isReversed: Bool) async {
-		let modules = [
-			Self.featureKeepingItsLoop(isReversed: isReversed),
-			Self.module("Shell", [
-				Self.keptType(name, ["@Instantiated let hub: Hub"]),
-				Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(name)"]).replacingOccurrences(of: "public init(", with: "init("),
-			], importing: ["Feature"]),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let upper: Upper"], fill: [App.Read.wrapper.declaration], isReversed: isReversed, importing: ["Feature", "Shell"]),
-		]
+		let modules = Self.libraryAboveKeepsType(named: name, rootDeclaresInstance: true, isReversed: isReversed)
 		let (a, b) = (name == "A" ? "Feature.A" : "A", name == "B" ? "Feature.B" : "B")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -214,10 +194,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	/// the loop's, as the names, the forms and the order of the two properties decide.
 	@Test(arguments: ["aBuilder: SendableInstantiator<Card>", "cardBuilder: SendableInstantiator<Card>", "zBuilder: SendableInstantiator<Card>", "card: Card"], [false, true])
 	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAlsoReachesPlaceOutsideTheLoop(wayOutside: String, isReversed: Bool) async {
-		let modules = [
-			Self.featureReachingPlaceTwice(wayOutside: wayOutside, isReversed: isReversed),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration], isReversed: isReversed),
-		]
+		let modules = Self.placeAlsoReachedOutsideTheLoop(by: wayOutside, rootDeclaresInstance: true, isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: Page -> Card -> LiveApi. A dependency cycle builds `Page` again beneath `Step`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Page` one value of `tag`. `Page` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
@@ -232,10 +209,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	/// of the later property holds beside the first's.
 	@Test(arguments: ["card: Card", "side: Side", "cardBuilder: Instantiator<Card>"], [false, true])
 	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAlsoReachesPlaceOutsideLoopOfPlainBuilders(wayOutside: String, isReversed: Bool) async {
-		let modules = [
-			Self.featureReachingPlaceTwice(wayOutside: wayOutside, isReversed: isReversed, loopBuilder: "Instantiator"),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
-		]
+		let modules = Self.placeAlsoReachedOutsideTheLoop(by: wayOutside, loopBuilder: "Instantiator", rootDeclaresInstance: true, isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: Page -> Card -> LiveApi. A dependency cycle builds `Page` again beneath `Step`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Page` one value of `tag`. `Page` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
@@ -255,7 +229,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				Self.keptType(name, ["@Instantiated let hub: Hub"]),
 				Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(name)"]).replacingOccurrences(of: "public init(", with: "init("),
 			], importing: ["Feature"]),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let upper: Upper"], fill: [App.Read.wrapper.declaration], isReversed: isReversed, importing: ["Feature", "Shell"]),
+			Self.app(building: "upper: Upper", rootDeclaresInstance: true, fill: [App.Read.wrapper.declaration], isReversed: isReversed, importing: ["Feature", "Shell"]),
 		]
 		let page = name == "Page" ? "Feature.Page" : "Page"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -271,14 +245,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	/// A library above passes the place of a loop of plain builders up, whose first way does not lead through the loop.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAboveHandsOnPlaceAlsoReachedOutsideLoopOfPlainBuilders(isReversed: Bool) async {
-		let modules = [
-			Self.featureReachingPlaceTwice(wayOutside: "card: Card", isReversed: isReversed, loopBuilder: "Instantiator"),
-			Self.module("Shell", [
-				Self.type("Shelf", ["@Instantiated let hub: Hub"]),
-				Self.type("Upper", isSeam: true, ["@Instantiated let shelf: Shelf"]),
-			], importing: ["Feature"]),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let upper: Upper"], fill: [App.Read.wrapper.declaration], importing: ["Feature", "Shell"]),
-		]
+		let modules = Self.libraryAboveHandsOnPlaceAlsoReachedOutsideTheLoop(rootDeclaresInstance: true, isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: Page -> Card -> LiveApi. A dependency cycle builds `Page` again beneath `Step`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Page` one value of `tag`. `Page` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
@@ -394,7 +361,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				] + (0..<typesOnTheWay).map { index in
 					Self.type("Link\(index)", [index + 1 < typesOnTheWay ? "@Instantiated let link\(index + 1): Link\(index + 1)" : "@Instantiated let api: any Api"])
 				}),
-				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
+				Self.app(building: "hub: Hub", rootDeclaresInstance: true, fill: [App.Read.wrapper.declaration]),
 			]
 			await steps.append(stepsAnsweringReads(of: modules, countedAs: .comparingLibraryLevels))
 		}
@@ -408,7 +375,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		for unrelatedTypes in [100, 200, 400] {
 			await steps.append(stepsAnsweringReads(of: [
 				Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>", types: (0..<unrelatedTypes).map { Self.type("Unrelated\($0)") }),
-				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
+				Self.app(building: "hub: Hub", rootDeclaresInstance: true, fill: [App.Read.wrapper.declaration]),
 			]))
 		}
 		#expect(steps == [78, 78, 78])
@@ -421,20 +388,21 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		// builds the first again beneath a declaration of the label.
 		var steps = [Int]()
 		for count in [4, 8, 16] {
-			await steps.append(stepsAnsweringReads(of: Self.loop(ofPlaces: count)))
+			await steps.append(stepsAnsweringReads(of: Self.loop(ofPlaces: count, rootDeclaresInstance: true)))
 		}
 		#expect(steps == [186, 326, 606])
 	}
 
 	// MARK: Fixtures
 
-	/// One of the 48 apps of this shape: who reads the label how, and who declares it above the loop.
+	/// One of the 56 apps of this shape: who reads the label how, and who declares it above the loop.
 	struct App: CaseIterable, CustomTestStringConvertible {
 		enum Read: CaseIterable {
 			case instance
 			case instanceOnlyIfAvailable
 			case renamedInstanceOnlyIfAvailable
 			case wrapper
+			case wrapperOnlyIfAvailable
 			case renamedWrapper
 
 			var declaration: String {
@@ -447,6 +415,8 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 					"@Received(fulfilledByDependencyNamed: \"tag\", ofType: Tag.self, onlyIfAvailable: true) public let plainTag: Tag?"
 				case .wrapper:
 					"@Received public let tag: SendableLazilyInstantiated<Tag>"
+				case .wrapperOnlyIfAvailable:
+					"@Received(onlyIfAvailable: true) public let tag: SendableLazilyInstantiated<Tag>?"
 				case .renamedWrapper:
 					"@Received(fulfilledByDependencyNamed: \"tag\", ofType: SendableLazilyInstantiated<Tag>.self) public let lazyTag: SendableLazilyInstantiated<Tag>"
 				}
@@ -487,7 +457,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 
 		static var allCases: [App] {
 			[Read.instance, .instanceOnlyIfAvailable, .renamedInstanceOnlyIfAvailable].flatMap { readerRead in
-				[Read.wrapper, .renamedWrapper].flatMap { fillRead in
+				(readerRead == .instance ? [Read.wrapper, .wrapperOnlyIfAvailable, .renamedWrapper] : [.wrapper, .renamedWrapper]).flatMap { fillRead in
 					Declares.allCases.flatMap { declares in
 						[false, true].map { App(readerRead: readerRead, fillRead: fillRead, declares: declares, isReversed: $0) }
 					}
@@ -504,6 +474,63 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				SafeDIToolSeamLoopLabelInOneFormTests.feature(readerRead: readerRead, tagOfB: "SendableLazilyInstantiated<Tag>", hub: declares.hub, isReversed: isReversed),
 				SafeDIToolSeamLoopLabelInOneFormTests.app(root: declares.root + ["@Instantiated public let hub: Hub"], fill: [fillRead.declaration], isReversed: isReversed),
 			]
+		}
+	}
+
+	/// One of the apps whose library’s loop, place or fill differs from `App`’s.
+	enum AppAroundTheLoop: CaseIterable {
+		case readersBeneathTheFill
+		case fillBeneathMiddleLibrarysFill
+		case sixLoopsSharingReader
+		case placeInEachTypeOfTheLoop
+		case placeAlsoReachedOutsideTheLoop
+		case placeAlsoReachedOutsideLoopOfPlainBuilders
+		case libraryAboveHandsPlaceOn
+		case placeBeneathPlainWrappers
+
+		func modules(isReversed: Bool) -> [ModuleFixture] {
+			switch self {
+			case .readersBeneathTheFill:
+				SafeDIToolSeamLoopLabelInOneFormTests.readersBeneathTheFill(rootDeclaresInstance: false, isReversed: isReversed)
+			case .fillBeneathMiddleLibrarysFill:
+				SafeDIToolSeamLoopLabelInOneFormTests.fillBeneathMiddleLibrarysFill(rootDeclaresInstance: false, isReversed: isReversed)
+			case .sixLoopsSharingReader:
+				SafeDIToolSeamLoopLabelInOneFormTests.sixLoopsSharingReader(rootDeclaresInstance: false, isReversed: isReversed)
+			case .placeInEachTypeOfTheLoop:
+				SafeDIToolSeamLoopLabelInOneFormTests.loop(ofPlaces: 3, rootDeclaresInstance: false, isReversed: isReversed)
+			case .placeAlsoReachedOutsideTheLoop:
+				SafeDIToolSeamLoopLabelInOneFormTests.placeAlsoReachedOutsideTheLoop(by: "cardBuilder: SendableInstantiator<Card>", rootDeclaresInstance: false, isReversed: isReversed)
+			case .placeAlsoReachedOutsideLoopOfPlainBuilders:
+				SafeDIToolSeamLoopLabelInOneFormTests.placeAlsoReachedOutsideTheLoop(by: "side: Side", loopBuilder: "Instantiator", rootDeclaresInstance: false, isReversed: isReversed)
+			case .libraryAboveHandsPlaceOn:
+				SafeDIToolSeamLoopLabelInOneFormTests.libraryAboveHandsOnPlaceAlsoReachedOutsideTheLoop(rootDeclaresInstance: false, isReversed: isReversed)
+			case .placeBeneathPlainWrappers:
+				AppAroundTheLoop.placeAlsoReachedOutsideLoopOfPlainBuilders.modules(isReversed: isReversed).map { module in
+					ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent.map { $0.replacingOccurrences(of: "SendableLazilyInstantiated", with: "LazilyInstantiated") }, dependencies: module.dependencies)
+				}
+			}
+		}
+
+		/// Expressions of what the first round and later ones build.
+		var rounds: [String] {
+			let page = ".pageBuilder.instantiate()"
+			let nextPage = ".stepBuilder.instantiate()\(page)"
+			return switch self {
+			case .readersBeneathTheFill:
+				["Root().hub.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"]
+			case .fillBeneathMiddleLibrarysFill:
+				["Root().middle.hub.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"]
+			case .sixLoopsSharingReader:
+				(0..<6).map { "Root().hub.page\($0)Builder.instantiate().tagged\(5 - $0)Builder.instantiate().page\($0)Builder.instantiate()" }
+			case .placeInEachTypeOfTheLoop:
+				["Root().hub.member0Builder.instantiate().member1Builder.instantiate().member2Builder.instantiate().lastBuilder.instantiate().member0Builder.instantiate().member1Builder.instantiate()"]
+			case .placeAlsoReachedOutsideTheLoop:
+				["Root().hub.cardBuilder.instantiate()", "Root().hub\(page)", "Root().hub\(page)\(nextPage)"]
+			case .placeAlsoReachedOutsideLoopOfPlainBuilders, .placeBeneathPlainWrappers:
+				["Root().hub.side", "Root().hub\(page)", "Root().hub\(page)\(nextPage)"]
+			case .libraryAboveHandsPlaceOn:
+				["Root().upper.shelf.hub\(page)\(nextPage)"]
+			}
 		}
 	}
 
@@ -547,21 +574,26 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
-	/// Compares the values of `modules`, an `OwnPlaceInLoop`, with those of the same types built inline: the first `Card`’s, and
-	/// those of the pages of three rounds of the loop.
+	/// Compares the values of `modules` with those of the same types built inline: the root’s, those that `beside` names, and
+	/// those of the pages of three rounds of the loop, `firstPage` the first.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectInlineValuesInThreeRounds(of modules: [ModuleFixture]) async throws {
+	private mutating func expectInlineValuesInThreeRounds(of modules: [ModuleFixture], firstPage page: String = "Root().card.hubBuilder.instantiate().pageBuilder.instantiate()", beside: [String] = []) async throws {
+		let nextPage = ".stepBuilder.instantiate().pageBuilder.instantiate()"
+		try await expectInlineValues(of: modules, at: ["Root()"] + beside + [page, "\(page)\(nextPage)", "\(page)\(nextPage)\(nextPage)"])
+	}
+
+	/// Compares what each of `expressions` builds in `modules` with what it builds where the same types are built inline.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectInlineValues(of modules: [ModuleFixture], at expressions: [String]) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
 		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
 		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-		let page = "Root().card.hubBuilder.instantiate().pageBuilder.instantiate()"
-		let nextPage = ".stepBuilder.instantiate().pageBuilder.instantiate()"
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
-			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe(page), DifferentialValueProbe("\(page)\(nextPage)"), DifferentialValueProbe("\(page)\(nextPage)\(nextPage)")],
+			probes: expressions.map { DifferentialValueProbe($0) },
 			filesToDelete: &files,
 		)
 	}
@@ -614,20 +646,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	/// `Step`’s `tag`. The app hands `Card`’s place one builder for both, whichever of the two properties comes first.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsValueDeclaredInTheLoop_whenLibraryAboveCallsTheLibraryOfThePlaceBesideTheLoop(isReversed: Bool) async {
-		let modules = [
-			Self.module("Feature", [
-				"public protocol Api: AnyObject, Sendable {}",
-				Self.type("Tag"),
-				Self.type("Card", isSeam: true, ["@Instantiated let api: any Api"]),
-				Self.type("Page", ["@Instantiated let card: Card", "@Instantiated let stepBuilder: SendableInstantiator<Step>"]),
-				Self.type("Step", ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let pageBuilder: SendableInstantiator<Page>"]),
-				Self.type("Hub", isSeam: true, ["@Instantiated let pageBuilder: SendableInstantiator<Page>"]),
-			]),
-			Self.module("Shell", [
-				Self.type("Outer", isSeam: true, ["@Instantiated let cardBuilder: SendableInstantiator<Card>", "@Instantiated let hub: Hub"], isReversed: isReversed),
-			], importing: ["Feature"]),
-			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let outer: Outer"], fill: [App.Read.wrapper.declaration], isReversed: false, importing: ["Feature", "Shell"]),
-		]
+		let modules = Self.libraryAboveCallingCardBesideTheLoop(card: [], isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: SendableLazilyInstantiated<Tag>`, which `Step` declares between where `Hub` instantiates `pageBuilder: SendableInstantiator<Page>` and where `Step` instantiates it again. Inline, the `Page` built again receives `Step`’s `tag`, but SafeDI hands the builder for `Card`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let tag: SendableLazilyInstantiated<Tag>` on `Card`, so each `Page` passes its `Card` the `tag` of its own level, which the builder is then handed, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
@@ -636,6 +655,18 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// What the error of the test above advises: `Card` receives the `tag` of its own round and hands it to its place.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesInEachRound_whenLibraryOfThePlaceBesideTheLoopReceivesWhatTheErrorNames(isReversed: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		try await expectInlineValuesInThreeRounds(
+			of: Self.libraryAboveCallingCardBesideTheLoop(card: [App.Read.wrapper.declaration], isReversed: isReversed),
+			firstPage: "Root().outer.hub.pageBuilder.instantiate()",
+			beside: ["Root().outer.cardBuilder.instantiate()"],
+		)
 	}
 
 	/// `Card` is a library type itself, holds the place and opens `Hub`, whose loop builds `Card` again beneath `Step`’s `tag`.
@@ -655,18 +686,110 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		try await expectInlineValuesInThreeRounds(of: app.modules(card: [], step: ["@Received public let tag: SendableLazilyInstantiated<Tag>"]))
 	}
 
+	/// A library `Outer` that calls `Card`, a library type that holds the place, and `Hub`, whose loop builds `Card` again
+	/// beneath `Step`’s `tag`.
+	/// - Parameter card: What `Card` declares besides its place.
+	private static func libraryAboveCallingCardBesideTheLoop(card: [String], isReversed: Bool) -> [ModuleFixture] {
+		[
+			module("Feature", [
+				"public protocol Api: AnyObject, Sendable {}",
+				type("Tag"),
+				type("Card", isSeam: true, card + ["@Instantiated public let api: any Api"]),
+				type("Page", ["@Instantiated public let card: Card", "@Instantiated public let stepBuilder: SendableInstantiator<Step>"]),
+				type("Step", ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let pageBuilder: SendableInstantiator<Page>"]),
+				type("Hub", isSeam: true, ["@Instantiated public let pageBuilder: SendableInstantiator<Page>"]),
+			]),
+			module("Shell", [
+				type("Outer", isSeam: true, ["@Instantiated public let cardBuilder: SendableInstantiator<Card>", "@Instantiated public let hub: Hub"], isReversed: isReversed),
+			], importing: ["Feature"]),
+			app(root: ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let outer: Outer"], fill: [App.Read.wrapper.declaration], isReversed: false, importing: ["Feature", "Shell"]),
+		]
+	}
+
+	/// An app whose `LiveApi` reads nothing itself: `First`, which it builds, renames the wrapper, and `Second` receives it.
+	private static func readersBeneathTheFill(rootDeclaresInstance: Bool, isReversed: Bool = false) -> [ModuleFixture] {
+		[
+			feature(tagOfB: "SendableLazilyInstantiated<Tag>", isReversed: isReversed),
+			app(building: "hub: Hub", rootDeclaresInstance: rootDeclaresInstance, fill: ["@Instantiated public let second: Second", "@Instantiated public let first: First"], types: [
+				type("First", [App.Read.renamedWrapper.declaration]),
+				type("Second", [App.Read.wrapper.declaration]),
+			], isReversed: isReversed),
+		]
+	}
+
+	/// `Other` fills `api` with `MiddleApi`, which holds the place `service`, and the app’s `LiveService` fills that.
+	private static func fillBeneathMiddleLibrarysFill(rootDeclaresInstance: Bool, isReversed: Bool) -> [ModuleFixture] {
+		let wrapper = App.Read.wrapper.declaration
+		return [
+			feature(tagOfB: "SendableLazilyInstantiated<Tag>", isReversed: isReversed),
+			module("Other", [
+				"public protocol Service: AnyObject, Sendable {}",
+				LibraryAppType("MiddleApi", .fulfilling("Api"), ["@Instantiated public let service: any Service"]).source(reversed: false, isInOneModule: false, isSendable: true),
+				type("Middle", isSeam: true, ["@Instantiated public let hub: Hub"]),
+			], importing: ["Feature"]),
+			module("App", [
+				LibraryAppType("LiveService", .fulfilling("Service"), [rootDeclaresInstance ? onlyIfAvailable(wrapper) : wrapper, "@Instantiated public let reader: Reader"]).source(reversed: isReversed, isInOneModule: false, isSendable: true),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [declarationAboveTheLoop(ofInstance: rootDeclaresInstance), "@Instantiated public let middle: Middle"], conformances: ", @unchecked Sendable"),
+			], importing: ["Feature", "Other"]),
+		]
+	}
+
+	/// A library of six loops, whose types that hold the place all build the one type that receives the instance.
+	private static func sixLoopsSharingReader(rootDeclaresInstance: Bool, isReversed: Bool = false) -> [ModuleFixture] {
+		let indices = 0..<6
+		return [
+			featureOfTypesSharingReader(indices.map { index in
+				("Page\(index)", ["@Instantiated public let tagged\(5 - index)Builder: SendableInstantiator<Tagged\(5 - index)>"])
+			}, declaringTagAgain: indices.map { index in
+				("Tagged\(index)", ["@Instantiated public let page\(5 - index)Builder: SendableInstantiator<Page\(5 - index)>"])
+			}),
+			app(building: "hub: Hub", rootDeclaresInstance: rootDeclaresInstance, fill: [App.Read.wrapper.declaration], isReversed: isReversed),
+		]
+	}
+
+	/// The library keeps the types of its loop to itself, and so does `Shell`, the library above it, whose type `name` builds
+	/// `Hub`.
+	private static func libraryAboveKeepsType(named name: String, rootDeclaresInstance: Bool, isReversed: Bool) -> [ModuleFixture] {
+		[
+			featureKeepingItsLoop(isReversed: isReversed),
+			module("Shell", [
+				keptType(name, ["@Instantiated public let hub: Hub"]),
+				type("Upper", isSeam: true, ["@Instantiated public let kept: \(name)"]).replacingOccurrences(of: "public init(", with: "init("),
+			], importing: ["Feature"]),
+			app(building: "upper: Upper", rootDeclaresInstance: rootDeclaresInstance, fill: [App.Read.wrapper.declaration], isReversed: isReversed, importing: ["Feature", "Shell"]),
+		]
+	}
+
+	private static func placeAlsoReachedOutsideTheLoop(by wayOutside: String, loopBuilder: String = "SendableInstantiator", rootDeclaresInstance: Bool, isReversed: Bool) -> [ModuleFixture] {
+		[
+			featureReachingPlaceTwice(wayOutside: wayOutside, isReversed: isReversed, loopBuilder: loopBuilder),
+			app(building: "hub: Hub", rootDeclaresInstance: rootDeclaresInstance, fill: [App.Read.wrapper.declaration]),
+		]
+	}
+
+	private static func libraryAboveHandsOnPlaceAlsoReachedOutsideTheLoop(rootDeclaresInstance: Bool, isReversed: Bool) -> [ModuleFixture] {
+		[
+			featureReachingPlaceTwice(wayOutside: "card: Card", isReversed: isReversed, loopBuilder: "Instantiator"),
+			module("Shell", [
+				type("Shelf", ["@Instantiated public let hub: Hub"]),
+				type("Upper", isSeam: true, ["@Instantiated public let shelf: Shelf"]),
+			], importing: ["Feature"]),
+			app(building: "upper: Upper", rootDeclaresInstance: rootDeclaresInstance, fill: [App.Read.wrapper.declaration], importing: ["Feature", "Shell"]),
+		]
+	}
+
 	/// The library whose type `Card` holds the place, built by `Page`, a type of the loop, and by `Hub` itself through its
 	/// property `wayOutside`.
 	private static func featureReachingPlaceTwice(wayOutside: String, isReversed: Bool, keepsPage: Bool = false, loopBuilder: String = "SendableInstantiator") -> ModuleFixture {
-		let pageDeclarations = ["@Instantiated let card: Card", "@Instantiated let reader: Reader", "@Instantiated let stepBuilder: \(loopBuilder)<Step>"]
-		let hub = type("Hub", isSeam: true, ["@Instantiated let \(wayOutside)", "@Instantiated let pageBuilder: \(loopBuilder)<Page>"], isReversed: isReversed)
-		let step = ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let pageBuilder: \(loopBuilder)<Page>"]
+		let pageDeclarations = ["@Instantiated public let card: Card", "@Instantiated public let reader: Reader", "@Instantiated public let stepBuilder: \(loopBuilder)<Step>"]
+		let hub = type("Hub", isSeam: true, ["@Instantiated public let \(wayOutside)", "@Instantiated public let pageBuilder: \(loopBuilder)<Page>"], isReversed: isReversed)
+		let step = ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let pageBuilder: \(loopBuilder)<Page>"]
 		return module("Feature", [
 			"public protocol Api: AnyObject, Sendable {}",
 			type("Tag"),
-			type("Reader", ["@Received let tag: Tag"]),
-			type("Card", ["@Instantiated let api: any Api"]),
-			type("Side", ["@Instantiated let card: Card"]),
+			type("Reader", ["@Received public let tag: Tag"]),
+			type("Card", ["@Instantiated public let api: any Api"]),
+			type("Side", ["@Instantiated public let card: Card"]),
 			keepsPage ? keptType("Page", pageDeclarations, isReversed: isReversed) : type("Page", pageDeclarations, isReversed: isReversed),
 			keepsPage ? keptType("Step", step, isReversed: isReversed) : type("Step", step, isReversed: isReversed),
 			keepsPage ? hub.replacingOccurrences(of: "public init(", with: "init(") : hub,
@@ -703,7 +826,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				type("Upper\(index)", isSeam: true, ["@Instantiated let kept: A"]).replacingOccurrences(of: "public init(", with: "init("),
 			], importing: ["Feature"])
 		} + [
-			app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>"] + names.indices.map { "@Instantiated let upper\($0): Upper\($0)" }, fill: [App.Read.wrapper.declaration], importing: ["Feature"] + names),
+			app(building: "all: All", rootDeclaresInstance: true, fill: [App.Read.wrapper.declaration], types: [type("All", names.indices.map { "@Instantiated let upper\($0): Upper\($0)" })], importing: ["Feature"] + names),
 		]
 	}
 
@@ -714,7 +837,33 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		], importing: libraries)
 	}
 
-	private static func loop(ofPlaces count: Int) -> [ModuleFixture] {
+	/// An app whose root declares the label above `library`, a library type: as the wrapper, or, where `rootDeclaresInstance`,
+	/// as the instance. The library's read finds that one in the first round. The fill reads the wrapper only if available and
+	/// finds none there, so the instance the library hands isn't what the fill reads.
+	private static func app(building library: String, rootDeclaresInstance: Bool, fill: [String], types: [String] = [], isReversed: Bool = false, importing libraries: [String] = ["Feature"]) -> ModuleFixture {
+		app(
+			root: [declarationAboveTheLoop(ofInstance: rootDeclaresInstance), "@Instantiated public let \(library)"],
+			fill: rootDeclaresInstance ? fill.map(onlyIfAvailable) : fill,
+			types: rootDeclaresInstance ? types.map(onlyIfAvailable) : types,
+			isReversed: isReversed,
+			importing: libraries,
+		)
+	}
+
+	private static func declarationAboveTheLoop(ofInstance isInstance: Bool) -> String {
+		"@Instantiated public let tag: \(isInstance ? "Tag" : "SendableLazilyInstantiated<Tag>")"
+	}
+
+	/// The source with each read of the wrapper as one only if available.
+	private static func onlyIfAvailable(_ source: String) -> String {
+		source
+			.replacingOccurrences(of: "@Received public let tag: SendableLazilyInstantiated<Tag>", with: "@Received(onlyIfAvailable: true) public let tag: SendableLazilyInstantiated<Tag>?")
+			.replacingOccurrences(of: "ofType: SendableLazilyInstantiated<Tag>.self) public let lazyTag: SendableLazilyInstantiated<Tag>", with: "ofType: SendableLazilyInstantiated<Tag>.self, onlyIfAvailable: true) public let lazyTag: SendableLazilyInstantiated<Tag>?")
+			.replacingOccurrences(of: "Tag: SendableLazilyInstantiated<Tag>)", with: "Tag: SendableLazilyInstantiated<Tag>?)")
+			.replacingOccurrences(of: "(tag: SendableLazilyInstantiated<Tag>)", with: "(tag: SendableLazilyInstantiated<Tag>?)")
+	}
+
+	private static func loop(ofPlaces count: Int, rootDeclaresInstance: Bool, isReversed: Bool = false) -> [ModuleFixture] {
 		[
 			module("Feature", [
 				"public protocol Api: AnyObject, Sendable {}",
@@ -727,12 +876,9 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 					"@Instantiated public let api: any Api",
 					"@Instantiated public let reader: Reader",
 					index == count - 1 ? "@Instantiated public let lastBuilder: SendableInstantiator<Last>" : "@Instantiated public let member\(index + 1)Builder: SendableInstantiator<Member\(index + 1)>",
-				])
+				], isReversed: isReversed)
 			}),
-			module("App", [
-				LibraryAppType("LiveApi", .fulfilling("Api"), [App.Read.wrapper.declaration]).source(reversed: false, isInOneModule: false, isSendable: true),
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], conformances: ", @unchecked Sendable"),
-			], importing: ["Feature"]),
+			app(building: "hub: Hub", rootDeclaresInstance: rootDeclaresInstance, fill: [App.Read.wrapper.declaration], isReversed: isReversed),
 		]
 	}
 

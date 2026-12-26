@@ -64,6 +64,116 @@ extension TypeBodies {
 			.sorted { Dependency.DeclarationLocation.precedesInSourceOrder($0.receiver.declarationLocation, $1.receiver.declarationLocation) }
 	}
 
+	/// Finds the fields that a loop of a library's tree hands as instances and that a fill may read as a lazy wrapper
+	/// (`TypeBody.Member.wrappersMadeOfFields`), before any read is settled.
+	///
+	/// The library took the instance out of the wrapper that a type of the loop declares, so a wrapper made around that instance
+	/// gives a fill what the same types in one module read. That holds only where the fill's read and the library's own find
+	/// one declaration in every round: each declaration of the label, above the loop and in it, that is the nearest on some way
+	/// is of exactly that wrapper's type. Another, such as one of the instance itself, is the nearest for the library's read
+	/// alone, and then `loopLabelsHandedInOneForm(callerModuleName:)` reports the label. A loop that only hands the label on is
+	/// left out: the fill reads the declaration above it.
+	///
+	/// The work is one look at each member of a level. Only where a loop takes an instance and declares a wrapper of it does it
+	/// grow with the module: once by each type's declarations, and for each such wrapper by the types beneath another
+	/// declaration of the label with what they build, and by the declarations of a field with the label.
+	mutating func findWrappersOfLoopFields(callerModuleName: String?) {
+		var steps = 0
+		var takingTypes = [Property: Set<TypeDescription>]()
+		for body in bodies {
+			steps += body.members.count
+			for parameter in body.members.lazy.flatMap(\.loopParameters) where !parameter.property.propertyType.isLazilyInstantiated && !parameter.property.typeDescription.isOptional {
+				steps += 1
+				takingTypes[parameter.property, default: []].insert(parameter.takingType)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		guard !takingTypes.isEmpty else { return }
+		let loops = loops(beneath: takingTypes.values.reduce(into: []) { $0.formUnion($1) }, outside: callerModuleName)
+		let loopByType = loops.enumerated().reduce(into: [TypeDescription: Int]()) { loopByType, loop in
+			for type in loop.element {
+				loopByType[type] = loop.offset
+			}
+		}
+		let labelsTaken = Set(takingTypes.keys.map(\.label))
+		let typesByDeclaredLabel = instantiables.reduce(into: [String: Set<TypeDescription>]()) { typesByDeclaredLabel, declared in
+			for dependency in declared.value.dependencies where !dependency.source.isReceived && labelsTaken.contains(dependency.property.label) {
+				typesByDeclaredLabel[dependency.property.label, default: []].insert(declared.key)
+			}
+		}
+		GenerationWork.record(instantiables.values.reduce(0) { $0 + 1 + $1.dependencies.count }, by: .answeringReadsFromAbove)
+		let wrappers = takingTypes.reduce(into: [Property: WrapperOfInstance]()) { wrappers, taking in
+			let loopsTaking = Set(taking.value.compactMap { loopByType[$0] })
+			GenerationWork.record(loopsTaking.reduce(0) { $0 + loops[$1].count }, by: .answeringReadsFromAbove)
+			// Each type of a loop leads to all others, so what one declares is in reach of all.
+			let declared = loopsTaking.reduce(into: [Int: Set<TypeDescription>]()) { declared, loop in
+				declared[loop] = Set(loops[loop].compactMap { declaration(ofInstance: taking.key, by: $0) })
+			}.filter { !$0.value.isEmpty }
+			let types = declared.values.reduce(into: Set()) { $0.formUnion($1) }
+			guard types.count == 1, let type = types.first, type.lazilyInstantiatedInstanceType == taking.key.typeDescription else { return }
+			let typesReadingAnother = typesBeneathDeclarations(ofInstance: taking.key, otherThan: type, declaredBy: typesByDeclaredLabel[taking.key.label, default: []])
+			// A library's file names a taking type without its module, so types of the name that no loop builds, and loops that
+			// only hand the label on, stand beside the one whose loop declares it.
+			wrappers[taking.key] = WrapperOfInstance(
+				type: type,
+				takingTypes: taking.value.filter { type in loopByType[type].map { declared[$0] != nil } ?? false },
+				typesReadingAnother: typesReadingAnother,
+			)
+		}
+		guard !wrappers.isEmpty else { return }
+		for index in bodies.indices {
+			for (member, handed) in bodies[index].members.enumerated() where !handed.loopParameters.isEmpty {
+				let typesByInstance = Dictionary(grouping: handed.loopParameters, by: \.property).mapValues { $0.map(\.takingType) }
+				for (field, property) in handed.fields.enumerated() where handed.handedWrappers[field] == nil {
+					guard let wrapper = wrappers[property], let types = typesByInstance[property],
+					      !wrapper.takingTypes.isDisjoint(with: types), wrapper.typesReadingAnother.isDisjoint(with: types)
+					else { continue }
+					let declarations = handed.declarationsOfFields[field]
+					GenerationWork.record(declarations.count, by: .answeringReadsFromAbove)
+					// A type between the loop and the place may declare the instance itself.
+					if declarations.allSatisfy({ [nil, wrapper.type].contains(declaration(ofInstance: property, by: $0.declaringType)) }) {
+						setWrapper(wrapper.type, ofField: field, inMember: member, ofBody: index)
+					}
+				}
+			}
+		}
+	}
+
+	/// The lazy wrapper that the loops taking an instance declare the instance's label as.
+	private struct WrapperOfInstance {
+		let type: TypeDescription
+		/// The types whose functions take the instance in a loop that declares the label.
+		let takingTypes: Set<TypeDescription>
+		/// The types that a declaration of the label in another form reaches.
+		let typesReadingAnother: Set<TypeDescription>
+	}
+
+	/// The type in which `type` declares the label of `instance`, where that is the instance's type, optional or not, or a
+	/// lazy wrapper of it, and `nil` where `type` declares neither.
+	private func declaration(ofInstance instance: Property, by type: TypeDescription) -> TypeDescription? {
+		instantiables[type]?.dependencies.lazy
+			.filter { $0.property.label == instance.label && !$0.source.isReceived }
+			.map(\.property.typeDescription)
+			.first { ($0.lazilyInstantiatedInstanceType ?? $0).unwrapped == instance.typeDescription }
+	}
+
+	/// The types for which a declaration of `instance` that isn't of the type `wrapper` is the nearest on some way: those
+	/// beneath a type that declares it otherwise, down to the next that declares it.
+	private func typesBeneathDeclarations(ofInstance instance: Property, otherThan wrapper: TypeDescription, declaredBy declaringTypes: Set<TypeDescription>) -> Set<TypeDescription> {
+		var steps = declaringTypes.count
+		var toVisit = Array(declaringTypes).filter { type in
+			declaration(ofInstance: instance, by: type).map { $0 != wrapper } ?? false
+		}
+		var types = Set<TypeDescription>()
+		while let builder = toVisit.popLast() {
+			let built = typesBuilt(by: builder)
+			steps += 1 + built.count
+			toVisit += built.filter { declaration(ofInstance: instance, by: $0) == nil && types.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return types
+	}
+
 	/// A read of a label that a type of the loop of the index may declare.
 	private struct LoopRead: Hashable {
 		let loop: Int

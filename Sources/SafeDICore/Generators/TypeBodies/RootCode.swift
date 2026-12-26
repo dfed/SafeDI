@@ -1178,6 +1178,8 @@ struct RootCode {
 		var nameInsideClosure: String?
 		/// What follows that name where the value is what the closure calls it for.
 		var callInsideClosure = ""
+		/// The lazy wrapper that is made around the value where it is read (`ReadForm.isWrappedAtRead`).
+		var wrapperType: TypeDescription?
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -1185,12 +1187,24 @@ struct RootCode {
 
 		/// What a closure that captures the value reads.
 		var insideClosure: Source {
-			Source(expression: nameInsideClosure.map { $0 + callInsideClosure } ?? expression, form: form)
+			Source(expression: nameInsideClosure.map { $0 + callInsideClosure } ?? expression, form: form, wrapperType: wrapperType)
 		}
 
-		/// The value, read out of the wrapper that holds it.
+		/// The value, read out of the wrapper that holds it, or in the wrapper that is made around it.
 		var value: String {
-			form.contains(.isLazy) ? "\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)" : expression
+			if let wrapperType {
+				let captures = nameInsideClosure.map { ["\($0) = \(expression)"] } ?? []
+				return ScopeGenerator.wrapperClosure(of: wrapperType.asSource, calling: "\(RootCode.closureParameters([], capturing: captures))\(nameInsideClosure ?? expression)", onOneLine: true)
+			} else {
+				return form.contains(.isLazy) ? "\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)" : expression
+			}
+		}
+
+		/// The source of a `wrapper` made around the value.
+		func wrapped(in wrapper: TypeDescription?) -> Source {
+			var source = self
+			source.wrapperType = wrapper
+			return source
 		}
 	}
 
@@ -1448,7 +1462,9 @@ struct RootCode {
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.
-			if !form.contains(.isLazy), body.members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
+			if form.contains(.isWrappedAtRead) {
+				source(ofField: field, ofMember: member, readsWrapper: false, given: form, in: function).wrapped(in: body.members[Int(member)].wrappersMadeOfFields[Int(field)])
+			} else if !form.contains(.isLazy), body.members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
 				// The wrapper itself is read.
 				source(ofField: field, ofMember: member, readsWrapper: true, given: form, in: function)
 			} else if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {
