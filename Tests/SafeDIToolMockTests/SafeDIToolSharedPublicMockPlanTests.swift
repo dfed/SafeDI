@@ -339,19 +339,19 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = NorthEntry.__safeDI_NorthEntry_mock_A3412990EA6C86CE.self // If this line does not compile, compile the code SafeDI generates for module North into North: under Bazel, add North’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_northEntryBuilder(northName: String) -> NorthEntry {
-		            NorthEntry.__safeDI_mock(northName: northName, safeDIOverrides: safeDIOverrides.northEntryBuilder)
+		        func __safeDI_northEntryBuilder(northName: String, safeDIOverrides: NorthEntry.SafeDIOverrides) -> NorthEntry {
+		            _ = NorthEntry.__safeDI_NorthEntry_mock_A3412990EA6C86CE.self // If this line does not compile, compile the code SafeDI generates for module North into North: under Bazel, add North’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return NorthEntry.__safeDI_mock(northName: northName, safeDIOverrides: safeDIOverrides)
 		        }
 		        let northEntryBuilder = Instantiator<NorthEntry> {
-		            __safeDI_northEntryBuilder(northName: $0)
+		            __safeDI_northEntryBuilder(northName: $0, safeDIOverrides: safeDIOverrides.northEntryBuilder)
 		        }
-		        _ = SouthEntry.__safeDI_SouthEntry_mock_ECA50ED060B513A0.self // If this line does not compile, compile the code SafeDI generates for module South into South: under Bazel, add South’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_southEntryBuilder(southName: String) -> SouthEntry {
-		            SouthEntry.__safeDI_mock(southName: southName, safeDIOverrides: safeDIOverrides.southEntryBuilder)
+		        func __safeDI_southEntryBuilder(southName: String, safeDIOverrides: SouthEntry.SafeDIOverrides) -> SouthEntry {
+		            _ = SouthEntry.__safeDI_SouthEntry_mock_ECA50ED060B513A0.self // If this line does not compile, compile the code SafeDI generates for module South into South: under Bazel, add South’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return SouthEntry.__safeDI_mock(southName: southName, safeDIOverrides: safeDIOverrides)
 		        }
 		        let southEntryBuilder = Instantiator<SouthEntry> {
-		            __safeDI_southEntryBuilder(southName: $0)
+		            __safeDI_southEntryBuilder(southName: $0, safeDIOverrides: safeDIOverrides.southEntryBuilder)
 		        }
 		        return Screen(northEntryBuilder: northEntryBuilder, southEntryBuilder: southEntryBuilder)
 		    }
