@@ -164,6 +164,43 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		}
 	}
 
+	/// `Screen` and `Panel` build each other as plain values only through `Board`’s place, which `Page` fills, and `Panel`
+	/// also opens `Screen` through a builder, a loop SafeDI accepts. The loop through the fill would never finish building.
+	@Test(arguments: ["Feature", "App"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsCycle_whenOnlyAFillClosesALoopOfPlainValuesInTheLibrarysTree(fillingModule: String, reversed: Bool) async {
+		func type(_ name: String, isSeam: Bool = false, _ declarations: [String], conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: conformances)
+		}
+		let page = type("Page", ["@Instantiated public let title: Title", "@Instantiated public let screen: Screen"], conformances: ", Row")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Row).self])\n")
+		let feature = [
+			type("Title", []),
+			type("Screen", ["@Instantiated public let title: Title", "@Instantiated public let panel: Panel"]),
+			type("Panel", ["@Instantiated public let title: Title", "@Instantiated public let board: Board", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+			type("Home", isSeam: true, ["@Instantiated public let title: Title", "@Instantiated public let screen: Screen"]),
+		]
+		await assertThrowsMultiModuleError(inModule: fillingModule, diagnostics: { fixtures in
+			"""
+			\(fixtures[fillingModule]!["Page.swift"]):\(fillingModule == "Feature" ? (reversed ? 10 : 11) : (reversed ? 11 : 12)):5: error: Dependency cycle: `Screen` -> `Panel` -> `Board` -> `any Row` -> `Screen`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `screen: Screen`, `panel: Panel`, `board: Board`, `row: any Row` to an instantiator.
+			\(fixtures["Feature"]!["Screen.swift"]):3:1: note: `Screen` is part of the cycle
+			\(fixtures["Feature"]!["Panel.swift"]):3:1: note: `Panel` is part of the cycle
+			\(fixtures["Boards"]!["Board.swift"]):1:1: note: `Board` is part of the cycle
+			\(fixtures[fillingModule]!["Page.swift"]):\(fillingModule == "Feature" ? 3 : 4):1: note: `Row` is part of the cycle
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Boards", packageName: "Shop", swiftFileContent: ["public protocol Row {}", type("Board", isSeam: true, ["@Instantiated public let row: any Row"])]),
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: (feature + (fillingModule == "Feature" ? [page] : [])).map { "import Boards\n\n" + $0 }, dependencies: ["Boards"]),
+					ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ((fillingModule == "App" ? [page] : []) + [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"])]).map { "import Boards\nimport Feature\n\n" + $0 }, dependencies: ["Boards", "Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: What a fill's root can repeat
 
 	@Test

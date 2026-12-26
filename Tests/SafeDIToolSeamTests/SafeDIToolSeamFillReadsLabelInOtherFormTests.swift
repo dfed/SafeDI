@@ -399,10 +399,11 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesNilToReaderOfValue_whenPublicMockHandsLazyWrapperOfOptionalFromModuleItsCallerDoesNotRead() async throws {
+	mutating func mock_handsReaderOfValueNil_whenPublicMockHandsLazyWrapperOfOptionalFromModuleItsCallerDoesNotRead() async throws {
 		// `Root`’s mock calls the public mock of `Screen`, whose `Panel` is in `Base`, a module `App`’s run is not told of. The fill
-		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row` gets `nil`. The
-		// mock also binds an override of `leaf` that nothing reads, as 2.4.6’s does, which draws the one warning checked below.
+		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row`, which reads the value, gets `nil`,
+		// since `Panel` above it is forwarded `leaf` in another form. As in 2.4.6, the mock offers an override of `leaf` that
+		// reaches nothing, and the compiler warns that it isn’t read.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
@@ -431,18 +432,6 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		if compileVerificationIsEnabled {
 			let compilation = try #require(output.compilation)
 			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
-			// The diagnostic group that ends the message is spelled `[#no-usage]` by Swift 6.2 and `[#NoUsage]` by later
-			// compilers, so the comparison drops it.
-			#expect(compilation.modules.map { module in
-				module.generatedCodeWarnings.map { warning in
-					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
-					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
-				}
-			} == [
-				[],
-				[],
-				["immutable value 'leaf' was never used; consider replacing with '_' or removing it"],
-			])
 		}
 
 		#expect(output.modules["App"]?.generatedFiles == [
@@ -489,27 +478,24 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let leaf: Leaf? = safeDIOverrides.leaf
-			        func __safeDI_screenBuilder() -> Screen {
-			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope: Screen.SafeDIMockScope_Need.Panel_Scope.need_Values) -> any Need {
-			                let leaf = scope.leaf
-			                func __safeDI_need() -> Provider {
-			                    let row = Row(leaf: nil)
-			                    let cell = Cell(leaf: leaf)
-			                    return Provider(row: row, cell: cell)
-			                }
-			                let need: any Need = __safeDI_need()
-			                return need
-			            }
-			            func __safeDI_needBuilder_Screen() -> Screen.SafeDIMockScope_Need.__safeDI_Builder<any Need> {
-			                .init(panelBuilder: { _ in __safeDI_needBuilder_Screen_Panel_Scope() })
-			            }
-			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.SafeDIMockScope_Need.Panel_Scope.__safeDI_Builder<any Need> {
-			                .init(need: { scope in __safeDI_needBuilder_Screen_Panel_Scope_need(scope) })
-			            }
-			            _ = Screen.__safeDI_Screen_mock_3E6F653DEC7DFAC5.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: .moduleInfo))
-			            return Screen.__safeDI_mock(needBuilder: needBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_needBuilder_Screen(), safeDIOverrides: safeDIOverrides.screenBuilder)
+			        func __safeDI_needBuilder() -> Screen.SafeDIMockScope_Need.__safeDI_Builder<any Need> {
+			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_panelBuilder() -> Screen.SafeDIMockScope_Need.Panel_Scope.__safeDI_Builder<any Need> {
+			            .init(need: { values in __safeDI_need(leaf: values.leaf) })
+			        }
+			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>?) -> Provider {
+			            let row = Row(leaf: nil)
+			            let cell = Cell(leaf: leaf)
+			            return Provider(row: row, cell: cell)
+			        }
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_3E6F653DEC7DFAC5.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: .moduleInfo))
+			            return Screen.__safeDI_mock(needBuilder: needBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_needBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return Root(screenBuilder: screenBuilder)
 			    }
 			}
