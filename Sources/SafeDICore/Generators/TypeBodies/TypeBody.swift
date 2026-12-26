@@ -527,7 +527,17 @@ struct TypeBody: Sendable {
 							positionByMember.setValue(position, for: member)
 						}
 					}
-					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
+					// What a library type that the property opens is forwarded, only its call has: the values of each `Sendable` case,
+					// and of a plain case that holds the opened library's own level.
+					let handsOnlyForwardedValues = switch enumCase.kind {
+					case .inner:
+						true
+					case .place, .nested, .fill:
+						scopeEnum.key.isSendable
+					}
+					if !handsOnlyForwardedValues {
+						labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
+					}
 				}
 			}
 			var steps = 0
@@ -556,7 +566,8 @@ struct TypeBody: Sendable {
 		let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		let carrierValues: SeamCarrierValues
 		/// What each type hands at each property that holds an open place or leads to one, `nil` being the library type itself:
-		/// the labels of its values, all bound before the property.
+		/// the labels of its values, all bound before the property. What a library type that the property opens is forwarded isn't
+		/// among them.
 		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
