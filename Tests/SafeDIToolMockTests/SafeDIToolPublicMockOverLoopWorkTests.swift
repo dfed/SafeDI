@@ -69,7 +69,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsPlacesSendableBuilderFillsInLineWithLoops_whenEachLoopLeadsBackToMockedType() async throws {
 		// The mocked type is in one loop with every type here, so each of its children is matched with its `Sendable` member:
-		// 17 steps for each loop, and 4 for the mocked type itself.
+		// 19 steps for each loop.
 		var workByLoopCount = [Int: Int]()
 		for loopCount in [2, 4, 8] {
 			let workTotals = GenerationWorkTotals()
@@ -84,7 +84,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingPlacesSendableBuildersFill }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 38, 4: 72, 8: 140])
+		#expect(workByLoopCount == [2: 38, 4: 76, 8: 152])
 	}
 
 	@Test

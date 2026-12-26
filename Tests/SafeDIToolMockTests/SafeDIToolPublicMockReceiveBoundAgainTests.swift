@@ -269,7 +269,7 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		            .init(bBuilder: { _ in __safeDI_bBuilder() })
 		        }
 		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		            .init(api: { values in LiveApi(user: user) })
+		            .init(api: { values in LiveApi(user: nil) })
 		        }
 		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
 		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
