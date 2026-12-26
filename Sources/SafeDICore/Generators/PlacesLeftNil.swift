@@ -27,7 +27,8 @@
 /// fill is still judged, and reported.
 ///
 /// Where SafeDI 2.4.6 gave a required place `nil`, its code didn’t compile. An error there stays one: no place on a way to it
-/// is left `nil`, which would hide it.
+/// is left `nil`, which would hide it. Nor is a place inside the fill of such a required one, on one way to it at least: no app
+/// that SafeDI 2.4.6 built has it, so nothing speaks for a `nil` that only a comment in generated code tells of.
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
@@ -36,13 +37,16 @@ enum PlacesLeftNil {
 	enum Place {
 		/// `nil`, for a place built only if available that it never asked for.
 		case leftNil
-		/// `nil` for a required place, on one way to it at least: code that doesn’t compile.
+		/// `nil` for a required place, this one or one whose fill leads to it, on one way to it at least: code that doesn’t
+		/// compile.
 		case leftNilThoughRequired
 
 		/// `nil` for a place that SafeDI 2.4.6 asked for, and for a required one that it never saw, because the fill around it
 		/// belongs to a place that it gave `nil`.
 		init?(_ hole: SeamSignature.Hole, sites: SeamSignature.SitesBefore) {
-			if hole.builtType.isOptional {
+			if sites.insideRequiredPassedNil.contains(hole.site) {
+				self = .leftNilThoughRequired
+			} else if hole.builtType.isOptional {
 				guard !sites.askedFor.contains(hole.site) else { return nil }
 				self = .leftNil
 			} else {
@@ -93,11 +97,53 @@ enum PlacesLeftNil {
 				}
 			}
 		}
+		stepsOfErrorsThatStay += stepsInsideRequiredPlacesLeftNil(among: stepsLeftNil.map(\.step), stepsInto: stepsInto, source: source, place: place)
 		var stepsToErrorsThatStay = Set<Int>()
 		var nodesAboveErrorsThatStay = Set<Int>()
 		walkUp(from: stepsOfErrorsThatStay, visitedSteps: &stepsToErrorsThatStay, visitedNodes: &nodesAboveErrorsThatStay) { _ in true }
 		GenerationWork.record(visitedSteps.count + stepsToErrorsThatStay.count, by: .findingPlacesLeftNil)
 		return stepsLeftNil.filter { !stepsToErrorsThatStay.contains($0.step) }
+	}
+
+	/// Those of `steps` that some way leads to through the fill of a required place that SafeDI 2.4.6 gave `nil`. Work: each
+	/// step above `steps` once on the way up, and once on the way back down where one of them is such a fill.
+	private static func stepsInsideRequiredPlacesLeftNil(
+		among steps: [Int],
+		stepsInto: (_ node: Int) -> [Int],
+		source: (_ step: Int) -> Int,
+		place: (_ step: Int) -> Place?,
+	) -> [Int] {
+		var stepsByNode = [Int: [Int]]()
+		// The node each step above leads to: a step builds one node.
+		var nodeByStep = [Int: Int]()
+		var nodesInsideRequiredPlaces = Set<Int>()
+		var pendingNodesInside = [Int]()
+		var visitedSteps = Set<Int>()
+		var pending = steps
+		while let step = pending.popLast() {
+			guard visitedSteps.insert(step).inserted else { continue }
+			let node = source(step)
+			if stepsByNode[node] == nil {
+				for stepAbove in stepsInto(node) {
+					nodeByStep[stepAbove] = node
+					pending.append(stepAbove)
+					if place(stepAbove) == .leftNilThoughRequired, nodesInsideRequiredPlaces.insert(node).inserted {
+						pendingNodesInside.append(node)
+					}
+				}
+			}
+			stepsByNode[node, default: []].append(step)
+		}
+		GenerationWork.record(visitedSteps.count, by: .findingPlacesLeftNil)
+		while let node = pendingNodesInside.popLast() {
+			for step in stepsByNode[node, default: []] {
+				GenerationWork.record(1, by: .findingPlacesLeftNil)
+				if let nodeBeneath = nodeByStep[step], nodesInsideRequiredPlaces.insert(nodeBeneath).inserted {
+					pendingNodesInside.append(nodeBeneath)
+				}
+			}
+		}
+		return steps.filter { nodesInsideRequiredPlaces.contains(source($0)) }
 	}
 }
 
