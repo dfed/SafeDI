@@ -4813,8 +4813,9 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		            let model: Model = __safeDI_model(up: up.model(SafeDIMockScope_Service.Lobby_Scope.model_Values(token: token)), safeDIBuilder: safeDIOverrides.model)
 		            return Lobby.__safeDI_init(token: token, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_serviceBuilder_lobbyBuilder = __safeDI_serviceBuilder.lobbyBuilder(SafeDIMockScope_Service.lobbyBuilder_Values())
 		        let lobbyBuilder = Instantiator<Lobby> {
-		            __safeDI_lobbyBuilder(token: $0, up: __safeDI_serviceBuilder.lobbyBuilder(SafeDIMockScope_Service.lobbyBuilder_Values()), safeDIOverrides: safeDIOverrides.lobbyBuilder)
+		            __safeDI_lobbyBuilder(token: $0, up: __safeDI_serviceBuilder_lobbyBuilder, safeDIOverrides: safeDIOverrides.lobbyBuilder)
 		        }
 		        func __safeDI_desk(up: SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
 		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }

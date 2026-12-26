@@ -752,7 +752,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Cover` builds `Lobby` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`, or declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Hall"]!["Hall.swift"]):12:5: note: `Lobby`’s mock builds `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby` receives here.
 			\(fixtures["Library"]!["Library.swift"]):29:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `near: AnyShelf`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> near, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `near` on `Room` another label, so the cycle closes at `pageBuilder` itself.
 			\(fixtures["Library"]!["Library.swift"]):29:5: note: `Room` instantiates `near: AnyShelf` here.
@@ -1358,20 +1358,23 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            return Page.__safeDI_mock(keepingBuilder: up, editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
 			        }
 			        func __safeDI_editorBuilder(editorBuilder: Instantiator<Editor>?, up: SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping>, safeDIOverrides: __safeDI_Middle_Editor_MockConfiguration) -> Editor {
+			            let up_pageBuilder = up.pageBuilder(SafeDIMockScope_Keeping.Editor_Scope.pageBuilder_Values())
 			            let pageBuilder = Instantiator<Page> {
-			                __safeDI_pageBuilder(editorBuilder: editorBuilder, up: up.pageBuilder(SafeDIMockScope_Keeping.Editor_Scope.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
+			                __safeDI_pageBuilder(editorBuilder: editorBuilder, up: up_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
 			            }
 			            let keeper: any Keeping = up.keeper(SafeDIMockScope_Keeping.Editor_Scope.keeper_Values(editorBuilder: editorBuilder, pageBuilder: pageBuilder))
 			            return Editor.__safeDI_init(pageBuilder: pageBuilder, keeper: keeper, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
+			        let __safeDI_keepingBuilder_editorBuilder = __safeDI_keepingBuilder.editorBuilder(SafeDIMockScope_Keeping.editorBuilder_Values())
 			        func __safeDI_make_editorBuilder() -> Instantiator<Editor> {
 			            if let editorBuilder { editorBuilder } else { Instantiator<Editor> {
-			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), up: __safeDI_keepingBuilder.editorBuilder(SafeDIMockScope_Keeping.editorBuilder_Values()), safeDIOverrides: safeDIOverrides.editorBuilder)
+			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), up: __safeDI_keepingBuilder_editorBuilder, safeDIOverrides: safeDIOverrides.editorBuilder)
 			            } }
 			        }
 			        let editorBuilder = __safeDI_make_editorBuilder()
+			        let __safeDI_keepingBuilder_pageBuilder = __safeDI_keepingBuilder.pageBuilder(SafeDIMockScope_Keeping.pageBuilder_Values())
 			        let pageBuilder = Instantiator<Page> {
-			            __safeDI_pageBuilder(editorBuilder: editorBuilder, up: __safeDI_keepingBuilder.pageBuilder(SafeDIMockScope_Keeping.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
+			            __safeDI_pageBuilder(editorBuilder: editorBuilder, up: __safeDI_keepingBuilder_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
 			        }
 			        return Outer(pageBuilder: pageBuilder)
 			    }
@@ -1615,7 +1618,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingSendableBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `vaultBuilder: Instantiator<Vault>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> mixerBuilder -> Mixer -> vaultBuilder -> Vault -> shelfBuilder -> Shelf -> mixer -> Mixer -> keeper -> Keeper -> vaultBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Vault` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Vault` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingSendableBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `vaultBuilder: Instantiator<Vault>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> mixerBuilder -> Mixer -> vaultBuilder -> Vault -> shelfBuilder -> Shelf -> mixer -> Mixer -> keeper -> Keeper -> vaultBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Vault` with, and building it again would hand it other values than `Vault`’s tree holds. Declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Library"]!["Library.swift"]):21:5: note: `Mixer` instantiates `vaultBuilder: Instantiator<Vault>` here.
 			"""
 		}) {
@@ -2841,8 +2844,9 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(mark: values.mark, up: up.service(values)) })
 			        }
 			        func __safeDI_service(mark: Mark?, up: SafeDIMockScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>) -> DefaultService {
+			            let up_tBuilder = up.tBuilder(SafeDIMockScope_Api.DefaultService_Scope.tBuilder_Values())
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: mark, up: up.tBuilder(SafeDIMockScope_Api.DefaultService_Scope.tBuilder_Values()))
+			                __safeDI_tBuilder(mark: mark, up: up_tBuilder)
 			            }
 			            let up_cBuilder = up.cBuilder(SafeDIMockScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
 			            let cBuilder = Instantiator<C> {
@@ -3843,14 +3847,16 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
 			        func __safeDI_service(up: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let up_aBuilder = up.aBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.aBuilder_Values())
+			            let up_bBuilder = up.bBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.bBuilder_Values())
 			            func __safeDI_make_aBuilder() -> Instantiator<LoopA> {
 			                Instantiator<LoopA> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.aBuilder_Values()))
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up_aBuilder)
 			                }
 			            }
 			            func __safeDI_make_bBuilder() -> Instantiator<LoopB> {
 			                Instantiator<LoopB> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up.bBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.bBuilder_Values()))
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up_bBuilder)
 			                }
 			            }
 			            let aBuilder = __safeDI_make_aBuilder()

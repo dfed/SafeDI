@@ -505,8 +505,9 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            let api: any Api = up.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
+		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values())
 		        let panelBuilder = Instantiator<Panel> {
-		            __safeDI_panelBuilder(up: __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values()), safeDIOverrides: safeDIOverrides.panelBuilder)
+		            __safeDI_panelBuilder(up: __safeDI_apiBuilder_panelBuilder, safeDIOverrides: safeDIOverrides.panelBuilder)
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
 		            let leafBuilder = Instantiator<Panel> {
