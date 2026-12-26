@@ -102,6 +102,8 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case room
 			case passage
 			case roomAndPassage = "room and passage"
+			/// `House` builds a `Hallway`, which builds both.
+			case hallway
 		}
 
 		/// The type besides `House` that makes a `Lamp`.
@@ -110,6 +112,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case room
 			case passage
 			case cellar
+			case hallway
 			/// `Door` forwards one.
 			case door
 		}
@@ -125,6 +128,9 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false),
 			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: true),
 			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false, cellars: 2),
+			Loop(entry: .hallway, makerOfLamp: .nobody, isWindowRequired: false),
+			Loop(entry: .hallway, makerOfLamp: .nobody, isWindowRequired: true),
+			Loop(entry: .hallway, makerOfLamp: .hallway, isWindowRequired: true),
 		]
 		/// The loops in which the level holds the lamp of the round before.
 		static let makingLampAnew = [
@@ -152,7 +158,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			let room = numberOfCellars == 0 ? "" : ".cellar0"
 			return """
 			{
-				var room = Root().house.\(entry == .passage ? "passage\(room).room" : "room")
+				var room = Root().house.\(entry == .passage ? "passage\(room).room" : entry == .hallway ? "hallway.room" : "room")
 				var lamps = [Lamp]()
 				var numbers = [Int?]()
 				for _ in 0..<4 {
@@ -187,8 +193,9 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			public protocol Window: AnyObject { \((0..<lamps).map { "var lamp\($0): Lamp { get }" }.joined(separator: "; ")) }
 			\(Self.type("Passage", conformances: ", Hall", fulfilling: "Hall", made(by: .passage) + [numberOfCellars == 0 ? "@Instantiated public let room: Room" : "@Instantiated public let cellar0: Cellar0"]))
 			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: Instantiator<Door>", window]))
-			\(Self.type("House", isLibraryType: true, lampDeclarations + (entry == .passage ? [] : ["@Instantiated public let room: Room"]) + (entry == .room ? [] : ["@Instantiated public let passage: Passage"])))
+			\(Self.type("House", isLibraryType: true, lampDeclarations + declarationsOfEntry))
 			\(cellars.joined(separator: "\n"))
+			\(entry == .hallway ? Self.type("Hallway", made(by: .hallway) + ["@Instantiated public let room: Room", "@Instantiated public let passage: Passage"]) : "")
 			// module: App package: Shop
 			import Doors
 			import Houses
@@ -196,6 +203,15 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			\(Self.type("Root", isRoot: true, ["@Instantiated public let house: House"]))
 			"""
 			return LibraryOwnTreeApp(name: "loop-through-another-library", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+
+		private var declarationsOfEntry: [String] {
+			switch entry {
+			case .room: ["@Instantiated public let room: Room"]
+			case .passage: ["@Instantiated public let passage: Passage"]
+			case .roomAndPassage: ["@Instantiated public let room: Room", "@Instantiated public let passage: Passage"]
+			case .hallway: ["@Instantiated public let hallway: Hallway"]
+			}
 		}
 
 		private var numberOfCellars: Int {
