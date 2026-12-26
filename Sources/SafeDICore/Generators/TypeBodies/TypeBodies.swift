@@ -361,10 +361,28 @@ struct TypeBodies: Sendable {
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
 			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
-				reasons[holeType] = .insideSendableFunction
+				reasons[holeType] = holdsSendableFunction(beneath: roots[position]) ? .insideSendableFunction : .notHandedOnTheWay
 			}
 		}
 		return reasons
+	}
+
+	/// Whether a `@Sendable` function builds anything beneath the body at the index `root`. It is asked only for an error's
+	/// sentence, and visits each body beneath the root once.
+	private func holdsSendableFunction(beneath root: Int) -> Bool {
+		var visited = Set([root])
+		var toVisit = [root]
+		while let index = toVisit.popLast() {
+			for call in bodies[index].calls {
+				if call.isInSendableFunction || call.handsSendableClosure || bodies[Int(call.body)].isSendable {
+					return true
+				}
+				if visited.insert(Int(call.body)).inserted {
+					toVisit.append(Int(call.body))
+				}
+			}
+		}
+		return false
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
