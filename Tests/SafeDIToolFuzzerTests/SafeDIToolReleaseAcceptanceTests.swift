@@ -626,6 +626,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// rounds, since a level may be handed a value that changes with the round, where 2.4.6 hands the first round's levels
 	/// on. The probe's builder tells the levels it was reached through, so only that text differs: every instance and every
 	/// other value is equal, and the closure that builds the value runs as often as with 2.4.6.
+	///
+	/// In 177, ten types around a hub, the levels of `hub` and `t0` take nothing of the round. With 3, 5 and 10 types a round
+	/// opens at most two levels more than on 2.4.6, and no closure a test writes is called more often. Not counted: rounds that
+	/// go by another type each time, and one builder called twice in a round.
 	static let opensLoopLevelsInEachRoundReason = "a loop opens its builder levels anew in each round, for values that change with the round, where 2.4.6 reuses the first round’s"
 	/// Every value and object is equal, and no closure a test writes is called more often. The levels of the loop take
 	/// nothing of the round, and still each round opens the first of them anew where 2.4.6 hands the first round's on.
