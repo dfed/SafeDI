@@ -503,6 +503,23 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The mocked type is in a thread-safe loop itself, and the place is beneath a child it opens with a plain builder. A test
+	/// that sets only the thread-safe builder fills the place in every round, the first one included, as in 2.4.6.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsFirstRoundWithThreadSafeBuilder_whenMockedTypeIsInThreadSafeLoopWithItsChild(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBeneathChildOfMockedTypeInThreadSafeLoop,
+			order: order,
+			printed: """
+			Theater act: a prop
+			Theater curtain act: a prop
+			Theater stage act: a prop
+			Theater balcony act: a prop
+			""",
+		)
+	}
+
 	/// The mocked type holds a place of its own beside a loop whose types are built inside and outside a thread-safe
 	/// function. A test that sets only the thread-safe builder fills the places the loop builds from that function on, while
 	/// the mocked type's own place and the loop's first one read the plain builder, which the test left out.
