@@ -834,7 +834,7 @@ actor ScopeGenerator: Sendable {
 				levelForms: &levelForms,
 				calledRootsTakingValue: calledRootsTakingValue,
 				carrierValues: carrierValues,
-				membersSendLevels: false,
+				maySendLevel: { _ in false },
 				builder: builderParameter,
 				building: { _, builder in ".init(\(ReservedName.noScopeArgumentLabel): \(builder))" },
 				buildingCalledRoot: { _, takesValue, fillLevel in ".init(\(ReservedName.noScopeArgumentLabel): { \(takesValue ? "_ in " : "")\(fillLevel) })" },
@@ -934,7 +934,7 @@ actor ScopeGenerator: Sendable {
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
 	/// `narrowestTierStatements`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
+	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
@@ -942,6 +942,7 @@ actor ScopeGenerator: Sendable {
 		labelsReadOfParameters: Set<String>,
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		instantiables: [TypeDescription: Instantiable],
 	) throws -> String {
 		let signature = seamRoot.signature
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -1065,7 +1066,7 @@ actor ScopeGenerator: Sendable {
 					// and never what its caller wrote.
 					// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
 					// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
-					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums)
+					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums, instantiables: instantiables)
 					bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
 					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
 						+ signature.builders.map { builder in
