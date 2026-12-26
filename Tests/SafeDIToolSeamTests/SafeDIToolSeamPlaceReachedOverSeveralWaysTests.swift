@@ -235,6 +235,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		#expect(diagnostics == """
 		Garages.swift:\(carLeadsThereTwice ? 36 : 33):1: error: SafeDI cannot generate the dependency tree of `Garage`: its generated `public` initializer, which `Garage`’s `public` access requires, cannot take `sparkOptionalBuilder: @escaping () -> (any Spark)?`, the builder for `Rack`’s `spark: (any Spark)?`, which no @Instantiable declaration that module `Garages` can see fulfills. `Spark` is declared `package`. Declare `Spark` `public`; declare `Garage` `package`; declare an @Instantiable type that fulfills `Spark` in module `Garages` or a module it lists among its SafeDI dependencies, so `Garage`’s tree builds it; or declare the dependency tree on a `package` type that instantiates `Garage`.
 		Garages.swift:4:1: note: `Spark` is declared `package` here.
+		Garages.swift:4:1-4:8: fixit: public
 		""")
 	}
 
