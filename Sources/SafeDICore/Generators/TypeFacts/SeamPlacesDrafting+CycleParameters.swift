@@ -100,7 +100,7 @@ struct SeamPlacesCycleParameters {
 	/// for the seam's root and for a declaration that makes nothing again.
 	func reboundDeclarations(atVariant variant: VariantID, drafter: SeamPlacesDeclarationDrafter) -> [SeamSignature.Places.Declaration] {
 		let world = drafter.world
-		return reboundProperties(atVariant: variant, rootVariant: drafter.rootVariant, takingCycleParameters: variantParameters?.parameters(of: variant) ?? [], in: world).map { property, parentEdge in
+		return reboundProperties(atVariant: variant, in: drafter.drafts.tree, rootVariant: drafter.rootVariant, takingCycleParameters: variantParameters?.parameters(of: variant) ?? [], of: world).map { property, parentEdge in
 			let parent = world.graph.nodes[TypeFactsGraph.source(ofEdge: Int(parentEdge), in: world.graph)].scope.instantiable
 			let declaringType = parent.concreteInstantiable
 			let fieldAccess = drafter.access?.access(of: property, declaredBy: declaringType)
@@ -136,7 +136,7 @@ struct SeamPlacesCycleParameters {
 	/// function takes as a parameter (`cycleParameters`) or its type forwards, which its body reads instead
 	/// (`ScopeGenerator.reboundProperties`). Empty for the seam's root `rootVariant` and for a declaration that makes nothing
 	/// again.
-	func reboundProperties(atVariant variant: VariantID, rootVariant: VariantID, takingCycleParameters cycleParameters: [TypeFactsVariantCycleParameters.Parameter], in world: TypeFactsGraph) -> [(property: Property, parentEdge: Int32)] {
+	func reboundProperties(atVariant variant: VariantID, in tree: TypeFactsTree, rootVariant: VariantID, takingCycleParameters cycleParameters: [TypeFactsVariantCycleParameters.Parameter], of world: TypeFactsGraph) -> [(property: Property, parentEdge: Int32)] {
 		guard variant != rootVariant, let madeAgain = world.madeAgain else { return [] }
 		let declaration = Int(world.declaration(of: variant))
 		let node = world.graph.nodes[declaration]
@@ -144,8 +144,8 @@ struct SeamPlacesCycleParameters {
 		for variantParameter in cycleParameters {
 			parameterLabels.insert(variantParameter.parameter.property.label)
 		}
-		// What the variant makes again is the set of the edge that first called it (`TypeFactsWorld.madeAgain(of:)`).
-		let madeAgainSet = world.variants.madeAgainSet(of: Int(variant))
+		// What the variant makes again is the set of the edge that first called it in its tree (`TypeFactsWorld.madeAgain(of:)`).
+		let madeAgainSet = tree.madeAgainSet(of: variant, in: world)
 		return zip(madeAgain.targets(ofSet: madeAgainSet), madeAgain.parentEdges(ofSet: madeAgainSet)).compactMap { target, parentEdge in
 			guard let property = world.graph.nodes[Int(target)].property, !parameterLabels.contains(property.label) else { return nil }
 			return (property, parentEdge)
