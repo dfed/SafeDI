@@ -241,7 +241,8 @@ struct SeamLoopsThroughFills {
 	/// The labels that some loop binds and a level of an earlier round is handed on past, one that leads to `place`: the loops
 	/// through a fill and those of the seam's own functions alike. Every step with a level of its own opens the round's, which
 	/// holds what the round binds. Where a step comes back to a type without one, whatever else is bound in the same loops
-	/// counts, but not what that type binds itself.
+	/// counts. What that type binds itself doesn’t where every way round passes it; a way round past it leads to the place with
+	/// a value that the type’s own level doesn’t hold.
 	///
 	/// The tree is read once, on the first call, and each step of its loops once for each place.
 	mutating func labelsBoundPastLevelOfEarlierRound(leadingTo place: SeamLevelsOfSteps.Place, root: DeclarationID, levels: SeamLevelsOfSteps, in world: TypeFactsGraph) -> Set<String> {
@@ -249,6 +250,7 @@ struct SeamLoopsThroughFills {
 		let loopByPart = loopByPart ?? ScopeGenerator.stronglyConnectedComponents(of: parts.map { Set($0.beneath) })
 		self.loopByPart = loopByPart
 		var steps = 0
+		var partsComingBack = Set<Int>()
 		var typesComingBackByLoop = [Int: Set<TypeDescription>]()
 		for (part, sources) in partsAbove.enumerated() where !parts[part].isPlace {
 			let sourcesInLoop = sources.filter { loopByPart[$0] == loopByPart[part] }
@@ -258,12 +260,15 @@ struct SeamLoopsThroughFills {
 				let type = instantiable.concreteInstantiable
 				let stepsWithLevel = levels.steps(to: type, leadingTo: place)
 				if sourcesInLoop.contains(where: { comesBackWithoutLevel(from: $0, to: part, stepsWithLevel: stepsWithLevel) }) {
+					partsComingBack.insert(part)
 					typesComingBackByLoop[loopByPart[part], default: []].insert(type)
 				}
 			}
 		}
 		var labels = Set<String>()
 		if !typesComingBackByLoop.isEmpty {
+			let loopsPastPartsComingBack = loopsWithout(partsComingBack, loopByPart: loopByPart)
+			steps += parts.count
 			var bindingTypesByLabelByLoop = [Int: [String: Set<TypeDescription>]]()
 			for part in parts.indices where typesComingBackByLoop[loopByPart[part]] != nil {
 				for bound in bound(byPart: part) {
@@ -273,7 +278,7 @@ struct SeamLoopsThroughFills {
 			}
 			for (loop, bindingTypesByLabel) in bindingTypesByLabelByLoop {
 				let typesComingBack = typesComingBackByLoop[loop, default: []]
-				for (label, bindingTypes) in bindingTypesByLabel where bindingTypes.lazy.filter(typesComingBack.contains).count < typesComingBack.count {
+				for (label, bindingTypes) in bindingTypesByLabel where loopsPastPartsComingBack.contains(loop) || !typesComingBack.isSubset(of: bindingTypes) {
 					labels.insert(label)
 				}
 			}
@@ -558,6 +563,15 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		return boundOnWaysRound
+	}
+
+	/// The loops that some way goes round without any of `partsLeftOut`.
+	private func loopsWithout(_ partsLeftOut: Set<Int>, loopByPart: [Int]) -> Set<Int> {
+		let beneath = parts.indices.map { part in
+			partsLeftOut.contains(part) ? [] : Set(parts[part].beneath.filter { !partsLeftOut.contains($0) && loopByPart[$0] == loopByPart[part] })
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: beneath)
+		return Set(parts.indices.lazy.filter { part in beneath[part].contains { loops[$0] == loops[part] } }.map { loopByPart[$0] })
 	}
 
 	/// Whether the step from `source` to `target` hands on the level that `source` was handed, having none of `stepsWithLevel`. A

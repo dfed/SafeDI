@@ -166,8 +166,7 @@ struct SeamCycleReentryMemo {
 	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
 		var levels = levelsOfSteps
 		var labelsOfEarlierRoundsByPlace = [SeamLevelsOfSteps.Place: Set<String>]()
-		func labelsOfEarlierRounds(for hole: SeamSignature.Hole) -> Set<String> {
-			let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: hole.isSendable ? .sendableLevel : .plainLevel)
+		func labelsOfEarlierRounds(leadingTo place: SeamLevelsOfSteps.Place) -> Set<String> {
 			if let known = labelsOfEarlierRoundsByPlace[place] {
 				return known
 			} else {
@@ -178,11 +177,16 @@ struct SeamCycleReentryMemo {
 				return labels
 			}
 		}
+		/// A place behind a `Sendable` level can be read from a plain one too, which a later step of the loop hands on.
+		func isHandedByEarlierRound(_ label: String, at hole: SeamSignature.Hole) -> Bool {
+			labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .plainLevel)).contains(label)
+				|| hole.isSendable && labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .sendableLevel)).contains(label)
+		}
 		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 			guard !declarations.isEmpty else { return declarations }
 			let labelsHeld = Set(fields.map(\.property.label))
 			return declarations.filter { declaration in
-				declaration.property == hole.property || !labelsHeld.contains(declaration.property.label) || labelsOfEarlierRounds(for: hole).contains(declaration.property.label)
+				declaration.property == hole.property || !labelsHeld.contains(declaration.property.label) || isHandedByEarlierRound(declaration.property.label, at: hole)
 			}
 		}
 		for position in holes.indices where holes[position].innerSeamType == nil {
