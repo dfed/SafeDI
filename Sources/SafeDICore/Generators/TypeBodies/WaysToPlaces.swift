@@ -190,9 +190,15 @@ struct WaysToPlaces {
 	}
 
 	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder. A call
-	/// that enters the loop from outside is on no such way: plain code makes it, in a mock too, and reads the plain builder.
+	/// that enters the loop from outside is on no such way.
 	func isInLoopWithSendableWay(from caller: Int, to called: Int) -> Bool {
 		loops[caller] == loops[called] && loopsWithSendableWay.contains(loops[called])
+	}
+
+	/// Whether the type `caller` builds makes `called` on a way around a loop, as `isInLoop(typeBuiltBy:making:)` says, some
+	/// way around which goes through a `Sendable` builder.
+	func isInLoopWithSendableWay(typeBuiltBy caller: Int, making called: Int) -> Bool {
+		loopsWithSendableWay.contains(loops[called]) && isInLoop(typeBuiltBy: caller, making: called)
 	}
 
 	/// Whether the type `caller` builds makes `called` on a way around a loop, whether or not `caller` itself is one of the
