@@ -207,31 +207,40 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(slopes[2] - slopes[1] == slopes[1] - slopes[0], "\(slopes)")
 	}
 
-	/// The mocks share the functions of a chain of types. Only a mock with a thread-safe builder of a type that declares a value
-	/// nothing provides asks which types the shared functions build, once for each type of the chain. Without one the work of
-	/// each mock is the same however long the chain is.
-	@Test(arguments: [false, true])
+	/// The mocks share the functions of layers of types that each build every type of the next layer. Only a mock with a
+	/// thread-safe builder of a type that declares a value nothing provides asks which types the shared functions build, once
+	/// for each type of the layers and once for each call. Without one the work of each mock is the same however many layers
+	/// there are.
+	@Test(arguments: [false, true], [1, 3])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsTypesOfSharedFunctionsOnceForEachMockWithThreadSafeBuilderOfUnprovidedValue_whenMocksShareChain(hasThreadSafeBuilder: Bool) async throws {
-		func work(mockCount: Int, chainLength: Int) async throws -> Int {
+	mutating func generate_readsTypesAndCallsOfSharedFunctionsOnceForEachMockWithThreadSafeBuilderOfUnprovidedValue_whenMocksShareLayers(hasThreadSafeBuilder: Bool, typesInLayer: Int) async throws {
+		func work(mockCount: Int, layerCount: Int) async throws -> Int {
 			let mocks = (0..<mockCount).map {
 				Self.type(
 					"Screen\($0)",
-					["@Instantiated plain: Leaf", "@Instantiated link0: Link0"] + (hasThreadSafeBuilder ? ["@Instantiated leafBuilder: SendableInstantiator<Leaf>"] : []),
+					["@Instantiated plain: Leaf", "@Instantiated link0x0: Link0x0"] + (hasThreadSafeBuilder ? ["@Instantiated leafBuilder: SendableInstantiator<Leaf>"] : []),
 					hasMock: true,
 				)
 			}
-			let chain = (0..<chainLength).map { Self.type("Link\($0)", $0 + 1 < chainLength ? ["@Instantiated link\($0 + 1): Link\($0 + 1)"] : [], hasMock: true) }
+			let layers = (0..<layerCount).flatMap { layer in
+				(0..<typesInLayer).map { type in
+					Self.type(
+						"Link\(layer)x\(type)",
+						layer + 1 < layerCount ? (0..<typesInLayer).map { "@Instantiated link\(layer + 1)x\($0): Link\(layer + 1)x\($0)" } : [],
+						hasMock: true,
+					)
+				}
+			}
 			let leaf = Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])
-			return try await cost(ofFiles: ["Screens.swift": Self.file(mocks + chain + [leaf])]).work[.settlingReadsOfMock, default: 0]
+			return try await cost(ofFiles: ["Screens.swift": Self.file(mocks + layers + [leaf])]).work[.settlingReadsOfMock, default: 0]
 		}
-		let few = try await work(mockCount: 4, chainLength: 40) - work(mockCount: 4, chainLength: 20)
-		let more = try await work(mockCount: 8, chainLength: 40) - work(mockCount: 8, chainLength: 20)
-		let most = try await work(mockCount: 12, chainLength: 40) - work(mockCount: 12, chainLength: 20)
+		let few = try await work(mockCount: 4, layerCount: 40) - work(mockCount: 4, layerCount: 20)
+		let more = try await work(mockCount: 8, layerCount: 40) - work(mockCount: 8, layerCount: 20)
+		let most = try await work(mockCount: 12, layerCount: 40) - work(mockCount: 12, layerCount: 20)
 		#expect(few > 0)
 		#expect(most - more == more - few)
-		// Two steps for each type: the type, and the call that builds it.
-		#expect(more - few == (hasThreadSafeBuilder ? 4 * 20 * 2 : 0), "\([few, more, most])")
+		// For each of the four mocks more and each of the 20 layers more: its types, and the calls that build them.
+		#expect(more - few == (hasThreadSafeBuilder ? 4 * 20 * (typesInLayer + typesInLayer * typesInLayer) : 0), "\([few, more, most])")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which

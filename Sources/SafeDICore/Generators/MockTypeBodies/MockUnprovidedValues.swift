@@ -29,14 +29,13 @@
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
-/// - no type that reads the value from above only if available gets the mocked type’s own in one place and a nearer
-///   declaration’s elsewhere (`RowsAnsweredApart`);
+/// - outside `@Sendable` functions, no type that reads the value from above only if available gets the mocked type’s own in
+///   one place and a nearer declaration’s elsewhere (`RowsAnsweredApart`);
 /// - a mocked type built again in a `@Sendable` function builds no type that builds another in a function, as a configured
 ///   or a wrapped one is;
 /// - the mock doesn’t build an actor beside a type whose `Sendable` configuration holds a value for a parameter;
 /// - each type built in a `@Sendable` function of its own is built by one call, and no type it builds is built in another;
-/// - each type further beneath such a function is built by one call, and in a module of one mock declares no value of
-///   the kind;
+/// - each type further beneath such a function is built by one call, and as one property where it declares such a value;
 /// - no actor beneath such a function is sent a wrapper;
 /// - a type that one call beneath such a function builds is written in place, or the mocked type builds the function’s own
 ///   type and each type between the two is built by one call as well; and
@@ -86,7 +85,8 @@ struct MockUnprovidedValues: Sendable {
 
 	/// The rows of the module’s bodies that a type reads only if available, itself or through the types that hand them on, and
 	/// that some mocked type answers itself, and a type beneath some mocked type with what it declares and nothing provides.
-	/// What a type in between makes or is forwarded isn’t an answer that counts.
+	/// What a type in between makes or is forwarded isn’t an answer that counts, nor is one given to a type that a `@Sendable`
+	/// function builds: 2.4.6 writes such a type again in each of them, so none is asked for both answers.
 	///
 	/// Which mocks reach both answers of one row is found with no walk per mock: what a body reaches is what it answers
 	/// itself and what the bodies it calls reach, and a loop of bodies reaches one set. A function that the mocks share
@@ -187,7 +187,7 @@ struct MockUnprovidedValues: Sendable {
 					readOnlyIfAvailable.insert(firstRowByBody[index] + Int(row))
 				}
 			}
-			for call in body.calls {
+			for call in body.calls where !module.bodies[Int(call.body)].isSendable {
 				for (row, answer) in call.answers.enumerated() where !module.isUnprovided(module.bodies[Int(call.body)].rows[row]) {
 					let called = firstRowByBody[Int(call.body)] + row
 					switch answer {
@@ -231,9 +231,9 @@ struct MockUnprovidedValues: Sendable {
 
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
 	/// override of what is received only if available. Where a `@Sendable` function that the root writes builds a type that
-	/// declares such a value, the types beneath the functions it calls count as well: one of them can build a type that the
-	/// root’s own functions build too, and only then do several calls build it. Only there does the work grow with every type
-	/// beneath the root.
+	/// declares such a value, the types beneath the functions it calls and their calls count as well: one of them can build
+	/// a type that the root’s own functions build too, and only then do several calls build it. Only there does the work grow
+	/// with every type and call beneath the root.
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write. Neither that body nor one
 	///   beneath it declares such a value (`MockTypeHomes`).
 	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, isShared: (_ body: Int) -> Bool) -> Bool {
@@ -251,10 +251,12 @@ struct MockUnprovidedValues: Sendable {
 		var callersByBuilt = [Built: Set<ObjectIdentifier>]()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
 		var buildsLoop = false
+		var callCount = 0
 		func walk(from start: [Int], entering isEntered: (_ body: Int) -> Bool) {
 			var pending = start
 			while let body = pending.popLast() {
 				buildsLoop = buildsLoop || module.bodies[body].isInLoopOfCalls
+				callCount += module.bodies[body].calls.count
 				for call in module.bodies[body].calls {
 					let built = built(by: call, of: body)
 					if callersByBuilt[built] == nil {
@@ -280,7 +282,7 @@ struct MockUnprovidedValues: Sendable {
 		if isAskedOfSharedFunctions {
 			walk(from: sharedBodies.filter { visitedBodies.insert($0).inserted }) { _ in true }
 		}
-		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfMock)
+		GenerationWork.record(visitedBodies.count + callCount, by: .settlingReadsOfMock)
 		// Only a `@Sendable` function is asked what it is handed.
 		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
@@ -324,7 +326,7 @@ struct MockUnprovidedValues: Sendable {
 				while let parent = beneath.popLast() {
 					for call in module.bodies[parent].calls {
 						let descendant = built(by: call, of: parent)
-						guard onlyCaller(of: descendant) != nil, !isBuiltInAnother(descendant, by: parent), module.roots.count > 1 || !module.bodies[Int(call.body)].declaresUnprovidedValue, hasOneCall && isBuiltFromMockedType || isWrittenInPlace(call.body, as: descendant.property, in: module) else { return false }
+						guard onlyCaller(of: descendant) != nil, !isBuiltInAnother(descendant, by: parent), propertyCount(descendant.record) == 1 || !module.bodies[Int(call.body)].declaresUnprovidedValue, hasOneCall && isBuiltFromMockedType || isWrittenInPlace(call.body, as: descendant.property, in: module) else { return false }
 						beneath.append(Int(call.body))
 					}
 				}
