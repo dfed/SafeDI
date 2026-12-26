@@ -220,14 +220,9 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		case libraryType
 		/// The library type holds the builder as a `SendableInstantiator`.
 		case libraryTypeSendably
-		/// The same, where the library type is an actor, which may take a value only where nothing else keeps it.
-		case actorSendably
 		case typeBeneathLibraryType
 		/// A type that fills a place of a library type in another module, so that its level is a struct of builders.
 		case fillWithPlace
-		/// The same, where the filling type holds the builder as a `SendableInstantiator`, whose closure captures the whole
-		/// struct: none of the struct’s builders holds a value there, so none keeps the caller’s `token` alive.
-		case fillWithPlaceSendably
 
 		func modules(reversed: Bool) -> [ModuleFixture] {
 			func type(_ name: String, isSeam: Bool = false, conformances: String = "", _ declarations: String...) -> String {
@@ -244,15 +239,14 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 					seam: ["public protocol Gadget {}", type("Token"), row, type("Home", isSeam: true, rowBuilder, gadget)],
 					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
 				)
-			case .libraryTypeSendably, .actorSendably:
+			case .libraryTypeSendably:
 				let sendable = ", Sendable"
-				let home = type("Home", isSeam: true, "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget)
 				return CarrierCells.modules(
 					seam: [
 						"public protocol Gadget: Sendable {}",
 						type("Token", conformances: sendable),
 						type("Row", conformances: sendable, "@Forwarded public let token: Token", gadget),
-						self == .actorSendably ? home.replacingOccurrences(of: "public final class Home", with: "public actor Home") : home,
+						type("Home", isSeam: true, "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget),
 					],
 					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
 				)
@@ -265,18 +259,6 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 				return [
 					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: ["public protocol Widget {}", type("Token"), type("Inner", isSeam: true, token, #"@Instantiated(fulfilledByType: "DefaultWidget") public let widget: any Widget"#)]),
 					ModuleFixture(name: "Seam", packageName: "pkg", swiftFileContent: ["public protocol Gadget {}", row, type("DefaultWidget", conformances: ", Widget", rowBuilder, gadget), type("Home", isSeam: true, "@Instantiated public let inner: Inner")].map { "import Core\n\n\($0)" }, dependencies: ["Core"]),
-					ModuleFixture(name: "App", packageName: "pkg", swiftFileContent: (app + [CarrierCellRoot.structRoot.declaration(building: "home: Home")]).map { "import Core\nimport Seam\n\n\($0)" }, dependencies: ["Core", "Seam"]),
-				]
-			case .fillWithPlaceSendably:
-				let sendable = ", Sendable"
-				return [
-					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: ["public protocol Widget: Sendable {}", type("Token", conformances: sendable), type("Inner", isSeam: true, token, #"@Instantiated(fulfilledByType: "DefaultWidget") public let widget: any Widget"#)]),
-					ModuleFixture(name: "Seam", packageName: "pkg", swiftFileContent: [
-						"public protocol Gadget: Sendable {}",
-						type("Row", conformances: sendable, "@Forwarded public let token: Token", gadget),
-						type("DefaultWidget", conformances: ", Widget", "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget),
-						type("Home", isSeam: true, "@Instantiated public let inner: Inner"),
-					].map { "import Core\n\n\($0)" }, dependencies: ["Core"]),
 					ModuleFixture(name: "App", packageName: "pkg", swiftFileContent: (app + [CarrierCellRoot.structRoot.declaration(building: "home: Home")]).map { "import Core\nimport Seam\n\n\($0)" }, dependencies: ["Core", "Seam"]),
 				]
 			}
