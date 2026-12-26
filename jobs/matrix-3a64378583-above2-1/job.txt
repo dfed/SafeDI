@@ -1,5 +1,0 @@
-kind matrix
-set above2
-texts 17
-limit 5400
-asked 2026-12-26T01:45:11Z
