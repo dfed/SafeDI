@@ -276,6 +276,32 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.garageApp(sparkAccess: "public", carLeadsThereTwice: carLeadsThereTwice), reversed: reversed)
 	}
 
+	/// The same with the garage’s own rack behind a `Sendable` builder, whose place takes a builder of its own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsInitializerCannotTakeBuilder_whenAPlaceBehindASendableBuilderIsAlsoReachedThroughACalledLibrary(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.garageApp(sparkAccess: "package", carLeadsThereTwice: false, holdsRackBehindSendableBuilder: true), reversed: reversed)
+		#expect(diagnostics == """
+		Garages.swift:33:1: error: SafeDI cannot generate the dependency tree of `Garage`: its generated `public` initializer, which `Garage`’s `public` access requires, cannot take `sparkOptionalSendableBuilder: @escaping @Sendable () -> (any Spark)?`, the builder for `Rack`’s `spark: (any Spark)?`, which no @Instantiable declaration that module `Garages` can see fulfills. `Spark` is declared `package`. Declare `Spark` `public`; declare `Garage` `package`; declare an @Instantiable type that fulfills `Spark` in module `Garages` or a module it lists among its SafeDI dependencies, so `Garage`’s tree builds it; or declare the dependency tree on a `package` type that instantiates `Garage`.
+		Garages.swift:4:1: note: `Spark` is declared `package` here.
+		Garages.swift:4:1-4:8: fixit: public
+		""")
+	}
+
+	@Test(arguments: [(holdsRackBehindSendableBuilder: true, isBeneathLibrary: false), (false, true), (true, true)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOnEveryWay_whenTheOwnWayIsBehindASendableBuilderOrALibraryStandsAbove(app: (holdsRackBehindSendableBuilder: Bool, isBeneathLibrary: Bool), reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.garageApp(sparkAccess: "public", carLeadsThereTwice: false, holdsRackBehindSendableBuilder: app.holdsRackBehindSendableBuilder, isBeneathLibrary: app.isBeneathLibrary), reversed: reversed)
+	}
+
+	/// The library above the garage is refused no app of its own: the error is the garage’s, in the garage’s module.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsForTheLibraryThatHoldsThePlace_whenAnotherLibraryStandsAbove(reversed: Bool) async throws {
+		let beneath = try await diagnostics(of: Self.garageApp(sparkAccess: "package", carLeadsThereTwice: false, isBeneathLibrary: true), reversed: reversed)
+		#expect(beneath?.hasPrefix("Garages.swift:33:1: error: ") == true)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesBuilderOfTheOnePlaceInOneInitializer_whenThePlaceIsReachedThroughACalledLibraryFirst() async throws {
@@ -811,8 +837,12 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 	/// A garage builds a car and a rack. The library of motors fills the car’s place and leaves one of its own open, which the
 	/// garage’s module fills with a piston that builds a rack too, and a second one on a shelf where `carLeadsThereTwice`.
-	private static func garageApp(sparkAccess: String, carLeadsThereTwice: Bool) -> LibraryOwnTreeApp {
-		LibraryOwnTreeApp(
+	private static func garageApp(sparkAccess: String, carLeadsThereTwice: Bool, holdsRackBehindSendableBuilder: Bool = false, isBeneathLibrary: Bool = false) -> LibraryOwnTreeApp {
+		let sendable = holdsRackBehindSendableBuilder ? ", Sendable" : ""
+		let rackLabel = holdsRackBehindSendableBuilder ? "rackBuilder" : "rack"
+		let rack = holdsRackBehindSendableBuilder ? "rackBuilder: SendableInstantiator<Rack>" : "rack: Rack"
+		let top = isBeneathLibrary ? "estate: Estate" : "garage: Garage"
+		return LibraryOwnTreeApp(
 			name: "place-reached-through-a-called-library",
 			text: """
 			// module: Cars package: shop
@@ -845,10 +875,10 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 			import Cars
 			import Motors
 
-			\(sparkAccess) protocol Spark {}
+			\(sparkAccess) protocol Spark\(holdsRackBehindSendableBuilder ? ": Sendable" : "") {}
 
 			@Instantiable
-			public final class Rack: Instantiable {
+			public final class Rack: Instantiable\(sendable) {
 			    \(sparkAccess) init(spark: (any Spark)?) {
 			        self.spark = spark
 			    }
@@ -876,18 +906,34 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class Garage: Instantiable {
-			    public init(car: Car, rack: Rack) {
+			    public init(car: Car, \(rack)) {
 			        self.car = car
-			        self.rack = rack
+			        self.\(rackLabel) = \(rackLabel)
 			    }
 
 			    @Instantiated public let car: Car
 
-			    @Instantiated public let rack: Rack
+			    @Instantiated public let \(rack)
 			}
 
-			// module: App package: shop
+			\(isBeneathLibrary ? """
+			// module: Estates package: shop
 			import Cars
+			import Garages
+			import Motors
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Estate: Instantiable {
+			    public init(garage: Garage) {
+			        self.garage = garage
+			    }
+
+			    @Instantiated public let garage: Garage
+			}
+
+			""" : "")
+			// module: App package: shop
+			import Cars\(isBeneathLibrary ? "\nimport Estates" : "")
 			import Garages
 			import Motors
 
@@ -898,17 +944,23 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 			@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
-			    public init(garage: Garage) {
-			        self.garage = garage
+			    public init(\(top)) {
+			        self.\(isBeneathLibrary ? "estate = estate" : "garage = garage")
 			    }
 
-			    @Instantiated public let garage: Garage
+			    @Instantiated public let \(top)
 			}
 			""",
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,
 			rejection: nil,
 			reversedRejection: nil,
+			openedValues: holdsRackBehindSendableBuilder ? """
+			{
+				let root = Root()
+				return (root, root.\(isBeneathLibrary ? "estate." : "")garage.rackBuilder.instantiate())
+			}()
+			""" : nil,
 		)
 	}
 

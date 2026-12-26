@@ -2345,15 +2345,22 @@ extension DependencyTreeGenerator {
 		// Every tier takes every builder, since a hole is required: a hole narrower than a tier is reported once per
 		// declaration of its property, however many sites the tree builds it at, at the widest tier that omits it.
 		var reportedHoleDeclarations = Set<OwnedHoleDeclaration>()
+		let enumsByKey = Dictionary(shapedBuilders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		for (hole, builder) in shapedBuilders.holesWithBuilders {
 			guard let tier = tiers.first(where: { $0 > hole.tierAccess }),
 			      reportedHoleDeclarations.insert(OwnedHoleDeclaration(owner: hole.ownerType, property: hole.property)).inserted
 			else { continue }
-			errors.append(.seam(.init(seam: seam, kind: .tierOmitsBuilder(hole: hole, builder: builder, tier: tier))))
+			// A builder that only a filling library type's level leads to is left `nil`, so the one the initializer has to take is
+			// another that leads to the place.
+			let requiredBuilder = if builder.leadsOnlyThroughFulfillersLevels {
+				shapedBuilders.builders.first { !$0.leadsOnlyThroughFulfillersLevels && SeamSignature.ScopeEnum.sitesReached(from: $0.enumKey, in: enumsByKey).contains(hole.site) } ?? builder
+			} else {
+				builder
+			}
+			errors.append(.seam(.init(seam: seam, kind: .tierOmitsBuilder(hole: hole, builder: requiredBuilder, tier: tier))))
 		}
 		// The places of one builder must forward one value, since the builder a person writes takes it: each place that forwards
 		// another value than the first by location is reported, wherever the builder's places are, an inner seam's included.
-		let enumsByKey = Dictionary(shapedBuilders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		for builder in shapedBuilders.builders {
 			let reachedSites = SeamSignature.ScopeEnum.sitesReached(from: builder.enumKey, in: enumsByKey)
 			errors += placesForwardingOtherValuesErrors(
