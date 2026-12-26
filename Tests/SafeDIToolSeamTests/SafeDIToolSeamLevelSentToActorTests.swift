@@ -587,6 +587,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The same with the page’s builder erased, and with a second library type, `Desk`, between the page and the actor. The members
+	/// say `sending` there, or Swift would let the actors share the ledger that the root keeps, which it refused in SafeDI
+	/// 2.4.6’s code.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorHoldsTheErasedBuilderOfThePageThatLeadsToIt(leadsThroughDesk: Bool, reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorHoldsTheErasedBuilderOfItsPage(leadsThroughDesk: leadsThroughDesk, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
 	/// The page only builds the first `Sheet`: the loop leads from the actor through `Tab` back to the actor alone, so its
 	/// member says `sending`.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
@@ -1800,6 +1811,62 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				}
 			}()
 			""",
+		)
+	}
+
+	/// A library whose actor `Sheet` holds an erased builder of the `Page` that leads to it, directly or through `Desk`, and an app
+	/// whose `Pin` puts the root’s ledger, which isn’t `Sendable`, into each sheet.
+	private static func appWhoseActorHoldsTheErasedBuilderOfItsPage(leadsThroughDesk: Bool, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		let desk = """
+		@Instantiable(generateDependencyTree: true)
+		public final class Desk: Instantiable {
+			public init(sheet: Sheet) { self.sheet = sheet }
+			@Instantiated public let sheet: Sheet
+		}
+
+		"""
+		let held = leadsThroughDesk ? (label: "desk", type: "Desk") : (label: "sheet", type: "Sheet")
+		return LibraryOwnTreeApp(
+			name: "actor-that-holds-an-erased-builder-of-its-page",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			public protocol Screen {}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge, screenBuilder: ErasedInstantiator<(), any Screen>) { self.badge = badge; self.screenBuilder = screenBuilder }
+				@Instantiated public let badge: any Badge
+				@Instantiated(fulfilledByType: "Page") public let screenBuilder: ErasedInstantiator<(), any Screen>
+			}
+			\(leadsThroughDesk ? desk : "")@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Screen).self])
+			public final class Page: Instantiable, Screen {
+				public init(\(held.label): \(held.type)) { self.\(held.label) = \(held.label) }
+				@Instantiated public let \(held.label): \(held.type)
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
+				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "true",
 		)
 	}
 
