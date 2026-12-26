@@ -129,6 +129,21 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		traversalContextLength.map { hasSameGeneratedCode ? 2 : $0 }
 	}
 
+	/// The seeds whose apps hold a type that builds ten others, each of which builds it again. Each two calls lead to ten
+	/// times as many builders, so with five or six calls told apart the probe's text takes more memory than a machine has.
+	/// A comparison on their own tells `callsToldApartAroundHubs` apart.
+	var seedsOfHubs: Set<UInt64> {
+		switch self {
+		case .crossModuleFormerTests:
+			[177]
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			[]
+		}
+	}
+
+	/// The hub, one of its types and the hub again: a second round is told from the first, whichever type leads to it.
+	static let callsToldApartAroundHubs = 3
+
 	/// The limits of a last comparison, on its own, of a graph whose probe spends the isolated comparison's traversals too,
 	/// or `nil` where the first comparison tells no more calls apart. A listed set's first comparison tells six calls apart,
 	/// and seed 275 of `manual` spends its traversals with six and not with five. A seam's last comparison counts no
@@ -851,16 +866,20 @@ enum GraphFuzzerReleaseAcceptance {
 		func hasSameGeneratedCode(_ graph: DifferentialValueGraph) -> Bool {
 			graph.feature.modules.map(\.generatedFiles) == graph.knownRight.modules.map(\.generatedFiles)
 		}
+		let hubNames = Set(classifications.filter { corpus.seedsOfHubs.contains($0.seed) }.compactMap(\.graph?.name))
 		for lastLimits in [nil] + (corpus.lastComparisonLimits.map { [$0] } ?? []) {
 			let graphsSpendingTraversals = graphs.filter { graph in
 				guard case let .failure(error) = comparisonByName[graph.name] else { return false }
 				// Where the corpus tells calls apart, a graph of the same generated code was compared with fewer calls already.
-				return error.spentTraversals && (lastLimits == nil || corpus.traversalContextLength == nil || !hasSameGeneratedCode(graph))
+				// A hub's graph was too.
+				return error.spentTraversals && (lastLimits == nil || corpus.traversalContextLength == nil || !(hasSameGeneratedCode(graph) || hubNames.contains(graph.name)))
 			}
 			guard !graphsSpendingTraversals.isEmpty else { break }
 			let isolatedComparisons = try await withThrowingTaskGroup(of: (name: String, result: Result<DifferentialValueComparison, DifferentialValueOracleError>?, filesToDelete: [URL]).self) { group in
 				for graph in graphsSpendingTraversals {
-					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode(graph)))
+					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: hubNames.contains(graph.name)
+						? GraphFuzzerReleaseAcceptanceCorpus.callsToldApartAroundHubs
+						: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode(graph)))
 					group.addTask {
 						var filesToDelete = [URL]()
 						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first
