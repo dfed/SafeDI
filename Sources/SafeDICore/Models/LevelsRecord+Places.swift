@@ -629,10 +629,11 @@ private struct LevelsRecordReader {
 		if let known = formsByMember[member] {
 			return known
 		} else {
-			let values = record.levels[index].members[position].values
+			let recordedMember = record.levels[index].members[position]
+			let values = recordedMember.values
 			let hidden = (values?.labelsBoundLater ?? []).compactMap { label in numberByLabel[label].map { (number: $0, forms: Forms.hidden) } }
 			let bound = (values?.fields ?? []).compactMap { field in
-				numberByLabel[field.property.label].map { (number: $0, forms: Forms(fields: [field.boundFromParameter(field.seamParameterOrigin != nil)])) }
+				numberByLabel[field.property.label].map { (number: $0, forms: Forms(fields: [field.boundFromParameter(recordedMember.isBoundFromParameter(field))])) }
 			}
 			GenerationWork.record(1 + hidden.count + bound.count, by: .readingLevelsRecords)
 			let forms = FormsByLabel(hidden + bound, labelCount: labels.count)
@@ -688,7 +689,7 @@ private struct LevelsRecordReader {
 				}
 			}
 			let fields = member.values?.fields ?? []
-			groups.append(fields.filter { !isBoundNearer($0) }.map { $0.boundFromParameter($0.seamParameterOrigin != nil) })
+			groups.append(fields.filter { !isBoundNearer($0) }.map { $0.boundFromParameter(member.isBoundFromParameter($0)) })
 			boundNearer.formUnion(fields.map(\.property.label))
 			boundNearer.formUnion(member.values?.labelsBoundLater ?? [])
 			hiddenNearer.append(labelsWithheldByLevel[level])
@@ -883,6 +884,16 @@ extension LevelsRecord.Member {
 	/// The step of a way through the member. What it carries, its level's member says.
 	fileprivate var routeStep: SeamSignature.Hole.RouteStep {
 		SeamSignature.Hole.RouteStep(caseName: name, values: nil, leadsIntoFill: kind.isFill)
+	}
+
+	/// Whether `field`, one of the member's values, is what the caller of the member's library or public mock passes it. A call
+	/// that hands up places hands on only what is forwarded (`DependencyTreeGenerator.scopeEnumsByType`), and a public mock's
+	/// fields don't say so themselves (`SeamSignature.Hole.Field.seamParameterOrigin`).
+	fileprivate func isBoundFromParameter(_ field: SeamSignature.Hole.Field) -> Bool {
+		switch kind {
+		case .inner: true
+		case .place, .nested, .fill: field.seamParameterOrigin != nil
+		}
 	}
 }
 

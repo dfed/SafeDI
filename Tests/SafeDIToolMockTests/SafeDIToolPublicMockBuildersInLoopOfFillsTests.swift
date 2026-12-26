@@ -47,6 +47,8 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
 		)
+		// The text of the two `Pantry_Scope`s follows the order `Pantry` declares its properties in: with the order reversed they name
+		// `kiosk_stockBuilder` less often. The mock takes and hands over the same either way.
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature

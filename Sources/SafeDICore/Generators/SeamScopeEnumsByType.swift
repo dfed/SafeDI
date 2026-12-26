@@ -175,7 +175,7 @@ extension DependencyTreeGenerator {
 	/// wrapper; its case `p_Sendable` holds the `@Sendable` enum of the type `p` builds. A call of an inner seam whose enum
 	/// reaches a place the call passes up holds a place: its plain enum in the family the call is made in, with what the
 	/// seam forwards where its own body makes the call, and its `@Sendable` enum in the `@Sendable` family, with what the
-	/// inner seam is forwarded, which only the call has. A public mock's tree hands the inner enum alone. A call one of whose
+	/// inner seam is forwarded, which only the call has. A public mock's tree hands both the same way. A call one of whose
 	/// builders the seam's tree fills with a type whose tree leads to a place has a case per such builder after its own,
 	/// `<call>_<builder>`, which holds the scope value the inner seam handed the fill and the enum of the type the fill
 	/// builds, nested by type as any type of the tree: a place inside a fill is a place of that type. A place the inner seam
@@ -220,9 +220,9 @@ extension DependencyTreeGenerator {
 			return isSendable ? keys?.sendable : keys?.plain
 		}
 		// What a case of the `@Sendable` family that leads into the seam `call` builds is handed: what that seam is forwarded, which
-		// places beneath read and only the call has. A public mock's case holds the inner enum alone.
+		// places beneath read and only the call has.
 		func fieldsForwarded(toCall call: Node) -> [SeamSignature.Hole.Field]? {
-			guard !bindsReceivesAgain, let calledSeam = call.builtInstantiable else { return nil }
+			guard let calledSeam = call.builtInstantiable else { return nil }
 			let fields = levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] ?? Self.forwardedFields(ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
 			levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] = fields
 			return fields.isEmpty ? nil : fields
@@ -344,7 +344,7 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 			)
 			// What the seam forwards, which every call its own body makes hands on.
-			let forwardedFields = type == seamType && !bindsReceivesAgain ? declarations.filter { forwardedLabels.contains($0.property.label) } : []
+			let forwardedFields = type == seamType ? declarations.filter { forwardedLabels.contains($0.property.label) } : []
 			let childrenByProperty = levels.childrenByProperty(of: build)
 			var plainCases = [DraftCase]()
 			var sendableCases = [DraftCase]()
@@ -389,8 +389,8 @@ extension DependencyTreeGenerator {
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
 						// The fill of a place the call passes up reads what the seam forwards, which only the seam's caller has. A value
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
-						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
-						// alone.
+						// receives the fill reads from the scope that hands it to the seam. So it is with a public mock, which another
+						// public mock can call: whoever fills the place then calls neither.
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: forwardedFields.isEmpty ? nil : forwardedFields))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))

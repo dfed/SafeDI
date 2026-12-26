@@ -1064,12 +1064,10 @@ struct TypeBodies: Sendable {
 				libraries[library]?.read(builtTypeOf: builder)
 				let spot = Int32(body.items.count)
 				body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .place(use: Int32(body.levelUses.count)), dependency: spot, loop: -1))
-				// A public mock's levels hand on nothing that a called type is forwarded (`SeamScopeEnumsByType.forwardedFields`).
-				let handsOnForwarded = builder.enumKey.isSendable && !declarations.forMockGeneration
-				let structOfForwarded = handsOnForwarded ? libraries[library]?.carrierValues.run(ofValuesForwardedTo: body.scope.instantiable.concreteInstantiable) : nil
+				let structOfForwarded = builder.enumKey.isSendable ? libraries[library]?.carrierValues.run(ofValuesForwardedTo: body.scope.instantiable.concreteInstantiable) : nil
 				let forwarded: [TypeDescription] = if let structOfForwarded {
 					[structOfForwarded.structType(qualifiedBy: nil)]
-				} else if handsOnForwarded {
+				} else if builder.enumKey.isSendable {
 					body.forwarded.map { $0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping) }
 				} else {
 					[]
