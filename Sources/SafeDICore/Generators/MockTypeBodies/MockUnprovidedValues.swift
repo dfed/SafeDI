@@ -85,7 +85,7 @@ struct MockUnprovidedValues: Sendable {
 	/// What the types that a mock builds receive from above, by the rows of their bodies, and which of it one call answers with
 	/// what a type around it declares and nothing provides, and another otherwise.
 	private struct RowsAnsweredApart {
-		/// The work grows with the reads of `bodies` and what their calls hand.
+		/// The work grows with the reads of `bodies`, which one root writes, and what their calls hand.
 		init(of bodies: Set<Int>, in module: TypeBodies) {
 			var steps = 0
 			for index in bodies {
@@ -181,7 +181,8 @@ struct MockUnprovidedValues: Sendable {
 			}
 		}
 		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfMock)
-		guard !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }), !RowsAnsweredApart(of: visitedBodies, in: module).containsOneReadOnlyIfAvailable() else { return false }
+		// Only a `@Sendable` function is asked what it is handed.
+		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }), !RowsAnsweredApart(of: visitedBodies, in: module).containsOneReadOnlyIfAvailable() else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
 			(formsByRecord[record]?.propertyCount ?? 0) + (record == rootRecord ? 1 : 0)
