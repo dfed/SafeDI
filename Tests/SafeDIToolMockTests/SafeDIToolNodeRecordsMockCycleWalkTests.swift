@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// An internal mock root whose world holds a cycle of instantiators, in each shape the records walk refuses in a
-/// production root's world (`NodeRecordRefusal`'s `cycle…` cases), laid out from the node records of its world in the
+/// An internal mock root whose world holds a cycle of instantiators, in each shape a cycle can take, laid
+/// out from the node records of its world in the
 /// slot form of the mock cycle kind. Each mock is to be laid out, and to build the walk's values on every lap, an
 /// override set at each place a lap reaches included.
 struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {

@@ -25,34 +25,6 @@ import SwiftSyntax
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
 
-	/// The arguments of `construction`, the function that builds a node of a type with `dependencies` in a mock, without a
-	/// default value that no dependency's label names, each with its position among the arguments the call passes, in the
-	/// function's order: each is passed the value of its own name, as a fill's call of a hand-written mock passes it
-	/// (`Initializer.createHandWrittenMockArgumentList`). Such an argument takes a dependency only an `#if` clause the
-	/// build does not select declares, in a build that compiles no generated mock, since
-	/// `DependencyTreeGenerator.validateHandWrittenMocksTakeOnlyFulfilledParameters` reports it in every other build: the
-	/// mock is inside the mock condition the build leaves inactive, so no compiler reads the call. The mock's walk reads a
-	/// member of the node's override there, which no override has; the records write the fill's form instead, a
-	/// difference from the walk that only a run leaving the mock condition inactive shows. The positions count
-	/// as `mockConfigurationFieldArguments(of:builtBy:)` counts them.
-	static func argumentsPassedTheirOwnName(of construction: Initializer?, given dependencies: [Dependency]) -> [(position: Int, argument: Initializer.Argument)] {
-		guard let construction else { return [] }
-		let dependencyLabels = Set(dependencies.map(\.property.label))
-		var passed = [(position: Int, argument: Initializer.Argument)]()
-		var position = 0
-		for argument in construction.arguments {
-			if dependencyLabels.contains(argument.innerLabel) {
-				position += 1
-			} else if !argument.hasDefaultValue {
-				passed.append((position: position, argument: argument))
-				position += 1
-			} else if !argument.isLeftToItsDefault {
-				position += 1
-			}
-		}
-		return passed
-	}
-
 	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
 	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
 	/// declaration (`TypeFactsActorFold`).

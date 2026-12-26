@@ -26,49 +26,6 @@
 	import Musl
 #endif
 
-/// The part of an object that owns the next level of a tree: the values it holds the last references to, which its
-/// deinitialization releases through `DeferredRelease` rather than from within it.
-///
-/// An object that owns the next level of a tree releases it when it is deinitialized, and each object of that level
-/// releases the level below it from its own deinitializer, nested inside the first. A tree as deep as a module has
-/// types would nest a deinitializer for each level on the thread's stack, which a concurrency thread's half megabyte
-/// cannot hold. An object holds such values in a `let` of this type instead: the slot is never copied and never
-/// changes after `init`, so an object that is `Sendable` stays so without a mutable stored property, and when the object
-/// is deinitialized the slot moves its values out and hands them to `DeferredRelease`, so that no reference to them
-/// outlives the hand-over.
-///
-/// Swift 6.2.3 and 6.3.3, with `-O` or `-Osize` and no whole-module optimization, never run this type's `deinit` for a
-/// slot a class in another file stores: the class's destructor destroys the slot's fields directly, with no diagnostic,
-/// so each level is released from within the one above. Whole-module builds (SwiftPM's release configuration,
-/// Xcode's Release configuration, rules_swift's `-c opt` and exec configuration) and unoptimized builds run it.
-/// SafeDICore is therefore never compiled per file with optimization.
-struct DeferredReleaseSlot<Value: RangeReplaceableCollection & Sendable>: ~Copyable, Sendable {
-	init(_ value: Value) {
-		storage = Storage(value: value)
-	}
-
-	deinit {
-		// `storage` is noncopyable, so the deinitializer can consume it, and the consumed copy is mutable, so its value
-		// can be swapped out: a copyable stored property of a deinitializer's `self` can be neither.
-		var storage = consume storage
-		var value = Value()
-		swap(&value, &storage.value)
-		DeferredRelease.release(consume value)
-	}
-
-	/// The values the slot holds.
-	var value: Value {
-		storage.value
-	}
-
-	/// Holds `value` in a noncopyable type, which the slot's deinitializer can consume.
-	private struct Storage: ~Copyable {
-		var value: Value
-	}
-
-	private let storage: Storage
-}
-
 /// Releases the objects of a tree one at a time.
 ///
 /// A deinitializer hands what it owns to `release(_:)`: the first one on a thread releases it, and the deinitializers

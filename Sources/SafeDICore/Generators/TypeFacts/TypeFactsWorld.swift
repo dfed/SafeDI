@@ -387,25 +387,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
 	}
 
-	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		guard madeAgainSet(of: declaration) == nil, !loopMembersSharedApart.isEmpty else {
-			return madeAgain(from: declaration)
-		}
-		// `loopMembersSharedApart` is sorted.
-		var low = 0
-		var high = loopMembersSharedApart.count
-		while low < high {
-			let middle = (low + high) / 2
-			if loopMembersSharedApart[middle] < declaration {
-				low = middle + 1
-			} else {
-				high = middle
-			}
-		}
-		guard low < loopMembersSharedApart.count, loopMembersSharedApart[low] == declaration else { return [] }
-		return loopMembersSharedApartMadeAgain[low][...]
-	}
-
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
 		madeAgainSet(of: declaration).map { madeAgain?.labels(ofSet: $0) ?? [] } ?? []
 	}

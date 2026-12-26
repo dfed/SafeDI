@@ -63,12 +63,6 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/NodeRecords/MockWorldsRows.swift",
 			code: "let content = switch row.content {",
 		),
-		// A mock root's world node records refuse is named in the root's "cannot yet generate" error
-		// (`DependencyTreeGenerator+Errors.swift`).
-		"NodeRecordRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift",
-			code: ".notLaidOut(.mockBuiltAfterRecordsRefused(lowering.refusal), root: instantiable)",
-		),
 		// A seam whose places the facts do not read is refused for the reason they give
 		// (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
 		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
