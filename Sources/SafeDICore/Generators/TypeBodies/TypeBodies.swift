@@ -944,7 +944,9 @@ struct TypeBodies: Sendable {
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
 				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
 				body.items.append(item)
-				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike.
+				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike. In a
+				// library type's initializer a plain way reads the plain builder (`SeamDeclarationGraph`'s edges for the plain copy
+				// of a loop's function). Item 132 of the 2.4.8 list gives mocks that rule too.
 				let isInLoopWithSendableWay = declarations.forMockGeneration
 					? waysToPlaces?.isInLoopWithSendableWay(child.declaration) == true
 					: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true
