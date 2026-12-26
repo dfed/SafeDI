@@ -171,7 +171,8 @@ struct RootCode {
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
-			let handed = source(of: use.answer, given: [.exists], in: function).expression
+			// A level that comes in as a closure is read by a call, `up()`, whose parentheses are no part of a name.
+			let handed = source(of: use.answer, given: [.exists], in: function).expression.prefix { $0 != "(" }
 			let name = InventedName(.level, of: "\(handed)_\(scopeEnum.cases[position].name)").free { taken.contains($0) || namesAround.contains($0) }
 			taken.insert(name)
 			return name
@@ -1102,13 +1103,24 @@ struct RootCode {
 
 	/// The closure that reads `value` when an actor’s initializer takes it (`TypeBody.Row.isReadByClosureForActor`). What the
 	/// closure around it is called with is captured under a name that `value` doesn’t hold, since a `$0` inside would be the
-	/// closure’s own.
+	/// closure’s own. A label can hold `$0` too (`sheet$0`), so only a whole name counts as that parameter.
+	/// It reads one argument’s text, once for each level that a call hands an actor.
 	private static func closureReading(_ value: String) -> String {
 		let parameter = "$0"
-		guard value.contains(parameter) else { return "{ \(value) }" }
-		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { value.contains($0) }
-		// safedi-source-rule: allow stringScan — runs once for each level that a call hands an actor, over that one argument.
-		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(value.replacingOccurrences(of: parameter, with: name)) }"
+		var pieces = [(text: String, isName: Bool)]()
+		for character in value {
+			let isName = character.isLetter || character.isNumber || character == "_" || character == "$"
+			if pieces.last?.isName == isName {
+				pieces[pieces.count - 1].text.append(character)
+			} else {
+				pieces.append((text: String(character), isName: isName))
+			}
+		}
+		let names = Set(pieces.lazy.filter(\.isName).map(\.text))
+		guard names.contains(parameter) else { return "{ \(value) }" }
+		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { names.contains($0) }
+		let captured = pieces.map { $0.text == parameter ? name : $0.text }.joined()
+		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(captured) }"
 	}
 
 	/// An argument of a call the root writes.
@@ -1134,7 +1146,9 @@ struct RootCode {
 			type = .optional(type)
 		}
 		return if taken.isReadByClosureForActor {
-			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+			// `sending` has Swift check in the closure that the level holds nothing the caller still reaches. Without it, Swift
+			// 6.2.3 lets the actor take a value that isn’t `Sendable` and that the caller keeps, with no diagnostic.
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: .attributed(type, specifiers: ["sending"], attributes: [])))
 		} else if taken.takesMaker {
 			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
 			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports

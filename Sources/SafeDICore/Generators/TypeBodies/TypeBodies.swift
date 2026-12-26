@@ -2544,12 +2544,18 @@ struct TypeBodies: Sendable {
 	/// that takes it on. So does the row of an actor that hands its level only to instances whose
 	/// declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the level then.
 	///
-	/// Where a builder’s closure can’t give its level away because the member that returns it is handed such a value, as in a
-	/// loop whose level takes the values of each round, the function that builds the actor takes a closure that reads the
-	/// level, and calls it where the initializer takes the level (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the
-	/// initializer take what a closure returns, and no plain parameter. SafeDI 2.4.6 read the level there too. The function
-	/// around reads such a level before the builder that hands it on (`RootCode.namesOfLevelsReadFirst`), so a builder that
-	/// outlives its type keeps none of the values the level was handed.
+	/// Where a caller can’t give its level away because the member that returns it is handed such a value, as in a loop whose
+	/// level takes the values of each round, and the actor’s initializer takes the level itself, the function that builds the
+	/// actor takes a closure that reads the level, and calls it where the initializer takes the level
+	/// (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the initializer take what a closure returns, and no plain
+	/// parameter. SafeDI 2.4.6 read the level there too. The closure’s result is `sending`, and the caller reads the level
+	/// inside the closure, so Swift checks what the level is handed there: it refuses a value that isn’t `Sendable` and that the
+	/// caller keeps.
+	///
+	/// A level may also be what fills a place of another library, where an actor of this one fills that place. That library’s
+	/// carrier returns whatever its caller put there, so its member can’t say that the level is `sending`, and a level read
+	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A place held
+	/// in an instantiator is read where the instantiator is called, as SafeDI 2.4.6 read it.
 	///
 	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
 	/// module that builds no actor.
@@ -2575,12 +2581,22 @@ struct TypeBodies: Sendable {
 			guard let held = row(answering: bodies[index].handedOn(answer), in: index), values[Int(bodies[held.body].rows[held.row].value)].holdsPlainLevel else { return nil }
 			return held
 		}
+		/// Whether `answer` reads a place of another library that an actor fills, whose value that library holds itself.
+		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+			if case let .level(use) = answer, let (scopeEnum, position) = bodies[index].levelUses[Int(use)].member, case .place = scopeEnum.cases[position].kind {
+				!scopeEnum.cases[position].isHeldInInstantiator
+			} else {
+				false
+			}
+		}
 		/// Whether nothing but the call for the item `spot` holds the level it is handed as `answer`, or whether the row that the
 		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
-		/// `Sendable`, as the level may then hold it.
+		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
-			if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
+			if isHeldByPlace(answer, in: index) {
+				return false
+			} else if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
 				return !fields.contains { field in
@@ -2601,12 +2617,20 @@ struct TypeBodies: Sendable {
 		}
 		var sent = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
+		// The rows whose level an actor’s initializer takes itself, or in a builder or lazy wrapper that isn’t `Sendable`. What an
+		// instance of another type holds goes with it only where the instance isn’t `Sendable`, which Swift finds out and SafeDI
+		// can’t: an extension may say it is.
+		var takenByActorsThemselves = Set<RowOfBody>()
 		for index in actors {
 			let sendableItems = itemsSurelySendable(ofBody: index)
 			for call in bodies[index].calls {
 				steps += 1 + 2 * call.answers.count
 				guard !sendableItems.contains(call.spot) || call.answers.contains(where: { isTakenWithoutBeingSendable($0, sendableItems: sendableItems, in: index) }) else { continue }
-				toVisit += call.answers.compactMap { rowHeld(by: $0, for: call.spot, closuresReadMembers: false, in: index) }
+				let held = call.answers.compactMap { rowHeld(by: $0, for: call.spot, closuresReadMembers: false, in: index) }
+				toVisit += held
+				if bodies[index].isLibraryCall || bodies[index].items[Int(call.spot)].property.propertyType.isNonSendableWrapper {
+					takenByActorsThemselves.formUnion(held)
+				}
 			}
 			steps += bodies[index].items.count
 			for item in bodies[index].items {
@@ -2618,10 +2642,10 @@ struct TypeBodies: Sendable {
 					in: index,
 				) {
 					toVisit.append(held)
+					takenByActorsThemselves.insert(held)
 				}
 			}
 		}
-		let takenByActors = Set(toVisit)
 		// The rows that take their level from each row, and those that some caller hands a level it can’t give away.
 		var takers = [RowOfBody: [RowOfBody]]()
 		var notGivenAway = [RowOfBody]()
@@ -2634,7 +2658,7 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !bodies[caller].items[Int(made.spot)].property.propertyType.isConstant {
+					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !isHeldByPlace(answer, in: caller) {
 						readWithValues.append(taken)
 					}
 				}
@@ -2658,15 +2682,16 @@ struct TypeBodies: Sendable {
 			steps += 1 + takers[taken, default: []].count
 			readWithValues += takers[taken, default: []]
 		}
-		for taken in takenByActors where mayHoldValues.contains(taken) {
+		let readByClosures = takenByActorsThemselves.intersection(mayHoldValues)
+		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
 		}
-		if !sent.isEmpty {
+		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {
 				for call in bodies[index].calls {
 					steps += 1 + call.answers.count
 					for (row, answer) in call.answers.enumerated() {
-						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor {
+						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor || bodies[Int(call.body)].rows[row].isReadByClosureForActor {
 							bodies[index].levelUses[Int(use)].isSentToActor = true
 						}
 					}
