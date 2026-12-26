@@ -51,12 +51,14 @@ private struct SeamCycleGroupCalls {
 			let caller = world.cycle(of: declaration)
 			let edges = world.edges(from: declaration)
 			edgesRead += edges.count
-			// A fill is another seam's, and what is in no group, or another, closes no cycle on a member of this one.
-			let children = edges.filter { !world.graph.nodes[Int($0)].key.isFill && cycles.cycleGroups[Int($0)] == group }
-			childrenByCycle[caller] = children
-			for child in children {
+			// What is in no group, or another, closes no cycle on a member of this one.
+			for child in edges where cycles.cycleGroups[Int(child)] == group {
 				let cycle = world.cycle(of: child)
-				builtByCycle[caller, default: []].append(cycle)
+				// A fill is another seam's, so it is no call of the loop, but a type of the group can stand beneath it alone.
+				if !world.graph.nodes[Int(child)].key.isFill {
+					childrenByCycle[caller, default: []].append(child)
+					builtByCycle[caller, default: []].append(cycle)
+				}
 				if isMet.insert(cycle).inserted {
 					declarationsToRead.append(child)
 				}
@@ -87,11 +89,13 @@ private struct SeamCycleGroupCalls {
 	/// The loops that the calls between `types` alone make, by each type on one. Reads those types' calls once.
 	private mutating func loops(among types: Set<CycleID>) -> [CycleID: Int] {
 		var callsRead = 0
-		let components = DependencyTreeGenerator.stronglyConnectedComponents(of: Array(types)) { cycle in
-			let built = builtByCycle[cycle, default: []]
+		var builtInLoops = [CycleID: [CycleID]]()
+		for type in types {
+			let built = builtByCycle[type, default: []]
 			callsRead += built.count
-			return built.filter { types.contains($0) }
+			builtInLoops[type] = built.filter { types.contains($0) }
 		}
+		let components = DependencyTreeGenerator.stronglyConnectedComponents(of: Array(types)) { builtInLoops[$0, default: []] }
 		GenerationWork.record(callsRead, by: .findingSeamReentrySteps)
 		var loopByCycle = [CycleID: Int]()
 		for component in components where component.count > 1 || component.contains(where: { builtByCycle[$0, default: []].contains($0) }) {
