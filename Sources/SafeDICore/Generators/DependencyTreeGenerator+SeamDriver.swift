@@ -488,6 +488,18 @@ extension DependencyTreeGenerator {
 		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, moduleBodies.bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces)
 	}
 
+	/// Of `reachableTypes`, those that spell a seam of another module whose signature takes a builder, sorted: one look-up for
+	/// each type this module's trees reach, and none where no such seam is among those whose signatures it read.
+	func typesOfCalledSeamsTakingABuilder(among reachableTypes: Set<TypeDescription>, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription] {
+		let seamsTakingABuilder = Set(foreignSeamRoots.compactMap { seamType, seamRoot in
+			seamRoot?.signature.takesNoBuilder == false ? seamType : nil
+		})
+		guard !seamsTakingABuilder.isEmpty else { return [] }
+		return reachableTypes.filter { type in
+			typeDescriptionToFulfillingInstantiableMap[type].map { seamsTakingABuilder.contains($0.concreteInstantiable) } ?? false
+		}.sorted()
+	}
+
 	/// Why each call of a library type hands `nil` at a case that a type of the module would fill, by the type called and the
 	/// case (`SeamCall.reasonsLeftNil`).
 	private typealias PlacesLeftNil = [TypeDescription: [String: String]]

@@ -2541,6 +2541,12 @@ public struct SeamSignature: Sendable {
 		public let typesDeclaredEscaping: Set<TypeDescription>
 	}
 
+	/// Whether the seam's initializer takes no builder: its module's run read every type its tree builds, so a caller needs
+	/// nothing beneath the seam for it.
+	public var takesNoBuilder: Bool {
+		holes.isEmpty && builders.isEmpty
+	}
+
 	public var settledContent: SettledContent {
 		func settledContent(of parameters: [Parameter]) -> [SettledContent.Parameter] {
 			parameters.map { parameter in

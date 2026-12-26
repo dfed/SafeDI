@@ -341,6 +341,10 @@ public actor DependencyTreeGenerator {
 		/// modules that call the seams (`SeamResolution.ForeignSeam.storedSignature`); empty unless the request generates
 		/// dependency trees, so a module info written without them makes its callers compute the signatures.
 		public let storedSeamSignatures: [StoredSeamSignature]
+		/// The types by which this module's trees call seams of other modules whose signature takes a builder, sorted, which
+		/// its module info carries (`ModuleInfoFile.typesOfCalledSeamsTakingABuilder`); empty unless the request generates
+		/// dependency trees.
+		public let typesOfCalledSeamsTakingABuilder: [TypeDescription]
 		/// What made this run build each root's and seam's tree (`TreeForcer`); empty unless the request builds trees.
 		public let treeForcers: TreeForcerReport
 	}
@@ -397,6 +401,11 @@ public actor DependencyTreeGenerator {
 		} else {
 			[StoredSeamSignature]()
 		}
+		let typesOfCalledSeamsTakingABuilder = if request.generatesDependencyTrees, let trees {
+			trees.typesOfCalledSeamsTakingABuilder
+		} else {
+			[TypeDescription]()
+		}
 		let plans: [PlannedRoot]
 		let warnings: [SourceDiagnostic]
 		let drawnTree: String?
@@ -446,7 +455,7 @@ public actor DependencyTreeGenerator {
 				treeForcers.mockRoots = mockRoots
 			}
 		}
-		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
+		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder, treeForcers: treeForcers)
 	}
 
 	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report that lists each mock root.
@@ -750,6 +759,8 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
+		/// See `GenerationResults.typesOfCalledSeamsTakingABuilder`.
+		let typesOfCalledSeamsTakingABuilder: [TypeDescription]
 		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing,
 		/// in the order of `roots`.
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
@@ -789,6 +800,7 @@ public actor DependencyTreeGenerator {
 		var validatedScopes = Set<Scope>()
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
+		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var receivedValueSupplies: ReceivedValueSupplies?
 		let rootScopeGenerators: [RootScopeInfo]
@@ -889,6 +901,7 @@ public actor DependencyTreeGenerator {
 				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, drawsTrees: drawsTrees, typeFacts: &typeFacts)
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
+				typesOfCalledSeamsTakingABuilder = self.typesOfCalledSeamsTakingABuilder(among: reachableTypeDescriptions, foreignSeamRoots: foreignSeamRoots)
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
@@ -907,7 +920,7 @@ public actor DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace)) {
 			throw error
 		}
-		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures)
+		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies
 		return dependencyTrees

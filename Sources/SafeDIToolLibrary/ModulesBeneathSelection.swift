@@ -63,6 +63,28 @@ struct ModulesBeneathSelection {
 
 	// MARK: Internal
 
+	/// Whether the module's trees reach, through a seam of one of `listedFiles`, a seam that no listed file's module declares
+	/// and whose signature takes a builder: the walk over the modules beneath then needs that seam's tree, which its module's
+	/// projection does not hold, so the run reads the files beneath whole without opening a projection. It is known from the
+	/// listed files alone, each of which names such seams its module calls (`ModuleInfoFile.typesOfCalledSeamsTakingABuilder`).
+	///
+	/// It decides only which files the run opens first. A run that finds none here and still needs a tree that a projection
+	/// leaves out, one reached through a plain type of a module not listed, learns so from the walk itself
+	/// (`ModuleProjectionInsufficiency`) and reads the files then.
+	static func reachesSeamBeneathThatTakesABuilder(ownModule: ModuleInfo, listedFiles: [ModuleInfoFile]) -> Bool {
+		guard listedFiles.contains(where: { !$0.typesOfCalledSeamsTakingABuilder.isEmpty }) else { return false }
+		var selection = ModulesBeneathSelection(ownModule: ownModule, listedFiles: listedFiles, references: ResolvedModuleReferences(entriesByModuleName: [:]))
+		for listedFile in listedFiles {
+			selection.typesOfCalledSeamsTakingABuilderByModuleName[listedFile.moduleName] = Set(listedFile.typesOfCalledSeamsTakingABuilder)
+		}
+		do {
+			_ = try selection.reachesTypeNothingReadDeclares()
+			return false
+		} catch {
+			return true
+		}
+	}
+
 	/// The modules beneath a module, without those the build lists, as the selection reads them: the index of each module's
 	/// declared types, which it reads for every module, and the module's info file, which it opens only for a module it reads.
 	struct ModulesBeneath {
@@ -233,6 +255,9 @@ struct ModulesBeneathSelection {
 	private var declarationIndicesByType = [TypeDescription: Int]()
 	private var fileIndicesDeclaringType = [TypeDescription: Set<Int>]()
 	private var otherModules = OtherModules()
+	/// Of each module a build lists, `ModuleInfoFile.typesOfCalledSeamsTakingABuilder`, while the modules those seams belong to
+	/// are not known; empty once the references of the listed files are resolved.
+	private var typesOfCalledSeamsTakingABuilderByModuleName = [String: Set<TypeDescription>]()
 
 	/// Records the declarations of another module's `file` as read. A root another module declares is validated by every
 	/// run that reads it, as that module's run validates it, so its tree is walked too.
@@ -284,7 +309,9 @@ struct ModulesBeneathSelection {
 	///
 	/// Inside the tree of a seam whose module it read a projection of, which holds only what other modules can name, it
 	/// walks nothing: where the seam's stored signature takes no builder, the seam's module read every type the tree
-	/// builds and filled every hole beneath it, so no hole beneath reaches this run; elsewhere it throws.
+	/// builds and filled every hole beneath it, so no hole beneath reaches this run; elsewhere it throws. So it does, before
+	/// the references of the listed files are resolved, at a seam that takes a builder and no listed file declares
+	/// (`reachesSeamBeneathThatTakesABuilder(ownModule:listedFiles:)`).
 	private func walk(resuming walkState: inout WalkState) throws(ModuleProjectionInsufficiency) -> (reachesTypeNothingReadDeclares: Bool, fileIndicesToRead: Set<Int>) {
 		// A type recorded as more qualified was declared by nothing read when it was recorded, so only the declarations read
 		// since the last walk can declare one, and a round costs what it read.
@@ -326,6 +353,8 @@ struct ModulesBeneathSelection {
 							let callee = Visit(declaration: declaration, walk: walk)
 							walkState.callersOfVisits[callee.key, default: []].insert(visit.key)
 							walkState.visitsToMake.append(callee)
+						} else if let typesTakingABuilder = typesOfCalledSeamsTakingABuilderByModuleName[moduleName], types.contains(where: typesTakingABuilder.contains) {
+							throw ModuleProjectionInsufficiency(moduleName: moduleName)
 						} else {
 							walkState.holes.append(Hole(ownerKey: visit.key, types: types))
 						}
