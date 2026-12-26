@@ -595,6 +595,22 @@ struct TypeBodies: Sendable {
 		return nil
 	}
 
+	/// A use of the member of the type's `Sendable` enum for the property `label`, a call whose place a type fills that a loop
+	/// builds again in a `@Sendable` function. The later rounds read the level of that type there, so the enum's member returns
+	/// it without the levels of the call around it, and no enum has a member for the first round, which makes those levels
+	/// itself. `nil` where the type has no such member, or where the call hands the level what it forwards; without that, a
+	/// member of a `Sendable` enum takes no values.
+	private mutating func levelUse(ofSendableMemberFor label: String, returning returned: TypeBody.Level, holeType: SeamSignature.HoleType, at spot: Int32, in body: TypeBody) -> TypeBody.LevelUse? {
+		guard returned.keys.count > 1, returned.forwarded.isEmpty, let type = body.library, let library = libraries[type] else { return nil }
+		let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: true, describedType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable)
+		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
+		for start in 1..<returned.keys.count where member == nil {
+			GenerationWork.record(1, by: .findingMembersOfFillersLevels)
+			member = library.member(returning: TypeBody.Level(keys: Array(returned.keys[start...])), for: label, of: key)
+		}
+		return member.map { TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: $0, levelMadeAroundMember: returned, spot: spot) }
+	}
+
 	// MARK: What a body binds, reads and calls
 
 	/// The children of `declaration` in the tree of `library`, in the order it builds them. What a property hands the places
@@ -1593,13 +1609,18 @@ struct TypeBodies: Sendable {
 				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
 				// The place's hole type is the innermost level's.
 				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
+				if use == nil {
+					use = levelUse(ofSendableMemberFor: item.property.label, returning: level, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, in: caller)
+				}
 				swap(&bodies[index].reads, &caller.reads)
 				if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
 					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.
 					use = nil
 					bodies[index].reads.removeSubrange(firstRead...)
 				} else if use != nil {
-					use?.isMadeInClosure = level.isReturnedByClosure
+					// A level that is made around the member's is made in the closure already.
+					let isMadeAroundMember = use?.levelMadeAroundMember != nil
+					use?.isMadeInClosure = level.isReturnedByClosure && !isMadeAroundMember
 					for read in firstRead..<bodies[index].reads.count {
 						answer(read: read, in: index)
 					}

@@ -210,7 +210,7 @@ struct RootCode {
 	/// So does a builder struct's member behind a `Sendable` wrapper: what it returns can be a level that isn't `Sendable`,
 	/// which the wrapper's closure may make but not capture. A carrier's constant is `Sendable` there, as its carrier is.
 	private static func holdsMoreThanItReads(_ use: TypeBody.LevelUse, in wrapperType: Property.PropertyType) -> Bool {
-		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0 else { return false }
+		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, use.levelMadeAroundMember == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0 else { return false }
 		let steps = use.way + [TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)]
 		return steps.contains { $0.scopeEnum.cases.count > 1 } && steps.allSatisfy { step in
 			if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) == nil {
@@ -1216,9 +1216,12 @@ struct RootCode {
 	/// What the use `use` of a level by the body of `function` hands on: the level the body is handed, what the member of it
 	/// that the use names returns, or what the body makes of it.
 	private func levelRead(_ use: Int32, in function: Int) -> String {
-		let read = levelReadBeforeFillersMember(use, in: function)
 		let body = module.bodies[reads.functions[function].body]
+		var read = levelReadBeforeFillersMember(use, in: function)
 		let use = body.levelUses[Int(use)]
+		if let made = use.levelMadeAroundMember, let (scopeEnum, position) = use.member {
+			read = source(ofLevel: made, around: read, holding: scopeEnum.cases[position].levelsHeld.count, in: body)
+		}
 		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, in: function) } ?? read
 	}
 
@@ -1345,11 +1348,11 @@ struct RootCode {
 	}
 
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
-	/// once declares.
-	private func source(ofLevel level: TypeBody.Level, around held: String?, in body: TypeBody) -> String {
+	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
+	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
 		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [])
 		// The level itself is what its library's own root is handed.
-		let keys = held == nil ? level.keys : level.keys.dropLast()
+		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
 		let value = keys.reversed().reduce(held) { held, key in
 			levelsWithoutScope.call(ofLevel: key, handing: levelsWithoutScope.builder(ofLevel: key, returning: held ?? "nil"))
 		} ?? "nil"

@@ -170,6 +170,9 @@ struct TypeBody: Sendable {
 		/// The level the library's own root makes for the read, where nothing hands it one: all its places hold the level that
 		/// `answer` finds, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
+		/// The level the body makes around what the member returns: that of a call whose places are filled, all of which hold
+		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`).
+		var levelMadeAroundMember: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
@@ -203,7 +206,7 @@ struct TypeBody: Sendable {
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member = memberOfFillersLevel ?? member, made == nil, !isMadeInClosure, valuesOfFunction == 0 {
+			if let member = memberOfFillersLevel ?? member, made == nil, levelMadeAroundMember == nil, !isMadeInClosure, valuesOfFunction == 0 {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
