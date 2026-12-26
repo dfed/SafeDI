@@ -17327,7 +17327,7 @@ enum GraphFuzzerToolOutcome: Equatable {
 			("(?<= as )`[^`]*`(?:(?:, and |, | and )`[^`]*`)+(?=, which one value cannot carry together\\.)", backtickedItem),
 			("(?<=which one value cannot carry together\\. Receive )`[^`]*`(?:(?:, and |, | and )`[^`]*`)+(?= under different labels to fix\\.)", backtickedItem),
 			("(?<=builder for |builders for |takes for )\(place)(?:(?:, and |, | and )\(place))+", place),
-			("(?<= calls )`[^`]*`(?:\(separator)`[^`]*`)+(?=, but |, because )", backtickedItem),
+			("(?<= calls | call of )`[^`]*`(?:\(separator)`[^`]*`)+(?=, but |, because )", backtickedItem),
 			("(?<= on )`[^`]*`(?:\(separator)`[^`]*`)+(?=, so SafeDI hands )", backtickedItem),
 			("\(fulfillRemedy)(?:\(separator)\(fulfillRemedy))+", fulfillRemedy),
 			("(?<=, which )\(reenteringCallClause)(?:\(separator)\(reenteringCallClause))+(?=, but )", reenteringCallClause),

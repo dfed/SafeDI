@@ -6441,6 +6441,18 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(GraphFuzzerToolOutcome.difference(between: original, and: diagnostics(calledSeams: "`S116_HoleSeam` and `S116_HoleStager`", places: "\(deepPlace) and \(stagePlace)", remedies: serviceRemedy)) == "its diagnostics")
 	}
 
+	/// A value bound above the calls that present a merged finding’s places is told with other words before the called seams.
+	@Test(arguments: ["`HoleParent` builds above `HoleOuter`’s call of ", "`HoleParent`’s builder function takes as a parameter above `HoleOuter`’s call of "])
+	func difference_isNil_whenDiagnosticsListTheSameSeamsCalledBeneathAValueInAnotherOrder(boundAboveCall: String) {
+		func diagnostics(calledSeams: String) -> GraphFuzzerToolOutcome {
+			let reason = boundAboveCall.contains("parameter") ? ", because a cycle inside `HoleParent`’s tree passes it" : ""
+			return .rejected(diagnostics: "<fixture-directory>/App/HoleImpl.swift:13:3: error: `HoleImpl` receives `holeLogger: HoleLogger`, which \(boundAboveCall)\(calledSeams)\(reason), but `HoleOuter` passes the builders on from its own caller.")
+		}
+
+		#expect(GraphFuzzerToolOutcome.difference(between: diagnostics(calledSeams: "`HoleSeam` and `HoleStager`"), and: diagnostics(calledSeams: "`HoleStager` and `HoleSeam`")) == nil)
+		#expect(GraphFuzzerToolOutcome.difference(between: diagnostics(calledSeams: "`HoleSeam` and `HoleStager`"), and: diagnostics(calledSeams: "`HoleStager` and `HoleRelay`")) == "its diagnostics")
+	}
+
 	@Test
 	func difference_isNil_whenDiagnosticsListTheSameClausesOfAReenteringCallFindingInAnotherOrder() {
 		// Seam corpus seed 331's shape: one clause per declaration and call, and the declaring types, in name order, and a note

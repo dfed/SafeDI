@@ -4373,6 +4373,25 @@ struct FillsOfCall {
 		return bindingIDsByEdge
 	}
 
+	/// The positions of the fill edges whose places stay `nil`: built only if available, and the fill's tree reads a label no
+	/// fill of the place is handed on some way to it (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`). One fill serves
+	/// every place of a case, so what holds for one of them holds for all. A public mock's call hands no place `nil`.
+	/// - Parameter labelsRead: The labels the tree of an edge's fill reads from above it, required and only if available.
+	func edgesOfPlacesLeftNil(labelsRead: (_ edge: Int32) -> (required: Set<String>, onlyIfAvailable: Set<String>)) -> [Int32] {
+		guard !isPublicMockCall else { return [] }
+		var caseKeysLeftNil = Set<String>()
+		for (edge, hole) in fillEdges where hole.builtType.isOptional {
+			let labelsNotHanded = hole.labelsNoFillIsHandedOnSomeWay
+			guard !labelsNotHanded.isEmpty else { continue }
+			let labels = labelsRead(edge)
+			// A fill that reads the place it builds only if available is handed `nil` for it, as inline, and is made.
+			if !labels.required.isDisjoint(with: labelsNotHanded) || !labels.onlyIfAvailable.subtracting([hole.property.label]).isDisjoint(with: labelsNotHanded) {
+				caseKeysLeftNil.insert(hole.fillCaseKey)
+			}
+		}
+		return caseKeysLeftNil.isEmpty ? [] : fillEdges.filter { caseKeysLeftNil.contains($0.hole.fillCaseKey) }.map(\.edge)
+	}
+
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
 	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
 	/// it, along the edges that are no fills; the call's dispatchers are those the walk's store made for its record.

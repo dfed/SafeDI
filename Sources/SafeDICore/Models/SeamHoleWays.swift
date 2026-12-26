@@ -303,6 +303,18 @@ extension SeamSignature.Hole {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
 	}
 
+	/// The labels no fill of the place can be handed on some way to it: a declaration on that way binds the label, and the
+	/// place carries no field of it there. A fill whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A
+	/// value a public mock binds from its caller's argument is not one: the caller's own can be the same value.
+	var labelsNoFillIsHandedOnSomeWay: Set<String> {
+		func labels(_ declarations: [UncarriedDeclaration]) -> [String] {
+			declarations.filter { !$0.isBoundFromCallersArgument }.map(\.property.label)
+		}
+		return Set(labels(uncarriedDeclarations)).subtracting(fields.map(\.property.label))
+			.union(factsOfOtherWays.filter(\.fields.isEmpty).flatMap { labels($0.uncarriedDeclarations) })
+			.union(waysFromOtherRoot.flatMap(\.labelsNoFillIsHandedOnSomeWay))
+	}
+
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):
 	/// those on the hole's own way, then those its other ways' facts hold.
 	var typesOfEveryWay: [PathType] {

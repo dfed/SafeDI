@@ -1750,9 +1750,11 @@ public struct SeamSignature: Sendable {
 	/// seam's own tree.
 	public let holes: [Hole]
 	/// The sites of the places the builders reach without the level of a library type that fills a place and is filled itself:
-	/// those SafeDI 2.4.6 asked for. Such a level describes a library type, which `isLibraryType` tells, and what its own
-	/// fills lead to is the rest of what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
-	func sitesReachedBesideFulfillersLevels(isLibraryType: (TypeDescription) -> Bool) -> Set<Hole.Site> {
+	/// those SafeDI 2.4.6 asked for. Such a level describes a library type and holds the fills of that type's own builders,
+	/// while any other level holds fills only of the library types its type calls, so the signature alone tells them apart: a
+	/// module that reads it can declare another type of the described type's name. What the own fills lead to is the rest of
+	/// what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
+	func sitesReachedBesideFulfillersLevels() -> Set<Hole.Site> {
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var sites = Set<Hole.Site>()
 		var visitedKeys = Set<ScopeEnum.Key>()
@@ -1761,7 +1763,6 @@ public struct SeamSignature: Sendable {
 		defer { GenerationWork.record(scopeEnums.count + visitedCases, by: .findingPlacesAskedForBefore) }
 		while let visitedKey = keysToVisit.popLast() {
 			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
-			let isFulfillersLevel = visitedKey.describedType.map(isLibraryType) ?? false
 			visitedCases += scopeEnum.cases.count
 			for enumCase in scopeEnum.cases {
 				switch enumCase.kind {
@@ -1770,8 +1771,8 @@ public struct SeamSignature: Sendable {
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _):
 					keysToVisit.append(innerKey)
-				case let .fill(_, _, innerKey, _, _):
-					if !isFulfillersLevel {
+				case let .fill(filledKey, _, innerKey, _, _):
+					if filledKey.seamType != visitedKey.describedType {
 						keysToVisit.append(innerKey)
 					}
 				}

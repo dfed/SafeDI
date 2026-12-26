@@ -1421,9 +1421,12 @@ extension DependencyTreeGenerator {
 		// the message names, and one fix clears them all; a place that reaches it at another depth keeps a finding of its own,
 		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
 		private var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
+		/// The places built only if available of every finding of a closer, the ones not reported among them.
+		private var optionalPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.OptionalPlace]]()
 
 		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			if let closer = finding.closer {
+				optionalPlacesByCloser[closer, default: []].append(contentsOf: finding.optionalPlaces)
 				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
 					return
 				} else {
@@ -1451,6 +1454,8 @@ extension DependencyTreeGenerator {
 		/// Every finding recorded, a seam's two forms of a label completed by `seamTreeReceives`.
 		consuming func findings(completedBy seamTreeReceives: SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 			for finding in DependencyTreeGeneratorError.FillFinding.inSourceOrder(Array(leastFindingByCloser.values)) {
+				var finding = finding
+				finding.optionalPlacesOfFindingsStoodFor = finding.closer.flatMap { optionalPlacesByCloser[$0] }
 				recordMerging(finding)
 			}
 			// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
@@ -2344,8 +2349,34 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
-		/// The holes of the findings merged into this one, its own among them (`merging(_:)`), or none where it is the only one.
-		var holesOfMergedFindings = [SeamSignature.Hole]()
+		/// The places built only if available whose fills gave the finding, each as the call that fills it holds it. A message
+		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
+		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
+		/// can be another library's place. A call hands `nil` at its own, so these are kept apart from what the message names.
+		var optionalPlaces: [OptionalPlace] {
+			optionalPlacesOfFindingsStoodFor ?? (hole.builtType.isOptional ? [OptionalPlace(hole: hole, name: ownPlace)] : [])
+		}
+
+		/// `optionalPlaces` where the finding stands for others or names another place than its own.
+		fileprivate(set) var optionalPlacesOfFindingsStoodFor: [OptionalPlace]?
+
+		/// A place built only if available, with the place its finding names (`ownPlace`).
+		struct OptionalPlace {
+			let hole: SeamSignature.Hole
+			let name: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
+		}
+
+		/// What the first diagnostic says of `place` alone. A finding that names many places would else repeat all their names in
+		/// the comment of each.
+		func message(naming place: OptionalPlace) -> String {
+			var finding = self
+			if mergedPlaces != nil {
+				finding.mergedPlaces = [place.name]
+				finding.siblingsLeadingToPlaces = []
+			}
+			return finding.sourceDiagnostics.prefix(1).map(\.message).joined()
+		}
+
 		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merging(_:)`),
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
@@ -2435,7 +2466,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let places = findings.flatMap(\.namedPlaces)
 			GenerationWork.record(places.count, by: .mergingFillFindings)
 			merged.mergedPlaces = eachPlaceOnce(places)
-			merged.holesOfMergedFindings = findings.flatMap { [$0.hole] + $0.holesOfMergedFindings }
+			merged.optionalPlacesOfFindingsStoodFor = findings.flatMap(\.optionalPlaces)
 			// Before the first of them, the declaration is before every one.
 			let properties = findings.compactMap(\.propertyToDeclareBefore)
 			merged.mergedPropertyToDeclareBefore = properties.count < findings.count ? nil : properties.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
@@ -2551,20 +2582,22 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				closedOnDeclaration: closer.closedOnDeclaration.identity,
 				declarationsBeneath: nil,
 			)
-			guard let (hole, way) = closedWays.way(to: hole, closedBy: namedCloser) else { return self }
-			return FillFinding(
-				hole: hole,
+			guard let (namedHole, way) = closedWays.way(to: hole, closedBy: namedCloser) else { return self }
+			var named = FillFinding(
+				hole: namedHole,
 				kind: .closesCycleInSeamTree(
 					closingProperty: closingProperty,
 					closingType: closingType,
 					declarationLocation: declarationLocation,
 					fillAncestors: fillAncestors,
 					way: way,
-					closesOnOwnerOfHole: closer.closedOnDeclaration.concreteType == hole.ownerType,
+					closesOnOwnerOfHole: closer.closedOnDeclaration.concreteType == namedHole.ownerType,
 					seamModule: seamModule,
 				),
 				closer: namedCloser,
 			)
+			named.optionalPlacesOfFindingsStoodFor = optionalPlaces
+			return named
 		}
 
 		/// The ways that the module's errors name for the cycles its fills close, each found once for all the roots that fill
