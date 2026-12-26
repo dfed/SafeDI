@@ -3578,12 +3578,12 @@ struct TypeBodies: Sendable {
 	/// Where a builder’s closure can’t give its level away because the member that returns it is handed such a value, as in a
 	/// loop whose level takes the values of each round, the function that builds the actor takes a closure that reads the
 	/// level, and calls it where the initializer takes the level (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the
-	/// initializer take what a closure returns, and no plain parameter. SafeDI 2.4.6 read the level there too. A level’s
-	/// member at a place held in a builder calls the level it is handed with `$0`, which another closure would hide, so what it
-	/// calls keeps the parameter.
+	/// initializer take what a closure returns, and no plain parameter. SafeDI 2.4.6 read the level there too. The function
+	/// around reads such a level before the builder that hands it on (`RootCode.namesOfLevelsReadFirst`), so a builder that
+	/// outlives its type keeps none of the values the level was handed.
 	///
-	/// It visits each call of the module once, and each row at most three times for each call that hands it on, and nothing in
-	/// a module that builds no actor.
+	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
+	/// module that builds no actor.
 	private mutating func markLevelsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
@@ -3652,7 +3652,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		let takenByActors = toVisit
+		let takenByActors = Set(toVisit)
 		// The rows that take their level from each row, and those that some caller hands a level it can’t give away.
 		var takers = [RowOfBody: [RowOfBody]]()
 		var notGivenAway = [RowOfBody]()
@@ -3689,20 +3689,15 @@ struct TypeBodies: Sendable {
 			steps += 1 + takers[taken, default: []].count
 			readWithValues += takers[taken, default: []]
 		}
-		var readByClosures = Set<RowOfBody>()
-		for taken in takenByActors where mayHoldValues.contains(taken) && !readByClosures.contains(taken) {
-			steps += callers[taken.body].count
-			if !callers[taken.body].contains(where: { bodies[$0.body].formsLevel && bodies[$0.body].items[Int(bodies[$0.body].calls[$0.call].spot)].property.propertyType.isAnyInstantiator }) {
-				readByClosures.insert(taken)
-				bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
-			}
+		for taken in takenByActors where mayHoldValues.contains(taken) {
+			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
 		}
-		if !sent.isEmpty || !readByClosures.isEmpty {
+		if !sent.isEmpty {
 			for index in bodies.indices {
 				for call in bodies[index].calls {
 					steps += 1 + call.answers.count
 					for (row, answer) in call.answers.enumerated() {
-						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor || bodies[Int(call.body)].rows[row].isReadByClosureForActor {
+						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor {
 							bodies[index].levelUses[Int(use)].isSentToActor = true
 						}
 					}
