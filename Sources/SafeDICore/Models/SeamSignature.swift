@@ -648,7 +648,9 @@ public struct SeamSignature: Sendable {
 			public let calledSeamType: TypeDescription?
 			/// Whether a `@Sendable` function beneath the closed-on scope's own builds the place. A value the closed-on type
 			/// received would be bound outside that function, which hands the place's builder no value bound outside it, so
-			/// the message does not offer that receive.
+			/// the message does not offer that receive. It is `true` as well where the cycle closes beneath what fills another
+			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
+			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
 		}
 

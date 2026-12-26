@@ -42,6 +42,8 @@ struct SeamCycleReentryMemo {
 	fileprivate var reenteringTypesOfNestedCycles = [ScopeID: [TypeDescription]]()
 	/// The same without the cycles nested deeper: what the ways down themselves declare.
 	fileprivate var declarationsOnPaths = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
+	/// The loops that come back through what fills another library type's place.
+	fileprivate var loopsThroughFills = SeamLoopsThroughFills()
 
 	/// The scopes met so far, each numbered by the order it is first met, with the steps down its edges: the members each
 	/// step's place keeps are found once per scope, never again by each walk that passes it.
@@ -110,11 +112,15 @@ extension SeamAssembledPlaces {
 	/// site's own label and the labels whose nearest declaration at the site is inside the function, which are bound
 	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.RouteAnswers`).
 	///
+	/// A place that something has to build is told the same of the loops that come back through what fills another library
+	/// type's place (`SeamLoopsThroughFills`), so that its caller is refused only a fill that reads what such a loop binds
+	/// anew. One built only if available gets `nil` in the later rounds instead, as in SafeDI 2.4.6
+	/// (`TypeBodies.handNoLevelOfAnEarlierRound()`).
+	///
 	/// Each place's declarations are read once per `memo`: the work grows with the builds on the ways down from the places
 	/// cycles close on, never with the sites.
 	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.RouteAnswers, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 		let world = drafts.world
-		guard let cycles = variantCycleParameters else { return [] }
 		func concreteType(of declaration: DeclarationID) -> TypeDescription {
 			world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
 		}
@@ -128,7 +134,8 @@ extension SeamAssembledPlaces {
 			}
 		}
 		frameVariants.append(hole.level.variant)
-		let siteLabel = world.graph.nodes[Int(Self.target(of: hole.level, in: world))].property?.label
+		let siteProperty = world.graph.nodes[Int(Self.target(of: hole.level, in: world))].property
+		let siteLabel = siteProperty?.label
 		// How many `@Sendable` functions enclose what each frame binds, its own included.
 		var sendableDepthByFrame = [0]
 		for step in walk.route {
@@ -138,17 +145,10 @@ extension SeamAssembledPlaces {
 
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
-		for (frame, variant) in frameVariants.enumerated() {
-			guard let variant else { continue }
-			let declaration = world.declaration(of: variant)
-			let group = cycles.cycleGroups[Int(declaration)]
-			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
-			membersAboveByGroup[group, default: []].append(declaration)
-			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
+		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
-			guard declaringDeclaration >= 0 else { continue }
-			for between in declarationsBetween(closedOn: memo.id(of: scope), closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
+			guard declaringDeclaration >= 0 else { return }
+			for between in declarationsBetween
 				where between.property.label != siteLabel
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
 				&& (answers.nearest[between.property.label]?.position ?? -1) < frame
@@ -162,8 +162,23 @@ extension SeamAssembledPlaces {
 					closedOnBuiltType: concreteType(of: declaration),
 					closedOnDeclaringType: concreteType(of: declaringDeclaration),
 					reenteringType: between.reenteringType,
-					placeIsInFurtherSendableFunction: sendableDepthByFrame[frame] < siteSendableDepth,
+					placeIsInFurtherSendableFunction: isThroughFill || sendableDepthByFrame[frame] < siteSendableDepth,
 				))
+			}
+		}
+		for (frame, variant) in frameVariants.enumerated() {
+			guard let cycles = variantCycleParameters, let variant else { continue }
+			let declaration = world.declaration(of: variant)
+			let group = cycles.cycleGroups[Int(declaration)]
+			guard group >= 0 else { continue }
+			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
+			membersAboveByGroup[group, default: []].append(declaration)
+			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
+			append(declarationsBetween(closedOn: memo.id(of: scope), closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo), closedOn: declaration, atFrame: frame, isThroughFill: false)
+		}
+		if siteProperty?.typeDescription.builtTypeOfWrapper.isOptional == false {
+			for loop in memo.loopsThroughFills.loops(along: frameVariants.map { $0.map(world.declaration) }, in: world) {
+				append(loop.declarationsBetween, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 			}
 		}
 		return reentries
@@ -178,15 +193,17 @@ extension SeamAssembledPlaces {
 		let builtType: TypeDescription
 		let declaringDeclaration: DeclarationID
 		let declarationsBetween: [SeamCycleReentryBetween]
+		/// Whether those calls are beneath what fills another library type's place (`SeamLoopsThroughFills`).
+		var isThroughFill = false
 	}
 
 	/// The scopes on `route`, a route the walk holds, and the scope at its end, `lastVariant`, that a cycle in their trees
 	/// closes on, outermost first, as `SeamBuilderParameters.holesPassedUp` meets them on the way to a call
 	/// (`declarationACycleClosesOn`), each with the declarations between its function and the calls that close on it,
-	/// before any site's filter. A scope no call beneath closes on has none and is left out.
+	/// before any site's filter: first those that the seam's own functions close on, then those that a loop through what fills
+	/// another library type's place comes back to. A scope no call beneath closes on has none and is left out.
 	func scopesClosedOn(along route: [SeamSiteWalkStep], endingAt lastVariant: VariantID, memo: inout SeamCycleReentryMemo) -> [ScopeClosedOnAlongRoute] {
 		let world = drafts.world
-		guard let cycles = variantCycleParameters else { return [] }
 		var frameVariants: [VariantID?] = route.map { step in
 			if case .filled = step.kind {
 				nil
@@ -198,7 +215,7 @@ extension SeamAssembledPlaces {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		var scopes = [ScopeClosedOnAlongRoute]()
 		for (frame, variant) in frameVariants.enumerated() {
-			guard let variant else { continue }
+			guard let cycles = variantCycleParameters, let variant else { continue }
 			let declaration = world.declaration(of: variant)
 			let group = cycles.cycleGroups[Int(declaration)]
 			guard group >= 0 else { continue }
@@ -214,12 +231,21 @@ extension SeamAssembledPlaces {
 				declarationsBetween: declarationsBetween,
 			))
 		}
+		for loop in memo.loopsThroughFills.loops(along: frameVariants.map { $0.map(world.declaration) }, in: world) {
+			scopes.append(ScopeClosedOnAlongRoute(
+				frame: loop.frame,
+				builtType: world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable,
+				declaringDeclaration: route[loop.frame - 1].declaringDeclaration,
+				declarationsBetween: loop.declarationsBetween,
+				isThroughFill: true,
+			))
+		}
 		return scopes
 	}
 
 	/// Whether the scope of the type that declares `dependency` binds it for the scopes beneath: an instantiated, aliased or
 	/// forwarded property, as `SeamBuilderParameters.declarationsBound(by:includingForwardedProperties:reason:)` counts them.
-	private static func isBoundByItsScope(_ dependency: Dependency) -> Bool {
+	static func isBoundByItsScope(_ dependency: Dependency) -> Bool {
 		switch dependency.source {
 		case .instantiated, .aliased, .forwarded:
 			true

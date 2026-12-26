@@ -300,11 +300,139 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksForPublicPlaceBesidePackageOneOfItsType_whenTypeHasNoTreeOfItsOwn(reversed: Bool) async throws {
+		// `Piston` is no library type here, so `Garage`’s own tree holds both of its places, and only `oil` can be asked for.
+		try await expect(
+			"""
+			[Garage(), Root().garage].flatMap { garage in
+				let piston = (garage.carBuilder.instantiate().drive as! Motor).engine as! Piston
+				return [piston.oil as Any, piston.spark as Any]
+			}
+			""",
+			toEqual: "[Oil?.none as Any, Spark?.none as Any, ThinOil() as Oil? as Any, Spark?.none as Any]",
+			in: Self.plainPistonText,
+			reversed: reversed,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesPlaceLeftNilAndItsCause_whenItsTypeHasPublicPlaceBesideItAndNoTreeOfItsOwn() async throws {
+		let app = LibraryOwnTreeApp(name: "kept-initializer", text: Self.plainPistonText, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Garages"]?.generatedFiles["Garages.swift"] == generatedFileHeader + """
+		#if canImport(Cars)
+		import Cars
+		#endif
+		#if canImport(Motors)
+		import Motors
+		#endif
+
+		extension Garage {
+		    nonisolated public enum SafeDIScope_OilOptional {
+		        nonisolated public struct carBuilder_driveBuilder_Values {}
+
+		        nonisolated public enum Motor_Scope {
+		            nonisolated public struct drive_engineBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_OilOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_OilOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.drive_engineBuilder = drive_engineBuilder
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Piston_Scope {
+		            nonisolated public struct oil_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let oil: (oil_Values) -> __safeDI_Built
+
+		                public init(oil: @escaping (oil_Values) -> __safeDI_Built) {
+		                    self.oil = oil
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.carBuilder_driveBuilder = carBuilder_driveBuilder
+		            }
+		        }
+		    }
+
+		    /// `spark` of `Piston` is `nil`: a `public` initializer can’t take a builder for it. `Spark` is declared `package`.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_oilOptionalBuilder: SafeDIScope_OilOptional.__safeDI_Builder<(any Oil)?>) {
+		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_OilOptional.Motor_Scope.drive_engineBuilder_Values())) })
+		        }
+		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_OilOptional.Piston_Scope.__safeDI_Builder<(any Oil)?>>) -> Motor {
+		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self // If this line does not compile, compile the code SafeDI generates for module Motors into Motors: under Bazel, add Motors’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
+		        }
+		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_OilOptional.Piston_Scope.__safeDI_Builder<(any Oil)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		            .init(engine: { __safeDI_engine(up: up.engine()) })
+		        }
+		        @inline(never) func __safeDI_engine(up: SafeDIScope_OilOptional.Piston_Scope.__safeDI_Builder<(any Oil)?>) -> Piston {
+		            let oil: (any Oil)? = up.oil(SafeDIScope_OilOptional.Piston_Scope.oil_Values())
+		            let spark: (any Spark)? = nil
+		            return Piston(oil: oil, spark: spark)
+		        }
+		        @inline(never) func __safeDI_carBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>) -> Car {
+		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self // If this line does not compile, compile the code SafeDI generates for module Cars into Cars: under Bazel, add Cars’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
+		        }
+		        let carBuilder = Instantiator<Car> {
+		            __safeDI_carBuilder(up: __safeDI_oilOptionalBuilder.carBuilder_driveBuilder(SafeDIScope_OilOptional.carBuilder_driveBuilder_Values()))
+		        }
+		        self.init(carBuilder: carBuilder)
+		    }
+
+		    /// For code you write that gives no `oilOptionalBuilder`: every place that it builds is `nil`.
+		    /// To give it, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`, and call the initializer that takes it.
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
+		            .init(carBuilder_driveBuilder: { _ in __safeDI_noScope_Car_SafeDICarrierScope_Drive({ __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope(__safeDI_builder) }) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Car_SafeDICarrierScope_Drive<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Car.__safeDI_DriveCarrier<__safeDI_Built> {
+		            .init(drive: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
+		            .init(drive_engineBuilder: { _ in __safeDI_noScope_Motor_SafeDICarrierScope_Engine({ __safeDI_noScope_Garage_SafeDIScope_OilOptional_Piston_Scope(__safeDI_builder) }) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Engine<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Motor.__safeDI_EngineCarrier<__safeDI_Built> {
+		            .init(engine: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Piston_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built> {
+		            .init(oil: { _ in __safeDI_builder() })
+		        }
+		        self.init(__safeDI_oilOptionalBuilder: __safeDI_noScope_Garage_SafeDIScope_OilOptional({ nil }))
+		    }
+		}
+
+		extension Garage {
+		    public enum __safeDI_Garage_CBE2D65A19E05D3F {}
+		}
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsHandWrittenInitializer_whenKeptInitializerTakesNoArgumentEither(configuresPlainInitializers: Bool) async {
 		let text = Self.garageText(configuresPlainInitializers: configuresPlainInitializers)
 			.replacingOccurrences(of: "public init(carBuilder: Instantiator<Car>) { self.carBuilder = carBuilder }", with: "public init(carBuilder: Instantiator<Car>) { self.carBuilder = carBuilder }\n\tpublic convenience init() { self.init(carBuilder: Instantiator { fatalError() }) }")
 		let app = LibraryOwnTreeApp(name: "kept-initializer", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-		await assertThrowsError(containing: "Garages.swift:24:2: error: SafeDI cannot generate the dependency tree of `Garage`: it declares `init()`, which can be called with the argument labels of its generated initializer, `init()`. Because the labels match, a call meant for one initializer can run the other instead, or the code can fail to compile. Remove this initializer, or give it a parameter that has no default value, so that `Garage()` can mean only the generated initializer.") {
+		await assertThrowsMultiModuleError(inModule: "Garages", diagnostics: { "\($0["Garages"]!["Garages.swift"]):24:2: error: SafeDI cannot generate the dependency tree of `Garage`: it declares `init()`, which can be called with the argument labels of its generated initializer, `init()`. Because the labels match, a call meant for one initializer can run the other instead, or the code can fail to compile. Remove this initializer, or give it a parameter that has no default value, so that `Garage()` can mean only the generated initializer." }) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
@@ -417,6 +545,58 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		}
 		"""
 	}
+
+	/// `Piston`, which has no tree of its own, has a `package` place beside a `public` one.
+	private static let plainPistonText = """
+	// module: Cars package: Shop
+	public protocol Drive: AnyObject {}
+	@Instantiable(generateDependencyTree: true)
+	public final class Car: Instantiable {
+		public init(drive: any Drive) { self.drive = drive }
+		@Instantiated public let drive: any Drive
+	}
+	// module: Motors package: Shop
+	import Cars
+	public protocol Engine: AnyObject {}
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Drive.self])
+	public final class Motor: Instantiable, Drive {
+		public init(engine: any Engine) { self.engine = engine }
+		@Instantiated public let engine: any Engine
+	}
+	// module: Garages package: Shop
+	import Cars
+	import Motors
+	public protocol Oil: AnyObject {}
+	package protocol Spark: AnyObject {}
+	@Instantiable(fulfillingAdditionalTypes: [Engine.self])
+	public final class Piston: Instantiable, Engine {
+		package init(oil: (any Oil)?, spark: (any Spark)?) { self.oil = oil; self.spark = spark }
+		@Instantiated(onlyIfAvailable: true) public let oil: (any Oil)?
+		@Instantiated(onlyIfAvailable: true) package let spark: (any Spark)?
+	}
+	@Instantiable(generateDependencyTree: true)
+	public final class Garage: Instantiable {
+		public init(carBuilder: Instantiator<Car>) { self.carBuilder = carBuilder }
+		@Instantiated public let carBuilder: Instantiator<Car>
+	}
+	// module: App package: Shop
+	import Cars
+	import Garages
+	import Motors
+	@Instantiable(fulfillingAdditionalTypes: [Oil.self])
+	public final class ThinOil: Instantiable, Oil {
+		public init() {}
+	}
+	@Instantiable(fulfillingAdditionalTypes: [Spark.self])
+	package final class Plug: Instantiable, Spark {
+		package init() {}
+	}
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(garage: Garage) { self.garage = garage }
+		@Instantiated public let garage: Garage
+	}
+	"""
 
 	private static let radioText = """
 	// module: Cars package: Shop

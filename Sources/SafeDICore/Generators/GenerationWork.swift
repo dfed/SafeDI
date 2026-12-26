@@ -676,14 +676,18 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
-		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
-		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's
-		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
-		/// each label. No step where a library has no such loop.
+		/// Finding what a way round a library type's loop through another one binds anew. For the level that a type hands on to its
+		/// own next round (`TypeBodies.handNoLevelOfAnEarlierRound()`): each body on such a way with its calls and labels, once for
+		/// each place the level leads to, and each case of the library's levels for each label bound there. For the places that
+		/// something has to build, as the library publishes them (`SeamLoopsThroughFills`): each declaration of the library's tree
+		/// with its edges, once, and again each declaration on a loop, with what it binds where the loop goes through a fill, once
+		/// for each declaration of a route that the loop comes back to. No step where a library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels()`):
 		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
-		/// a place built only if available is an error.
+		/// a place built only if available is an error. And, for a library type's own tree, the ways that its code led to a
+		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
+		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
 		case findingPlacesAskedForBefore
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it

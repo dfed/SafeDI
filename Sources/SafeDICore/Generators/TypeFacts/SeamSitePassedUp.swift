@@ -349,6 +349,7 @@ extension SeamSiteWalk {
 					builtType: scope.builtType,
 					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
 					firstDeclarationInside: declaredAbove.count,
+					isThroughFill: scope.isThroughFill,
 				))
 			}
 
