@@ -377,7 +377,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
-		markLevelsSentToActors()
+		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
 			// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
 			findFunctionsDeclaredOncePerModule()
@@ -3625,9 +3625,13 @@ struct TypeBodies: Sendable {
 	/// around reads such a level before the builder that hands it on (`RootCode.namesOfLevelsReadFirst`), so a builder that
 	/// outlives its type keeps none of the values the level was handed.
 	///
+	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
+	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
+	/// would report nothing, and nor would it where a closure reads the level. What a `Sendable` level holds is `Sendable`.
+	///
 	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
 	/// module that builds no actor.
-	private mutating func markLevelsSentToActors() {
+	private mutating func markLevelsSentToActors(forMockGeneration: Bool) {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
 		var steps = 0
@@ -3649,12 +3653,17 @@ struct TypeBodies: Sendable {
 			guard let held = row(answering: bodies[index].handedOn(answer), in: index), values[Int(bodies[held.body].rows[held.row].value)].holdsPlainLevel else { return nil }
 			return held
 		}
+		/// Whether the level that `use` reads may hold a builder that a test passes a mock.
+		func mayHoldBuilderOfTest(_ use: Int32, in index: Int) -> Bool {
+			forMockGeneration && bodies[index].levelUses[Int(use)].member?.scopeEnum.key.isSendable != true
+		}
 		/// Whether nothing but the call for the item `spot` holds the level it is handed as `answer`, or whether the row that the
 		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
 		/// `Sendable`, as the level may then hold it.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
+				guard !mayHoldBuilderOfTest(use, in: index) else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
 				return !fields.contains { field in
@@ -3708,7 +3717,7 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !bodies[caller].items[Int(made.spot)].property.propertyType.isConstant {
+					if case let .level(use) = answer, !mayHoldBuilderOfTest(use, in: caller), !bodies[caller].levelUses[Int(use)].isOfLevelItself, !bodies[caller].items[Int(made.spot)].property.propertyType.isConstant {
 						readWithValues.append(taken)
 					}
 				}
