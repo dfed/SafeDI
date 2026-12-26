@@ -142,11 +142,11 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// Each mocked type of the chain builds the next, a value only if available, which nothing provides, and a type in a
-	/// thread-safe builder: each mock asks whether that builder is handed its override. A mock has functions for every type
-	/// further down the chain, so what the mocks write grows with the square of its length, and the work no faster than that.
+	/// thread-safe builder: whether a mock’s types get the value from one another here and from the mock there is found for
+	/// all the mocks at once, although each reaches every type further down the chain.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_settlesReadsInWorkThatGrowsWithWhatTheMocksWrite_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideUnprovidedValue() async throws {
+	mutating func generate_findsValuesAnsweredApartInWorkThatGrowsWithTheMocks_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideUnprovidedValue() async throws {
 		var steps = [Int]()
 		for length in [10, 20, 30, 40] {
 			let chain = (0..<length).map { link in
@@ -156,11 +156,11 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 					hasMock: true,
 				)
 			}
-			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + [Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])])]).work[.settlingReadsOfMock, default: 0])
+			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + [Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])])]).work[.findingMockValuesAnsweredApart, default: 0])
 		}
 		#expect(steps[0] > 0)
-		// The square of the length, and no higher power, has equal second differences.
-		#expect(steps[3] - 2 * steps[2] + steps[1] == steps[2] - 2 * steps[1] + steps[0], "\(steps)")
+		#expect(steps[1] - steps[0] == steps[2] - steps[1], "\(steps)")
+		#expect(steps[2] - steps[1] == steps[3] - steps[2], "\(steps)")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which

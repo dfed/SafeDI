@@ -710,6 +710,10 @@ public struct GenerationWork: Sendable {
 		/// Finding the places of other modules' public mocks that a module's mocks build inline (`MockInlinePlaces`): each
 		/// body and each property it binds, and each body for each kind of place that it leads to.
 		case findingInlinePlacesOfMockTypes
+		/// Finding the mocks whose types read a value only if available that nothing provides in one place and something in
+		/// another (`MockUnprovidedValues`), once per module: each body, each row, each read, what each call hands, and, where
+		/// a value is answered so, each call and each row handed on once per 64 of them.
+		case findingMockValuesAnsweredApart
 		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
 		case findingPlacesOfMockTypes
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types

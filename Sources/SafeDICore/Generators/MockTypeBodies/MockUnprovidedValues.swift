@@ -52,9 +52,11 @@ struct MockUnprovidedValues: Sendable {
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
+		rootsReadingValueAnsweredApart = RowsAnsweredApart(in: module).rootsReachingBothAnswers(among: module.roots)
 	}
 
 	private var rootsBuildingActorBesideField = Set<Int>()
+	private var rootsReadingValueAnsweredApart = Set<Int>()
 
 	/// A type, built as one property.
 	private struct Built: Hashable {
@@ -82,74 +84,163 @@ struct MockUnprovidedValues: Sendable {
 		}
 	}
 
-	/// What the types that a mock builds receive from above, by the rows of their bodies, and which of it one call answers with
-	/// what a type around it declares and nothing provides, and another otherwise.
+	/// The rows of the module’s bodies that a type reads only if available, itself or through the types that hand them on, and
+	/// that some call answers with what a type around it declares and nothing provides, and another otherwise.
+	///
+	/// Which mocks reach both answers of one row is found with no walk per mock: what a body reaches is what it answers
+	/// itself and what the bodies it calls reach, and a loop of bodies reaches one set. A function that the mocks share is
+	/// taken as if each wrote its own.
+	///
+	/// Made once per module. The work grows with the module’s bodies, their reads and what their calls hand, and takes for each
+	/// call and each row handed on one step per 64 such rows.
 	private struct RowsAnsweredApart {
-		/// The work grows with the reads of `bodies`, which one root writes, and what their calls hand.
-		init(of bodies: Set<Int>, in module: TypeBodies) {
-			var steps = 0
-			for index in bodies {
-				steps += module.bodies[index].reads.count + module.bodies[index].calls.reduce(0) { $0 + $1.answers.count }
-				add(index, in: module)
+		init(in module: TypeBodies) {
+			var rowCount = 0
+			for body in module.bodies {
+				firstRowByBody.append(rowCount)
+				rowCount += body.rows.count
 			}
-			GenerationWork.record(steps, by: .settlingReadsOfMock)
+			rowsBeneath = [Set<Int>](repeating: [], count: rowCount)
+			answeredByDeclaration = [Set<Int>](repeating: [], count: module.bodies.count)
+			answeredOtherwise = answeredByDeclaration
+			calledBodies = module.bodies.map { Set($0.calls.map { Int($0.body) }) }
+			var steps = module.bodies.count + rowCount
+			for (index, body) in module.bodies.enumerated() {
+				steps += body.reads.count + body.calls.reduce(0) { $0 + $1.answers.count }
+				add(body, at: index, in: module)
+			}
+			let answeredApart = rowsHanded(answeredByDeclaration).intersection(rowsHanded(answeredOtherwise)).intersection(readOnlyIfAvailable)
+			for (position, row) in answeredApart.sorted().enumerated() {
+				positionByRow[row] = position
+			}
+			if !positionByRow.isEmpty {
+				steps += (rowsBeneath + calledBodies).reduce(0) { $0 + $1.count } * RowSet(count: positionByRow.count).words.count
+			}
+			GenerationWork.record(steps, by: .findingMockValuesAnsweredApart)
 		}
 
-		/// Whether a type reads such a row only if available, itself or through the types that hand the row on. The work grows
-		/// with the rows added.
-		func containsOneReadOnlyIfAvailable() -> Bool {
-			!rowsHanded(answeredByDeclaration).intersection(rowsHanded(answeredOtherwise)).isDisjoint(with: readOnlyIfAvailable)
+		/// The roots among `roots` whose types reach both answers of one row.
+		func rootsReachingBothAnswers(among roots: [Int]) -> Set<Int> {
+			guard !positionByRow.isEmpty else { return [] }
+			let empty = RowSet(count: positionByRow.count)
+			let readBeneathRow = Self.union(
+				of: rowsBeneath.indices.map { row in RowSet(count: positionByRow.count, containing: positionByRow[row]) },
+				reachedBy: rowsBeneath,
+				startingWith: empty,
+			)
+			func reached(_ rowsByBody: [Set<Int>]) -> [RowSet] {
+				Self.union(
+					of: rowsByBody.map { rows in rows.reduce(into: empty) { $0.formUnion(readBeneathRow[$1]) } },
+					reachedBy: calledBodies,
+					startingWith: empty,
+				)
+			}
+			let reachedByDeclaration = reached(answeredByDeclaration)
+			let reachedOtherwise = reached(answeredOtherwise)
+			return Set(roots.filter { reachedByDeclaration[$0].intersects(reachedOtherwise[$0]) })
 		}
 
-		private mutating func add(_ index: Int, in module: TypeBodies) {
-			let body = module.bodies[index]
+		/// Some of the rows answered apart, a bit for each.
+		private struct RowSet {
+			init(count: Int, containing position: Int? = nil) {
+				words = [UInt64](repeating: 0, count: (count + 63) / 64)
+				if let position {
+					words[position / 64] = 1 << UInt64(position % 64)
+				}
+			}
+
+			private(set) var words: [UInt64]
+
+			mutating func formUnion(_ other: RowSet) {
+				for index in words.indices {
+					words[index] |= other.words[index]
+				}
+			}
+
+			func intersects(_ other: RowSet) -> Bool {
+				zip(words, other.words).contains { $0 & $1 != 0 }
+			}
+		}
+
+		/// By node: the union of its own set in `sets` and those of every node that `arrows` lead to from it.
+		private static func union(of sets: [RowSet], reachedBy arrows: [Set<Int>], startingWith empty: RowSet) -> [RowSet] {
+			let componentByNode = ScopeGenerator.stronglyConnectedComponents(of: arrows)
+			// Tarjan’s algorithm finishes a component after every component it reaches.
+			var sets = sets
+			var nodesByComponent = [Int: [Int]]()
+			for (node, component) in componentByNode.enumerated() {
+				nodesByComponent[component, default: []].append(node)
+			}
+			for component in 0..<nodesByComponent.count {
+				let nodes = nodesByComponent[component, default: []]
+				var union = empty
+				for node in nodes {
+					union.formUnion(sets[node])
+					for target in arrows[node] where componentByNode[target] != component {
+						union.formUnion(sets[target])
+					}
+				}
+				for node in nodes {
+					sets[node] = union
+				}
+			}
+			return sets
+		}
+
+		private mutating func add(_ body: TypeBody, at index: Int, in module: TypeBodies) {
 			for read in body.reads where !read.isRequired && !read.isUnprovided {
 				if case let .row(row) = read.answer {
-					readOnlyIfAvailable.insert(RowOfBody(body: index, row: Int(row)))
+					readOnlyIfAvailable.insert(firstRowByBody[index] + Int(row))
 				}
 			}
 			for call in body.calls {
 				for (row, answer) in call.answers.enumerated() where !module.isUnprovided(module.bodies[Int(call.body)].rows[row]) {
-					let called = RowOfBody(body: Int(call.body), row: row)
+					let called = firstRowByBody[Int(call.body)] + row
 					switch answer {
 					case let .row(above) where !module.isUnprovided(body.rows[Int(above)]):
-						rowsBeneath[RowOfBody(body: index, row: Int(above)), default: []].append(called)
+						rowsBeneath[firstRowByBody[index] + Int(above)].insert(called)
 					case .row:
-						answeredByDeclaration.insert(called)
+						answeredByDeclaration[index].insert(called)
 					case let .item(item), let .made(item):
 						if !body.isRoot, TypeBodies.isUnprovided(body.items[Int(item)]) {
-							answeredByDeclaration.insert(called)
+							answeredByDeclaration[index].insert(called)
 						} else {
-							answeredOtherwise.insert(called)
+							answeredOtherwise[index].insert(called)
 						}
 					case .field, .forwarded, .handed, .level, .nothing, .notBoundYet:
-						answeredOtherwise.insert(called)
+						answeredOtherwise[index].insert(called)
 					}
 				}
 			}
 		}
 
-		/// `rows` and every row that their bodies hand them on as.
-		private func rowsHanded(_ rows: Set<RowOfBody>) -> Set<RowOfBody> {
-			var visited = rows
-			var pending = Array(rows)
+		/// The rows in `rowsByBody` and every row that their bodies hand them on as.
+		private func rowsHanded(_ rowsByBody: [Set<Int>]) -> Set<Int> {
+			var visited = rowsByBody.reduce(into: Set()) { $0.formUnion($1) }
+			var pending = Array(visited)
 			while let row = pending.popLast() {
-				pending += rowsBeneath[row, default: []].filter { visited.insert($0).inserted }
+				pending += rowsBeneath[row].filter { visited.insert($0).inserted }
 			}
 			return visited
 		}
 
-		private var readOnlyIfAvailable = Set<RowOfBody>()
-		private var answeredByDeclaration = Set<RowOfBody>()
-		private var answeredOtherwise = Set<RowOfBody>()
-		private var rowsBeneath = [RowOfBody: [RowOfBody]]()
+		/// By body: the index of its first row among those of all bodies.
+		private var firstRowByBody = [Int]()
+		private var readOnlyIfAvailable = Set<Int>()
+		/// By body: the rows that its calls answer so.
+		private var answeredByDeclaration: [Set<Int>]
+		private var answeredOtherwise: [Set<Int>]
+		/// By row: the rows its body hands it on as.
+		private var rowsBeneath: [Set<Int>]
+		private let calledBodies: [Set<Int>]
+		private var positionByRow = [Int: Int]()
 	}
 
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
 	/// override of what is received only if available.
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write, where the walk ends.
 	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, isShared: (_ body: Int) -> Bool) -> Bool {
-		guard module.bodies[root].offersOverridesOfOnlyIfAvailable, !rootsBuildingActorBesideField.contains(root) else { return false }
+		guard module.bodies[root].offersOverridesOfOnlyIfAvailable, !rootsBuildingActorBesideField.contains(root), !rootsReadingValueAnsweredApart.contains(root) else { return false }
 		func built(by call: TypeBody.Call, of body: Int) -> Built {
 			Built(record: ObjectIdentifier(module.bodies[Int(call.body)].scope.identity), property: module.bodies[body].items[Int(call.spot)].property)
 		}
@@ -182,7 +273,7 @@ struct MockUnprovidedValues: Sendable {
 		}
 		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfMock)
 		// Only a `@Sendable` function is asked what it is handed.
-		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }), !RowsAnsweredApart(of: visitedBodies, in: module).containsOneReadOnlyIfAvailable() else { return false }
+		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
 			(formsByRecord[record]?.propertyCount ?? 0) + (record == rootRecord ? 1 : 0)
