@@ -584,7 +584,6 @@ struct SeamSiteWalk {
 				path: path,
 				route: route,
 				opensSendableFunction: opensSendableFunction,
-				caseIndex: caseIndex,
 				cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition,
 				contents: HoleContents(
 					declaredPathToOwner: contents.declaredPathToOwner,
