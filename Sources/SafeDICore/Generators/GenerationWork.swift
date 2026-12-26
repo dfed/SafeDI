@@ -249,7 +249,7 @@ public struct GenerationWork: Sendable {
 		/// once per path.
 		case collectingDeclarationsOfACycle
 		/// Collecting the same from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
-		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
+		/// each type of the loop beneath a place a cycle closes on, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
@@ -280,9 +280,10 @@ public struct GenerationWork: Sendable {
 		/// already visited with the same context, as far as the generator's subtree reads it, is skipped and its children
 		/// are not reached, so the generators and the contexts their parents are visited in count, not the paths to them.
 		case findingSeamReceivers
-		/// Finding the steps down the edges of a scope on the way to the calls that close a cycle on one above it
-		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
-		/// visit, a scope's edges counted once per walk that passes it.
+		/// Finding the types that a seam's tree builds between a place a cycle closes on and the calls that close it
+		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): each call of each type of a loop, when the types built
+		/// above a place are taken out of it one after another and once more for the place itself. A loop without one of its types is
+		/// read once, whatever the places beneath, and no way around a loop is walked.
 		case findingSeamReentrySteps
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
