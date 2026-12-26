@@ -127,7 +127,8 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: true),
 			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false),
 			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: true),
-			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false, cellars: 2),
+			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false, cellars: 1),
+			Loop(entry: .roomAndPassage, makerOfLamp: .cellar, isWindowRequired: false),
 			Loop(entry: .hallway, makerOfLamp: .nobody, isWindowRequired: false),
 			Loop(entry: .hallway, makerOfLamp: .nobody, isWindowRequired: true),
 			Loop(entry: .hallway, makerOfLamp: .hallway, isWindowRequired: true),
@@ -138,7 +139,6 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .room, makerOfLamp: .cellar, isWindowRequired: false),
 			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: false),
 			Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: false),
-			Loop(entry: .roomAndPassage, makerOfLamp: .cellar, isWindowRequired: false),
 			Loop(entry: .roomAndPassage, makerOfLamp: .door, isWindowRequired: false),
 		]
 

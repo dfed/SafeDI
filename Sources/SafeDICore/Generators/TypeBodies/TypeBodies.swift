@@ -253,7 +253,8 @@ struct TypeBodies: Sendable {
 	/// The rows a level is handed on through, from `rows` until the type `readingType` reads it, behind which a body binds one of
 	/// `labels` anew.
 	private func rows(holding labels: Set<String>, handedOnFrom rows: [RowOfBody], backTo readingType: TypeDescription?, rowsReadByBody: inout [Int: RowsRead], countingStepsIn steps: inout Int) -> Set<RowOfBody> {
-		var visited = Set(rows)
+		let entered = Set(rows)
+		var visited = entered
 		var toVisit = rows
 		var handedBy = [RowOfBody: [RowOfBody]]()
 		var binding = [RowOfBody]()
@@ -264,13 +265,15 @@ struct TypeBodies: Sendable {
 			} else {
 				false
 			}
-			if isType, body.scope.instantiable.concreteInstantiable == readingType {
+			// A type that enters the loop hands the level to the type that reads it, which hands it on around the loop from there.
+			let isHandedToReader = isType && body.scope.instantiable.concreteInstantiable == readingType
+			if isHandedToReader, !entered.contains(row) {
 				continue
 			}
 			let rowsRead = rowsReadByBody[row.body] ?? whatIsRead(ofBody: row.body, countingStepsIn: &steps)
 			rowsReadByBody[row.body] = rowsRead
 			steps += labels.count
-			if isType, labels.contains(where: { rowsRead.labelsBound.contains($0) }) {
+			if isType, !isHandedToReader, labels.contains(where: { rowsRead.labelsBound.contains($0) }) {
 				binding.append(row)
 				continue
 			}
