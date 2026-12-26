@@ -65,6 +65,14 @@ struct SeamRoot: Sendable {
 		self.generatesPlainInitializers = generatesPlainInitializers
 	}
 
+	/// This root with another signature of its seam.
+	func with(signature: SeamSignature) -> SeamRoot {
+		var seamRoot = SeamRoot(signature: signature, unreadTypeComment: unreadTypeComment, generatesPlainInitializers: generatesPlainInitializers)
+		seamRoot.buildersBesideFulfillersLevels = buildersBesideFulfillersLevels
+		seamRoot.placesLeftNil = placesLeftNil
+		return seamRoot
+	}
+
 	/// The parts of a seam root fixed once it is made (`signature`).
 	private final class Fixed: Sendable {
 		let signature: SeamSignature

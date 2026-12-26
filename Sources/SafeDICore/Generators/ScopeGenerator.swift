@@ -927,12 +927,13 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierStatements`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
+	/// `narrowestTierStatements`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
 	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierStatements: [GeneratedCode],
+		labelsReadOfParameters: Set<String>,
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 	) throws -> String {
@@ -958,10 +959,11 @@ actor ScopeGenerator: Sendable {
 			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
 		}
 		// The narrowest tier holds each deferred parameter in a `LazilyInstantiated` under its label, which the tree reads
-		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads.
+		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads, and one
+		// that only the types beneath read whose own declarations hide it.
 		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
 		let memoLines = signature.parameters.compactMap { parameter -> String? in
-			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil else { return nil }
+			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil, labelsReadOfParameters.contains(parameter.property.label) else { return nil }
 			let wrapperType = TypeDescription.simple(
 				name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
 				generics: [parameter.property.typeDescription],
