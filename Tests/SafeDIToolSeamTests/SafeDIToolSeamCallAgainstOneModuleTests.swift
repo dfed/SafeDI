@@ -121,6 +121,25 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: loopsEnteredAtTwoTypes(called: .byRoots), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueBesideThePlace_whenLibraryEntersLoopAtTwoTypes(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopsEnteredAtTwoTypes(called: .byMocks), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillTheValueBesideThePlace_whenPublicMockEntersLoopAtTwoTypes(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	/// The builder beneath the place is built after it, as declared, so the next round's type at the place finds this round's.
+	@Test(arguments: loopEnteredAtSeveralTypes)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillThePlaceOfTheRoundBefore_whenLibraryEntersLoopAtSeveralTypes(app: LibraryApp) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: false)
+	}
+
 	@Test(arguments: placeInLoopOfLibrarysTypes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPlace_whenLoopOfLibrarysTypesBuildsItInAnyPropertyOrder(app: LibraryApp) async throws {
@@ -520,6 +539,78 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		}
 	}()
 
+	/// Whether the app’s roots call the library, or the mocks of its types call the library’s public mocks.
+	private enum LibraryCaller {
+		case byRoots
+		case byMocks
+	}
+
+	/// Loops of two to four types, `A` to `D`, each entered by a library type at two of them, so that no type of the loop is on
+	/// every way into it. One type of the loop declares a place before or after `tag`, and the app’s type there leads to one that
+	/// reads the value, required or only if available. Each app holds the 8 to 16 loops of one length that are entered at the same
+	/// two types, 140 in all, whose types share no name.
+	private static func loopsEnteredAtTwoTypes(called caller: LibraryCaller) -> [LibraryApp] {
+		let letters = ["A", "B", "C", "D"]
+		return (2...4).flatMap { length in
+			(0..<length).flatMap { first in
+				((first + 1)..<length).map { second in
+					var protocols = [String]()
+					var library = [LibraryAppType]()
+					var app = [LibraryAppType]()
+					var probes = [String]()
+					for owner in 0..<length {
+						for declaresPlaceFirst in [true, false] {
+							for isRequired in [true, false] {
+								let suffix = "\(letters[owner])\(declaresPlaceFirst ? "Before" : "After")\(isRequired ? "Required" : "Optional")"
+								let place = "@Instantiated let api: any Api\(suffix)"
+								let tag = "@Instantiated let tag: Tag\(suffix)"
+								let builders = (0..<length).map { "@Instantiated let \(letters[$0].lowercased())Builder: Instantiator<\(letters[$0])\(suffix)>" }
+								protocols.append("Api\(suffix)")
+								library.append(LibraryAppType("Tag\(suffix)"))
+								library += (0..<length).map { index in
+									let values = declaresPlaceFirst ? [place, tag] : [tag, place]
+									return LibraryAppType(letters[index] + suffix, .plain, (index == owner ? values : []) + [builders[(index + 1) % length]])
+								}
+								library.append(LibraryAppType("Hub\(suffix)", caller == .byMocks ? .publicMock : .seam, [builders[second], builders[first]]))
+								app.append(LibraryAppType("Inner\(suffix)", .plain, [isRequired ? "@Received let tag: Tag\(suffix)" : "@Received(onlyIfAvailable: true) let tag: Tag\(suffix)?"]))
+								app.append(LibraryAppType("Live\(suffix)", .fulfilling("Api\(suffix)"), ["@Instantiated let inner: Inner\(suffix)"]))
+								app.append(LibraryAppType("Root\(suffix)", caller == .byMocks ? .mocked : .root, ["@Instantiated let hub: Hub\(suffix)"]))
+								probes.append("Root\(suffix)\(caller == .byMocks ? ".mock" : "")()")
+							}
+						}
+					}
+					return LibraryApp(name: "\(length) types, entered at \(letters[first]) and \(letters[second])", protocols: protocols, library: library, app: app, probes: probes)
+				}
+			}
+		}
+	}
+
+	/// `Page`, `Row` and `Cell` open one another in a loop, which `Shelf` enters at several of them, so that no type of the loop is
+	/// on every way into it. `Page` declares a place beside a builder that leads to the place only through `Page`, built again, and
+	/// the app’s type at the place reads the place’s own label.
+	private static let loopEnteredAtSeveralTypes: [LibraryApp] = {
+		let page = "@Instantiated let pageBuilder: Instantiator<Page>"
+		let row = "@Instantiated let rowBuilder: Instantiator<Row>"
+		let cell = "@Instantiated let cellBuilder: Instantiator<Cell>"
+		return [[page, row], [page, cell], [row, cell], [page, row, cell]].map { entries in
+			LibraryApp(
+				name: entries.joined(separator: ", "),
+				protocols: ["Badge"],
+				library: [
+					LibraryAppType("Page", .plain, ["@Instantiated let badge: any Badge", row]),
+					LibraryAppType("Row", .plain, [cell]),
+					LibraryAppType("Cell", .plain, [page]),
+					LibraryAppType("Shelf", .seam, entries),
+				],
+				app: [
+					LibraryAppType("LiveBadge", .fulfilling("Badge"), ["@Instantiated let reader: Reader"]),
+					LibraryAppType("Reader", .plain, ["@Received(onlyIfAvailable: true) let badge: (any Badge)?"]),
+					LibraryAppType("Root", .root, ["@Instantiated let shelf: Shelf"]),
+				],
+			)
+		}
+	}()
+
 	/// `Page`, which fills the place of a lower library’s `Frame`, declares a place, `badge`, beside a builder that leads back to
 	/// `Page` alone: `Screen`, a type the lower library generates a tree for, builds `Frame` again. The app’s type at `badge`
 	/// receives that builder. `Shelf` enters the loop at `Frame`, at `Screen` or at both, and `plain` leads to no place.
@@ -811,7 +902,11 @@ struct LibraryAppType {
 		case seam
 		/// A type the library generates a tree for, which fulfills the `String` of a library beneath it.
 		case seamFulfilling(String)
+		/// A type the library generates a public mock for, which a mock of the app calls.
+		case publicMock
 		case root
+		/// A type the app generates a mock for.
+		case mocked
 		/// The type of the app that fulfills the library's `String`.
 		case fulfilling(String)
 		/// A type a property names with `fulfilledByType:`.
@@ -841,6 +936,12 @@ struct LibraryAppType {
 			let attribute = isInOneModule ? "@Instantiable" : "@Instantiable(generateDependencyTree: true)"
 			return seamFixtureType(named: name, isSeam: !isInOneModule, isFinalClass: true, declarations: declarations, conformances: ", \(fulfilled)\(sendable)")
 				.replacingOccurrences(of: "\(attribute)\n", with: "@Instantiable(\(isInOneModule ? "" : "generateDependencyTree: true, ")fulfillingAdditionalTypes: [\(fulfilled).self])\n")
+		case .publicMock:
+			return seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: sendable)
+				.replacingOccurrences(of: "@Instantiable\n", with: isInOneModule ? "@Instantiable\n" : "@Instantiable(generateMock: .public)\n")
+		case .mocked:
+			return seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: sendable)
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
 		case .root:
 			return seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: declarations, conformances: sendable)
 		case let .fulfilling(fulfilled):

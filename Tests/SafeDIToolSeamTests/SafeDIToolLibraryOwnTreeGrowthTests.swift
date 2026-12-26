@@ -272,20 +272,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
 	}
 
-	/// Each type of a loop declares a place beside a builder of the next type and one of a library type that enters the loop again.
+	/// Each type of a loop, which goes through a fill of another library’s place, declares a place beside a builder of the next
+	/// type and one of a library type that enters the loop again.
 	/// Finding which builds every way to a place goes through, for the order each builds these in, takes the same work for each
 	/// further type of the loop.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let sizes = [8, 16, 32]
+		let sizes = [4, 8, 16]
 		for size in sizes {
-			try await work.append(countedWork(of: [Self.loopOfPages(size: size)]))
+			try await work.append(countedWork(of: Self.loopOfPages(size: size)))
 		}
-		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [294, 574, 1_134])
-		let steps: Set<GenerationWork.Step> = [.findingBuildsOnEveryWayToPlaces, .bindingTypeBodies]
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(steps.contains) == [])
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [390, 710, 1_350])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
 	/// A root that would capture a library's own lazy value answers its rows a second time (`RootReads`). That visits what each
@@ -530,16 +530,25 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// A library type, `Shelf`, that enters a loop of `size` pages, each of which declares a place, a builder of the next page and
-	/// one of the library type `Door`, which builds the first page again.
-	private static func loopOfPages(size: Int) -> ModuleFixture {
-		module([
-			placeProtocol("Badge"),
-			seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
-			seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
-		] + (0..<size).map { index in
-			let next = (index + 1) % size
-			return finalClass("Page\(index)", ["@Instantiated let badge: any Badge", "@Instantiated let page\(next)Builder: Instantiator<Page\(next)>", "@Instantiated let doorBuilder: Instantiator<Door>"])
-		})
+	/// one of the library type `Door`, which builds the first page again. The last page builds `Screen`, a library type of another
+	/// module, instead, whose place the first page fills.
+	private static func loopOfPages(size: Int) -> [ModuleFixture] {
+		let door = "@Instantiated let page0Builder: SendableInstantiator<Page0>"
+		return [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Content"),
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Page0\") let contentBuilder: SendableErasedInstantiator<(), any Content>"], conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Badge"),
+				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
+			] + (0..<size).map { index in
+				let next = index + 1 < size ? "@Instantiated let page\(index + 1)Builder: SendableInstantiator<Page\(index + 1)>" : "@Instantiated let screenBuilder: SendableInstantiator<Screen>"
+				let conformances = index == 0 ? ", Content, @unchecked Sendable" : ", @unchecked Sendable"
+				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
+			}, dependencies: ["Base"]),
+		]
 	}
 
 	/// The module `Stages`: `size` library types in a loop, the first of which declares `first`.

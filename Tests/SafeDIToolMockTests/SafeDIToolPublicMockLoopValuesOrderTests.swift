@@ -25,8 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Which builder of a public mock’s place carries which sibling. A test that supplies the builder reads its values there, so
-/// a mock keeps the declared order of its properties, also where one of them leads back to the place around a loop. A library
-/// type’s own tree builds that one first (`TypeFactsGraph.carrierEdges`).
+/// a mock keeps the declared order of its properties, also where one of them leads back to the place around a loop, unless the
+/// way goes through a fill of a library’s place (`BuildsOnEveryWayToPlaces`).
 struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 	// MARK: Initialization
 
