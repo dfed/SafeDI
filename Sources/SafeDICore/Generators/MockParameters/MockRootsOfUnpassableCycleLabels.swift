@@ -53,20 +53,19 @@ extension TypeFactsGraph {
 	/// Such a label is one of a group of declarations that close cycles on one another, and what the functions of a group
 	/// receive depends on the declaration its tree enters the group by, not on what is above it. So the functions are
 	/// solved once for each declaration some tree enters a group by, and only in groups the linear check cannot clear
-	/// (`groupsThatMayHoldUnpassableCycleLabels(in:)`): the work grows with those declarations, each times the module's,
-	/// and never with the roots that reach them.
+	/// (`groupsThatMayHoldUnpassableCycleLabels(in:)`): the work grows with those declarations, each times what is beneath
+	/// it, and never with the roots that reach them, so loops apart from one another add up.
 	fileprivate func reachUnpassableCycleLabel(_ roots: [TypeFactsDeclaration]) -> [Bool] {
 		let clear = [Bool](repeating: false, count: roots.count)
 		GenerationWork.record(graph.nodes.count, by: .workingOutMockParameters)
 		guard let cycleFacts else { return clear }
 		let groups = groupsThatMayHoldUnpassableCycleLabels(in: cycleFacts)
-		guard !groups.isEmpty else { return clear }
+		guard !groups.isEmpty, mayPassCycleFunctionParameter(in: cycleFacts) else { return clear }
 		var holdsLabelByEntry = [Int32: Bool]()
 		func holdsLabel(enteredBy entry: Int32) -> Bool {
 			if let holdsLabel = holdsLabelByEntry[entry] {
 				return holdsLabel
 			} else {
-				GenerationWork.record(graph.nodes.count, by: .workingOutMockParameters)
 				let holdsLabel = !cycleFunctionParameters(in: cycleFacts, beneath: entry).unpassableLabels.isEmpty
 				holdsLabelByEntry[entry] = holdsLabel
 				return holdsLabel

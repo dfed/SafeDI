@@ -3585,11 +3585,11 @@ struct TypeFactsGraph: Sendable {
 		return declarationsByValue
 	}
 
-	/// Each node's immediate dominator from `root`, or from its tree's root where it is `nil`, along the edges `followsEdge`
-	/// keeps (Cooper, Harvey and Kennedy's iteration over reverse postorder): a root's is itself, as is that of a node several
-	/// roots reach along ways that share no node, and a node those edges do not reach has -1.
-	static func immediateDominators(of graph: OrderedGraph<some Any>, from root: Int? = nil, followsEdge: (Int) -> Bool) -> [Int] {
-		let roots = root.map { [$0] } ?? graph.rootNodes
+	/// Each node's immediate dominator from its tree's root, along the edges `followsEdge` keeps (Cooper, Harvey and
+	/// Kennedy's iteration over reverse postorder): a root's is itself, as is that of a node several roots reach along ways
+	/// that share no node, and a node those edges do not reach has -1.
+	static func immediateDominators(of graph: OrderedGraph<some Any>, followsEdge: (Int) -> Bool) -> [Int] {
+		let roots = graph.rootNodes
 		let count = graph.nodes.count
 		// Postorder by an explicit stack, each node's edges in order.
 		var postorderNumber = [Int](repeating: -1, count: count)
@@ -3641,7 +3641,7 @@ struct TypeFactsGraph: Sendable {
 		var changed = true
 		while changed {
 			changed = false
-			for node in postorder.reversed() where !(root.map { $0 == node } ?? graph.isRoot(node)) {
+			for node in postorder.reversed() where !graph.isRoot(node) {
 				var newDominator = -1
 				for predecessor in predecessors[node] where dominators[predecessor] >= 0 {
 					newDominator = newDominator < 0 ? predecessor : intersect(predecessor, newDominator)
