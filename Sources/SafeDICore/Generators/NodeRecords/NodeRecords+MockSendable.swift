@@ -35,8 +35,8 @@
 /// takes no places, whose own overrides that closure could not capture, binds the configuration it hands to the same
 /// local before the node's place.
 ///
-/// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is
-/// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's.
+/// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is;
+/// the local is a place of its parent's body, built in place before the node's.
 extension NodeRecords {
 	/// The type of the configuration of a node of `instantiable`'s type.
 	static func mockConfigurationType(of instantiable: Instantiable) -> TypeDescription {

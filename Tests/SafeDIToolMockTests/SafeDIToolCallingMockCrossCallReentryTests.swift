@@ -2226,7 +2226,6 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		let graph = Self.graph(caller: caller, builder: "Instantiator", deferredPlace: false, fillReadsCallersToken: true, token: "LazilyInstantiated<Token>", typeBetweenDeclaresToken: true)
 		let modules = graph.modules(.mock)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		let spelling = Self.appSpelling(of: caller)
 
 		#expect(output.modules["Core"]?.generatedFiles == ["Core.swift": generatedFileHeader + """
 		#if canImport(SafeDI)

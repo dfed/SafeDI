@@ -919,9 +919,8 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	mutating func generate_throwsCaptureError_whenALazyWrapperOneCallOfAVariantAnswersIsReadInsideASendableFunction(shape: LazyWrapperAnsweredApart) async {
 		// `T0` is built through the `SendableErasedInstantiator` `T4` receives, so before the wrapper, where its read only if
 		// available is answered `nil`, and through a second builder declared before the wrapper, where it is answered. One
-		// variant for both calls would capture the wrapper inside the `@Sendable` function that builds `T1`, which no check
-		// of the records sees: the records refuse the world (`onlyIfAvailableAnsweredApart`), and the tree reports the
-		// capture.
+		// variant for both calls would capture the wrapper inside the `@Sendable` function that builds `T1`, and the
+		// capture is reported.
 		await assertThrowsError(diagnostics: { fixtures in shape.expectedDiagnostics(fixtures) }) {
 			try await executeSafeDIToolTest(swiftFileContent: [shape.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

@@ -1953,13 +1953,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	// MARK: Private
 
-	/// `count` copies of `fixture`, each of its types `T2`, `T3`, `T4` and `T8` renamed with the copy's number.
-	private static func copies(_ count: Int, of fixture: String) -> String {
-		(1...count).map { copy in
-			fixture.replacingOccurrences(of: #"\bT([2348])\b"#, with: "T$1x\(copy)", options: .regularExpression)
-		}.joined(separator: "\n\n")
-	}
-
 	/// Every order of `memberLackingOneMateFixture`'s four declarations.
 	private static let declarationOrders: [[Int]] = {
 		func permutations(of elements: [Int]) -> [[Int]] {

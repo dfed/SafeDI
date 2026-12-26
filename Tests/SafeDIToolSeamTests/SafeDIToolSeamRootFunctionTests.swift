@@ -946,7 +946,6 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		let rootPath = try #require(output.modules["App"]).fixtures["Root.swift"]
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature

@@ -18,46 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import Foundation
 import Testing
 @testable import SafeDICore
-@testable import SafeDIToolLibrary
-@testable import SafeDIToolTestSupport
 
-/// The count of fallbacks to the place tree (`TreeFallback`) on the per-root scaling shapes at their smaller points, with
-/// every switch as it ships. Each kind and reason is pinned in `baseline`: a change that builds one more tree fails, and a
-/// change that builds fewer lowers its pin in the same change, so the count only falls. The count expires with the tree:
-/// when a kind's count reaches zero everywhere, its case is removed from `TreeFallback` with the code that reached it.
-struct SafeDIToolTreeFallbackCountTests: ~Copyable {
-	// MARK: Initialization
-
-	init() {
-		filesToDelete = [URL]()
-	}
-
-	deinit {
-		for fileToDelete in filesToDelete {
-			try! FileManager.default.removeItem(at: fileToDelete)
-		}
-	}
-
-	// MARK: Tests
-
+/// What each reason for which a root isn't laid out reads as.
+struct SafeDIToolTreeFallbackTests {
 	@Test
 	func treeFallback_namesEachKindApart_forEveryCase() {
 		let fallbacks: [TreeFallback] = [
 			.seamOwnRootTree(.passedUpPlacesNotReadFromFacts),
 			.seamOwnRootTree(.ownSitesNotReadFromFacts),
 			.mockPublicMockHolesDeclined(.siteNotInFacts),
+			.mockValueMissing(value: "up", type: "Screen"),
+			.nothingWritten(.mock),
 		]
-		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
-			"seam own root tree: passed-up places not read from facts",
-			"seam own root tree: own sites not read from facts",
-			"public mock holes declined: siteNotInFacts",
+		#expect(fallbacks.map(\.description) == [
+			"seam own root tree (passed-up places not read from facts)",
+			"seam own root tree (own sites not read from facts)",
+			"public mock holes declined (siteNotInFacts)",
+			"mock value missing (`up` for `Screen`)",
+			"its generated `mock()` is missing from the generated code",
 		])
 	}
-
-	// MARK: Private
-
-	private var filesToDelete: [URL]
 }

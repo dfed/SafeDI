@@ -1678,7 +1678,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// reaches `Mid`'s shared place beneath its own variant of `A`, where today's tree closes the cycle on that place.
 		// The records write the shared place once, building `Mid`'s own variant: other text, the same values, which the
 		// test does not judge against the tree's text.
-		let output = try await try await executeSafeDIToolTest(
+		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
 				@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1766,7 +1766,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`. The
 		// records build the shared place's own variant there, whose places differ from the tree's, which the test does not
 		// judge: the text is the same.
-		let output = try await try await executeSafeDIToolTest(
+		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
 				@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1849,7 +1849,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// 4923): the tree lays out `model` again for the lazy `theme`, where the records' one shared place calls the
 		// function the root's `secondBuilder` calls. Each `Second` still builds its own `theme` and `model`: other text,
 		// the same values, which the test does not judge against the tree's text.
-		let output = try await try await executeSafeDIToolTest(
+		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
 				@Instantiable(isRoot: true) public final class Root: Instantiable {

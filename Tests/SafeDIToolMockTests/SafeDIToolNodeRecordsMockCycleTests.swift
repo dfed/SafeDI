@@ -569,34 +569,6 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""",
 	]
 
-	private static func screenBuiltAgainDeclaresValueFixture(linkCount: Int) -> [String: String] {
-		var fixture = screenBuiltAgainDeclaresValueFixture
-		fixture["Screen3.swift"] = """
-		@Instantiable
-		public final class Screen3: Instantiable, Sendable {
-		    public init(link0: Link0) {
-		        self.link0 = link0
-		    }
-
-		    @Instantiated let link0: Link0
-		}
-		"""
-		for index in 0..<linkCount {
-			let (label, type) = index + 1 < linkCount ? ("link\(index + 1)", "Link\(index + 1)") : ("screen6", "Screen6")
-			fixture["Link\(index).swift"] = """
-			@Instantiable
-			public final class Link\(index): Instantiable, Sendable {
-			    public init(\(label): \(type)) {
-			        self.\(label) = \(label)
-			    }
-
-			    @Instantiated let \(label): \(type)
-			}
-			"""
-		}
-		return fixture
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_onlyHandsThePlacesOn_whenTypeOnNoCycleIsBuiltBetweenAnEnteredPlaceAndACycleBeneathIt() async throws {

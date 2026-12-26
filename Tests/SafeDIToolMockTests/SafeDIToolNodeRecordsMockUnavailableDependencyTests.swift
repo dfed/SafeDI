@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root whose type instantiates, only if available, a property no declaration fulfills, laid out from
-/// the node records of its world (`NodeRecords+MockUnavailableDependency.swift`). `mock()` takes one override of the
+/// the node records of its world. `mock()` takes one override of the
 /// property, a value, and binds the property from it where production binds it to `nil`.
 struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	// MARK: Initialization

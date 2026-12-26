@@ -1145,8 +1145,8 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		// `F` holds no `log`. `Live` fills its place `api`, below its root, receiving `Root`’s `log: Log`, so the call’s root
 		// level function takes `log: Log`. `Live2` fills its place `api2` and builds `F` again, itself or through `G`’s public
 		// mock, whose place `LiveG` fills by building `F`, so a call inside the fill re-enters that function, while `Live2`
-		// reads `log` only if available, or not at all. The fill takes `log` as the re-entered function does
-		// (`Scope.labelsHandedToReenteredFunctions(by:)`), and each `Live` and `Live2` holds `Root`’s `log`, as inline.
+		// reads `log` only if available, or not at all. The fill takes `log` as the re-entered function does,
+		// and each `Live` and `Live2` holds `Root`’s `log`, as inline.
 		try await expectValuesEqualInline(
 			mock: Self.reenteredFunctionModules(caller: caller, shape: shape),
 			inline: Self.reenteredFunctionInlineModules(shape: shape),
@@ -8538,7 +8538,7 @@ struct ReenteredFunctionReadShape: CustomTestStringConvertible, Sendable {
 	}
 
 	/// Each shape whose fill takes `log` only because the re-entered function takes it, so that it hands the function
-	/// the value it takes (`Scope.labelsHandedToReenteredFunctions(by:)`). Where the caller holds `log` by value and the
+	/// the value it takes. Where the caller holds `log` by value and the
 	/// fill reads none, a fill that does not take it captures the caller’s value, which is what the function takes, so
 	/// those shapes do not depend on it. Where the fill reads no `log` and the caller holds it lazily, the calling mock
 	/// passes both places up (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), so no fill

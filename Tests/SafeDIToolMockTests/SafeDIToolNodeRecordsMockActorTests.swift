@@ -2081,16 +2081,6 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 		}
 
-		var mockRoots: [String] {
-			switch self {
-			case .actorIsRoot: ["Store"]
-			case .actorIsBeneathRoot: ["Root", "Store"]
-			case .ringOfThree: ["Alpha", "Bravo", "Charlie"]
-			case .besideCycleBeneathNoActor: ["Root"]
-			case .actorInRingOfInstantiators: ["Screen"]
-			}
-		}
-
 		/// Each mock as it is, a second lap of the cycle, and a lap of a mock whose override builds the value the actor is
 		/// sent.
 		var probes: [DifferentialValueProbe] {

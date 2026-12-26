@@ -286,8 +286,7 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 		)
 	}
 
-	/// A type reads a value only if available and is reached on one route that provides it and on one that does not. Refused
-	/// before as `onlyIfAvailableAnsweredApart`.
+	/// A type reads a value only if available and is reached on one route that provides it and on one that does not.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenOptionalReadIsAnsweredOnOneRouteOnly(order: MockLibraryTypesApplication.PropertyOrder) async throws {

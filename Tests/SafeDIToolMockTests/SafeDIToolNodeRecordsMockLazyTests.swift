@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root that builds `LazilyInstantiated` wrappers, laid out from the node records of its world
-/// (production's `lazy` joined to the record the node's override decorates, `NodeRecords+MockDecoration.swift`): each
+/// (production's `lazy` joined to the record the node's override decorates): each
 /// wrapper is made of its builder function, which tries the node's override before it calls the initializer, and a type
 /// that receives a wrapper's instance by value reads `instance` of the nearest wrapper of its label, with the values the
 /// mock's walk builds, with an override at every place.

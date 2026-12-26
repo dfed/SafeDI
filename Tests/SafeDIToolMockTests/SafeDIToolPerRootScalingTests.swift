@@ -213,7 +213,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		var outputs = [[String: [String: String]]]()
 		for rotation in 0..<6 {
 			let modules = Self.publicMockCallingOmittingMocks(callCount: 20, rotation: rotation)
-			let generated = try await generatedFilesAndTreeSkips(of: modules)
+			let generated = try await generatedFiles(of: modules)
 			// `Core`'s own file lists its files' mocks in the order the files are read; what `Mid` and `App` generate is the same.
 			outputs.append(generated.filter { $0.key != "Core" })
 		}
@@ -240,13 +240,11 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		case seam
 		/// A production root only.
 		case productionRoot
-		/// Only for a test's oracle or report: generation counts none.
-		case testOracle
 	}
 
 	/// What the gate asserts of a step's counts at the four points.
 	private enum Assertion {
-		/// Zero in a shape without seams or production roots, and in every run of generation for a test's oracle.
+		/// Zero in a shape without seams or production roots.
 		case zeroWithoutSeams
 		/// The interaction is zero.
 		case noInteraction
@@ -508,27 +506,20 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		return verdict
 	}
 
-	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
-	/// Every module's generated files, and the outcome of each mock root of each module that the mock worlds' pre-pass
-	/// reported, with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
-	/// else built as a tree, under the switches `work(of:)` sets.
-	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture]) async throws -> [String: [String: String]] {
+	/// Every module's generated files.
+	private mutating func generatedFiles(of modules: [ModuleFixture]) async throws -> [String: [String: String]] {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		var generatedFiles = [String: [String: String]]()
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: modules,
 			integration: .moduleInfo,
 			compileVerification: .skipped,
 			filesToDelete: &filesMade,
 		)
-		for (name, module) in output.modules {
-			generatedFiles[name] = module.generatedFiles
-		}
-		var treeSkips = [String: [String]]()
-		return generatedFiles
+		return output.modules.mapValues(\.generatedFiles)
 	}
 
+	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
 		let workTotals = GenerationWorkTotals()

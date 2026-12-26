@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A hole's place made from a seam's world (`NodeRecords+SeamHole.swift`), with no tree of places: each test pins the seam's
+/// A hole's place made from a seam's world, with no tree of places: each test pins the seam's
 /// whole generated file, or shows a seam world node records still refuse.
 struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 	// MARK: Initialization

@@ -2807,6 +2807,71 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_listsWhatCallFillsOnceForTheModule_whenRootsMakeOneCall() async throws {
+		// Each root calls `Screen`'s public mock and fills its builders of `Service` and `Logger`. The families the call fills,
+		// and the builders `mock()` takes for them, are made for the call, never for a root.
+		var work = [[Int]]()
+		for rootCount in [2, 20] {
+			let roots = (0..<rootCount).map { root in
+				"""
+
+
+				@Instantiable(generateMock: true)
+				public final class Root\(root): Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+
+				    @Instantiated let screen: Screen
+				}
+				"""
+			}.joined()
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: [
+					ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+					import SafeDI
+
+					public protocol Service {}
+
+					public protocol Logger {}
+
+					@Instantiable(generateMock: .public)
+					public final class Screen: Instantiable {
+					    init(service: any Service, logger: any Logger) {
+					        self.service = service
+					        self.logger = logger
+					    }
+
+					    @Instantiated let service: any Service
+					    @Instantiated let logger: any Logger
+					}
+					"""]),
+					ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+					import Feed
+					import SafeDI
+
+					@Instantiable(fulfillingAdditionalTypes: [Service.self])
+					public final class DefaultService: Service, Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+					public final class DefaultLogger: Logger, Instantiable {
+					    public init() {}
+					}
+					""" + roots], dependencies: ["Feed"]),
+				], integration: .moduleInfo, compileVerification: rootCount == 2 ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append([GenerationWork.Step.listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies].map { step in
+				workTotals.recorded.filter { $0.step == step }.reduce(0) { $0 + $1.elementCount }
+			})
+		}
+		#expect(work == [[2, 4], [2, 4]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_countsOnlyMocksOwnFunctionsPerRootAndLink_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
 		// Each of `roots` mock roots calls `Screen`'s public mock, whose hole `DefaultService` fills with a chain of `links`
 		// links, and holds a `SendableInstantiator`. Each mock writes functions of its own for the fill's tree,

@@ -1902,6 +1902,62 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Clients"]),
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
+
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(Clients)
+		import Clients
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi() })
+		        }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_DCF4F9A2F0C62A81.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
 	}
 
 	@Test

@@ -44,9 +44,23 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 
 	@Test(arguments: SeamPlaceBuilderCell.laidOut)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenSeamsOwnMockBindsPlacesFromBuilder(cell: SeamPlaceBuilderCell) async throws {
+	mutating func mock_buildsReleasedValues_whenSeamsOwnMockBindsPlacesFromBuilder(cell: SeamPlaceBuilderCell) async throws {
 		let modules = cell.modules
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		if let expectedMock = cell.mock {
+			let mock = try Self.mock(of: #require(output.modules["Feature"]?.generatedFiles["Feature.swift"]))
+			#expect(mock == expectedMock, "Unexpected mock \(mock)")
+		}
+		try await RecordedMockValues.expect(
+			// The values of the code SafeDI 2.4.6 generates.
+			.text(cell.values),
+			of: DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe("plainProbe()"),
+				DifferentialValueProbe(name: "overridden root", expression: "overriddenProbe()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private
@@ -61,7 +75,7 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 	}
 }
 
-/// A seam `Service` that generates its own mock and holds places of `UserService`, with what its laid out mock is.
+/// A seam `Service` that generates its own mock and holds places of `UserService`, with the values its mock builds.
 struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	/// What the cell tests.
 	let testDescription: String
@@ -74,10 +88,10 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	var plainCall: String?
 	/// What each probe returns beside the `Service` it builds, named `service`.
 	var reads = [String]()
-	/// The markers the overridden probe's values hold.
-	var markers = [String]()
-	/// `mock()` as it is laid out, where its text is not the walk's.
-	var mockDifferingFromWalks: String?
+	/// What both probes read, in which each builder and override marks the value it set.
+	let values: String
+	/// The text of `mock()`, where the cell names it.
+	var mock: String?
 
 	/// Module `Feature`, which declares the cell's `Service` and the types it builds.
 	var modules: [ModuleFixture] {
@@ -123,20 +137,82 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			testDescription: "two siblings instantiate the place under one label beside the mocked type's own place",
 			serviceDeclarations: ["@Instantiated public let userService: any UserService", "@Instantiated public let settings: Settings", "@Instantiated public let account: Account"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }, account: { marked(Account(service: $0), \"account\") }))",
-			markers: ["place", "settings", "account"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LiveUserService
+			      marker: String "built"
+			    settings: <3> Settings
+			      service: <4> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			    account: <5> Account
+			      service: <6> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LiveUserService
+			      marker: String "place"
+			    settings: <3> Settings
+			      service: <4> LiveUserService
+			        marker: String "place"
+			      marker: String "settings"
+			    account: <5> Account
+			      service: <6> LiveUserService
+			        marker: String "place"
+			      marker: String "account"
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "a node receives the mocked type's own place",
 			serviceDeclarations: ["@Instantiated public let userService: any UserService", "@Instantiated public let reader: Reader"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(reader: { marked(Reader(userService: $0), \"reader\") }))",
-			markers: ["place", "reader"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LiveUserService
+			      marker: String "built"
+			    reader: <3> Reader
+			      userService: <2> LiveUserService (seen)
+			      marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LiveUserService
+			      marker: String "place"
+			    reader: <3> Reader
+			      userService: <2> LiveUserService (seen)
+			      marker: String "reader"
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the mocked type holds its only place lazily",
 			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") })",
 			reads: ["service.userService.instance"],
-			markers: ["place"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LazilyInstantiated<UserService> (already instantiated, instance read last)
+			  1: <3> LiveUserService
+			    marker: String "built"
+			<2>.instance: <3> LiveUserService (seen)
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LazilyInstantiated<UserService> (already instantiated, instance read last)
+			  1: <3> LiveUserService
+			    marker: String "place"
+			<2>.instance: <3> LiveUserService (seen)
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the mocked type holds a place in an instantiator beside a node",
@@ -144,28 +220,146 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			overriddenCall: "Service.mock(gadgetBuilder: { _ in marked(Gadget(), \"gadget\") }, userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }))",
 			plainCall: "Service.mock(gadgetBuilder: { _ in Gadget() }, userServiceBuilder: { LiveUserService() })",
 			reads: ["service.gadgetBuilder.instantiate()"],
-			markers: ["gadget", "place", "settings"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    gadgetBuilder: Instantiator<Gadget>
+			      instantiate(): <2> Gadget
+			        marker: String "built"
+			      instantiate() again: <3> Gadget
+			        marker: String "built"
+			    settings: <4> Settings
+			      service: <5> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			  1: <6> Gadget
+			    marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    gadgetBuilder: Instantiator<Gadget>
+			      instantiate(): <2> Gadget
+			        marker: String "gadget"
+			      instantiate() again: <3> Gadget
+			        marker: String "gadget"
+			    settings: <4> Settings
+			      service: <5> LiveUserService
+			        marker: String "place"
+			      marker: String "settings"
+			  1: <6> Gadget
+			    marker: String "gadget"
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the mocked type holds a place lazily beside a node",
 			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let settings: Settings"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }))",
 			reads: ["service.userService.instance"],
-			markers: ["place", "settings"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LazilyInstantiated<UserService> (already instantiated, instance read last)
+			    settings: <3> Settings
+			      service: <4> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			  1: <5> LiveUserService
+			    marker: String "built"
+			<2>.instance: <5> LiveUserService (seen)
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LazilyInstantiated<UserService> (already instantiated, instance read last)
+			    settings: <3> Settings
+			      service: <4> LiveUserService
+			        marker: String "place"
+			      marker: String "settings"
+			  1: <5> LiveUserService
+			    marker: String "place"
+			<2>.instance: <5> LiveUserService (seen)
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "a node receives by value the place the mocked type holds lazily",
 			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let reader: Reader"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(reader: { marked(Reader(userService: $0), \"reader\") }))",
 			reads: ["service.userService.instance"],
-			markers: ["place", "reader"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LazilyInstantiated<UserService> (already instantiated, instance read last)
+			    reader: <3> Reader
+			      userService: <4> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			  1: <4> LiveUserService (seen)
+			<2>.instance: <4> LiveUserService (seen)
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    userService: <2> LazilyInstantiated<UserService> (already instantiated, instance read last)
+			    reader: <3> Reader
+			      userService: <4> LiveUserService
+			        marker: String "place"
+			      marker: String "reader"
+			  1: <4> LiveUserService (seen)
+			<2>.instance: <4> LiveUserService (seen)
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the place is beneath an instantiator",
 			serviceDeclarations: ["@Instantiated public let profileBuilder: Instantiator<Profile>"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(profileBuilder: { marked(Profile(userService: $0), \"profile\") }))",
 			reads: ["service.profileBuilder.instantiate()", "service.profileBuilder.instantiate()"],
-			markers: ["place", "profile"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    profileBuilder: Instantiator<Profile>
+			      instantiate(): <2> Profile
+			        userService: <3> LiveUserService
+			          marker: String "built"
+			        marker: String "built"
+			      instantiate() again: <4> Profile
+			        userService: <5> LiveUserService
+			          marker: String "built"
+			        marker: String "built"
+			  1: <6> Profile
+			    userService: <7> LiveUserService
+			      marker: String "built"
+			    marker: String "built"
+			  2: <8> Profile
+			    userService: <9> LiveUserService
+			      marker: String "built"
+			    marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    profileBuilder: Instantiator<Profile>
+			      instantiate(): <2> Profile
+			        userService: <3> LiveUserService
+			          marker: String "place"
+			        marker: String "profile"
+			      instantiate() again: <4> Profile
+			        userService: <5> LiveUserService
+			          marker: String "place"
+			        marker: String "profile"
+			  1: <6> Profile
+			    userService: <7> LiveUserService
+			      marker: String "place"
+			    marker: String "profile"
+			  2: <8> Profile
+			    userService: <9> LiveUserService
+			      marker: String "place"
+			    marker: String "profile"
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the place is beneath a `@Sendable` instantiator",
@@ -173,28 +367,132 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			overriddenCall: "Service.mock(userServiceSendableBuilder: { marked(LiveUserService(), \"place\") })",
 			plainCall: "Service.mock(userServiceSendableBuilder: { LiveUserService() })",
 			reads: ["service.profileBuilder.instantiate().userService"],
-			markers: ["place"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    profileBuilder: SendableInstantiator<SendableProfile>
+			      instantiate(): <2> SendableProfile
+			        userService: <3> LiveUserService
+			          marker: String "built"
+			      instantiate() again: <4> SendableProfile
+			        userService: <5> LiveUserService
+			          marker: String "built"
+			  1: <6> LiveUserService
+			    marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    profileBuilder: SendableInstantiator<SendableProfile>
+			      instantiate(): <2> SendableProfile
+			        userService: <3> LiveUserService
+			          marker: String "place"
+			      instantiate() again: <4> SendableProfile
+			        userService: <5> LiveUserService
+			          marker: String "place"
+			  1: <6> LiveUserService
+			    marker: String "place"
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the place is beside a `@Sendable` instantiator",
 			serviceDeclarations: ["@Instantiated public let profile: Profile", "@Instantiated public let workerBuilder: SendableInstantiator<SendableWorker>"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(profile: { marked(Profile(userService: $0), \"profile\") }))",
 			reads: ["service.workerBuilder.instantiate()"],
-			markers: ["place", "profile"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    profile: <2> Profile
+			      userService: <3> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			    workerBuilder: SendableInstantiator<SendableWorker>
+			      instantiate(): <4> SendableWorker
+			      instantiate() again: <5> SendableWorker
+			  1: <6> SendableWorker
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    profile: <2> Profile
+			      userService: <3> LiveUserService
+			        marker: String "place"
+			      marker: String "profile"
+			    workerBuilder: SendableInstantiator<SendableWorker>
+			      instantiate(): <4> SendableWorker
+			      instantiate() again: <5> SendableWorker
+			  1: <6> SendableWorker
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "two types instantiate places of two hole types under one label",
 			serviceDeclarations: ["@Instantiated public let settings: Settings", "@Instantiated public let ledger: Ledger"],
 			overriddenCall: "Service.mock(otherServiceBuilder: { marked(LiveOtherService(), \"other\") }, userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(settings: { marked(Settings(service: $0), \"settings\") }, ledger: { marked(Ledger(service: $0), \"ledger\") }))",
-			markers: ["other", "place", "settings", "ledger"],
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    settings: <2> Settings
+			      service: <3> LiveUserService
+			        marker: String "built"
+			      marker: String "built"
+			    ledger: <4> Ledger
+			      service: <5> LiveOtherService
+			        marker: String "built"
+			      marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    settings: <2> Settings
+			      service: <3> LiveUserService
+			        marker: String "place"
+			      marker: String "settings"
+			    ledger: <4> Ledger
+			      service: <5> LiveOtherService
+			        marker: String "other"
+			      marker: String "ledger"
+
+			""",
 		),
 		SeamPlaceBuilderCell(
 			testDescription: "the type that instantiates the place declares a property labeled like the builder",
 			serviceDeclarations: ["@Instantiated public let badge: Badge"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(badge: .init(userServiceBuilder: { marked(Analytics(), \"analytics\") }, { marked(Badge(userService: $0, userServiceBuilder: $1), \"badge\") })))",
 			reads: ["service.badge.userServiceBuilder.instantiate()"],
-			markers: ["place", "analytics", "badge"],
-			mockDifferingFromWalks: """
+			values: """
+			probe plainProbe()
+			Array<Any>
+			  0: <1> Service
+			    badge: <2> Badge
+			      userService: <3> LiveUserService
+			        marker: String "built"
+			      userServiceBuilder: Instantiator<Analytics>
+			        instantiate(): <4> Analytics
+			          marker: String "built"
+			        instantiate() again: <5> Analytics
+			          marker: String "built"
+			      marker: String "built"
+			  1: <6> Analytics
+			    marker: String "built"
+			probe overridden root
+			Array<Any>
+			  0: <1> Service
+			    badge: <2> Badge
+			      userService: <3> LiveUserService
+			        marker: String "place"
+			      userServiceBuilder: Instantiator<Analytics>
+			        instantiate(): <4> Analytics
+			          marker: String "analytics"
+			        instantiate() again: <5> Analytics
+			          marker: String "analytics"
+			      marker: String "badge"
+			  1: <6> Analytics
+			    marker: String "analytics"
+
+			""",
+			mock: """
 			    static func mock(
 			        userServiceBuilder: @escaping () -> any UserService,
 			        safeDIOverrides: SafeDIOverrides = .init()

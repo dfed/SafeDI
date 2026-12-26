@@ -18,12 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// A place where generation still builds the place tree, and why: one case per kind of fallback, each carrying its typed
-/// reason, so that a reason with no case does not compile.
+/// Why a root is refused rather than laid out (`CodeGenerationError.notLaidOut`): one case per kind, each carrying its
+/// typed reason, so that a reason with no case does not compile.
 enum TreeFallback: Hashable, Sendable {
-	/// A seam's own root built as a tree, and why.
+	/// A seam's own root, and why.
 	case seamOwnRootTree(SeamOwnRootTreeReason)
-	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
+	/// A public mock whose facts do not read the builders of its own hole sites, and why
 	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`).
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
 	/// A mock whose code needs a value that neither `mock()`'s parameters nor its overrides hold: the value, and the type
@@ -32,7 +32,7 @@ enum TreeFallback: Hashable, Sendable {
 	/// A declaration that asks for generated code and gets none (`validateEveryDeclarationIsWritten(mocks:written:)`).
 	case nothingWritten(DependencyTreeGenerator.ExpectedOutput.Kind)
 
-	/// The kind of fallback, which a baseline counts by.
+	/// The kind, as the error says it.
 	var kind: String {
 		switch self {
 		case .seamOwnRootTree:
@@ -51,7 +51,7 @@ enum TreeFallback: Hashable, Sendable {
 		reason.isEmpty ? kind : "\(kind) (\(reason))"
 	}
 
-	/// The reason within the kind, which a baseline counts by.
+	/// The reason within the kind, as the error says it.
 	var reason: String {
 		switch self {
 		case let .seamOwnRootTree(reason):
@@ -66,12 +66,12 @@ enum TreeFallback: Hashable, Sendable {
 	}
 }
 
-/// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass.
+/// Why a seam's own root is refused (`TreeFallback.seamOwnRootTree`).
 enum SeamOwnRootTreeReason: Hashable, Sendable, CustomStringConvertible {
-	/// Its signature's pass built it after the facts of its tree gave no hole of one of its own sites
+	/// The facts of its tree gave its signature no hole of one of its own sites
 	/// (`DependencyTreeGenerator.ownHolesFromFacts`).
 	case ownSitesNotReadFromFacts
-	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
+	/// The facts of its tree gave its signature no route to a call that passes places up
 	/// (`SeamSiteWalk.callsPassingUpPlaces`).
 	case passedUpPlacesNotReadFromFacts
 

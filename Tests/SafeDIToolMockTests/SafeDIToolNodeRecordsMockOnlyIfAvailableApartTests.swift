@@ -26,8 +26,8 @@ import Testing
 
 /// An internal mock root one of whose variants is called where the calls answer a receive only if available apart: a
 /// required receive, the mocked type’s own or one on a cycle, pins the label at some calls,
-/// and the variant reads the mock root’s override, named apart in its own form or its optional
-/// (`NodeRecords+MockNamesApart.swift`), at the others; or a rename only if available reads a label its calls answer
+/// and the variant reads the mock root’s override, named apart in its own form or its optional, at the
+/// others; or a rename only if available reads a label its calls answer
 /// apart. Each shape is laid out from its world’s node records, and its
 /// values equal those the mock’s walk builds, which writes what 2.4.5 writes.
 struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {

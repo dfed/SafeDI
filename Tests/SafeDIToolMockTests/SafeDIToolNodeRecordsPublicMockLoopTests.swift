@@ -144,27 +144,6 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 	}
 
-	/// The markers of the overrides the walk reads. The public mock reads a member's override only where it builds the
-	/// member, which it does not where the member is passed; at a level, the public mock's own overrides of the members
-	/// build only the fallback of a member that is passed, so a level with a member passed reads none of them.
-	private static func markersRead(place: LoopPlace, passed: PassedMembers) -> [String] {
-		let root = ["root.aBuilder", "root.aBuilder.leaf", "root.bBuilder"]
-		switch (place, passed) {
-		case (.root, .none):
-			return ["screen.aBuilder", "screen.aBuilder.leaf", "screen.bBuilder", "screen.leaf"]
-		case (.root, .some):
-			return root + ["screen.bBuilder", "screen.leaf"]
-		case (.root, .every):
-			return root + ["screen.leaf"]
-		case (.level, .none):
-			return ["holder.aBuilder", "holder.aBuilder.leaf", "holder.bBuilder", "holder.leaf"]
-		case (.level, .some):
-			return root + ["holder.bBuilder", "holder.leaf"]
-		case (.level, .every):
-			return root + ["holder.leaf"]
-		}
-	}
-
 	/// `Root.mock` with `overrides` set.
 	private static func mockCall(overriding overrides: [Override]) -> String {
 		func arguments(_ level: Override.Level) -> [String] {

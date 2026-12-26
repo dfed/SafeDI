@@ -1881,7 +1881,7 @@ extension DependencyTreeGenerator {
 				}
 			} else if case let reenteringPlaceFields = hole.reenteringPlaceFields.filter({ provides($0.carried.field, property) }), !reenteringPlaceFields.isEmpty {
 				// The same for a field of a place whose fill builds that seam again, which the visible build reports where the fill
-				// reads the label from the caller's scope (`checkReadFromCallersScope`): tested after the declarations on the path,
+				// reads the label from the caller's scope: tested after the declarations on the path,
 				// as the visible build tests those first, and before the field branch, since a field bound above the seam call does
 				// not lift it either. One finding per fill of a place built again.
 				var groups = [(first: SeamSignature.Hole.ReenteringPlaceField, carried: [SeamSignature.Hole.FieldOfReenteringPlace])]()

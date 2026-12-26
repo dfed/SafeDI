@@ -4266,60 +4266,57 @@ struct SafeDIToolQueryTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesMockRootFromWorld_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionReadsNoName() async throws {
-		var output: QueryTestOutput?
-		let reads = try await Self.treeReads {
-			output = try await executeSafeDIToolQuery(
-				typeName: "Root",
-				modules: [
-					QueryTestModule("CycleModule", [
-						"""
-						@Instantiable
-						public final class Root: Instantiable {
-						    public init(aBuilder: Instantiator<A>) {
-						        self.aBuilder = aBuilder
-						    }
-						    @Instantiated let aBuilder: Instantiator<A>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class A: Instantiable {
-						    public init(bBuilder: SendableInstantiator<B>) {
-						        self.bBuilder = bBuilder
-						    }
-						    @Instantiated let bBuilder: SendableInstantiator<B>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class B: Instantiable {
-						    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
-						        self.aBuilder = aBuilder
-						        self.cBuilder = cBuilder
-						    }
-						    @Instantiated let aBuilder: Instantiator<A>
-						    @Instantiated let cBuilder: Instantiator<C>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class C: Instantiable {
-						    public init(bBuilder: Instantiator<B>) {
-						        self.bBuilder = bBuilder
-						    }
-						    @Instantiated let bBuilder: Instantiator<B>
-						}
-						""",
-					]),
-				],
-				filesToDelete: &filesToDelete,
-			)
-		}
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Root",
+			modules: [
+				QueryTestModule("CycleModule", [
+					"""
+					@Instantiable
+					public final class Root: Instantiable {
+					    public init(aBuilder: Instantiator<A>) {
+					        self.aBuilder = aBuilder
+					    }
+					    @Instantiated let aBuilder: Instantiator<A>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class A: Instantiable {
+					    public init(bBuilder: SendableInstantiator<B>) {
+					        self.bBuilder = bBuilder
+					    }
+					    @Instantiated let bBuilder: SendableInstantiator<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class B: Instantiable {
+					    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
+					        self.aBuilder = aBuilder
+					        self.cBuilder = cBuilder
+					    }
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let cBuilder: Instantiator<C>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class C: Instantiable {
+					    public init(bBuilder: Instantiator<B>) {
+					        self.bBuilder = bBuilder
+					    }
+					    @Instantiated let bBuilder: Instantiator<B>
+					}
+					""",
+				]),
+			],
+			filesToDelete: &filesToDelete,
+		)
 
 		// `Root` builds `A`, on the cycle through `B`'s `SendableInstantiator` whose component also holds `B`'s cycle through
 		// `C`, outside every `@Sendable` function, but nothing on or beneath that component reads whether it is built inside
 		// one, so the world names the root.
-		#expect(output?.formatted == """
+		#expect(output.formatted == """
 		`Root` is built from declarations in 1 module:
 
 		CycleModule
@@ -4347,7 +4344,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		Defaulted parameters of `Root.mock()` that no @Instantiable declaration removes:
 		  (none)
-		""", "Unexpected output \(output?.formatted ?? "")")
+		""", "Unexpected output \(output.formatted)")
 	}
 
 	@Test
@@ -4679,12 +4676,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Each fallback to a tree (`TreeFallback`) `body` records, as `<root>: <kind>`, and the count of each list of nodes
-	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded, the
-	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
+	/// The count of each list of nodes `body` reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`),
+	/// in the order recorded, the record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private static func treeReads(_ body: () async throws -> Void) async throws -> (builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let workLog = GenerationWorkLog(of: [.readingMockRootBuiltNodes])
 		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
 		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
@@ -4695,8 +4690,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}) {
 			try await body()
 		}
-		fallbackContinuation.finish()
-		var fallbacks = [String]()
 		return (workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
 	}
 

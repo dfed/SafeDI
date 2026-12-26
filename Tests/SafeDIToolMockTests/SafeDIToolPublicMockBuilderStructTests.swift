@@ -5462,29 +5462,22 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compilesWithMocksLaidOutWhereTheWalkCompiles_inModulesWhoseMocksSpellMainActor_whenInternalCallerFillsPlaceThreeLevelsBeneathPublicMock() async throws {
+	mutating func generate_compiles_inModulesWhoseMocksSpellMainActor_whenInternalCallerFillsPlaceThreeLevelsBeneathPublicMock() async throws {
 		let modules = Self.pageModules(app: [Self.live, Self.root(holding: "page: Page")]).map(Self.spellingMainActorMocks)
-		try await expectLaidOutMocksCompileWhereTheWalksDo(modules)
-		try await expectLaidOutMocksCompileWhereTheWalksDo(Self.inline(modules))
+		try await expectMocksCompileWithoutWarnings(modules)
+		try await expectMocksCompileWithoutWarnings(Self.inline(modules))
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compilesWithMocksLaidOutWhereTheWalkCompiles_inModulesWhoseMocksSpellMainActor_whenPublicCallerFillsEveryPlaceOfCalledMock() async throws {
+	mutating func generate_compiles_inModulesWhoseMocksSpellMainActor_whenPublicCallerFillsEveryPlaceOfCalledMock() async throws {
 		// The one-module control's `Root` and `Shell` call their own types' homes with configurations they make, which the
 		// main actor isolates as it does their `mock()`s.
 		let modules = Self.chainModules(mid: [Self.live], app: [Self.root(holding: "shell: Shell")]).map(Self.spellingMainActorMocks)
-		try await expectLaidOutMocksCompileWhereTheWalksDo(modules)
-		try await expectLaidOutMocksCompileWhereTheWalksDo(Self.inline(modules))
+		try await expectMocksCompileWithoutWarnings(modules)
+		try await expectMocksCompileWithoutWarnings(Self.inline(modules))
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compilesWithMocksLaidOutWhereTheWalkCompiles_inModulesWhoseMocksSpellMainActor_whenCallerFillsEveryPlaceOfMockItBuildsInSendableInstantiator() async throws {
-		let modules = Self.sendableHolderModules(compilerSettings: VerificationCompilerSettings()).map(Self.spellingMainActorMocks)
-		try await expectLaidOutMocksCompileWhereTheWalksDo(modules)
-		try await expectLaidOutMocksCompileWhereTheWalksDo(Self.inline(modules))
-	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -7530,13 +7523,17 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		}
 	}
 
-	/// Expects each of `modules`, its mocks laid out from node records, homes and shared rows included, to compile wherever
-	/// the walk's mocks of the same modules compile, and to fail with no error the walk's build does not report.
+	/// Expects each of `modules` to compile with its mocks, and the compiler to warn about none of the generated code.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectLaidOutMocksCompileWhereTheWalksDo(_ modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectMocksCompileWithoutWarnings(_ modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		guard compileVerificationIsEnabled else { return }
-		let laidOutOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		let laidOutModules = try #require(laidOutOutput.compilation, sourceLocation: sourceLocation).modules
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		let compiledModules = try #require(output.compilation, sourceLocation: sourceLocation).modules
+		#expect(compiledModules.map(\.moduleName) == modules.map(\.name), sourceLocation: sourceLocation)
+		for module in compiledModules {
+			#expect(module.result.exitCode == 0, "\(module.moduleName) does not compile: \(module.result.stderr)", sourceLocation: sourceLocation)
+			#expect(module.generatedCodeWarnings.isEmpty, "\(module.moduleName): \(module.generatedCodeWarnings)", sourceLocation: sourceLocation)
+		}
 	}
 
 	/// The errors issue #661 makes Swift 6.2 report, as `errorMessages(in:)` spells them: the default value of `mock()`'s

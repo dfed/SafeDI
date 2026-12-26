@@ -46,7 +46,7 @@
 ///   `Child` receives `badge` and `screenBuilder` from above in about a quarter of the graphs each
 ///   (`childReceivesBadge`, `childReceivesScreenBuilder`) and builds its own in the rest. `Row` receiving
 ///   `screenBuilder` is argued: `Row` then builds no `Screen`, so no loop member builds the loop's `Screen` again in
-///   its own body, the call `buildingSite(of:memberSet:)` places; that is not the fix's shape. `Screen`, `Panel` or
+///   its own body; that is not the fix's shape. `Screen`, `Panel` or
 ///   `Child` building its own copy of a loop builder or of `badge` it now receives is argued: a second member that
 ///   builds the loop again is drawn (`Child` builds its own `screenBuilder` and `badge` in most graphs, beside `Row`),
 ///   and which member does it changes the names in the loop, which the fix does not read, not the shape of the calls it
@@ -59,7 +59,7 @@
 ///   holders, and a run of `Row` holding `panelBuilder` erased where the top holds it plain is refused on the line and
 ///   by 2.4.5 alike ("Give `panelBuilder: ErasedInstantiator<(), Panel>` on `Row` a different label"). A receiver that
 ///   takes the instance (`panel: Panel`) where every holder keeps a builder is refused as an unfulfilled `@Received` on
-///   the line and by 2.4.5 alike. `badge` held in a builder or lazy wrapper is argued: `buildingSite(of:memberSet:)`
+///   the line and by 2.4.5 alike. `badge` held in a builder or lazy wrapper is argued: the fix
 ///   places only the calls between the loop's members, and `badge` is a value they read, not a member. `Child` holding
 ///   `screen: Screen` by value, closed through `Screen`'s builder of `Child`, is argued from a run: on the line it
 ///   generates the values 2.4.5 does, in both modes of the value kit. The top holding `screen` or `panel` by value is
@@ -118,14 +118,12 @@
 /// - Two laps of the loop in a probe: argued. The probes go one lap deep (`lapLimit: 1`), which reaches the `Screen`
 ///   that `Row` builds and its reads, the reads the fix changes; a second lap goes round the same members through the
 ///   same statements of the same bodies, so it reaches no building site the first lap does not.
-/// - Outside a cycle: argued. The fix runs only for a component of more than one member, a loop
-///   (`TypeKeyBody+Placement.swift`, the `members.count > 1` branch that calls
-///   `nestingAsThePathKeyDoes(_:memberSet:)`), so a read with no loop around it never reaches it.
+/// - Outside a cycle: argued. The fix runs only for a component of more than one member, a loop,
+///   so a read with no loop around it never reaches it.
 /// - A mate's `_received` function whose class has more than one member, or whose call is not its last statement, or
 ///   whose statement is outside the component, a component with several entries, and a closing call whose target the
-///   nesting would declare in a body that does not enclose it: argued. `buildingSite(of:memberSet:)` returns `nil` for
-///   the first three, and `nestingAsThePathKeyDoes(_:memberSet:)` returns `nil` for the last two, so the component is
-///   placed as the line placed it before the fix; a graph that reaches them is judged against 2.4.5 like any other. The
+///   nesting would declare in a body that does not enclose it: argued. The fix leaves each of them alone, so the
+///   component is placed as the line placed it before the fix; a graph that reaches them is judged against 2.4.5 like any other. The
 ///   placement's other branches (a loop whose members one body's statements each build once, a component not nested,
 ///   the path key's declaration turned off) run before the fix's code and do not call it, so they are judged as any
 ///   graph is, with no new cell.

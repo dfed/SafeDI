@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root whose types declare renames (`@Received(fulfilledByDependencyNamed:ofType:)`), laid out from
-/// the node records of its world (`NodeRecords+MockRename.swift`): each rename is bound where its type is built, from
+/// the node records of its world: each rename is bound where its type is built, from
 /// the nearest declaration of its fulfilling label, or to `nil` where a rename only if available finds none, as the
 /// mock's walk binds it, with the values the walk builds, with an override at every place.
 struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {

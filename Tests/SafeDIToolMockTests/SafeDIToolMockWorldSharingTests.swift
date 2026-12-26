@@ -503,40 +503,6 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The work each of `steps` counts generating the mocks of `swiftFileContent` with mock roots laid out from their
-	/// records and sharing on.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func work(of steps: Set<GenerationWork.Step>, swiftFileContent: [String]) async throws -> [GenerationWork.Step: Int] {
-		let workTotals = GenerationWorkTotals()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-		}
-		var work = [GenerationWork.Step: Int]()
-		for counted in workTotals.recorded where steps.contains(counted.step) {
-			work[counted.step, default: 0] += counted.elementCount
-		}
-		return work
-	}
-
-	/// The work `step` counts generating the mocks of `swiftFileContent` with mock roots laid out from their records and
-	/// sharing on.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func work(by step: GenerationWork.Step, swiftFileContent: [String]) async throws -> Int {
-		let workTotals = GenerationWorkTotals()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-		}
-		var elementCount = 0
-		for counted in workTotals.recorded where counted.step == step {
-			elementCount += counted.elementCount
-		}
-		return elementCount
-	}
-
 	/// Two mock roots that build `shell: Shell`, which builds the shared frontier `panel: Panel`, which builds `card: Card`,
 	/// which instantiates only if available `ticket: Ticket?`, which nothing fulfills. `BetaScreen` forwards a
 	/// `ticket: String`, so its mock names the override of `ticket` apart, where `AlphaScreen`'s binds it under its label.
@@ -597,42 +563,4 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		public struct Ticket {}
 		""",
 	]
-
-	private static func chainOfSharedLinks(k: Int) -> [String] {
-		var fixture = (0..<k).map { root in
-			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
-				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
-		}
-		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let link1: Link1"]))
-		for link in 1...k {
-			fixture.append(seamFixtureType(named: "Link\(link)", declarations: link < k ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
-		}
-		return fixture
-	}
-}
-
-/// What a run generated, each file by name.
-private protocol GeneratedFilesByName {
-	var generatedFilesByName: [String: String]? { get }
-}
-
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-extension TestOutput: GeneratedFilesByName {
-	fileprivate var generatedFilesByName: [String: String]? {
-		generatedFiles
-	}
-}
-
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-extension MultiModuleTestOutput: GeneratedFilesByName {
-	/// Every module's generated files, each named after its module.
-	fileprivate var generatedFilesByName: [String: String]? {
-		var files = [String: String]()
-		for moduleName in moduleNames {
-			for (name, file) in modules[moduleName]?.generatedFiles ?? [:] {
-				files["\(moduleName)/\(name)"] = file
-			}
-		}
-		return files
-	}
 }

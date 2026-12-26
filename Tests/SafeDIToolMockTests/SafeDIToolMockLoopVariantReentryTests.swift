@@ -5092,12 +5092,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		}
 	}
 
-	/// The steps `generate` counts under `step` over `sources`.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func steps(of step: GenerationWork.Step, generating sources: [String]) async throws -> Int {
-		try await stepsByKind(generating: sources)[step, default: 0]
-	}
-
 	/// The steps of each kind `generate` counts over `sources`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func stepsByKind(generating sources: [String]) async throws -> [GenerationWork.Step: Int] {

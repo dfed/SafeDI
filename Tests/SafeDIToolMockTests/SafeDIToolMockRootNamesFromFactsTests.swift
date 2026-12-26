@@ -43,7 +43,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsHoleBoundApartErrorAndHandsNoNamesReport_whenPublicMockBindsHoleSiteApartFromItsLabel() async {
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
@@ -98,7 +97,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				activeCompilationConditions: ["DEBUG"],
 			)
 		}
-		fallbackContinuation.finish()
 	}
 
 	@Test
@@ -422,172 +420,4 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			""",
 		], dependencies: ["Core"]),
 	]
-
-	/// `rootCount` screens of `Feature`, `Screen0` and on, each building `level1`, the first of `depth` levels, each of which
-	/// builds the next and `worker`, a worker of `Core` built as `any Working<level>`, fulfilled by `CoreWorker<level>`.
-	static func screensWhoseChainBuildsWorkersOfAnotherModule(depth: Int, rootCount: Int = 2) -> [ModuleFixture] {
-		var core = [String: String]()
-		var feature = [String: String]()
-		for level in 1...depth {
-			core["CoreWorker\(level).swift"] = """
-			import SafeDI
-
-			public protocol Working\(level) {}
-
-			@Instantiable(fulfillingAdditionalTypes: [Working\(level).self])
-			public struct CoreWorker\(level): Working\(level), Instantiable {
-			    public init() {}
-			}
-			"""
-			let next = level < depth ? [(label: "next", type: "Level\(level + 1)")] : []
-			let parameters = ([(label: "worker", type: "any Working\(level)")] + next).map { "\($0.label): \($0.type)" }.joined(separator: ", ")
-			let assignments = (["worker"] + next.map(\.label)).map { "        self.\($0) = \($0)" }.joined(separator: "\n")
-			let nextDeclaration = next.map { "\n    @Instantiated let \($0.label): \($0.type)" }.joined()
-			feature["Level\(level).swift"] = """
-			import Core
-			import SafeDI
-
-			@Instantiable
-			public struct Level\(level): Instantiable {
-			    public init(\(parameters)) {
-			\(assignments)
-			    }
-
-			    @Instantiated(fulfilledByType: "CoreWorker\(level)") let worker: any Working\(level)\(nextDeclaration)
-			}
-			"""
-		}
-		for screen in (0..<rootCount).map({ "Screen\($0)" }) {
-			feature["\(screen).swift"] = """
-			import SafeDI
-
-			@Instantiable(generateMock: true)
-			public struct \(screen): Instantiable {
-			    public init(level1: Level1) {
-			        self.level1 = level1
-			    }
-
-			    @Instantiated let level1: Level1
-			}
-			"""
-		}
-		return [
-			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: core),
-			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: feature, dependencies: ["Core"]),
-		]
-	}
-}
-
-/// Two mock roots that build `panel`, whose `section`, the frontier, builds `holder`, which builds `meter` and `dial`,
-/// two levels beneath the frontier, each of which instantiates `gadget`, a type nothing builds, and `meter` `tracker`
-/// only if available, which nothing fulfills: as it is, with a type between the root and the frontier declaring `gadget`,
-/// with a type inside the subtree declaring it, with `holder` also declaring `gadget_Gadget`, the name `mock()` names the
-/// hidden `gadget` by.
-enum SharedSubtreeHoldingUncoveredDependency: CaseIterable, Sendable {
-	case plain
-	case declaredAboveFrontier
-	case declaredInsideSubtree
-	case declaredAboveFrontierBesideNameApart
-
-	var declarations: [String] {
-		let panelDeclaresGadget = self == .declaredAboveFrontier || self == .declaredAboveFrontierBesideNameApart
-		var holderDeclarations = [(label: String, type: String)]()
-		if self == .declaredInsideSubtree {
-			holderDeclarations.append(("gadget", "Widget"))
-		}
-		if self == .declaredAboveFrontierBesideNameApart {
-			holderDeclarations.append(("gadget_Gadget", "Widget"))
-		}
-		holderDeclarations += [("meter", "Meter"), ("dial", "Dial")]
-		var declarations = ["Alpha", "Beta"].map { name in
-			"""
-			@Instantiable(generateMock: true)
-			public struct \(name)Screen: Instantiable {
-			    public init(panel: Panel) {
-			        self.panel = panel
-			    }
-
-			    @Instantiated let panel: Panel
-			}
-			"""
-		}
-		declarations.append(panelDeclaresGadget ? """
-		@Instantiable
-		public struct Panel: Instantiable {
-		    public init(gadget: Widget, section: Section) {
-		        self.gadget = gadget
-		        self.section = section
-		    }
-
-		    @Instantiated let gadget: Widget
-		    @Instantiated let section: Section
-		}
-		""" : """
-		@Instantiable
-		public struct Panel: Instantiable {
-		    public init(section: Section) {
-		        self.section = section
-		    }
-
-		    @Instantiated let section: Section
-		}
-		""")
-		declarations.append("""
-		@Instantiable
-		public struct Section: Instantiable {
-		    public init(holder: Holder) {
-		        self.holder = holder
-		    }
-
-		    @Instantiated let holder: Holder
-		}
-		""")
-		declarations.append("""
-		@Instantiable
-		public struct Holder: Instantiable {
-		    public init(\(holderDeclarations.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
-		\(holderDeclarations.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
-		    }
-
-		\(holderDeclarations.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
-		}
-		""")
-		declarations += [
-			"""
-			@Instantiable
-			public struct Meter: Instantiable {
-			    public init(gadget: Gadget, tracker: Tracker?) {
-			        self.gadget = gadget
-			        self.tracker = tracker
-			    }
-
-			    @Instantiated let gadget: Gadget
-			    @Instantiated(onlyIfAvailable: true) let tracker: Tracker?
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Dial: Instantiable {
-			    public init(gadget: Gadget) {
-			        self.gadget = gadget
-			    }
-
-			    @Instantiated let gadget: Gadget
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Widget: Instantiable {
-			    public init() {}
-			}
-			""",
-			"""
-			public struct Gadget {}
-			""",
-			"""
-			public struct Tracker {}
-			""",
-		]
-		return declarations
-	}
 }

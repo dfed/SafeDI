@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// An internal mock root whose tree holds a loop of builders, laid out from the node records of its world
-/// (`NodeRecords+Loops.swift`): each member's function begins by making again the members its tree receives, a loop the
+/// An internal mock root whose tree holds a loop of builders, laid out from the node records of its world: each
+/// member's function begins by making again the members its tree receives, a loop the
 /// root declares whose members are handed nothing keeps the walk's bytes, a loop at a level below it hands its members
 /// the level's configuration (approved difference 16), and the values equal the walk's with an override at every member.
 struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {

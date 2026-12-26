@@ -14326,7 +14326,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			Self.mockConditionModules(appMockCondition: nil)[0],
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": screen], dependencies: ["Core"]),
 		]
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
@@ -14338,7 +14337,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		fallbackContinuation.finish()
 	}
 
 	@Test
@@ -14389,7 +14387,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
@@ -14401,7 +14398,6 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		fallbackContinuation.finish()
 	}
 
 	@Test
