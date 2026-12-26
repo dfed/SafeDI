@@ -467,6 +467,10 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.
 		case mergingFillFindings
+		/// Finding the function that a level carrying a fill's level leads to (`ScopeGenerator.FillDispatcher`): each function
+		/// of the call that returns a level, once for the call, and each look-up of a level or of a function by its key.
+		/// Counted only by a call that hands on such levels.
+		case findingFunctionsOfCarriedLevels
 		/// Printing the findings of fills to put them in source order (`FillFinding.inSourceOrder(_:)`): one element for each
 		/// finding ordered among others, never one for each comparison. Counted only by a run that reports such findings or
 		/// leaves places `nil`.
