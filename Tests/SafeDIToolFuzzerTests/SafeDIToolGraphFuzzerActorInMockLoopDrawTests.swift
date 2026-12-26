@@ -31,7 +31,7 @@ import Testing
 ///   seed is judged, so the floors of `draw_choosesEveryValue_atLeastAsOftenAsTheFloor` count judged graphs.
 /// - `outcomes_pass_forTheSeeds…`: `outcomes_pass_forEverySeed` is that test over all seeds.
 /// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
-/// - `reFindingSeeds_…`: each fault that the draw is for failed on seeds of these 40. While a configuration that isn't
+/// - `reFindingSeeds_…`: each fault that the draw is for failed on seeds of the first 40. While a configuration that isn't
 ///   `Sendable` was handed on in the loop, the mocks of seeds 2, 8, 18, 19, 22, 23, 35, 36 and 38 didn't compile. While a
 ///   type past the loop's last override had no configuration declared, seed 2's didn't.
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
@@ -64,6 +64,6 @@ struct SafeDIToolGraphFuzzerActorInMockLoopDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<40)
-	private static let floor = 3
+	private static let seeds = Array(UInt64(0)..<50)
+	private static let floor = 10
 }

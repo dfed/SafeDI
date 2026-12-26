@@ -32,7 +32,7 @@ import Testing
 /// - `outcomes_pass_forTheSeeds…`: `outcomes_pass_forEverySeed` is that test over all seeds.
 /// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
 /// - `reFindingSeeds_…`: no seed was found by a corpus. While a read past `Vault` could take the value that the mock
-///   takes for `Side`, the 20 seeds that build a `Side` read "side" for `Peek`, seed 0 first.
+///   takes for `Side`, the 20 of the first 40 seeds that build a `Side` read "side" for `Peek`, seed 0 first.
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
 ///   `outcomes_sayValuesWereNotJudged…`: those outcomes belong to `GraphFuzzerNilMockArgumentsOracle`, which
 ///   `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
@@ -65,6 +65,6 @@ struct SafeDIToolGraphFuzzerMockValuePastUnbuiltOneDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<40)
-	private static let floor = 3
+	private static let seeds = Array(UInt64(0)..<60)
+	private static let floor = 10
 }

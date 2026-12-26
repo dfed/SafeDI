@@ -40,7 +40,8 @@
 /// - A `Feed` held through a plain `Instantiator`: no configuration of the loop is `Sendable` then.
 /// - Two parents outside the loop: `Cache` and `Feed` have two each, one of them in the loop, and the types past the actor
 ///   one, as in the graphs that failed.
-/// - A value that nothing builds, optional or not, handed to the actor: `SafeDIToolMockValueForActorTests` holds it.
+/// - A value that nothing builds, handed to the actor: `GraphFuzzerValueForActorInMockLoopDraw`
+///   draws it.
 /// - The integrations apart: both write the mocks of a single module alike.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerActorInMockLoopDraw {
