@@ -1032,16 +1032,14 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
 			        func __safeDI_service(up: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
-			            let up_aBuilder = up.aBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.aBuilder_Values())
-			            let up_bBuilder = up.bBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.bBuilder_Values())
 			            func __safeDI_make_aBuilder() -> Instantiator<LoopA> {
 			                Instantiator<LoopA> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up_aBuilder)
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.aBuilder_Values()))
 			                }
 			            }
 			            func __safeDI_make_bBuilder() -> Instantiator<LoopB> {
 			                Instantiator<LoopB> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up_bBuilder)
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up.bBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.bBuilder_Values()))
 			                }
 			            }
 			            let aBuilder = __safeDI_make_aBuilder()

@@ -147,9 +147,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -411,9 +410,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -606,9 +604,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -984,9 +981,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_D15A253F853DBCB8.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(defaultService_ServiceBuilder: up)
 		        }
-		        let __safeDI_defaultService_ServiceBuilder_pageBuilder = __safeDI_defaultService_ServiceBuilder.pageBuilder(SafeDIMockScope_DefaultService_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_defaultService_ServiceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_defaultService_ServiceBuilder.pageBuilder(SafeDIMockScope_DefaultService_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -1169,9 +1165,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -1362,9 +1357,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -1559,9 +1553,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -1612,9 +1605,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Shelf(pageBuilder: pageBuilder)
 		    }
@@ -1812,9 +1804,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -1865,9 +1856,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Shelf(pageBuilder: pageBuilder)
 		    }
@@ -2102,15 +2092,13 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
 		        func __safeDI_binderBuilder(up: SafeDIMockScope_Service.Binder_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Mid_Binder_MockConfiguration) -> Binder {
-		            let up_pageBuilder = up.pageBuilder(SafeDIMockScope_Service.Binder_Scope.pageBuilder_Values())
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(up: up_pageBuilder)
+		                __safeDI_pageBuilder(up: up.pageBuilder(SafeDIMockScope_Service.Binder_Scope.pageBuilder_Values()))
 		            }
 		            return Binder.__safeDI_init(pageBuilder: pageBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let __safeDI_serviceBuilder_binderBuilder = __safeDI_serviceBuilder.binderBuilder(SafeDIMockScope_Service.binderBuilder_Values())
 		        let binderBuilder = Instantiator<Binder> {
-		            __safeDI_binderBuilder(up: __safeDI_serviceBuilder_binderBuilder, safeDIOverrides: safeDIOverrides.binderBuilder)
+		            __safeDI_binderBuilder(up: __safeDI_serviceBuilder.binderBuilder(SafeDIMockScope_Service.binderBuilder_Values()), safeDIOverrides: safeDIOverrides.binderBuilder)
 		        }
 		        return Book(binderBuilder: binderBuilder)
 		    }
@@ -2355,9 +2343,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
 		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
@@ -2730,9 +2717,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up, token: token, safeDIOverrides: safeDIOverrides)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
 		        }
 		        return Book(token: token, pageBuilder: pageBuilder)
 		    }
@@ -3044,9 +3030,8 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		            _ = Page.__safeDI_Page_mock_C5813F6661CC087D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
 		            return Page.__safeDI_mock(serviceBuilder: up, token: token, safeDIOverrides: safeDIOverrides)
 		        }
-		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
 		        }
 		        return Book(token: token, pageBuilder: pageBuilder)
 		    }

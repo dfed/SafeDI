@@ -8240,9 +8240,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			            let userService: UserService = up.userService(SafeDIMockScope_UserService.Profile_Scope.userService_Values())
 			            return if let safeDIBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
 			        }
-			        let __safeDI_userServiceBuilder_profileBuilder = __safeDI_userServiceBuilder.profileBuilder(SafeDIMockScope_UserService.profileBuilder_Values())
 			        let profileBuilder = Instantiator<Profile> {
-			            __safeDI_profileBuilder(up: __safeDI_userServiceBuilder_profileBuilder, safeDIBuilder: safeDIOverrides.profileBuilder)
+			            __safeDI_profileBuilder(up: __safeDI_userServiceBuilder.profileBuilder(SafeDIMockScope_UserService.profileBuilder_Values()), safeDIBuilder: safeDIOverrides.profileBuilder)
 			        }
 			        func __safeDI_settings(up: SafeDIMockScope_Clock.Settings_Scope.__safeDI_Builder<Clock>, safeDIBuilder: ((Clock) -> Settings)?) -> Settings {
 			            let clock: Clock = up.clock(SafeDIMockScope_Clock.Settings_Scope.clock_Values())

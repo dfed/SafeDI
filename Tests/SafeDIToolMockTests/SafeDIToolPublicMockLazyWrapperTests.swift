@@ -2190,9 +2190,8 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
 			            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 			        }
-			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 			        let other = if let other { other } else { LazilyInstantiated<Other> {
-			            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
+			            __safeDI_other(up: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values()), safeDIBuilder: safeDIOverrides.other)
 			        } }
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 			        return Node(leaf: leaf)

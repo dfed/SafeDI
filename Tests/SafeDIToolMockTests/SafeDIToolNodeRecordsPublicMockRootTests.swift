@@ -1542,9 +1542,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        @Sendable nonisolated func __safeDI_first(up: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Panel_MockConfiguration) -> Panel {
-		            let up_detail = up.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values())
 		            let detail = LazilyInstantiated<Detail> {
-		                __safeDI_detail(up: up_detail, safeDIBuilder: safeDIOverrides.detail)
+		                __safeDI_detail(up: up.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values()), safeDIBuilder: safeDIOverrides.detail)
 		            }
 		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }

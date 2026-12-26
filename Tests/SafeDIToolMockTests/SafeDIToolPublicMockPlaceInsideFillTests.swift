@@ -1358,23 +1358,20 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            return Page.__safeDI_mock(keepingBuilder: up, editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
 			        }
 			        func __safeDI_editorBuilder(editorBuilder: Instantiator<Editor>?, up: SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping>, safeDIOverrides: __safeDI_Middle_Editor_MockConfiguration) -> Editor {
-			            let up_pageBuilder = up.pageBuilder(SafeDIMockScope_Keeping.Editor_Scope.pageBuilder_Values())
 			            let pageBuilder = Instantiator<Page> {
-			                __safeDI_pageBuilder(editorBuilder: editorBuilder, up: up_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			                __safeDI_pageBuilder(editorBuilder: editorBuilder, up: up.pageBuilder(SafeDIMockScope_Keeping.Editor_Scope.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
 			            }
 			            let keeper: any Keeping = up.keeper(SafeDIMockScope_Keeping.Editor_Scope.keeper_Values(editorBuilder: editorBuilder, pageBuilder: pageBuilder))
 			            return Editor.__safeDI_init(pageBuilder: pageBuilder, keeper: keeper, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let __safeDI_keepingBuilder_editorBuilder = __safeDI_keepingBuilder.editorBuilder(SafeDIMockScope_Keeping.editorBuilder_Values())
 			        func __safeDI_make_editorBuilder() -> Instantiator<Editor> {
 			            if let editorBuilder { editorBuilder } else { Instantiator<Editor> {
-			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), up: __safeDI_keepingBuilder_editorBuilder, safeDIOverrides: safeDIOverrides.editorBuilder)
+			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), up: __safeDI_keepingBuilder.editorBuilder(SafeDIMockScope_Keeping.editorBuilder_Values()), safeDIOverrides: safeDIOverrides.editorBuilder)
 			            } }
 			        }
 			        let editorBuilder = __safeDI_make_editorBuilder()
-			        let __safeDI_keepingBuilder_pageBuilder = __safeDI_keepingBuilder.pageBuilder(SafeDIMockScope_Keeping.pageBuilder_Values())
 			        let pageBuilder = Instantiator<Page> {
-			            __safeDI_pageBuilder(editorBuilder: editorBuilder, up: __safeDI_keepingBuilder_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			            __safeDI_pageBuilder(editorBuilder: editorBuilder, up: __safeDI_keepingBuilder.pageBuilder(SafeDIMockScope_Keeping.pageBuilder_Values()), safeDIOverrides: safeDIOverrides.pageBuilder)
 			        }
 			        return Outer(pageBuilder: pageBuilder)
 			    }
@@ -2844,9 +2841,8 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(mark: values.mark, up: up.service(values)) })
 			        }
 			        func __safeDI_service(mark: Mark?, up: SafeDIMockScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>) -> DefaultService {
-			            let up_tBuilder = up.tBuilder(SafeDIMockScope_Api.DefaultService_Scope.tBuilder_Values())
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: mark, up: up_tBuilder)
+			                __safeDI_tBuilder(mark: mark, up: up.tBuilder(SafeDIMockScope_Api.DefaultService_Scope.tBuilder_Values()))
 			            }
 			            let up_cBuilder = up.cBuilder(SafeDIMockScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
 			            let cBuilder = Instantiator<C> {
@@ -3847,16 +3843,14 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
 			        func __safeDI_service(up: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
-			            let up_aBuilder = up.aBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.aBuilder_Values())
-			            let up_bBuilder = up.bBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.bBuilder_Values())
 			            func __safeDI_make_aBuilder() -> Instantiator<LoopA> {
 			                Instantiator<LoopA> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up_aBuilder)
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.aBuilder_Values()))
 			                }
 			            }
 			            func __safeDI_make_bBuilder() -> Instantiator<LoopB> {
 			                Instantiator<LoopB> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up_bBuilder)
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up.bBuilder(SafeDIMockScope_Gadget.DefaultService_Scope.bBuilder_Values()))
 			                }
 			            }
 			            let aBuilder = __safeDI_make_aBuilder()
@@ -4171,9 +4165,8 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		            let detecting: (any Detecting)? = up.detecting(SafeDIMockScope_DetectingOptional.Reader_Scope.detecting_Values(loaderBuilder: loaderBuilder))
 		            return Reader.__safeDI_init(loaderBuilder: loaderBuilder, detecting: detecting, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let __safeDI_detectingOptionalBuilder_readerBuilder = __safeDI_detectingOptionalBuilder.readerBuilder(SafeDIMockScope_DetectingOptional.readerBuilder_Values())
 		        let readerBuilder = Instantiator<Reader> {
-		            __safeDI_readerBuilder(up: __safeDI_detectingOptionalBuilder_readerBuilder, safeDIOverrides: safeDIOverrides.readerBuilder)
+		            __safeDI_readerBuilder(up: __safeDI_detectingOptionalBuilder.readerBuilder(SafeDIMockScope_DetectingOptional.readerBuilder_Values()), safeDIOverrides: safeDIOverrides.readerBuilder)
 		        }
 		        return Harbor(readerBuilder: readerBuilder)
 		    }

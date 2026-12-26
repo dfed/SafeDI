@@ -87,24 +87,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -200,16 +197,14 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(a: a, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -516,24 +511,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = ErasedInstantiator<(), AnyB> {
-		        AnyB(__safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b)))
+		        AnyB(__safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b)))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = ErasedInstantiator<(), AnyA> {
-		        AnyA(__safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration())))
+		        AnyA(__safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration())))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = ErasedInstantiator<(), AnyA> {
-		    AnyA(__safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a)))
+		    AnyA(__safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a)))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = ErasedInstantiator<(), AnyB> {
@@ -616,32 +608,28 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_next(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_next = up.next(SafeDIMockScope_Engine.A_Scope.next_Values())
 		    let next = Instantiator<B> {
-		        __safeDI_next_(up: up_next, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.next, nearestOfType: true))
+		        __safeDI_next_(up: up.next(SafeDIMockScope_Engine.A_Scope.next_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.next, nearestOfType: true))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(next: next))
 		    return A.__safeDI_init(next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_next_(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_next = up.next(SafeDIMockScope_Engine.B_Scope.next_Values())
 		    let next = Instantiator<C> {
-		        __safeDI_next_3(up: up_next, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.next))
+		        __safeDI_next_3(up: up.next(SafeDIMockScope_Engine.B_Scope.next_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.next))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(next: next))
 		    return B.__safeDI_init(next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_next_3(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_next = up.next(SafeDIMockScope_Engine.C_Scope.next_Values())
 		    let next = Instantiator<A> {
-		        __safeDI_next(up: up_next, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_next(up: up.next(SafeDIMockScope_Engine.C_Scope.next_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(next: next))
 		    return C.__safeDI_init(next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_next = __safeDI_engineBuilder.next(SafeDIMockScope_Engine.next_Values())
 		let next = Instantiator<A> {
-		    __safeDI_next(up: __safeDI_engineBuilder_next, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.next))
+		    __safeDI_next(up: __safeDI_engineBuilder.next(SafeDIMockScope_Engine.next_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.next))
 		}
 		let __safeDI_engineBuilder_start = __safeDI_engineBuilder.start(SafeDIMockScope_Engine.start_Values(next: next))
 		let start = Instantiator<B> {
@@ -755,9 +743,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    }
 		    return A.__safeDI_init(engine: engine, next: next, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_start = __safeDI_engineBuilder.start(SafeDIMockScope_Engine.start_Values())
 		let start = Instantiator<B> {
-		    __safeDI_start(up: __safeDI_engineBuilder_start, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.start))
+		    __safeDI_start(up: __safeDI_engineBuilder.start(SafeDIMockScope_Engine.start_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.start))
 		}
 		let __safeDI_engineBuilder_next = __safeDI_engineBuilder.next(SafeDIMockScope_Engine.next_Values(start: start))
 		let next = Instantiator<A> {
@@ -837,9 +824,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_e(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_c = up.c(SafeDIMockScope_Engine.A_Scope.c_Values())
 		    let c = Instantiator<B> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.c, nearestOfType: true))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.A_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.c, nearestOfType: true))
 		    }
 		    let up_d = up.d(SafeDIMockScope_Engine.A_Scope.d_Values(c: c))
 		    let d = Instantiator<B> {
@@ -848,9 +834,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<A> {
-		        __safeDI_e(up: up_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_A_MockConfiguration(), nearestOfType: true))
+		        __safeDI_e(up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_A_MockConfiguration(), nearestOfType: true))
 		    }
 		    let up_d = up.d(SafeDIMockScope_Engine.B_Scope.d_Values(c: c))
 		    let d = Instantiator<A> {
@@ -859,9 +844,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(c: c, d: d))
 		    return B.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_e = __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values())
 		let e = Instantiator<A> {
-		    __safeDI_e(up: __safeDI_engineBuilder_e, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
+		    __safeDI_e(up: __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
 		}
 		return Root(e: e)
 		""")
@@ -937,9 +921,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return R.__safeDI_init(engine: engine, r: r, a: a, b: b, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_r = up.r(SafeDIMockScope_Engine.A_Scope.r_Values())
 		    let r = Instantiator<R> {
-		        __safeDI_r(up: up_r, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.r))
+		        __safeDI_r(up: up.r(SafeDIMockScope_Engine.A_Scope.r_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.r))
 		    }
 		    let up_a = up.a(SafeDIMockScope_Engine.A_Scope.a_Values(r: r))
 		    let a = Instantiator<A> {
@@ -1011,24 +994,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_default(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_in = up.`in`(SafeDIMockScope_Engine.A_Scope.in_Values())
 		    let `in` = Instantiator<B> {
-		        __safeDI_in(up: up_in, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.`in`))
+		        __safeDI_in(up: up.`in`(SafeDIMockScope_Engine.A_Scope.in_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.`in`))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(in: `in`))
 		    return A.__safeDI_init(in: `in`, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_in(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_default = up.`default`(SafeDIMockScope_Engine.B_Scope.default_Values())
 		    let `default` = Instantiator<A> {
-		        __safeDI_default(up: up_default, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_default(up: up.`default`(SafeDIMockScope_Engine.B_Scope.default_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(default: `default`))
 		    return B.__safeDI_init(default: `default`, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_default = __safeDI_engineBuilder.`default`(SafeDIMockScope_Engine.default_Values())
 		let `default` = Instantiator<A> {
-		    __safeDI_default(up: __safeDI_engineBuilder_default, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.`default`))
+		    __safeDI_default(up: __safeDI_engineBuilder.`default`(SafeDIMockScope_Engine.default_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.`default`))
 		}
 		let __safeDI_engineBuilder_in = __safeDI_engineBuilder.`in`(SafeDIMockScope_Engine.in_Values(default: `default`))
 		let `in` = Instantiator<B> {
@@ -1115,9 +1095,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
 		    }
 		    let up_c = up.c(SafeDIMockScope_Engine.A_Scope.c_Values(b: b))
 		    let c = Instantiator<C> {
@@ -1127,16 +1106,14 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(b: b, c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_a = up.a(SafeDIMockScope_Engine.C_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration(), nearestOfType: true))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.C_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration(), nearestOfType: true))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(a: a))
 		    return C.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values())
 		let b = Instantiator<B> {
-		    __safeDI_b(up: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
+		    __safeDI_b(up: __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 		}
 		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values(b: b))
 		let c = Instantiator<C> {
@@ -1216,24 +1193,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_mock(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -1314,16 +1288,14 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(name: name, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(name: $0, up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(name: $0, up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(name: $0, up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(name: $0, up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -1493,9 +1465,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(a: a, b: b))
 		    return C.__safeDI_init(engine: engine, a: a, b: b, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		return Two(a: a)
 		""")
@@ -1562,9 +1533,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
 		    }
 		    let up_c = up.c(SafeDIMockScope_Engine.A_Scope.c_Values(b: b))
 		    let c = Instantiator<C> {
@@ -1578,9 +1548,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(a: a))
 		    return C.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values())
 		let b = Instantiator<B> {
-		    __safeDI_b(up: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
+		    __safeDI_b(up: __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 		}
 		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values(b: b))
 		let c = Instantiator<C> {
@@ -1763,48 +1732,42 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(c: c))
 		    return B.__safeDI_init(c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_d = up.d(SafeDIMockScope_Engine.C_Scope.d_Values())
 		    let d = Instantiator<D> {
-		        __safeDI_d(up: up_d, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d))
+		        __safeDI_d(up: up.d(SafeDIMockScope_Engine.C_Scope.d_Values()), __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(d: d))
 		    return C.__safeDI_init(d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_d(up: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_D_MockConfiguration>) -> D {
-		    let up_e = up.e(SafeDIMockScope_Engine.D_Scope.e_Values())
 		    let e = Instantiator<E> {
-		        __safeDI_e(up: up_e, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.e))
+		        __safeDI_e(up: up.e(SafeDIMockScope_Engine.D_Scope.e_Values()), __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.e))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.D_Scope.engine_Values(e: e))
 		    return D.__safeDI_init(e: e, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_e(up: SafeDIMockScope_Engine.E_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_E_MockConfiguration>) -> E {
-		    let up_a = up.a(SafeDIMockScope_Engine.E_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.E_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.E_Scope.engine_Values(a: a))
 		    return E.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -1947,9 +1910,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return C.__safeDI_init(b: b, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		@Sendable nonisolated func __safeDI_d(up: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, up_above: SafeDISendableMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_D_MockConfiguration>) -> D {
-		    let up_a = up.a(SafeDIMockScope_Engine.D_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, up_above: up, up_above2: up_above, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.D_Scope.a_Values()), up_above: up, up_above2: up_above, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration()))
 		    }
 		    return D.__safeDI_init(a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
@@ -2048,9 +2010,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(c: c, engine: engine, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_a = up.a(SafeDIMockScope_Engine.C_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(mark: nil, up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(mark: nil, up: up.a(SafeDIMockScope_Engine.C_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder(a) } else { Mark(a: a) }
 		    let up_b = up.b(SafeDIMockScope_Engine.C_Scope.b_Values(a: a, mark: mark))
@@ -2061,9 +2022,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return C.__safeDI_init(a: a, mark: mark, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(mark: mark, up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(mark: mark, up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
@@ -2183,9 +2143,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return Two.__safeDI_init(engine: engine, a: a, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_a(up: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_two = up.two(SafeDIMockScope_Engine.two_Values())
 		    let two = Instantiator<Two> {
-		        __safeDI_two(up: up_two, __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.two))
+		        __safeDI_two(up: up.two(SafeDIMockScope_Engine.two_Values()), __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.two))
 		    }
 		    let up_b = up.b(SafeDIMockScope_Engine.b_Values(two: two))
 		    let b = Instantiator<B> {
@@ -2206,15 +2165,13 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return B.__safeDI_init(engine: engine, anya: anya, c: c, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_a = up.a(SafeDIMockScope_Engine.C_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_A_MockConfiguration(), ownFieldLeftOut: true))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.C_Scope.a_Values()), __safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_A_MockConfiguration(), ownFieldLeftOut: true))
 		    }
 		    return C.__safeDI_init(a: a, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_two = __safeDI_engineBuilder.two(SafeDIMockScope_Engine.two_Values())
 		let two = Instantiator<Two> {
-		    __safeDI_two(up: __safeDI_engineBuilder_two, __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.two))
+		    __safeDI_two(up: __safeDI_engineBuilder.two(SafeDIMockScope_Engine.two_Values()), __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.two))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(two: two))
 		let b = Instantiator<B> {
@@ -2353,23 +2310,20 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "R", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_c(up: SafeDIMockScope_Engine.T0_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let up_c = up.c(SafeDIMockScope_Engine.T0_Scope.c_Values())
 		    let c = Instantiator<T1> {
-		        __safeDI_c_(up: up_c, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
+		        __safeDI_c_(up: up.c(SafeDIMockScope_Engine.T0_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T0_Scope.engine_Values(c: c))
 		    return T0.__safeDI_init(c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c_(up: SafeDIMockScope_Engine.T1_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let up_c = up.c(SafeDIMockScope_Engine.T1_Scope.c_Values())
 		    let c = Instantiator<T0> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.T1_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true))
 		    }
 		    return T1.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values())
 		let c = Instantiator<T0> {
-		    __safeDI_c(up: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.c, nearestOfType: true))
+		    __safeDI_c(up: __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.c, nearestOfType: true))
 		}
 		let __safeDI_engineBuilder_e = __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values(c: c))
 		let e = Instantiator<T0> {
@@ -2544,17 +2498,15 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_d(up: SafeDIMockScope_Engine.T0_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let up_b = up.b(SafeDIMockScope_Engine.T0_Scope.b_Values())
 		    let b = LazilyInstantiated<T1> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b, nearestOfType: true))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.T0_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b, nearestOfType: true))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T0_Scope.engine_Values(b: b))
 		    return T0.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.T1_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let up_f = up.f(SafeDIMockScope_Engine.T1_Scope.f_Values())
 		    let f = Instantiator<T0> {
-		        __safeDI_d(up: up_f, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_T0_MockConfiguration(), nearestOfType: true))
+		        __safeDI_d(up: up.f(SafeDIMockScope_Engine.T1_Scope.f_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_T0_MockConfiguration(), nearestOfType: true))
 		    }
 		    let up_e = up.e(SafeDIMockScope_Engine.T1_Scope.e_Values(f: f))
 		    let e = Instantiator<T1> {
@@ -2566,9 +2518,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    }
 		    return T1.__safeDI_init(f: f, e: e, a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_d = __safeDI_engineBuilder.d(SafeDIMockScope_Engine.d_Values())
 		let d = Instantiator<T0> {
-		    __safeDI_d(up: __safeDI_engineBuilder_d, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
+		    __safeDI_d(up: __safeDI_engineBuilder.d(SafeDIMockScope_Engine.d_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
 		}
 		return Root(d: d)
 		""")
@@ -2778,44 +2729,38 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
 		    }
 		    return B.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_d = up.d(SafeDIMockScope_Engine.C_Scope.d_Values())
 		    let d = LazilyInstantiated<D> {
-		        __safeDI_d(up: up_d, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.d))
+		        __safeDI_d(up: up.d(SafeDIMockScope_Engine.C_Scope.d_Values()), __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.d))
 		    }
 		    return C.__safeDI_init(d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_d(up: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_D_MockConfiguration>) -> D {
-		    let up_e = up.e(SafeDIMockScope_Engine.D_Scope.e_Values())
 		    let e = Instantiator<E> {
-		        __safeDI_e(up: up_e, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.e))
+		        __safeDI_e(up: up.e(SafeDIMockScope_Engine.D_Scope.e_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.e))
 		    }
 		    return D.__safeDI_init(e: e, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_e(up: SafeDIMockScope_Engine.E_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_E_MockConfiguration>) -> E {
-		    let up_a = up.a(SafeDIMockScope_Engine.E_Scope.a_Values())
 		    let a = LazilyInstantiated<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration(), nearestOfType: true))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.E_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration(), nearestOfType: true))
 		    }
 		    return E.__safeDI_init(a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_e = __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values(a: a))
 		let e = Instantiator<E> {
@@ -2871,24 +2816,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_a_reenter = up.a_reenter(SafeDIMockScope_Engine.A_Scope.a_reenter_Values())
 		    let a_reenter = Instantiator<B> {
-		        __safeDI_a_reenter(up: up_a_reenter, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.a_reenter))
+		        __safeDI_a_reenter(up: up.a_reenter(SafeDIMockScope_Engine.A_Scope.a_reenter_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.a_reenter))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(a_reenter: a_reenter))
 		    return A.__safeDI_init(a_reenter: a_reenter, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_a_reenter(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_a_reenter = __safeDI_engineBuilder.a_reenter(SafeDIMockScope_Engine.a_reenter_Values(a: a))
 		let a_reenter = Instantiator<B> {
@@ -2977,9 +2919,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_e(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_c = up.c(SafeDIMockScope_Engine.A_Scope.c_Values())
 		    let c = Instantiator<B> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.c, nearestOfType: true))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.A_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.c, nearestOfType: true))
 		    }
 		    let up_d = up.d(SafeDIMockScope_Engine.A_Scope.d_Values(c: c))
 		    let d = Instantiator<B> {
@@ -2992,9 +2933,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(c: c, d: d, c_known: c_known, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<A> {
-		        __safeDI_e(up: up_c, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration(), nearestOfType: true))
+		        __safeDI_e(up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(3, __safeDI_A_MockConfiguration(), nearestOfType: true))
 		    }
 		    let up_d = up.d(SafeDIMockScope_Engine.B_Scope.d_Values(c: c))
 		    let d = Instantiator<A> {
@@ -3003,9 +2943,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(c: c, d: d))
 		    return B.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_e = __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values())
 		let e = Instantiator<A> {
-		    __safeDI_e(up: __safeDI_engineBuilder_e, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
+		    __safeDI_e(up: __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
 		}
 		return Root(e: e)
 		""")
@@ -3129,9 +3068,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b, nearestOfType: true))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b, nearestOfType: true))
 		    }
 		    let up_e_reenter_for_b = up.e_reenter_for_b(SafeDIMockScope_Engine.A_Scope.e_reenter_for_b_Values(b: b))
 		    let e_reenter_for_b = Instantiator<B> {
@@ -3141,40 +3079,35 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(b: b, e_reenter_for_b: e_reenter_for_b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(c: c))
 		    return B.__safeDI_init(c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_d = up.d(SafeDIMockScope_Engine.C_Scope.d_Values())
 		    let d = Instantiator<D> {
-		        __safeDI_d(up: up_d, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d))
+		        __safeDI_d(up: up.d(SafeDIMockScope_Engine.C_Scope.d_Values()), __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(d: d))
 		    return C.__safeDI_init(d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_d(up: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_D_MockConfiguration>) -> D {
-		    let up_e = up.e(SafeDIMockScope_Engine.D_Scope.e_Values())
 		    let e = Instantiator<E> {
-		        __safeDI_e(up: up_e, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.e))
+		        __safeDI_e(up: up.e(SafeDIMockScope_Engine.D_Scope.e_Values()), __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.e))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.D_Scope.engine_Values(e: e))
 		    return D.__safeDI_init(e: e, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_e(up: SafeDIMockScope_Engine.E_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_E_MockConfiguration>) -> E {
-		    let up_a = up.a(SafeDIMockScope_Engine.E_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.E_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.E_Scope.engine_Values(a: a))
 		    return E.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -3263,24 +3196,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(body == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -3319,9 +3249,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(body == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_api(up: SafeDIMockScope_Engine.LiveApi_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_App_LiveApi_MockConfiguration) -> LiveApi {
-		    let up_a = up.a(SafeDIMockScope_Engine.LiveApi_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.LiveApi_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		    }
 		    let up_b = up.b(SafeDIMockScope_Engine.LiveApi_Scope.b_Values(a: a))
 		    let b = Instantiator<B> {
@@ -3330,17 +3259,15 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return LiveApi.__safeDI_init(a: a, b: b, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		}
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
@@ -3375,24 +3302,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(body == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(a: a))
 		let b = Instantiator<B> {
@@ -3725,9 +3649,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(b: b, x: x, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_a = up.a(SafeDIMockScope_Engine.B_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.B_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_MockConfiguration()))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.B_Scope.engine_Values(a: a))
 		    return B.__safeDI_init(a: a, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
@@ -3810,9 +3733,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_first(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = LazilyInstantiated<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b, nearestOfType: true))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b, nearestOfType: true))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
@@ -3825,9 +3747,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    }
 		    return B.__safeDI_init(a: a, mark: mark, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_first = __safeDI_engineBuilder.first(SafeDIMockScope_Engine.first_Values())
 		let first = Instantiator<A> {
-		    __safeDI_first(up: __safeDI_engineBuilder_first, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.first))
+		    __safeDI_first(up: __safeDI_engineBuilder.first(SafeDIMockScope_Engine.first_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.first))
 		}
 		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values(first: first))
 		let b = Instantiator<B> {
@@ -4005,9 +3926,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(onTap: onTap, b: b))
 		    return A.__safeDI_init(onTap: onTap, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values())
 		let b = Instantiator<B> {
-		    __safeDI_b(onTap: $0, up: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
+		    __safeDI_b(onTap: $0, up: __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 		}
 		func __safeDI_s(onTap: @escaping Handler, up: SafeDIMockScope_Engine.S_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_S_MockConfiguration) -> S {
 		    let up_a = up.a(SafeDIMockScope_Engine.S_Scope.a_Values(onTap: onTap))
@@ -4090,9 +4010,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(tap: tap, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> {
-		        __safeDI_c(tap: $0, up: up_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
+		        __safeDI_c(tap: $0, up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
 		    }
 		    return B.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
@@ -4210,9 +4129,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return A.__safeDI_init(tap: tap, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> {
-		        __safeDI_c(tap: $0, up: up_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
+		        __safeDI_c(tap: $0, up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c))
 		    }
 		    let up_d = up.d(SafeDIMockScope_Engine.B_Scope.d_Values(c: c))
 		    let d = Instantiator<D> {
@@ -4352,9 +4270,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_s(tap: @escaping Handler, up: SafeDIMockScope_Engine.S_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_S_MockConfiguration) -> S {
-		    let up_a = up.a(SafeDIMockScope_Engine.S_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(tap: tap, up: up_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		        __safeDI_a(tap: tap, up: up.a(SafeDIMockScope_Engine.S_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		    }
 		    let up_b = up.b(SafeDIMockScope_Engine.S_Scope.b_Values(a: a))
 		    let b = Instantiator<B> {
@@ -4393,9 +4310,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let s: S = __safeDI_s(tap: tap, up: up.s(SafeDIMockScope_Engine.Mid1_Scope.s_Values(tap: tap)), safeDIOverrides: safeDIOverrides.s)
 		    return Mid1.__safeDI_init(tap: tap, s: s, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_mid1 = __safeDI_engineBuilder.mid1(SafeDIMockScope_Engine.mid1_Values())
 		let mid1 = Instantiator<Mid1> {
-		    __safeDI_mid1(tap: $0, up: __safeDI_engineBuilder_mid1, safeDIOverrides: safeDIOverrides.mid1)
+		    __safeDI_mid1(tap: $0, up: __safeDI_engineBuilder.mid1(SafeDIMockScope_Engine.mid1_Values()), safeDIOverrides: safeDIOverrides.mid1)
 		}
 		func __safeDI_mid2(tap: @escaping Handler, up: SafeDIMockScope_Engine.Mid2_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Mid2_MockConfiguration) -> Mid2 {
 		    let s: S = __safeDI_s(tap: tap, up: up.s(SafeDIMockScope_Engine.Mid2_Scope.s_Values(tap: tap)), safeDIOverrides: safeDIOverrides.s)
@@ -4495,9 +4411,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(mark: mark, b: b))
 		    return A.__safeDI_init(mark: mark, b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_b = __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values())
 		let b = Instantiator<B> {
-		    __safeDI_b(mark: $0, up: __safeDI_engineBuilder_b, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
+		    __safeDI_b(mark: $0, up: __safeDI_engineBuilder.b(SafeDIMockScope_Engine.b_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 		}
 		func __safeDI_s(mark: Mark?, up: SafeDIMockScope_Engine.S_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_S_MockConfiguration) -> S {
 		    let up_a = up.a(SafeDIMockScope_Engine.S_Scope.a_Values(mark: mark))
@@ -4585,32 +4500,28 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_a(up: SafeDIMockScope_Engine.A_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
-		    let up_b = up.b(SafeDIMockScope_Engine.A_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.b))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.A_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.b))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.A_Scope.engine_Values(b: b))
 		    return A.__safeDI_init(b: b, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_b(up: SafeDIMockScope_Engine.B_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_B_MockConfiguration>) -> B {
-		    let up_c = up.c(SafeDIMockScope_Engine.B_Scope.c_Values())
 		    let c = Instantiator<C> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.B_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
 		    }
 		    return B.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
-		    let up_d = up.d(SafeDIMockScope_Engine.C_Scope.d_Values())
 		    let d = Instantiator<D> {
-		        __safeDI_d(up: up_d, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d))
+		        __safeDI_d(up: up.d(SafeDIMockScope_Engine.C_Scope.d_Values()), __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.C_Scope.engine_Values(d: d))
 		    return C.__safeDI_init(d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_d(up: SafeDIMockScope_Engine.D_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_D_MockConfiguration>) -> D {
-		    let up_b = up.b(SafeDIMockScope_Engine.D_Scope.b_Values())
 		    let b = Instantiator<B> {
-		        __safeDI_b(up: up_b, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_B_MockConfiguration()))
+		        __safeDI_b(up: up.b(SafeDIMockScope_Engine.D_Scope.b_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_B_MockConfiguration()))
 		    }
 		    let up_e = up.e(SafeDIMockScope_Engine.D_Scope.e_Values(b: b))
 		    let e = Instantiator<E> {
@@ -4619,15 +4530,13 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return D.__safeDI_init(b: b, e: e, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_e(up: SafeDIMockScope_Engine.E_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_E_MockConfiguration>) -> E {
-		    let up_a = up.a(SafeDIMockScope_Engine.E_Scope.a_Values())
 		    let a = Instantiator<A> {
-		        __safeDI_a(up: up_a, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
+		        __safeDI_a(up: up.a(SafeDIMockScope_Engine.E_Scope.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_A_MockConfiguration()))
 		    }
 		    return E.__safeDI_init(a: a, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_engineBuilder_a = __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values())
 		let a = Instantiator<A> {
-		    __safeDI_a(up: __safeDI_engineBuilder_a, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+		    __safeDI_a(up: __safeDI_engineBuilder.a(SafeDIMockScope_Engine.a_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
 		}
 		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values(a: a))
 		let c = Instantiator<C> {
@@ -4674,9 +4583,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "R", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_c(up: SafeDIMockScope_Engine.T0_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let up_c = up.c(SafeDIMockScope_Engine.T0_Scope.c_Values())
 		    let c = Instantiator<T1> {
-		        __safeDI_c_(up: up_c, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
+		        __safeDI_c_(up: up.c(SafeDIMockScope_Engine.T0_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
 		    }
 		    let up_c_Instantiator__T0_builder = up.c_Instantiator__T0_builder(SafeDIMockScope_Engine.T0_Scope.c_Instantiator__T0_builder_Values(c: c))
 		    let c_Instantiator__T0_builder = Instantiator<Z> {
@@ -4686,9 +4594,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return T0.__safeDI_init(c: c, engine: engine, c_Instantiator__T0_builder: c_Instantiator__T0_builder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_c_(up: SafeDIMockScope_Engine.T1_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let up_c = up.c(SafeDIMockScope_Engine.T1_Scope.c_Values())
 		    let c = Instantiator<T0> {
-		        __safeDI_c(up: up_c, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.T1_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T0_MockConfiguration(), nearestOfType: true))
 		    }
 		    return T1.__safeDI_init(c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
@@ -4696,9 +4603,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.Z_Scope.engine_Values())
 		    return if let safeDIBuilder { safeDIBuilder(engine) } else { Z(engine: engine) }
 		}
-		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values())
 		let c = Instantiator<T0> {
-		    __safeDI_c(up: __safeDI_engineBuilder_c, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.c, nearestOfType: true))
+		    __safeDI_c(up: __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.c, nearestOfType: true))
 		}
 		let __safeDI_engineBuilder_e = __safeDI_engineBuilder.e(SafeDIMockScope_Engine.e_Values(c: c))
 		let e = Instantiator<T0> {
@@ -4815,10 +4721,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(Self.bodyOfLoops(of: "Root", in: mockFiles) == """
 		let __safeDI_entered = __safeDI_Entered(configuration: ())
 		func __safeDI_d(up: SafeDIMockScope_Engine.T1_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Other.T1_Scope.__safeDI_Builder<Other>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
-		    let up_d = up.d(SafeDIMockScope_Engine.T1_Scope.d_Values())
-		    let up_above_d = up_above.d(SafeDIMockScope_Other.T1_Scope.d_Values())
 		    let d = Instantiator<T0> {
-		        __safeDI_d_(up: up_d, up_above: up_above_d, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true))
+		        __safeDI_d_(up: up.d(SafeDIMockScope_Engine.T1_Scope.d_Values()), up_above: up_above.d(SafeDIMockScope_Other.T1_Scope.d_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true))
 		    }
 		    let up_above_c = up_above.c(SafeDIMockScope_Other.T1_Scope.c_Values(d: d))
 		    let up_c = up.c(SafeDIMockScope_Engine.T1_Scope.c_Values(d: d))
@@ -4829,10 +4733,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return T1.__safeDI_init(d: d, c: c, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_d_(up: SafeDIMockScope_Engine.T0_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Other.T0_Scope.__safeDI_Builder<Other>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
-		    let up_c = up.c(SafeDIMockScope_Engine.T0_Scope.c_Values())
-		    let up_above_c = up_above.c(SafeDIMockScope_Other.T0_Scope.c_Values())
 		    let c = Instantiator<T0> {
-		        __safeDI_d_(up: up_c, up_above: up_above_c, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_T0_MockConfiguration(), nearestOfType: true))
+		        __safeDI_d_(up: up.c(SafeDIMockScope_Engine.T0_Scope.c_Values()), up_above: up_above.c(SafeDIMockScope_Other.T0_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(5, __safeDI_T0_MockConfiguration(), nearestOfType: true))
 		    }
 		    let up_above_d = up_above.d(SafeDIMockScope_Other.T0_Scope.d_Values(c: c))
 		    let up_d = up.d(SafeDIMockScope_Engine.T0_Scope.d_Values(c: c))
@@ -4843,10 +4745,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    return T0.__safeDI_init(c: c, d: d, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_d_3(up: SafeDIMockScope_Engine.T2_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Other.T2_Scope.__safeDI_Builder<Other>, __safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
-		    let up_above_c = up_above.c(SafeDIMockScope_Other.T2_Scope.c_Values())
-		    let up_c = up.c(SafeDIMockScope_Engine.T2_Scope.c_Values())
 		    let c = Instantiator<T3> {
-		        __safeDI_c(up: up_c, up_above: up_above_c, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c, nearestOfType: true))
+		        __safeDI_c(up: up.c(SafeDIMockScope_Engine.T2_Scope.c_Values()), up_above: up_above.c(SafeDIMockScope_Other.T2_Scope.c_Values()), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.c, nearestOfType: true))
 		    }
 		    let up_above_d = up_above.d(SafeDIMockScope_Other.T2_Scope.d_Values(c: c))
 		    let up_d = up.d(SafeDIMockScope_Engine.T2_Scope.d_Values(c: c))
@@ -4871,10 +4771,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    }
 		    return T3.__safeDI_init(engine: engine, d: d, other: other, c: c, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		let __safeDI_otherBuilder_d = __safeDI_otherBuilder.d(SafeDIMockScope_Other.d_Values())
-		let __safeDI_engineBuilder_d = __safeDI_engineBuilder.d(SafeDIMockScope_Engine.d_Values())
 		let d = Instantiator<T1> {
-		    __safeDI_d(up: __safeDI_engineBuilder_d, up_above: __safeDI_otherBuilder_d, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
+		    __safeDI_d(up: __safeDI_engineBuilder.d(SafeDIMockScope_Engine.d_Values()), up_above: __safeDI_otherBuilder.d(SafeDIMockScope_Other.d_Values()), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.d))
 		}
 		let __safeDI_otherBuilder_c = __safeDI_otherBuilder.c(SafeDIMockScope_Other.c_Values(d: d))
 		let __safeDI_engineBuilder_c = __safeDI_engineBuilder.c(SafeDIMockScope_Engine.c_Values(d: d))

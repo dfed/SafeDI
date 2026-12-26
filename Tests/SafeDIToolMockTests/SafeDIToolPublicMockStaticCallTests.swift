@@ -2718,9 +2718,8 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		            _ = Detail.__safeDI_Detail_mock_761E40A8BF1136DD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Detail.__safeDI_mock(session: session, apiBuilder: up)
 		        }
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values())
 		        let detailBuilder = Instantiator<Detail> {
-		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values()))
 		        }
 		        return Root(session: session, detailBuilder: detailBuilder)
 		    }
@@ -3481,9 +3480,8 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		            return Detail.__safeDI_mock(session: session, apiBuilder: up)
 		        }
 		        func __safeDI_middle(up: SafeDIMockScope_Api.Middle_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_App_Middle_MockConfiguration) -> Middle {
-		            let up_detailBuilder = up.detailBuilder(SafeDIMockScope_Api.Middle_Scope.detailBuilder_Values())
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(up: up_detailBuilder)
+		                __safeDI_detailBuilder(up: up.detailBuilder(SafeDIMockScope_Api.Middle_Scope.detailBuilder_Values()))
 		            }
 		            return Middle.__safeDI_init(session: session, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }

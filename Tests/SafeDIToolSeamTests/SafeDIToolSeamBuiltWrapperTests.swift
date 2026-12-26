@@ -1837,9 +1837,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		            }
 		            return Beneath.__safeDI_init(again: again, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again(SafeDIMockScope_Gadget.again_Values())
 		        let again = Instantiator<Middle> {
-		            __safeDI_again(up: __safeDI_gadgetBuilder_again, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.again))
+		            __safeDI_again(up: __safeDI_gadgetBuilder.again(SafeDIMockScope_Gadget.again_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.again))
 		        }
 		        return Service(again: again)
 		    }

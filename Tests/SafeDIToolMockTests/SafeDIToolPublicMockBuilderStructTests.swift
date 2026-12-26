@@ -190,9 +190,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -497,9 +496,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Page {
 		        func __safeDI_panelBuilder(up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Panel_MockConfiguration) -> Panel {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Panel.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -507,14 +505,12 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            let api: any Api = up.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values())
 		        let panelBuilder = Instantiator<Panel> {
-		            __safeDI_panelBuilder(up: __safeDI_apiBuilder_panelBuilder, safeDIOverrides: safeDIOverrides.panelBuilder)
+		            __safeDI_panelBuilder(up: __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values()), safeDIOverrides: safeDIOverrides.panelBuilder)
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Panel> {
-		                __safeDI_panelBuilder(up: up_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		                __safeDI_panelBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIOverrides: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -817,9 +813,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -1403,9 +1398,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -2413,9 +2407,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -2687,9 +2680,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -4770,9 +4762,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
 		        func __safeDI_detailBuilder(up: SafeDIMockScope_Api.Detail_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
-		            let up_leafBuilder = up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(up: up_leafBuilder, safeDIBuilder: safeDIOverrides.leafBuilder)
+		                __safeDI_leafBuilder(up: up.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values()), safeDIBuilder: safeDIOverrides.leafBuilder)
 		            }
 		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }

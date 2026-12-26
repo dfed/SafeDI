@@ -1412,10 +1412,9 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            let leaf: Leaf = __safeDI_leaf(d: d, up: up.leaf(SafeDIMockScope_Api.leaf_Values(d: d)), safeDIBuilder: safeDIOverrides.leaf)
 				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let __safeDI_apiBuilder_d = __safeDI_apiBuilder.d(SafeDIMockScope_Api.d_Values())
 				        func __safeDI_make_d() -> Instantiator<D> {
 				            if let d { d } else { Instantiator<D> {
-				                __safeDI_d(d: __safeDI_make_d(), up: __safeDI_apiBuilder_d, safeDIOverrides: safeDIOverrides.d)
+				                __safeDI_d(d: __safeDI_make_d(), up: __safeDI_apiBuilder.d(SafeDIMockScope_Api.d_Values()), safeDIOverrides: safeDIOverrides.d)
 				            } }
 				        }
 				        let d = __safeDI_make_d()
@@ -1985,9 +1984,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
 				            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 				        let other = if let other { other } else { LazilyInstantiated<Other> {
-				            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
+				            __safeDI_other(up: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values()), safeDIBuilder: safeDIOverrides.other)
 				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
@@ -3125,9 +3123,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            _ = Other.__safeDI_Other_mock_98F7041399DB6FFD.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 				            return Other.__safeDI_mock(apiBuilder: up)
 				        }
-				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 				        let other = if let other { other } else { Instantiator<Other> {
-				            __safeDI_other(up: __safeDI_apiBuilder_other)
+				            __safeDI_other(up: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values()))
 				        } }
 				        func __safeDI_d(d: Instantiator<D>, safeDIOverrides: __safeDI_Feat_D_MockConfiguration) -> D {
 				            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other, d) } else { Leaf(other: other, d: d) }
@@ -3558,9 +3555,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
 				            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 				        let other = if let other { other } else { LazilyInstantiated<Other> {
-				            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
+				            __safeDI_other(up: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values()), safeDIBuilder: safeDIOverrides.other)
 				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(other: other.instance, leaf: leaf)
@@ -4383,9 +4379,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
 				            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 				        let other = if let other { other } else { Instantiator<Other> {
-				            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
+				            __safeDI_other(up: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values()), safeDIBuilder: safeDIOverrides.other)
 				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
@@ -4494,9 +4489,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
 				            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 				        let other = if let other { other } else { Instantiator<Other> {
-				            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
+				            __safeDI_other(up: __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values()), safeDIBuilder: safeDIOverrides.other)
 				        } }
 				        func __safeDI_screenD(up: D.SafeDIMockScope_Api.__safeDI_Builder<any Api>, safeDIOverrides: D.SafeDIOverrides) -> D {
 				            _ = D.__safeDI_D_mock_783127226CA300CE.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
