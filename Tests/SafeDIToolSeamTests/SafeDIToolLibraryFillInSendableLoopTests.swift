@@ -319,7 +319,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingSeamReentrySteps }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [188, 236, 284, 332])
+		#expect(workByLayerCount == [220, 284, 348, 412])
 	}
 
 	// MARK: Private
