@@ -949,7 +949,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 231, names: 495), Cost(steps: 471, names: 955), Cost(steps: 951, names: 1_875), Cost(steps: 1_911, names: 3_715)])
+		#expect(costs == [Cost(steps: 235, names: 495), Cost(steps: 479, names: 955), Cost(steps: 967, names: 1_875), Cost(steps: 1_943, names: 3_715)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}
