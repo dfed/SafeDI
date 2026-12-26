@@ -282,11 +282,20 @@ struct TypeBodies: Sendable {
 			let rowsRead = rowsReadByBody[row.body] ?? whatIsRead(ofBody: row.body, countingStepsIn: &steps)
 			rowsReadByBody[row.body] = rowsRead
 			steps += labels.count
-			if isType, !isHandedToReader, labels.contains(where: { rowsRead.labelsBound.contains($0) }) {
-				binding.append(row)
-				continue
+			let readers = rowsRead.readersByRow[row.row]
+			if isType, !isHandedToReader {
+				let labelsBound = labels.filter { rowsRead.labelsBound.contains($0) }
+				// Nothing beneath a value that is being built can be handed it, so what is built there still reads the one before.
+				let isHandedNoOther = labelsBound.count == 1 && !readers.isEmpty && readers.allSatisfy { reader in
+					let property = body.items[Int(reader.spot)].property
+					return property.propertyType.isConstant && labelsBound.contains(property.label)
+				}
+				if !labelsBound.isEmpty, !isHandedNoOther {
+					binding.append(row)
+					continue
+				}
 			}
-			for reader in rowsRead.readersByRow[row.row] {
+			for reader in readers {
 				// Only a level's body has members: a call of a library hands its builders nothing itself.
 				if body.members.indices.contains(Int(reader.spot)) {
 					let fields = body.members[Int(reader.spot)].fields
