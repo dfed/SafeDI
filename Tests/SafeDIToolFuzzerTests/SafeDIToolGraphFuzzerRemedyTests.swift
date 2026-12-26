@@ -2436,6 +2436,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 	func remedyRuns_receiveTheValueOnlyIfAvailableOnTheSeamAndTheFillAndLeaveNoErrorAtTheReceive_whenTheFillsCallOfTheSeamIsBeneathADeclarationOfIt() async throws {
 		// `S1_Impl`, which `S1_Host`'s module fills `S1_Seam`'s place with, holds a place `S1_Host` passes up, and builds
 		// `S1_Seam` again beneath `S1_Middle`'s `logger`. The place's fill, in the root's module, cannot be handed that one.
+		// `S1_Middle` declares the builder first, so the call comes before its `logger` is there to hand over.
 		// The root's name has the module list every module beneath it (`modulesListingEveryModuleBeneath`).
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
@@ -2517,13 +2518,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 			@Instantiable
 			public final class S1_Middle: Instantiable {
-				public init(logger: S1_Logger, seamBuilder: Instantiator<S1_Seam>) {
-					self.logger = logger
+				public init(seamBuilder: Instantiator<S1_Seam>, logger: S1_Logger) {
 					self.seamBuilder = seamBuilder
+					self.logger = logger
 				}
 
-				@Instantiated let logger: S1_Logger
 				@Instantiated let seamBuilder: Instantiator<S1_Seam>
+				@Instantiated let logger: S1_Logger
 			}
 			""",
 			"""

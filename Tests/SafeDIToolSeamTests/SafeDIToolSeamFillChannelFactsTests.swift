@@ -145,8 +145,9 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesFillAsCycleReentryAndKeepsItsTreeOwed_whenSeamBuiltAgainReceivesLabelBoundOnEveryRouteToIt() async throws {
-		// `Root` fills `Host`'s `gadget`, a place `Host`'s cycle re-enters: what the fill reads there the cycle hands it.
+	mutating func generate_refusesNoFill_whenSeamBuiltAgainReceivesLabelBoundOnEveryRouteToIt() async throws {
+		// `Root` fills `Host`'s `gadget`, which `SubB` leads to beneath `Top` and again beneath `Relay`, and each of the two
+		// declares the `x` that the fill reads there.
 		let fixture = SafeDIToolSeamReenteredFillTests.Fixture(
 			xIsFinalClass: true,
 			featureTypes: [seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"])],
@@ -157,8 +158,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		)
 		let report = try await lastReport(of: fixture.modules, root: "Root")
 
-		#expect(report.fillRefusals == ["cycleReentry"], "\(report.fillRefusals)")
-		Self.expectFillsOwe(in: report)
+		#expect(report.fillRefusals == [nil], "\(report.fillRefusals)")
 	}
 
 	@Test

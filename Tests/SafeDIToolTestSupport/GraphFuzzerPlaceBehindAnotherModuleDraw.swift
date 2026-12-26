@@ -33,7 +33,9 @@
 /// - `Block` held in a wrapper that isn’t `Sendable`: each round has its window.
 /// - `Block` held in a `Sendable` wrapper, whose function can’t capture `Street`’s level: `Street`’s code reads the window
 ///   through `Gate`’s level. Where that level is another module’s, only that module can make the values it takes, so SafeDI
-///   reports the place; without a `Gate` in another module it is `nil` from the second round on.
+///   reports the place; without a `Gate` in another module each round has its window, but where a `Street` holds nothing else
+///   than a `Gate` of its own module: there only the first round has one, and SafeDI says nothing. SafeDI 2.4.6’s code for
+///   that graph doesn’t compile.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How a `House` holds its `Block`: drawn (`BlockForm`), a builder or a lazy value and their `Sendable` twins.
@@ -108,10 +110,12 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 		}
 
 		var answer: Answer {
-			if !blockForm.isSendable {
+			if !blockForm.isSendable || !streetHoldsGate {
 				.handsEveryRoundItsWindow
-			} else if streetHoldsGate, !gateIsInStreets {
+			} else if !gateIsInStreets {
 				.reportsThePlace
+			} else if streetHoldsHouse {
+				.handsEveryRoundItsWindow
 			} else {
 				.handsTheFirstRoundItsWindow
 			}
@@ -211,7 +215,7 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 			GraphFuzzerTemplateDraw.ProbePath(
 				name: "\(round) house’s window",
 				expression: "{ (root: \(prefix)Root) -> String in var house = \(firstHouse); for _ in 0..<\(roundsBefore) { house = house.block.\(draw.blockForm.opening).houseBuilder.instantiate() as! \(prefix)House }; let room = house.denBuilder.instantiate() as! \(prefix)Room; return room.\(draw.roomHoldsNook ? "nook." : "")window == nil ? \"no window\" : \"a window\" }(\(prefix)Root())",
-				expected: roundsBefore == 0 || draw.answer == .handsEveryRoundItsWindow ? "a window" : "no window",
+				expected: roundsBefore == 0 || draw.answer != .handsTheFirstRoundItsWindow ? "a window" : "no window",
 			)
 		}
 	}
