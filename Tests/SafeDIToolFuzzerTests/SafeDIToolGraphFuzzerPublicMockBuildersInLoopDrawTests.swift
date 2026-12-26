@@ -64,9 +64,12 @@ struct SafeDIToolGraphFuzzerPublicMockBuildersInLoopDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<40)
+	/// Enough for ten graphs of every kind that `draw_choosesEveryKind_atLeastAsOftenAsTheFloor` counts. 30 of them also take a
+	/// plain builder where a loop entered at a type that the loop itself builds in the same function isn't judged as a whole; 0, 2, 13,
+	/// 27 and 29 are the first.
+	private static let seeds = Array(UInt64(0)..<160)
 	/// Loops of types that read other builders where what enters a loop with a `Sendable` way isn’t marked
 	/// (`TypeFactsGraph.callsEnteringLoops(of:)`).
 	private static let seedsThatReFindLoopEntries: [UInt64] = [206, 208, 281, 430]
-	private static let floor = 3
+	private static let floor = 10
 }
