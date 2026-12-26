@@ -112,8 +112,9 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		// A step in line with the size adds twice as much from 8 to 16 as from 4 to 8.
 		let stepsThatGrowFaster = work.filter { _, counts in counts[2] - counts[1] > 2 * (counts[1] - counts[0]) }
 		#expect(stepsThatGrowFaster == shape.growthDebt)
-		// A step that grows with the square of the size adds four times as much from 8 to 16 as from 4 to 8, and none adds more.
-		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 4 * (counts[1] - counts[0]) } == [:])
+		// A step that grows with the square of the size adds four times as much from 8 to 16 as from 4 to 8, one that counts each pair of
+		// two loops a little more (6, 28 and 120 pairs), and one that grows with the cube eight times.
+		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 5 * (counts[1] - counts[0]) } == [:])
 		#expect(work.values.contains { counts in counts[2] > counts[0] })
 	}
 
@@ -150,6 +151,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					.answeringReadsFromAbove: [598, 1_642, 5_074],
 					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
 					.findingSeamWays: [336, 1_056, 3_648],
+					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
 					.readingLevelsRecords: [1_304, 4_400, 15_968],
 				]
