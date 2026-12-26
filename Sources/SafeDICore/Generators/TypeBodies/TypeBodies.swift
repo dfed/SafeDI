@@ -2564,11 +2564,14 @@ struct TypeBodies: Sendable {
 				return !fields.contains { field in
 					let read = bodies[index].reads[Int(field)]
 					let property = values[Int(read.value)].property
-					let isFromAbove = switch read.answer {
-					case .row, .forwarded, .field, .handed: true
-					case .item, .made, .level, .nothing, .notBoundYet: false
+					switch read.answer {
+					case .row, .forwarded, .field, .handed:
+						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
+					case .item, .made:
+						return property.propertyType.isConstant && !isSurelySendable(property)
+					case .level, .nothing, .notBoundYet:
+						return false
 					}
-					return isFromAbove && property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
 				}
 			} else {
 				return bodies[index].items[Int(spot)].property.propertyType.isConstant || rowHeld(by: answer, for: spot, closuresReadMembers: false, in: index) == nil
