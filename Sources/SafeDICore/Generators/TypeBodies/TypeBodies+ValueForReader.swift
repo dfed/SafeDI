@@ -456,8 +456,8 @@ extension TypeBodies {
 	/// for the readers of both, so where one of them gets the value in a later round, the other does too, and 2.4.6 gives it
 	/// `nil`. Where two types have a public mock, in the loop or outside it, a reader that gets the value in a later round of
 	/// one mock gets it in the other’s too; 2.4.6 answers for each mock apart, which takes work that grows with the mocks
-	/// times the types. And where a public mock outside the loop enters it at a type that the type needing the label builds,
-	/// the readers there get `nil` from the second round on, and 2.4.6 hands them the value.
+	/// times the types. And where a public mock outside the loop enters it at another type than the one the loop returns to,
+	/// the readers of that type get `nil` from the second round on, and 2.4.6 hands them the value.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
 	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOnInLoops: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenFromReader: Bool)] {
