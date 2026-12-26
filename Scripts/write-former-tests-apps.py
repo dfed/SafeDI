@@ -44,10 +44,24 @@ SAFEDI_ATTRIBUTES = ("@Instantiated", "@Received", "@Forwarded")
 # MARK: What a test wrote, in the form the listed sets hold
 
 
+def with_declarations_at_margin(text):
+    """The app with each indented top-level declaration moved to the margin: the fixture gives a type its seed's prefix only there."""
+    lines = []
+    depth = 0
+    margin = 0
+    for line in text.split("\n"):
+        if depth == 0 and line.strip():
+            margin = len(line) - len(line.lstrip(" "))
+        lines.append(line[min(margin, len(line) - len(line.lstrip(" "))) :])
+        depth += len(re.findall(r"[{(]", line)) - len(re.findall(r"[)}]", line))
+    return "\n".join(lines)
+
+
 def formatted(text):
     """The app with spaces for tabs, each attribute and each class body on lines of its own, and `public let` for the SafeDI properties of a public type
     whose types are public, which the probes read."""
     text = re.sub(r"(?m)^\t+", lambda tabs: "    " * len(tabs[0]), text)
+    text = with_declarations_at_margin(text)
     text = re.sub(
         r"(?m)^@Instantiable\(\n((?:    [^\n]*\n)+)\)$",
         lambda attribute: "@Instantiable(" + " ".join(line.strip() for line in attribute[1].split("\n")).strip().rstrip(",") + ")",

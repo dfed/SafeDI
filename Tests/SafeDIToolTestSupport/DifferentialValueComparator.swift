@@ -1400,7 +1400,8 @@ enum DifferentialValueOracle {
 	/// holds: `<4> T (sample)`, or `<4> T (sample name)` for a sample with a name, which tells apart two samples of one
 	/// type a probe hands to two parameters. What it holds follows where `showsWhatItHolds`: a value an override builds of
 	/// what generated code hands it shows what that was. A structure is marked by the object that gives it an identity
-	/// (`DifferentialValueCreationStamp.identityProperty(ofTypeNamed:)`), if it stores one, and always shows what it holds.
+	/// (`DifferentialValueCreationStamp.identityProperty(ofTypeNamed:)`), if it stores one, and then shows only that object
+	/// unless `showsWhatItHolds`; one without such an object always shows what it holds.
 	public func differentialValueSample<V>(_ value: V, named name: String? = nil, showingWhatItHolds showsWhatItHolds: Bool = false) -> V {
 		let mirror = Mirror(reflecting: value)
 		if mirror.displayStyle == .class {
@@ -1408,7 +1409,7 @@ enum DifferentialValueOracle {
 			sampleObjects[ObjectIdentifier(object)] = (object, name, showsWhatItHolds)
 		} else if let identity = mirror.children.first(where: { $0.label == "\#(DifferentialValueCreationStamp.identityLabel)" })?.value {
 			let object = identity as AnyObject
-			sampleObjects[ObjectIdentifier(object)] = (object, name, false)
+			sampleObjects[ObjectIdentifier(object)] = (object, name, showsWhatItHolds)
 		}
 		return value
 	}
@@ -2003,7 +2004,10 @@ enum DifferentialValueOracle {
 				}
 			case .struct, .tuple, .collection:
 				emit("\(prefix)\(typeName)")
-				describe(children: Array(mirror.children), owner: typeName, indent: indent + 1)
+				let identityOfSample = mirror.children.first { child in
+					child.label == "\#(DifferentialValueCreationStamp.identityLabel)" && sampleObjects[ObjectIdentifier(child.value as AnyObject)]?.showsWhatItHolds == false
+				}
+				describe(children: identityOfSample.map { [$0] } ?? Array(mirror.children), owner: typeName, indent: indent + 1)
 			case .set:
 				describe(unorderedChildren: Array(mirror.children), kind: "set", typeName: typeName, prefix: prefix, indent: indent)
 			case .dictionary:

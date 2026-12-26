@@ -447,6 +447,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	@Instantiated#tBuilder#Instantiator<T>
 	@Instantiated#other#Other
 	@Instantiated#mid#Mid
+	@Instantiated#dBuilder#Instantiator<D>
 	@Instantiated#sBuilder#Instantiator<S>
 	@Instantiated#rBuilder#Instantiator<R>
 	@Instantiated#xBuilder#Instantiator<X>
@@ -2526,42 +2527,36 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~422,405
 	C~~Mid~Instantiable~public~72
 	C~~E~Instantiable~public~72,382
-	R~            @Instantiable(generateMock: true)^            public final class Root0: Instantiable {^                public init(screen: Screen) {^                    self.screen = screen^                }^^                @Instantiated let screen: Screen^            }^^            @Instantiable(generateMock: true)^            public final class Root1: Instantiable {^                public init(screen: Screen) {^                    self.screen = screen^                }^^                @Instantiated let screen: Screen^            }^^            @Instantiable(fulfillingAdditionalTypes: [Service.self])^            public final class DefaultService: Service, Instantiable {^                public init(screenBuilder: Instantiator<Screen>, a: A, bBuilder: Instantiator<B>) {^                    self.screenBuilder = screenBuilder^                    self.a = a^                    self.bBuilder = bBuilder^                }^^                @Instantiated let screenBuilder: Instantiator<Screen>^                @Instantiated let a: A^                @Instantiated let bBuilder: Instantiator<B>^            }
-	R~@Instantiable^            public final class A: Instantiable {^                public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {^                    self.bBuilder = bBuilder^                    self.cBuilder = cBuilder^                }^^                @Instantiated let bBuilder: Instantiator<B>^                @Instantiated let cBuilder: Instantiator<C>^            }
-	R~@Instantiable^            public final class B: Instantiable {^                public init(a: A) {^                    self.a = a^                }^^                @Instantiated let a: A^            }
-	R~@Instantiable^            public final class C: Instantiable {^                public init(a: A) {^                    self.a = a^                }^^                @Instantiated let a: A^            }
-	R~            @Instantiable(generateMock: true)^            public final class Root0: Instantiable {^                public init(screen: Screen) {^                    self.screen = screen^                }^^                @Instantiated let screen: Screen^            }^^            @Instantiable(generateMock: true)^            public final class Root1: Instantiable {^                public init(screen: Screen) {^                    self.screen = screen^                }^^                @Instantiated let screen: Screen^            }^^            @Instantiable(fulfillingAdditionalTypes: [Service.self])^            public final class DefaultService: Service, Instantiable {^                public init(a: A) {^                    self.a = a^                }^^                @Instantiated let a: A^            }
-	R~@Instantiable^            public final class B: Instantiable {^                public init(c: C) {^                    self.c = c^                }^^                @Instantiated let c: C^            }
-	R~@Instantiable^            public final class C: Instantiable {^                public init(a: A, screenBuilder: Instantiator<Screen>) {^                    self.a = a^                    self.screenBuilder = screenBuilder^                }^^                @Instantiated let a: A^                @Instantiated let screenBuilder: Instantiator<Screen>^            }
-	R~@Instantiable^            public final class A: Instantiable {^                public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {^                    self.bBuilder = bBuilder^                    self.cBuilder = cBuilder^                    self.dBuilder = dBuilder^                }^^                @Instantiated let bBuilder: Instantiator<B>^                @Instantiated let cBuilder: Instantiator<C>^                @Instantiated let dBuilder: Instantiator<D>^            }
-	R~@Instantiable^            public final class D: Instantiable {^                public init(a: A) {^                    self.a = a^                }^^                @Instantiated let a: A^            }
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200
+	C~~B~Instantiable~public~410
+	C~~A~Instantiable~public~72,382,423
+	C~~D~Instantiable~public~200
 	C~~Mid~Instantiable~public~407,72
 	C~generateMock: true~Aux0~Instantiable~public~401
 	C~generateMock: true~Aux1~Instantiable~public~401
 	C~~C~Instantiable~public~200,407
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200,405
 	C~~A~Instantiable~public~382,104
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~418,423,422,405
-	C~~Q~Instantiable~public~424,407
-	C~~R~Instantiable~public~423,104
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~418,424,422,405
+	C~~Q~Instantiable~public~425,407
+	C~~R~Instantiable~public~424,104
 	C~~S~Instantiable~public~418
-	C~~Q~Instantiable~public~407,424
+	C~~Q~Instantiable~public~407,425
 	C~generateMock: .public~Panel~Instantiable~~50
 	C~generateMock: true~Root0~Instantiable~public~53,60
 	C~generateMock: true~Root1~Instantiable~public~53,60
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~416,425,405
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~416,426,405
 	C~~B~Instantiable~public~407,73
 	C~~C~Instantiable~public~407,73
-	C~~Gauge~Instantiable~public~426
-	C~~Leaf~Instantiable, Sendable~public~427
-	C~~Middle~Instantiable, Sendable~public~428,92
-	C~generateMock: true~Screen~Instantiable~public~429,360
+	C~~Gauge~Instantiable~public~427
+	C~~Leaf~Instantiable, Sendable~public~428
+	C~~Middle~Instantiable, Sendable~public~429,92
+	C~generateMock: true~Screen~Instantiable~public~430,360
 	R~public protocol TokenProtocol: Sendable {}
 	C~fulfillingAdditionalTypes: [TokenProtocol.self]~Token~Instantiable, TokenProtocol~public~
 	C~~Helper~Instantiable~public~412
-	C~generateMock: true~Screen~Instantiable~public~430
-	C~~Worker~Instantiable~public~431
+	C~generateMock: true~Screen~Instantiable~public~431
+	C~~Worker~Instantiable~public~432
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    @Instantiated public let seam: Seam^    public init(seam: Seam) {^        self.seam = seam^    }^}
 	S~@Instantiable(generateDependencyTree: true)^public final class Seam: Instantiable {^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Instantiated public let firstBuilder: Instantiator<First>^    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {^        self.secondBuilder = secondBuilder^        self.firstBuilder = firstBuilder^    }^}
 	S~@Instantiable^public final class First: Instantiable {^    @Instantiated public let theme: Theme^    @Instantiated public let model: LazilyInstantiated<Model>^    public init(theme: Theme, model: LazilyInstantiated<Model>) {^        self.theme = theme^        self.model = model^    }^}
@@ -2641,60 +2636,60 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable^public struct Screen: Instantiable {^    public init(host: Host) {^        self.host = host^    }^^    @Instantiated public let host: Host^}
 	R~@Instantiable^public struct Second: Instantiable {^    public init(token: LazilyInstantiated<Token>, screen: Screen) {^        self.token = token^        self.screen = screen^    }^^    @Instantiated public let token: LazilyInstantiated<Token>^    @Instantiated public let screen: Screen^}
 	C~generateMock: true~Link1~Instantiable~public~147
-	C~~T2~Instantiable~public~147,432
+	C~~T2~Instantiable~public~147,433
 	C~generateMock: true~T3~Instantiable~public~91,99
-	C~~T8~Instantiable~public~432,147
-	C~generateMock: true~T4~Instantiable~public~101,433,102
-	C~generateMock: true~Link1~Instantiable~public~434
+	C~~T8~Instantiable~public~433,147
+	C~generateMock: true~T4~Instantiable~public~101,434,102
+	C~generateMock: true~Link1~Instantiable~public~435
 	C~generateMock: true~Link2~Instantiable~public~147
-	C~generateMock: true~Link2~Instantiable~public~435
-	C~generateMock: true~Link3~Instantiable~public~436
+	C~generateMock: true~Link2~Instantiable~public~436
+	C~generateMock: true~Link3~Instantiable~public~437
 	C~generateMock: true~Link4~Instantiable~public~147
-	C~generateMock: true~Link4~Instantiable~public~437
-	C~generateMock: true~Link5~Instantiable~public~438
-	C~generateMock: true~Link6~Instantiable~public~439
-	C~generateMock: true~Link7~Instantiable~public~440
+	C~generateMock: true~Link4~Instantiable~public~438
+	C~generateMock: true~Link5~Instantiable~public~439
+	C~generateMock: true~Link6~Instantiable~public~440
+	C~generateMock: true~Link7~Instantiable~public~441
 	C~generateMock: true~Link8~Instantiable~public~147
 	R~@Instantiable(generateMock: true)^public actor Store: Instantiable {^    public init(worker: Worker) {^        self.worker = worker^    }^^    @Instantiated let worker: Worker^}
 	C~~Worker~Instantiable~public~403
 	S~@Instantiable^public final class Home: Instantiable, Marked {^    public init(roomBuilder: Instantiator<Room>) {^        self.roomBuilder = roomBuilder^    }^^    @Instantiated public let roomBuilder: Instantiator<Room>^    public var marker = ""^}
 	C~generateMock: true~Root~Instantiable~public~320
-	C~~Alpha~Instantiable~public~132,441
+	C~~Alpha~Instantiable~public~132,442
 	S~@Instantiable^public final class Delta: Instantiable, Marked {^    public init(epsilon: Epsilon) {^        self.epsilon = epsilon^    }^^    @Instantiated public let epsilon: Epsilon^    public var marker = ""^}
 	C~~Epsilon~Instantiable~public~
 	R~public protocol Flow: AnyObject {}
-	C~~Aardvark~Instantiable~public~442
+	C~~Aardvark~Instantiable~public~443
 	C~~LoggedInFlow~Instantiable, Flow~public~88
-	C~~Settings~Instantiable~public~443
-	C~~SettingsFlow~Instantiable, Flow~public~442
-	C~~Gamma~Instantiable~public~444,443
-	C~generateMock: true~Root~Instantiable~public~445
+	C~~Settings~Instantiable~public~444
+	C~~SettingsFlow~Instantiable, Flow~public~443
+	C~~Gamma~Instantiable~public~445,444
+	C~generateMock: true~Root~Instantiable~public~446
 	S~@Instantiable^public final class Ring0: Ring, Instantiable, Marked {^    public init(ring1Builder: Instantiator<Ring1>) {^        self.ring1Builder = ring1Builder^    }^^    @Instantiated public let ring1Builder: Instantiator<Ring1>^    public var marker = ""^}
 	S~@Instantiable^public final class Ring1: Instantiable, Marked {^    public init(ringBuilder: ErasedInstantiator<Void, Ring>) {^        self.ringBuilder = ringBuilder^    }^^    @Instantiated(fulfilledByType: "Ring0") public let ringBuilder: ErasedInstantiator<Void, Ring>^    public var marker = ""^}
-	C~generateMock: true~Root~Instantiable~public~320,446
-	C~~Wing~Instantiable~public~447
-	C~~A~Instantiable~public~72,421,448
+	C~generateMock: true~Root~Instantiable~public~320,447
+	C~~Wing~Instantiable~public~448
+	C~~A~Instantiable~public~72,421,449
 	C~~C~Instantiable~public~74
-	C~~Leaf~Instantiable~public~448
-	C~~Other~Instantiable~public~382,448,449
+	C~~Leaf~Instantiable~public~449
+	C~~Other~Instantiable~public~382,449,450
 	C~generateMock: true~Root~Instantiable~public~74
 	R~public final class Poller: Sendable {^    public init() {}^}
 	R~@Instantiable^extension Poller: Instantiable {^    public static func instantiate(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {^        Poller()^    }^}
 	C~generateMock: true~Root~Instantiable, @unchecked Sendable~public~95
-	C~generateMock: true~Screen~Instantiable, @unchecked Sendable~public~450
-	C~generateMock: true~Root~Instantiable~public~451,452,453,454,50
+	C~generateMock: true~Screen~Instantiable, @unchecked Sendable~public~451
+	C~generateMock: true~Root~Instantiable~public~452,453,454,455,50
 	C~~Service~Instantiable, Sendable~public~
-	C~~T0~Instantiable, @unchecked Sendable~public~455
-	C~~T1~Instantiable, @unchecked Sendable~public~456,457
-	C~~T2~Instantiable, @unchecked Sendable~public~147,458
-	C~~T3~Instantiable, @unchecked Sendable~public~459,460,458
+	C~~T0~Instantiable, @unchecked Sendable~public~456
+	C~~T1~Instantiable, @unchecked Sendable~public~457,458
+	C~~T2~Instantiable, @unchecked Sendable~public~147,459
+	C~~T3~Instantiable, @unchecked Sendable~public~460,461,459
 	R~public final class AnyT3: Sendable {^    public init(_ value: T3) { self.value = value }^    public let value: T3^}
-	C~~T5~Instantiable, @unchecked Sendable~public~461,462,49
+	C~~T5~Instantiable, @unchecked Sendable~public~462,463,49
 	R~public final class AnyT5: Sendable {^    public init(_ value: T5) { self.value = value }^    public let value: T5^}
-	C~generateMock: true~Root~Instantiable~public~175,463
-	C~~First~Instantiable~public~464
+	C~generateMock: true~Root~Instantiable~public~175,464
+	C~~First~Instantiable~public~465
 	C~~Second~Instantiable~public~61
-	C~~Page~Instantiable~public~464,465
+	C~~Page~Instantiable~public~465,466
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(first: First, second: Second) { self.first = first; self.second = second }^    @Instantiated public let first: First^    @Instantiated public let second: Second^}
 	R~@Instantiable^public struct First: Instantiable {^    public init(value: Value, pageBuilder: Instantiator<Page>) { self.value = value; self.pageBuilder = pageBuilder }^    @Instantiated public let value: Value^    @Instantiated public let pageBuilder: Instantiator<Page>^}
 	R~@Instantiable^public struct Second: Instantiable {^    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }^    @Instantiated public let pageBuilder: Instantiator<Page>^}
@@ -2704,23 +2699,23 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~generateMock: true~A~Instantiable~public~346
 	R~public final class AnyNode {^    public init(_ node: Node) { self.node = node }^    let node: Node^}
 	R~public struct AnyNodeFactory {^    public init(_ builder: ErasedInstantiator<(), AnyNode>) { self.builder = builder }^    let builder: ErasedInstantiator<(), AnyNode>^}
-	C~~Holder~Instantiable~public~466
-	C~generateMock: true~Node~Instantiable~public~467
-	C~~Promoted~Instantiable~public~468
-	C~generateMock: true~Screen~Instantiable~public~92,469,33
-	C~generateMock: true~Screen~Instantiable~public~470
-	C~~Card~Instantiable~public~471
-	C~~Panel~Instantiable~public~472
-	C~generateMock: true~Screen~Instantiable~public~473,60
-	C~~Child~Instantiable~public~474
-	C~~Promoted~Instantiable~public~475,30
+	C~~Holder~Instantiable~public~467
+	C~generateMock: true~Node~Instantiable~public~468
+	C~~Promoted~Instantiable~public~469
+	C~generateMock: true~Screen~Instantiable~public~92,470,33
+	C~generateMock: true~Screen~Instantiable~public~471
+	C~~Card~Instantiable~public~472
+	C~~Panel~Instantiable~public~473
+	C~generateMock: true~Screen~Instantiable~public~474,60
+	C~~Child~Instantiable~public~475
+	C~~Promoted~Instantiable~public~476,30
 	C~generateMock: true~Screen~Instantiable~public~92,33
 	R~public final class Unbuildable {}
-	C~~Garage~Instantiable~public~472,476
-	C~generateMock: true~Root~Instantiable~public~372,477
+	C~~Garage~Instantiable~public~473,477
+	C~generateMock: true~Root~Instantiable~public~372,478
 	R~public final class Clock {}
-	C~~Profile~Instantiable~public~478,59
-	C~generateMock: true~Root~Instantiable~public~386,479
+	C~~Profile~Instantiable~public~479,59
+	C~generateMock: true~Root~Instantiable~public~386,480
 	R~public protocol Draft {}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(editor: Editor, viewer: Viewer) {^        self.editor = editor^        self.viewer = viewer^    }^^    @Instantiated public let editor: Editor^    @Instantiated public let viewer: Viewer^}
 	R~@Instantiable^public struct Editor: Instantiable {^    public init(user: Draft) {^        self.user = user^    }^^    @Received public let user: Draft^}
@@ -2747,10 +2742,10 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(leaf: ErasedInstantiator<(), Leaf>) {^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "Leaf") public let leaf: ErasedInstantiator<(), Leaf>^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(middleBuilder: SendableInstantiator<Middle>, middleBuilder__overrides: Leaf) {^        self.middleBuilder = middleBuilder^        self.middleBuilder__overrides = middleBuilder__overrides^    }^^    @Instantiated public let middleBuilder: SendableInstantiator<Middle>^    @Instantiated public let middleBuilder__overrides: Leaf^}
 	R~public protocol Missing: Sendable {}
-	C~generateMock: true~Root~Instantiable~public~480
+	C~generateMock: true~Root~Instantiable~public~481
 	R~@Instantiable^public struct Child: Instantiable {^    public init(missing: Missing?, leaf: Leaf) {^        self.missing = missing^        self.leaf = leaf^    }^^    @Instantiated(onlyIfAvailable: true) public let missing: Missing?^    @Instantiated public let leaf: Leaf^}
-	C~~Banner~Instantiable~public~481
-	C~generateMock: true~Root~Instantiable~public~49,482
+	C~~Banner~Instantiable~public~482
+	C~generateMock: true~Root~Instantiable~public~49,483
 	R~public final class Service {}
 	C~generateMock: true~Root~Instantiable~public~372,53
 	C~generateMock: .public~Clock~Instantiable~public~
@@ -2760,28 +2755,28 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(serviceBuilder: ErasedInstantiator<(), any Service>) {^        self.serviceBuilder = serviceBuilder^    }^^    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<(), any Service>^}
 	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(row: Row) {^        self.row = row^    }^^    @Instantiated public let row: Row^}
 	R~@Instantiable^public struct Row: Instantiable {^    public init(token: LazilyInstantiated<Token>, service: any Service) {^        self.token = token^        self.service = service^    }^^    @Instantiated public let token: LazilyInstantiated<Token>^    @Instantiated public let service: any Service^}
-	C~~Link~Instantiable, @unchecked Sendable~public~483
+	C~~Link~Instantiable, @unchecked Sendable~public~484
 	C~generateMock: .public~Node~Instantiable, @unchecked Sendable~public~167,163
-	C~~Feed~Instantiable~public~484
+	C~~Feed~Instantiable~public~485
 	C~~FormMark~Instantiable~public~
 	C~~FormSession~Instantiable~public~
-	C~~Mark~Instantiable~public~485
-	C~~Reader~Instantiable~public~486
-	C~generateMock: .public~Screen~Instantiable~public~487,196,125
-	C~~Inner~Instantiable~public~488
-	C~isRoot: true~Root~Instantiable~public~432
+	C~~Mark~Instantiable~public~486
+	C~~Reader~Instantiable~public~487
+	C~generateMock: .public~Screen~Instantiable~public~488,196,125
+	C~~Inner~Instantiable~public~489
+	C~isRoot: true~Root~Instantiable~public~433
 	C~~T4~Instantiable~public~356
 	C~generateMock: .public~D~Instantiable~~92
-	C~~Leaf~Instantiable~public~489
+	C~~Leaf~Instantiable~public~490
 	C~~Other~Instantiable~~38
 	S~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public final class LiveApi: Api, Instantiable {^    public init() {^        Self.created += 1^    }^^    nonisolated(unsafe) static var created = 0^}
 	R~@Instantiable(generateMock: true)^public struct Panel: Instantiable {^    public init(screenD: D) {^        self.screenD = screenD^    }^^    @Instantiated public let screenD: D^}
 	R~@Instantiable(generateMock: true)^public struct Screen: Instantiable {^    public init(screenD: D) {^        self.screenD = screenD^    }^^    @Instantiated public let screenD: D^}
 	C~generateMock: .public~Cache~Instantiable~~159,78
-	C~~Entry~Instantiable~public~471
-	C~~Feed~Instantiable~public~471
+	C~~Entry~Instantiable~public~472
+	C~~Feed~Instantiable~public~472
 	C~~Page~Instantiable~public~162
-	C~generateMock: true~Root~Instantiable~public~16,82,487,464
+	C~generateMock: true~Root~Instantiable~public~16,82,488,465
 	R~@Instantiable^public struct C0: Instantiable {^    public init(t0: T0) {^        self.t0 = t0^    }^^    @Instantiated public let t0: T0^}
 	R~public protocol InnerHole {}
 	R~@Instantiable(generateDependencyTree: true)^public struct S0: Instantiable {^    public init(renamedS0: X0, c0: Instantiator<C0>) {^        self.renamedS0 = renamedS0^        self.c0 = c0^    }^^    @Received(fulfilledByDependencyNamed: "x0", ofType: X0.self) public let renamedS0: X0^    @Instantiated public let c0: Instantiator<C0>^}
@@ -2790,32 +2785,32 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(fulfillingAdditionalTypes: [InnerHole.self])^public struct InnerHoleImpl: Instantiable, InnerHole {^    public init(x0: X0?) {^        self.x0 = x0^    }^^    @Received(onlyIfAvailable: true) public let x0: X0?^}
 	R~@Instantiable^public struct P0: Instantiable {^    public init(x0: X0, s0: LazilyInstantiated<S0>) {^        self.x0 = x0^        self.s0 = s0^    }^^    @Instantiated public let x0: X0^    @Instantiated public let s0: LazilyInstantiated<S0>^}
 	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(p0: Instantiator<P0>) {^        self.p0 = p0^    }^^    @Instantiated public let p0: Instantiator<P0>^}
-	C~~Holder~Instantiable~public~490
-	C~~Host~Instantiable~public~491,348
+	C~~Holder~Instantiable~public~491
+	C~~Host~Instantiable~public~492,348
 	C~isRoot: true~Root~Instantiable~public~411
-	C~generateDependencyTree: true~Seam~Instantiable~public~492
-	C~~Vault~Instantiable~public~493
+	C~generateDependencyTree: true~Seam~Instantiable~public~493
+	C~~Vault~Instantiable~public~494
 	R~public final class Key {^    public init() {}^}
 	C~~A~Instantiable~public~72,16
-	C~isRoot: true~Root~Instantiable~public~167,490
+	C~isRoot: true~Root~Instantiable~public~167,491
 	C~generateDependencyTree: true~Seam~Instantiable~public~200,16
-	C~~A~Instantiable~public~494,16
-	C~~A~Instantiable~public~125,494
+	C~~A~Instantiable~public~495,16
+	C~~A~Instantiable~public~125,495
 	C~~B~Instantiable~public~241,74,407
-	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~405,495
+	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~405,496
 	C~~Note~Instantiable~public~
 	C~~Reader~Instantiable~public~405
-	C~isRoot: true~Root~Instantiable~public~407,496,490
+	C~isRoot: true~Root~Instantiable~public~407,497,491
 	C~generateDependencyTree: true~Seam~Instantiable~public~74
-	C~~A~Instantiable, Sendable~public~125,497,118
+	C~~A~Instantiable, Sendable~public~125,498,118
 	C~~B~Instantiable, Sendable~public~241,407,117
 	C~~Note~Instantiable, Sendable~public~
-	C~~Reader~Instantiable, Sendable~public~498
+	C~~Reader~Instantiable, Sendable~public~499
 	C~generateDependencyTree: true~Seam~Instantiable, Sendable~public~407,117
-	C~~Side~Instantiable, Sendable~public~405,495
+	C~~Side~Instantiable, Sendable~public~405,496
 	C~~Tag~Instantiable, Sendable~public~
-	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~498
-	C~isRoot: true~Root~Instantiable, Sendable~public~496,490
+	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~499
+	C~isRoot: true~Root~Instantiable, Sendable~public~497,491
 	R~public protocol First {}
 	R~public protocol Second {}
 	R~@Instantiable(generateDependencyTree: true)^public struct SubA: Instantiable {^    public init(first: any First) {^        self.first = first^    }^^    @Instantiated public let first: any First^}
@@ -2824,8 +2819,8 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(fulfillingAdditionalTypes: [First.self])^public struct DefaultFirst: Instantiable, First {^    public init(subB: SubB, loop: Loop) {^        self.subB = subB^        self.loop = loop^    }^^    @Instantiated public let subB: SubB^    @Instantiated public let loop: Loop^}
 	R~@Instantiable(fulfillingAdditionalTypes: [Second.self])^public struct DefaultSecond: Instantiable, Second {^    public init(gadget: any Gadget) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: any Gadget^}
 	R~@Instantiable^public struct Loop: Instantiable {^    public init(loopBuilder: Instantiator<Loop>) {^        self.loopBuilder = loopBuilder^    }^^    @Instantiated public let loopBuilder: Instantiator<Loop>^}
-	C~isRoot: true~Root~Instantiable~public~451,452,453,454
-	C~~T5~Instantiable, @unchecked Sendable~public~461,462
+	C~isRoot: true~Root~Instantiable~public~452,453,454,455
+	C~~T5~Instantiable, @unchecked Sendable~public~462,463
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    @Instantiated public let home: S0^    public init(home: S0) { self.home = home }^}
 	S~@Instantiable^public final class S0: Instantiable {^    @Instantiated public let s1Builder: Instantiator<S1>^    @Instantiated public let s2Builder: Instantiator<S2>^    public init(s1Builder: Instantiator<S1>, s2Builder: Instantiator<S2>) { self.s1Builder = s1Builder; self.s2Builder = s2Builder }^}
 	S~@Instantiable^public final class S1: Instantiable {^    @Instantiated public let s2Builder: Instantiator<S2>^    public init(s2Builder: Instantiator<S2>) { self.s2Builder = s2Builder }^}
@@ -2849,13 +2844,13 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~public protocol EventTracker {}
 	C~~Analytics~EventTracker, Instantiable~public~
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    public init(analytics: Analytics, settingsBuilder: Instantiator<Settings>) {^        self.analytics = analytics^        self.settingsBuilder = settingsBuilder^    }^^    @Instantiated public let settingsBuilder: Instantiator<Settings>^    @Instantiated public let analytics: Analytics^}
-	C~~Settings~Instantiable~public~499
-	C~isRoot: true~Root~Instantiable~public~500,88
+	C~~Settings~Instantiable~public~500
+	C~isRoot: true~Root~Instantiable~public~501,88
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    public init(analytics: LazilyInstantiated<Analytics>, settingsBuilder: Instantiator<Settings>) {^        self.analytics = analytics^        self.settingsBuilder = settingsBuilder^    }^^    @Instantiated public let settingsBuilder: Instantiator<Settings>^    @Instantiated public let analytics: LazilyInstantiated<Analytics>^}
 	C~isRoot: true~Root~Instantiable~public~158,88
 	R~public struct AnyTracker: EventTracker {^    public init(_ tracker: EventTracker) {}^}
-	C~~Detail~Instantiable~public~501
-	C~~Settings~Instantiable~public~502,18
+	C~~Detail~Instantiable~public~502
+	C~~Settings~Instantiable~public~503,18
 	R~@Instantiable^public struct Holder: Instantiable {^    public init(reader: Reader) {^        self.reader = reader^    }^^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public struct LazyParent: Instantiable {^    public init(readerBuilder: Instantiator<Reader>, x: LazilyInstantiated<X>) {^        self.readerBuilder = readerBuilder^        self.x = x^    }^^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let x: LazilyInstantiated<X>^}
 	R~@Instantiable^public struct Reader: Instantiable {^    public init(renamed: X) {^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "x", ofType: X.self) public let renamed: X^}
@@ -2867,19 +2862,19 @@ extension GraphFuzzerCrossModuleFormerTests {
 	S~@Instantiable^public final class Top: Instantiable, @unchecked Sendable {^    @Instantiated public let middle: Middle^    @Instantiated public let loopBuilder: Instantiator<Loop>^    public init(middle: Middle, loopBuilder: Instantiator<Loop>) { self.middle = middle; self.loopBuilder = loopBuilder }^}
 	S~@Instantiable^public final class Middle: Instantiable, @unchecked Sendable {^    @Instantiated public let loopBuilder: SendableInstantiator<Loop>^    public init(loopBuilder: SendableInstantiator<Loop>) { self.loopBuilder = loopBuilder }^}
 	S~@Instantiable^public final class Loop: Instantiable, @unchecked Sendable {^    @Instantiated public let topBuilder: Instantiator<Top>^    public init(topBuilder: Instantiator<Top>) { self.topBuilder = topBuilder }^}
-	C~~Hub~Instantiable~public~503,504,505,92
+	C~~Hub~Instantiable~public~504,505,506,92
 	C~~Label0~Instantiable~public~
 	C~~Label1~Instantiable~public~
 	C~~Label2~Instantiable~public~
-	C~~Leaf~Instantiable~public~506,507,508
-	C~~Member0~Instantiable~public~509,510
-	C~~Member1~Instantiable~public~511,510
-	C~~Member2~Instantiable~public~512,510
-	C~isRoot: true~Root~Instantiable~public~510
+	C~~Leaf~Instantiable~public~507,508,509
+	C~~Member0~Instantiable~public~510,511
+	C~~Member1~Instantiable~public~512,511
+	C~~Member2~Instantiable~public~513,511
+	C~isRoot: true~Root~Instantiable~public~511
 	R~@Instantiable(generateMock: true)^public struct AlphaScreen: Instantiable {^    public init(van: SendableLazilyInstantiated<Van>) {^        self.van = van^    }^^    @Instantiated public let van: SendableLazilyInstantiated<Van>^}
 	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(van: SendableLazilyInstantiated<Van>) {^        self.van = van^    }^^    @Instantiated public let van: SendableLazilyInstantiated<Van>^}
-	C~~Van~Instantiable, @unchecked Sendable~public~513,514
-	C~~Bike~Instantiable, @unchecked Sendable~public~515
+	C~~Van~Instantiable, @unchecked Sendable~public~514,515
+	C~~Bike~Instantiable, @unchecked Sendable~public~516
 	S~@Instantiable^public final class Wheel: Instantiable, Sendable {^    public init(size: Int = 3) {^        self.size = size^    }^^    public let size: Int^}
 	"""
 
@@ -3464,128 +3459,128 @@ extension GraphFuzzerCrossModuleFormerTests {
 	286 287 1969 1970 290 293 295 1971 1972 1973 1687 1964
 	286 287 650 290 293 295 1974 1973 1687 1975
 	286 287 650 290 293 295 1976 1977 1978 1959 1960 1961 1925
-	286 287 650 290 1979 1980 1981 1982
-	286 287 650 290 1983 1980 1984 1985
-	286 287 650 290 1983 1986 1981 1985 1987
-	286 287 650 290 293 295 1988 1973 1687 1975
+	286 287 650 290 293 295 1962 1973 1687 1964
+	286 287 650 290 293 295 1979 1973 1980 1975
+	286 287 650 290 293 295 1979 1981 1687 1975 1982
+	286 287 650 290 293 295 1979 1973 1687 1975
 	286 287 650 290 293 295 1971
-	286 287 650 290 293 295 1976 1989 1978 1959 1960 1961 1925
-	286 287 1881 1914 1931 1932 290 293 295 1990 1991 1918 1919 1884
-	286 287 650 290 293 295 1952 1963 1954 1992 1925
+	286 287 650 290 293 295 1976 1983 1978 1959 1960 1961 1925
+	286 287 1881 1914 1931 1932 290 293 295 1984 1985 1918 1919 1884
+	286 287 650 290 293 295 1952 1963 1954 1986 1925
 	286 287 650 290 293 295 1952 1963 1954 1955 1925
 	286 287 1881 1914 1931 1932 290 293 295 1918 1919 1884
-	286 287 650 290 293 295 1993 1994 1955 1925
-	286 287 650 290 293 295 1995 1977 1978 1959 1960 1961 1925 1996 1997 1998
-	286 287 650 290 293 295 1995 1977 1978 1959 1960 1961 1925 1999 1997 1998
-	286 287 650 2000 290 2001 2002 291
-	286 287 650 290 293 295 2003 1978 1959 1960 1961 1925
-	286 287 650 290 293 295 2003 1978 2004 2005 1961 1925
-	64 2006 2007 2008 2009 2010 2011
-	64 2012 2013 2014
-	64 2015 2016 2017 2018 2019 570
-	69 2020 2021 2022 2023 82 72 2024 2025 2026
-	69 2027 2028 2029 104 462 72 2030 845
-	69 2027 2028 2029 104 462 72 2030 2031
-	69 2021 2032 72 2024 2033 2026
-	69 2021 2034 72 2024 2033 2026
-	69 2021 2032 72 2024 2035 2026
-	69 2021 2032 72 2024 2036 2026
-	69 2021 2034 72 2024 2036 2026
-	69 2021 2037 82 72 2024 2025 2026
-	69 705 2038 2039 2040 2041 72 2024 2042 2043
-	69 705 2044 2039 2040 2041 72 2024 2042 2043
-	69 705 2038 2039 2040 2041 72 2024 2045 2043
-	69 705 2038 2039 2040 2041 72 2024 2042 2046
-	69 705 2044 2039 2040 2041 72 2024 2042 2046
-	69 705 2038 2039 2040 2041 72 2024 2045 2047
-	69 705 2034 2041 72 2048 2049 2050
-	69 2051 705 2052 2053 2054 287 82 72 2055 2056 2057
-	69 2051 705 2052 2053 2058 287 82 72 2055 2056 2057
-	69 705 2059 2060 2061 2062 2063 2064
-	69 705 2053 82 72 2055 2065 2066
-	69 705 2053 82 72 2055 2065 2067
-	69 705 2034 2041 72 2068 2026
-	69 705 2034 2041 72 2068 2050
-	69 705 2034 2041 72 2068 2069
-	69 705 2070 2041 72 2071 2050
-	69 705 2070 2041 72 2071 2026
-	69 705 2072 2041 72 2024 861 2042 2073 2074 2075 386 2076
-	69 705 2072 2041 72 2024 861 2042 2073 2077 2075 386 865
-	69 705 2078 2079 923 2080 72 2081 2082 2083 2084 2085
-	69 705 2086 82 72 2071 2087 2088 2089 2090
-	69 705 2086 923 72 2071 2087 2088 2091 2092
-	64 2093 2094 2095 2096 2097
-	64 2098 2099 2094 2095 2096 2097
-	64 2098 2100 2101 2102 2094 2095 2096 2097
-	64 2098 2100 2101 2103 2104 2105 2106 2107 2094 2095 2096 2097
-	64 2108 2109
-	64 2110 480 481 1514 2111
-	64 2112 2113 2114 2115 2116 2117 2118 2119 2120 480 481 2121
-	64 480 481 226 227 228 2122 2123
-	64 2110 480 481 1514 2124 2125
-	64 2126 744 2127 2128 2129 2130
-	64 2131 2132 2133 2134 512
-	64 2135 2136 2137 2138 2139 2140 2141 2142 2143
-	64 2144 2145 2146 2147 1905
-	64 2148 2149 2150 2151 2152 2153
-	64 2154 749
-	64 2155 2156 2157 2158
-	64 222 2159 2160
-	64 2161 591
-	64 2162 2163 2164 645
-	64 2165 222 2166 2167 2168
-	64 2169 2170 1894
-	64 2171 2172 2173 116
-	64 2174 2175 2176 2177 1780
-	64 2174 2178 2177 1780
-	64 2179 97
-	64 703 2180 2181
-	64 2182 2183
-	64 703 2184 97
-	64 703 2180 2185
-	64 703 2186 2181 2187
-	64 2188 2189 2190 2191 2192
-	64 2188 2189 2193 2191 2192
-	64 2194 2195
-	64 2194 2196
-	64 2194 2197
-	64 2198 1777 97
-	64 2199 2200 2201 97
-	64 2202 2203 2204
+	286 287 650 290 293 295 1987 1988 1955 1925
+	286 287 650 290 293 295 1989 1977 1978 1959 1960 1961 1925 1990 1991 1992
+	286 287 650 290 293 295 1989 1977 1978 1959 1960 1961 1925 1993 1991 1992
+	286 287 650 1994 290 1995 1996 291
+	286 287 650 290 293 295 1997 1978 1959 1960 1961 1925
+	286 287 650 290 293 295 1997 1978 1998 1999 1961 1925
+	64 2000 2001 2002 2003 2004 2005
+	64 2006 2007 2008
+	64 2009 2010 2011 2012 2013 570
+	69 2014 2015 2016 2017 82 72 2018 2019 2020
+	69 2021 2022 2023 104 462 72 2024 845
+	69 2021 2022 2023 104 462 72 2024 2025
+	69 2015 2026 72 2018 2027 2020
+	69 2015 2028 72 2018 2027 2020
+	69 2015 2026 72 2018 2029 2020
+	69 2015 2026 72 2018 2030 2020
+	69 2015 2028 72 2018 2030 2020
+	69 2015 2031 82 72 2018 2019 2020
+	69 705 2032 2033 2034 2035 72 2018 2036 2037
+	69 705 2038 2033 2034 2035 72 2018 2036 2037
+	69 705 2032 2033 2034 2035 72 2018 2039 2037
+	69 705 2032 2033 2034 2035 72 2018 2036 2040
+	69 705 2038 2033 2034 2035 72 2018 2036 2040
+	69 705 2032 2033 2034 2035 72 2018 2039 2041
+	69 705 2028 2035 72 2042 2043 2044
+	69 2045 705 2046 2047 2048 287 82 72 2049 2050 2051
+	69 2045 705 2046 2047 2052 287 82 72 2049 2050 2051
+	69 705 2053 2054 2055 2056 2057 2058
+	69 705 2047 82 72 2049 2059 2060
+	69 705 2047 82 72 2049 2059 2061
+	69 705 2028 2035 72 2062 2020
+	69 705 2028 2035 72 2062 2044
+	69 705 2028 2035 72 2062 2063
+	69 705 2064 2035 72 2065 2044
+	69 705 2064 2035 72 2065 2020
+	69 705 2066 2035 72 2018 861 2036 2067 2068 2069 386 2070
+	69 705 2066 2035 72 2018 861 2036 2067 2071 2069 386 865
+	69 705 2072 2073 923 2074 72 2075 2076 2077 2078 2079
+	69 705 2080 82 72 2065 2081 2082 2083 2084
+	69 705 2080 923 72 2065 2081 2082 2085 2086
+	64 2087 2088 2089 2090 2091
+	64 2092 2093 2088 2089 2090 2091
+	64 2092 2094 2095 2096 2088 2089 2090 2091
+	64 2092 2094 2095 2097 2098 2099 2100 2101 2088 2089 2090 2091
+	64 2102 2103
+	64 2104 480 481 1514 2105
+	64 2106 2107 2108 2109 2110 2111 2112 2113 2114 480 481 2115
+	64 480 481 226 227 228 2116 2117
+	64 2104 480 481 1514 2118 2119
+	64 2120 744 2121 2122 2123 2124
+	64 2125 2126 2127 2128 512
+	64 2129 2130 2131 2132 2133 2134 2135 2136 2137
+	64 2138 2139 2140 2141 1905
+	64 2142 2143 2144 2145 2146 2147
+	64 2148 749
+	64 2149 2150 2151 2152
+	64 222 2153 2154
+	64 2155 591
+	64 2156 2157 2158 645
+	64 2159 222 2160 2161 2162
+	64 2163 2164 1894
+	64 2165 2166 2167 116
+	64 2168 2169 2170 2171 1780
+	64 2168 2172 2171 1780
+	64 2173 97
+	64 703 2174 2175
+	64 2176 2177
+	64 703 2178 97
+	64 703 2174 2179
+	64 703 2180 2175 2181
+	64 2182 2183 2184 2185 2186
+	64 2182 2183 2187 2185 2186
+	64 2188 2189
+	64 2188 2190
+	64 2188 2191
+	64 2192 1777 97
+	64 2193 2194 2195 97
+	64 2196 2197 2198
 	286 645 459 1806 290 647 648 649 591
-	286 645 459 287 646 290 2205 2206 1786
-	286 645 459 287 646 290 2207 448 1786
-	64 2208 2209
-	64 2210 287
-	64 2211 2212 287 104
-	64 2213 2214 679
-	64 2215 2216 2217 2218 2219 2220
-	64 2221 2222 2223
-	31 32 2224 2225 2226 35 2227 2228 2229
-	69 32 666 668 2230 2231 72 2232 2233 2234
-	69 2235 2236 2237 2238 2239 72 2240 2241 2242
-	64 2243 2244 2245 2246 2247 2248
-	64 2249 744 2250 2251 591
-	64 2252 744 2250 2251 591
-	64 2249 1687 2250 2251 591
-	64 2253 2254 2255 2256 2257 2258 2259 287 1925
-	69 2260 2261 2262 2263 2264 850 2265 2266 72 2267 2268
-	69 2269 2270 2271 2272 2273 72 2274 2275 705 763 2276
-	64 2277 2138 2139 2140 2278 2141 2143 2137
-	64 2279 2280 2281 2282
-	64 2283 2284 2285 2286 2287 2288 2289
-	2290 2291 2292 2293 2294 2295
-	2290 2291 2292 2293 2294 2296
-	64 2279 2297 2281 2298
-	64 2299 2300 2301 2302
-	64 2299 2300 2303 2302
-	64 2299 2300 2304 2302
-	64 2299 2300 2305 2302
-	64 2299 2300 2306 2307 2303 2308
-	64 2309 2310 2311 2312 2313 2314
-	64 2309 2310 2311 2315 2313 2314
-	64 2316 2317 2318 2319
-	64 2320 2321 2322 2323 2324 2325 2326 2327 2328
-	64 2329 2330 2331 2332 2333
+	286 645 459 287 646 290 2199 2200 1786
+	286 645 459 287 646 290 2201 448 1786
+	64 2202 2203
+	64 2204 287
+	64 2205 2206 287 104
+	64 2207 2208 679
+	64 2209 2210 2211 2212 2213 2214
+	64 2215 2216 2217
+	31 32 2218 2219 2220 35 2221 2222 2223
+	69 32 666 668 2224 2225 72 2226 2227 2228
+	69 2229 2230 2231 2232 2233 72 2234 2235 2236
+	64 2237 2238 2239 2240 2241 2242
+	64 2243 744 2244 2245 591
+	64 2246 744 2244 2245 591
+	64 2243 1687 2244 2245 591
+	64 2247 2248 2249 2250 2251 2252 2253 287 1925
+	69 2254 2255 2256 2257 2258 850 2259 2260 72 2261 2262
+	69 2263 2264 2265 2266 2267 72 2268 2269 705 763 2270
+	64 2271 2132 2133 2134 2272 2135 2137 2131
+	64 2273 2274 2275 2276
+	64 2277 2278 2279 2280 2281 2282 2283
+	2284 2285 2286 2287 2288 2289
+	2284 2285 2286 2287 2288 2290
+	64 2273 2291 2275 2292
+	64 2293 2294 2295 2296
+	64 2293 2294 2297 2296
+	64 2293 2294 2298 2296
+	64 2293 2294 2299 2296
+	64 2293 2294 2300 2301 2297 2302
+	64 2303 2304 2305 2306 2307 2308
+	64 2303 2304 2305 2309 2307 2308
+	64 2310 2311 2312 2313
+	64 2314 2315 2316 2317 2318 2319 2320 2321 2322
+	64 2323 2324 2325 2326 2327
 	"""
 }

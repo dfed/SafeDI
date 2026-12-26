@@ -1432,6 +1432,42 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_showsASampleStructuresIdentityAlone_whenTheSampleIsNotToShowWhatItHolds() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Identity: Instantiable {
+			    public init() {}
+			}
+			public struct Screen {
+			    public init(builder: Instantiator<Identity>) {
+			        self.builder = builder
+			    }
+			    let differentialValueIdentity = Identity()
+			    public let builder: Instantiator<Identity>
+			}
+			"""]),
+			probes: [
+				DifferentialValueProbe(name: "closed", expression: "differentialValueSample(Screen(builder: Instantiator { differentialValueUnreachableSample() }), named: \"screen\")"),
+				DifferentialValueProbe(name: "open", expression: "differentialValueSample(Screen(builder: Instantiator { Identity() }), named: \"screen\", showingWhatItHolds: true)"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(description == """
+		probe closed
+		Screen
+		  differentialValueIdentity: <1> Identity (sample screen)
+		probe open
+		Screen
+		  differentialValueIdentity: <1> Identity (sample screen)
+		  builder: Instantiator<Identity>
+		    instantiate(): <2> Identity
+		    instantiate() again: <3> Identity
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_callsInstantiatorWithForwardedPropertiesWithAFreshSampleShownWithoutWhatItHolds_whenTheGraphRegistersASample() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.forwardingFixture(childSession: "$0")]),
