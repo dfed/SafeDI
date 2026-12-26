@@ -306,10 +306,6 @@ public struct GenerationWork: Sendable {
 		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
 		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
 		case findingScopesOnSeveralRoutes
-		/// Finding the route that names each case of a seam's places
-		/// (`SeamPlacesDrafts.namingRoutes(to:in:of:buildsInLine:holdsPlace:)`): each piece of the labels the trie of the
-		/// routes holds, with its characters, each route that arrives at a node, and each comparison of two pieces.
-		case namingPlacesByTheirRoutes
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
