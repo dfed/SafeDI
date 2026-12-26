@@ -119,7 +119,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 			kind: reader.read(),
 			values: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.ScopeEnum.Values?,
 			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
-			fillsPlaceNeverAskedForBefore: reader.read(),
+			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
 		)
 		try fieldFlags.finish()
 	}
@@ -132,7 +132,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 		writer.write(kind)
 		writer.writeOptional(values, flaggedIn: &fieldFlags)
 		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
-		writer.write(fillsPlaceNeverAskedForBefore)
+		fieldFlags.append(fillsPlaceNeverAskedForBefore)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
