@@ -42,6 +42,9 @@ struct SafeDIToolGraphFuzzerSetMockValueDrawTests {
 		#expect(draws.count(where: \.readerGetsTwoValuesInThreadSafeFunctions) >= Self.floor)
 		#expect(draws.count(where: \.readerGetsTwoValuesAsTwoProperties) >= Self.floor)
 		#expect(draws.count(where: \.mocksShareThreadSafeBuilder) >= Self.floor)
+		for places in GraphFuzzerSetMockValueDraw.ViewerPlaces.allCases {
+			#expect(draws.count(where: { $0.viewerPlaces == places }) >= Self.floor)
+		}
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))

@@ -500,6 +500,72 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Peek` reads the value under another name and is built twice: for `Screen` and for `Vault`, both outside thread-safe
+	/// builders, for `Screen` outside and `Vault` inside one, or as two properties inside one. An app that builds the value hands
+	/// it to `Leaf` too. The mock would capture it for that, and a `Lamp` that isn’t `Sendable` stops it from compiling then.
+	@Test(arguments: [
+		(screensPeek: true, vault: "Vault", vaultsPeeks: ["Peek"], printed: #"["set", "nil", "set", "set", "set"]"#),
+		(screensPeek: true, vault: "SendableInstantiator<Vault>", vaultsPeeks: ["Peek"], printed: #"["set", "nil", "set", "nil", "nil"]"#),
+		(screensPeek: false, vault: "SendableInstantiator<Vault>", vaultsPeeks: ["Peek", "LazilyInstantiated<Peek>"], printed: #"["set", "nil", "nil", "nil", "nil"]"#),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesNilToThreadSafeBuildersType_whenTypeBuiltTwiceReadsValueUnderAnotherName(places: (screensPeek: Bool, vault: String, vaultsPeeks: [String], printed: String), reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "vault", places.vault),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				] + (places.screensPeek ? [("@Instantiated", "peek", "Peek")] : [])),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				] + places.vaultsPeeks.enumerated().map { ("@Instantiated", "vaultsPeek\($0)", $1) }),
+				Self.renamingPeek,
+				FixtureType("Leaf", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			isLampSendable: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let vault = screen.vault\(places.vault == "Vault" ? "" : ".instantiate()")
+			print([screen.lamp, screen.leafBuilder.instantiate().lamp, \(places.screensPeek ? "screen.peek.seen" : "vault.vaultsPeek1.instance.seen"), vault.lamp, vault.vaultsPeek0.seen].map { $0?.name ?? "nil" })
+			""",
+			printed: places.printed,
+		)
+	}
+
+	/// `Peek` reads the value under another name, as one property of `Holder`, which stands outside a thread-safe builder and
+	/// inside one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesNilToThreadSafeBuildersType_whenTypeReadsValueUnderAnotherNameOutsideThreadSafeBuilderAndInside(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "holder", "Holder"),
+					("@Instantiated", "vaultBuilder", "SendableInstantiator<Vault>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated", "holder", "Holder"),
+				]),
+				FixtureType("Holder", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				Self.renamingPeek,
+			],
+			isLampSendable: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let vault = screen.vaultBuilder.instantiate()
+			print([screen.lamp, screen.holder.lamp, screen.holder.peek.seen, vault.holder.lamp, vault.holder.peek.seen].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set", "nil", "nil"]"#,
+		)
+	}
+
 	/// `Peek` is built as two properties, and builds `Deep`, which reads the value, as one.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -685,6 +751,10 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 
 	"""
 
+	private static let renamingPeek = FixtureType("Peek", properties: [
+		("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true)", "seen", "Lamp?"),
+	])
+
 	private var filesToDelete: [URL]
 
 	/// One type of a fixture: its name and its properties, each its macro, label and type.
@@ -718,10 +788,10 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 	/// Generates the code of `types`, whose first one is mocked, and of `declarations`, compiles it with a `main.swift` that hands
 	/// `mock()` `arguments`, sets `override` in `screen`, if any, and goes on with `program`, runs it, and expects it to print `expected`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], besides declarations: String = "", passing arguments: String = "", overriding override: String? = "lamp", reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], besides declarations: String = "", passing arguments: String = "", overriding override: String? = "lamp", isLampSendable: Bool = true, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let fixtureFiles = ["Types.swift": """
 		import SafeDI
-		public final class Lamp: Sendable {
+		public final class Lamp\(isLampSendable ? ": Sendable" : "") {
 		    public init(_ name: String) { self.name = name }
 		    public let name: String
 		}
