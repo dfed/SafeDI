@@ -238,6 +238,55 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
+	/// The labels that some loop binds and a level of an earlier round is handed on past, one that leads to `place`: the loops
+	/// through a fill and those of the seam's own functions alike. Every step with a level of its own opens the round's, which
+	/// holds what the round binds. Where a step comes back to a type without one, whatever else is bound in the same loops
+	/// counts. What that type binds itself doesn’t where every way round passes it; a way round past it leads to the place with
+	/// a value that the type’s own level doesn’t hold.
+	///
+	/// The tree is read once, on the first call, and each step of its loops once for each place.
+	mutating func labelsBoundPastLevelOfEarlierRound(leadingTo place: SeamLevelsOfSteps.Place, root: DeclarationID, levels: SeamLevelsOfSteps, in world: TypeFactsGraph) -> Set<String> {
+		_ = tree(from: root, in: world)
+		let loopByPart = loopByPart ?? ScopeGenerator.stronglyConnectedComponents(of: parts.map { Set($0.beneath) })
+		self.loopByPart = loopByPart
+		var steps = 0
+		var partsComingBack = Set<Int>()
+		var typesComingBackByLoop = [Int: Set<TypeDescription>]()
+		for (part, sources) in partsAbove.enumerated() where !parts[part].isPlace {
+			let sourcesInLoop = sources.filter { loopByPart[$0] == loopByPart[part] }
+			steps += sources.count
+			guard !sourcesInLoop.isEmpty else { continue }
+			for case let .type(instantiable) in parts[part].binders.prefix(1) {
+				let type = instantiable.concreteInstantiable
+				let stepsWithLevel = levels.steps(to: type, leadingTo: place)
+				if sourcesInLoop.contains(where: { comesBackWithoutLevel(from: $0, to: part, stepsWithLevel: stepsWithLevel) }) {
+					partsComingBack.insert(part)
+					typesComingBackByLoop[loopByPart[part], default: []].insert(type)
+				}
+			}
+		}
+		var labels = Set<String>()
+		if !typesComingBackByLoop.isEmpty {
+			let loopsPastPartsComingBack = loopsWithout(partsComingBack, loopByPart: loopByPart)
+			steps += parts.count
+			var bindingTypesByLabelByLoop = [Int: [String: Set<TypeDescription>]]()
+			for part in parts.indices where typesComingBackByLoop[loopByPart[part]] != nil {
+				for bound in bound(byPart: part) {
+					bindingTypesByLabelByLoop[loopByPart[part], default: [:]][bound.property.label, default: []].insert(bound.declaringType)
+					steps += 1
+				}
+			}
+			for (loop, bindingTypesByLabel) in bindingTypesByLabelByLoop {
+				let typesComingBack = typesComingBackByLoop[loop, default: []]
+				for (label, bindingTypes) in bindingTypesByLabel where loopsPastPartsComingBack.contains(loop) || !typesComingBack.isSubset(of: bindingTypes) {
+					labels.insert(label)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		return labels
+	}
+
 	/// What a loop comes back to as one: the declarations of one property of one type, or a type wherever it fills a place. The
 	/// place itself is a part of its own, told apart by the call that it is of.
 	private enum PartID: Hashable {
@@ -325,6 +374,8 @@ struct SeamLoopsThroughFills {
 	private var stepsIntoSendableFunctions = Set<Step>()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
+	/// The loop that each part is on, by the parts' numbers: parts on one lead to each other.
+	private var loopByPart: [Int]?
 	private var boundByPart = [Int: [Bound]]()
 
 	private mutating func tree(from root: DeclarationID, in world: TypeFactsGraph) -> OrderedGraph<Int> {
@@ -454,17 +505,14 @@ struct SeamLoopsThroughFills {
 	/// the labels that the type binds itself. None where no way goes through a fill, as the seam's own functions take what such
 	/// a loop binds.
 	private mutating func boundOnWaysRound(to comingBackTo: Set<Int>, stepsWithLevel: Set<SeamLevelsOfSteps.Step>) -> [Bound] {
-		func lacksLevel(from source: Int, to target: Int) -> Bool {
-			levelsByStep[Step(source: source, target: target)]?.isSubset(of: stepsWithLevel) == false
-		}
 		var steps = 0
 		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
-		// The last parts of the ways round. A step to what fills a place is taken by the call whose place it is.
+		// The last parts of the ways round.
 		var comingBack = [Int]()
 		for part in comingBackTo.sorted() {
 			for source in partsAbove[part] {
 				steps += 1
-				if lacksLevel(from: source, to: part) || parts[source].isPlace && partsAbove[source].contains(where: { lacksLevel(from: $0, to: source) }) {
+				if comesBackWithoutLevel(from: source, to: part, stepsWithLevel: stepsWithLevel) {
 					comingBack.append(source)
 				}
 			}
@@ -515,6 +563,24 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		return boundOnWaysRound
+	}
+
+	/// The loops that some way goes round without any of `partsLeftOut`.
+	private func loopsWithout(_ partsLeftOut: Set<Int>, loopByPart: [Int]) -> Set<Int> {
+		let beneath = parts.indices.map { part in
+			partsLeftOut.contains(part) ? [] : Set(parts[part].beneath.filter { !partsLeftOut.contains($0) && loopByPart[$0] == loopByPart[part] })
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: beneath)
+		return Set(parts.indices.lazy.filter { part in beneath[part].contains { loops[$0] == loops[part] } }.map { loopByPart[$0] })
+	}
+
+	/// Whether the step from `source` to `target` hands on the level that `source` was handed, having none of `stepsWithLevel`. A
+	/// step to what fills a place is taken by the call whose place it is.
+	private func comesBackWithoutLevel(from source: Int, to target: Int, stepsWithLevel: Set<SeamLevelsOfSteps.Step>) -> Bool {
+		func lacksLevel(from source: Int, to target: Int) -> Bool {
+			levelsByStep[Step(source: source, target: target)]?.isSubset(of: stepsWithLevel) == false
+		}
+		return lacksLevel(from: source, to: target) || parts[source].isPlace && partsAbove[source].contains { lacksLevel(from: $0, to: source) }
 	}
 
 	/// What a part of a loop binds for the parts beneath it, listed once.

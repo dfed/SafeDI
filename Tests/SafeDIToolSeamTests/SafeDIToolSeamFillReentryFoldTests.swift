@@ -330,137 +330,13 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		// the cycle is above and nothing at the place beneath `Join2`, which declares it. Nothing of the cycle is above the
 		// step from `Live`, so the fold reads the first place's parameters, and the run reports what `Live` and `Reader`
 		// receive across the cycle of `Screen` and `Step`, as 2.4.6 does.
-		let modules = Self.modules(
-			core: """
-			import SafeDI
-
-			public protocol Api {}
-
-			@Instantiable
-			public final class Cache: Instantiable {
-				public init() {}
-			}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Home: Instantiable {
-				init(screen: Screen) {
-					self.screen = screen
-				}
-
-				@Instantiated let screen: Screen
-			}
-
-			@Instantiable
-			public final class Screen: Instantiable {
-				init(cache: Cache, stepBuilder: Instantiator<Step>) {
-					self.cache = cache
-					self.stepBuilder = stepBuilder
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let stepBuilder: Instantiator<Step>
-			}
-
-			@Instantiable
-			public final class Step: Instantiable {
-				init(api: any Api, screenBuilder: Instantiator<Screen>) {
-					self.api = api
-					self.screenBuilder = screenBuilder
-				}
-
-				@Instantiated let api: any Api
-				@Instantiated let screenBuilder: Instantiator<Screen>
-			}
-			""",
-			mid: """
-			import Core
-			import SafeDI
-			""",
-			app: """
-			import Core
-			import Mid
-			import SafeDI
-
-			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
-			public final class Live: Instantiable, Api {
-				public init(cache: Cache, joinBuilder: Instantiator<Join>, yBuilder: Instantiator<Y>) {
-					self.cache = cache
-					self.joinBuilder = joinBuilder
-					self.yBuilder = yBuilder
-				}
-
-				@Received let cache: Cache
-				@Instantiated let joinBuilder: Instantiator<Join>
-				@Instantiated let yBuilder: Instantiator<Y>
-			}
-
-			@Instantiable
-			public final class Y: Instantiable {
-				public init(join2Builder: Instantiator<Join2>) {
-					self.join2Builder = join2Builder
-				}
-
-				@Instantiated let join2Builder: Instantiator<Join2>
-			}
-
-			@Instantiable
-			public final class Reader: Instantiable {
-				public init(cache: Cache) {
-					self.cache = cache
-				}
-
-				@Received let cache: Cache
-			}
-
-			@Instantiable
-			public final class Join: Instantiable {
-				public init(reader: Reader, join2Builder: Instantiator<Join2>, bBuilder: Instantiator<B>) {
-					self.reader = reader
-					self.join2Builder = join2Builder
-					self.bBuilder = bBuilder
-				}
-
-				@Instantiated let reader: Reader
-				@Instantiated let join2Builder: Instantiator<Join2>
-				@Instantiated let bBuilder: Instantiator<B>
-			}
-
-			@Instantiable
-			public final class Join2: Instantiable {
-				public init(cache: Cache, joinBuilder: Instantiator<Join>) {
-					self.cache = cache
-					self.joinBuilder = joinBuilder
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let joinBuilder: Instantiator<Join>
-			}
-
-			@Instantiable
-			public final class B: Instantiable {
-				public init(homeBuilder: Instantiator<Home>) {
-					self.homeBuilder = homeBuilder
-				}
-
-				@Instantiated let homeBuilder: Instantiator<Home>
-			}
-
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(home: Home) {
-					self.home = home
-				}
-
-				@Instantiated let home: Home
-			}
-			""",
-		)
+		let modules = Self.homeFilledByLoopOfJoins(home: .stepBuilderBesideCache)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
-			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):24:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):24:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -474,141 +350,13 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		// call are members of `Join`'s cycle. Inside the fill only `Live`, its root, is a member above the step into `Join`,
 		// so every place of `Join` the step can build ends with `Live`, and each of those takes `cache`: the run reports what
 		// `Live` and `Reader` receive across the cycle of `Screen` and `Step`, as 2.4.6 does.
-		let modules = Self.modules(
-			core: """
-			import SafeDI
-
-			public protocol Api {}
-
-			@Instantiable
-			public final class Cache: Instantiable {
-				public init() {}
-			}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Home: Instantiable {
-				init(screen: Screen) {
-					self.screen = screen
-				}
-
-				@Instantiated let screen: Screen
-			}
-
-			@Instantiable
-			public final class Screen: Instantiable {
-				init(cache: Cache, stepBuilder: Instantiator<Step>) {
-					self.cache = cache
-					self.stepBuilder = stepBuilder
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let stepBuilder: Instantiator<Step>
-			}
-
-			@Instantiable
-			public final class Step: Instantiable {
-				init(api: any Api, screenBuilder: Instantiator<Screen>) {
-					self.api = api
-					self.screenBuilder = screenBuilder
-				}
-
-				@Instantiated let api: any Api
-				@Instantiated let screenBuilder: Instantiator<Screen>
-			}
-			""",
-			mid: """
-			import Core
-			import SafeDI
-			""",
-			app: """
-			import Core
-			import Mid
-			import SafeDI
-
-			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
-			public final class Live: Instantiable, Api {
-				public init(cache: Cache, joinBuilder: Instantiator<Join>, yBuilder: Instantiator<Y>) {
-					self.cache = cache
-					self.joinBuilder = joinBuilder
-					self.yBuilder = yBuilder
-				}
-
-				@Received let cache: Cache
-				@Instantiated let joinBuilder: Instantiator<Join>
-				@Instantiated let yBuilder: Instantiator<Y>
-			}
-
-			@Instantiable
-			public final class Y: Instantiable {
-				public init(join2Builder: Instantiator<Join2>) {
-					self.join2Builder = join2Builder
-				}
-
-				@Instantiated let join2Builder: Instantiator<Join2>
-			}
-
-			@Instantiable
-			public final class Reader: Instantiable {
-				public init(cache: Cache) {
-					self.cache = cache
-				}
-
-				@Received let cache: Cache
-			}
-
-			@Instantiable
-			public final class Join: Instantiable {
-				public init(reader: Reader, join2Builder: Instantiator<Join2>, bBuilder: Instantiator<B>) {
-					self.reader = reader
-					self.join2Builder = join2Builder
-					self.bBuilder = bBuilder
-				}
-
-				@Instantiated let reader: Reader
-				@Instantiated let join2Builder: Instantiator<Join2>
-				@Instantiated let bBuilder: Instantiator<B>
-			}
-
-			@Instantiable
-			public final class Join2: Instantiable {
-				public init(cache: Cache, joinBuilder: Instantiator<Join>) {
-					self.cache = cache
-					self.joinBuilder = joinBuilder
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let joinBuilder: Instantiator<Join>
-			}
-
-			@Instantiable
-			public final class B: Instantiable {
-				public init(homeBuilder: Instantiator<Home>) {
-					self.homeBuilder = homeBuilder
-				}
-
-				@Instantiated let homeBuilder: Instantiator<Home>
-			}
-
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(cache: Cache, join: Join, home: Home) {
-					self.cache = cache
-					self.join = join
-					self.home = home
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let join: Join
-				@Instantiated let home: Home
-			}
-			""",
-		)
+		let modules = Self.homeFilledByLoopOfJoins(rootBuildsJoin: true, home: .stepBuilderBesideCache)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
-			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):24:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):24:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -623,152 +371,33 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		// step into `Join`. Which place that step builds follows the members above it inside the innermost fill on the path,
 		// which the fold keeps on each path, so the errors name `Join2`'s `cache` on that path as 2.4.6 does, beside the
 		// first graph's.
-		let modules = Self.modules(
-			core: """
-			import SafeDI
-
-			public protocol Api {}
-
-			@Instantiable
-			public final class Cache: Instantiable {
-				public init() {}
-			}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Home: Instantiable {
-				init(screen: Screen) {
-					self.screen = screen
-				}
-
-				@Instantiated let screen: Screen
-			}
-
-			@Instantiable
-			public final class Screen: Instantiable {
-				init(cache: Cache, stepBuilder: Instantiator<Step>) {
-					self.cache = cache
-					self.stepBuilder = stepBuilder
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let stepBuilder: Instantiator<Step>
-			}
-
-			@Instantiable
-			public final class Step: Instantiable {
-				init(api: any Api, screenBuilder: Instantiator<Screen>) {
-					self.api = api
-					self.screenBuilder = screenBuilder
-				}
-
-				@Instantiated let api: any Api
-				@Instantiated let screenBuilder: Instantiator<Screen>
-			}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Other: Instantiable {
-				init(api: any Api) {
-					self.api = api
-				}
-
-				@Instantiated let api: any Api
-			}
-			""",
-			mid: """
-			import Core
-			import SafeDI
-			""",
-			app: """
-			import Core
-			import Mid
-			import SafeDI
-
-			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
-			public final class Live: Instantiable, Api {
-				public init(cache: Cache, joinBuilder: Instantiator<Join>, yBuilder: Instantiator<Y>) {
-					self.cache = cache
-					self.joinBuilder = joinBuilder
-					self.yBuilder = yBuilder
-				}
-
-				@Received let cache: Cache
-				@Instantiated let joinBuilder: Instantiator<Join>
-				@Instantiated let yBuilder: Instantiator<Y>
-			}
-
-			@Instantiable
-			public final class Y: Instantiable {
-				public init(join2Builder: Instantiator<Join2>) {
-					self.join2Builder = join2Builder
-				}
-
-				@Instantiated let join2Builder: Instantiator<Join2>
-			}
-
-			@Instantiable
-			public final class Reader: Instantiable {
-				public init(cache: Cache) {
-					self.cache = cache
-				}
-
-				@Received let cache: Cache
-			}
-
-			@Instantiable
-			public final class Join: Instantiable {
-				public init(reader: Reader, join2Builder: Instantiator<Join2>, bBuilder: Instantiator<B>) {
-					self.reader = reader
-					self.join2Builder = join2Builder
-					self.bBuilder = bBuilder
-				}
-
-				@Instantiated let reader: Reader
-				@Instantiated let join2Builder: Instantiator<Join2>
-				@Instantiated let bBuilder: Instantiator<B>
-			}
-
-			@Instantiable
-			public final class Join2: Instantiable {
-				public init(cache: Cache, joinBuilder: Instantiator<Join>) {
-					self.cache = cache
-					self.joinBuilder = joinBuilder
-				}
-
-				@Instantiated let cache: Cache
-				@Instantiated let joinBuilder: Instantiator<Join>
-			}
-
-			@Instantiable
-			public final class B: Instantiable {
-				public init(homeBuilder: Instantiator<Home>, otherBuilder: Instantiator<Other>) {
-					self.homeBuilder = homeBuilder
-					self.otherBuilder = otherBuilder
-				}
-
-				@Instantiated let homeBuilder: Instantiator<Home>
-				@Instantiated let otherBuilder: Instantiator<Other>
-			}
-
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(home: Home) {
-					self.home = home
-				}
-
-				@Instantiated let home: Home
-			}
-			""",
-		)
+		let modules = Self.homeFilledByLoopOfJoins(loopCallsOther: true, home: .stepBuilderBesideCache)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
-			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):26:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):13:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):24:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):33:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):24:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
+	}
+
+	@Test(arguments: [(false, false), (true, false), (false, true)], [Home.screen, .step, .stepBesideCache])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillsReadersValueOfTheirLevel_whenFillEntersCycleAndEveryScreenHasALevel(graph: (rootBuildsJoin: Bool, loopCallsOther: Bool), home: Home) async throws {
+		// The three graphs above, where no `Step` gets the level of `Home`’s `cache`: each `Screen` has a level, which hands its `cache` to `Live` and
+		// the first `Reader` of the `Step` it builds, and `Join2`’s goes to the readers beneath it.
+		let modules = Self.homeFilledByLoopOfJoins(rootBuildsJoin: graph.rootBuildsJoin, loopCallsOther: graph.loopCallsOther, home: home)
+		let oneModule = [ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: modules.compactMap { module in
+			module.swiftFileContentByFilePath["\(module.name)Types.swift"].map { source in
+				("\(module.name)Types.swift", source.replacingOccurrences(of: "import Core\n", with: "").replacingOccurrences(of: "import Mid\n", with: "").replacingOccurrences(of: "(generateDependencyTree: true)", with: ""))
+			}
+		}))]
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: "loop-of-joins", modules: modules, oneModule: oneModule, probe: "Root()", limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
 	@Test
@@ -779,8 +408,8 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		let modules = Self.homeFilledByLoopOfLibrary(live: ["firstBuilder: Instantiator<First>", "secondBuilder: Instantiator<Second>"], second: "cache: Cache")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):31:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):19:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):31:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):20:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -806,8 +435,8 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		let modules = Self.homeFilledByLoopOfLibrary(live: ["firstBuilder: Instantiator<First>"], second: "reader: Reader")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):30:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):19:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):30:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):20:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -826,12 +455,12 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 			("T1", ["reader: Reader", "t1Builder: Instantiator<T1>", "t0Builder: Instantiator<T0>", "homeBuilder: Instantiator<Home>"]),
 			("T2", ["t1Builder: Instantiator<T1>", "reader: Reader", "open: any Open", "t0Builder: Instantiator<T0>"]),
 			("T3", ["cache: Cache", "homeBuilder: Instantiator<Home>", "t2Builder: Instantiator<T2>"]),
-			("Root", ["cache: Cache", "home: Home"]),
+			("Root", ["home: Home"]),
 		])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):15:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):19:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):15:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):20:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -856,10 +485,10 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):9:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):20:2: note: `Screen` declares `cache: Cache` here.
-			\(fixtures["App"]!["AppTypes.swift"]):22:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Core"]!["CoreTypes.swift"]):20:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):9:2: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):21:2: note: `Screen` declares `cache: Cache` here.
+			\(fixtures["App"]!["AppTypes.swift"]):22:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Home` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):21:2: note: `Screen` declares `cache: Cache` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -906,16 +535,176 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		)
 	}
 
-	/// `Core`'s `Home`, whose `Screen` declares `cache` and opens a loop with `Step`, and `App`, whose `Live` fills `Step`'s
+	/// An initializer that takes `properties`, and the declarations that instantiate them.
+	private static func declarations(_ properties: [String]) -> String {
+		let labels = properties.map { $0.prefix { $0 != ":" } }
+		return "\tpublic init(\(properties.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }\n"
+			+ properties.map { "\t@Instantiated let \($0)" }.joined(separator: "\n")
+	}
+
+	/// What `Core`'s `Home` builds. `Screen` declares `cache`, and builds the `Step` with the place that `App` fills.
+	enum Home: CaseIterable {
+		/// Every `Step` is beneath a `Screen`, whose level hands its `cache`.
+		case screen
+		/// The first `Step` is beneath none, and the fill there reads the `cache` that `Root` makes. A `Screen` further down has a
+		/// level of its own.
+		case step
+		/// The first `Step` is beneath the `cache` of `Home`, and each `Screen` has a level of its own.
+		case stepBesideCache
+		/// `Home` hands every `Step` the level that holds its `cache`, whichever `Screen` builds it, since the builders of `Home`
+		/// and `Screen` call one function.
+		case stepBuilderBesideCache
+
+		var properties: [String] {
+			switch self {
+			case .screen: ["screen: Screen"]
+			case .step: ["step: Step"]
+			case .stepBesideCache: ["cache: Cache", "step: Step"]
+			case .stepBuilderBesideCache: ["cache: Cache", "stepBuilder: Instantiator<Step>"]
+			}
+		}
+
+		var needsCacheOfRoot: Bool {
+			self == .step
+		}
+	}
+
+	/// `Core`'s `Home`, whose `Screen` and `Step` build each other, and `App`, whose `Live` fills `Step`'s `api` and enters the
+	/// loop of `Join` and `Join2`, which declares a `cache` of its own. `B`, which `Join` builds, calls `Home` again and, where
+	/// `loopCallsOther`, `Core`'s `Other`, whose place `Live` fills too.
+	private static func homeFilledByLoopOfJoins(rootBuildsJoin: Bool = false, loopCallsOther: Bool = false, home: Home) -> [ModuleFixture] {
+		let other = """
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Other: Instantiable {
+			init(api: any Api) {
+				self.api = api
+			}
+
+			@Instantiated let api: any Api
+		}
+		"""
+		return modules(
+			core: """
+			import SafeDI
+
+			public protocol Api {}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+				public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable {
+			\(declarations(home.properties))
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+				init(cache: Cache, stepBuilder: Instantiator<Step>) {
+					self.cache = cache
+					self.stepBuilder = stepBuilder
+				}
+
+				@Instantiated let cache: Cache
+				@Instantiated let stepBuilder: Instantiator<Step>
+			}
+
+			@Instantiable
+			public final class Step: Instantiable {
+				init(api: any Api, screenBuilder: Instantiator<Screen>) {
+					self.api = api
+					self.screenBuilder = screenBuilder
+				}
+
+				@Instantiated let api: any Api
+				@Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			\(loopCallsOther ? other : "")
+			""",
+			mid: """
+			import Core
+			import SafeDI
+			""",
+			app: """
+			import Core
+			import Mid
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+				public init(cache: Cache, joinBuilder: Instantiator<Join>, yBuilder: Instantiator<Y>) {
+					self.cache = cache
+					self.joinBuilder = joinBuilder
+					self.yBuilder = yBuilder
+				}
+
+				@Received let cache: Cache
+				@Instantiated let joinBuilder: Instantiator<Join>
+				@Instantiated let yBuilder: Instantiator<Y>
+			}
+
+			@Instantiable
+			public final class Y: Instantiable {
+				public init(join2Builder: Instantiator<Join2>) {
+					self.join2Builder = join2Builder
+				}
+
+				@Instantiated let join2Builder: Instantiator<Join2>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+				public init(cache: Cache) {
+					self.cache = cache
+				}
+
+				@Received let cache: Cache
+			}
+
+			@Instantiable
+			public final class Join: Instantiable {
+				public init(reader: Reader, join2Builder: Instantiator<Join2>, bBuilder: Instantiator<B>) {
+					self.reader = reader
+					self.join2Builder = join2Builder
+					self.bBuilder = bBuilder
+				}
+
+				@Instantiated let reader: Reader
+				@Instantiated let join2Builder: Instantiator<Join2>
+				@Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class Join2: Instantiable {
+				public init(cache: Cache, joinBuilder: Instantiator<Join>) {
+					self.cache = cache
+					self.joinBuilder = joinBuilder
+				}
+
+				@Instantiated let cache: Cache
+				@Instantiated let joinBuilder: Instantiator<Join>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			\(declarations(["homeBuilder: Instantiator<Home>"] + (loopCallsOther ? ["otherBuilder: Instantiator<Other>"] : [])))
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			\(declarations((home.needsCacheOfRoot || rootBuildsJoin ? ["cache: Cache"] : []) + (rootBuildsJoin ? ["join: Join"] : []) + ["home: Home"]))
+			}
+			""",
+		)
+	}
+
+	/// `Core`'s `Home`, which declares `cache`, as does its `Screen`, which opens a loop with `Step`, and `App`, whose `Live` fills `Step`'s
 	/// place with a loop of three types that builds `Home` again and leaves the place `open` of `Second` to a module above.
 	/// `live` lists what `Live` builds, and `second` what `Second` builds beside its place.
 	private static func homeFilledByLoopOfLibrary(live: [String], second: String) -> [ModuleFixture] {
-		func declarations(_ properties: [String]) -> String {
-			let labels = properties.map { $0.prefix { $0 != ":" } }
-			return "\tpublic init(\(properties.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }\n"
-				+ properties.map { "\t@Instantiated let \($0)" }.joined(separator: "\n")
-		}
-		return modules(
+		modules(
 			core: """
 			import SafeDI
 
@@ -928,8 +717,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class Home: Instantiable {
-				init(screen: Screen) { self.screen = screen }
-				@Instantiated let screen: Screen
+			\(declarations(Home.stepBuilderBesideCache.properties))
 			}
 
 			@Instantiable
@@ -984,14 +772,13 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class Root: Instantiable {
-				public init(home: Home) { self.home = home }
-				@Instantiated let home: Home
+			\(declarations(["home: Home"]))
 			}
 			""",
 		)
 	}
 
-	/// `Core`'s `Home`, whose `Screen` declares `cache` and opens a loop with `Step`, which holds a place for each protocol of
+	/// `Core`'s `Home`, which declares `cache`, as does its `Screen`, which opens a loop with `Step`, which holds a place for each protocol of
 	/// `places`, and `App`, whose `Live` fills `Api` and whose `LiveOther` fills `Other`. `types` lists `App`'s types with what
 	/// each instantiates, or receives where a property starts with `received`; `Root` is a library type.
 	private static func homeFilledByLibrary(places: [String], types: [(name: String, properties: [String])]) -> [ModuleFixture] {
@@ -1029,8 +816,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class Home: Instantiable {
-				init(screen: Screen) { self.screen = screen }
-				@Instantiated let screen: Screen
+			\(declarations(Home.stepBuilderBesideCache.properties))
 			}
 
 			@Instantiable

@@ -1558,12 +1558,14 @@ extension DependencyTreeGenerator {
 	struct JudgedCall {
 		/// The builders the call's seam or public mock takes, with their place graph (`ScopeGenerator.calledBuilders`).
 		let calledBuilders: CalledBuilders?
+		let isPublicMockCall: Bool
 		/// The labels the tree of the fill that judges the place at a site receives (`ScopeGenerator.fill(judgingPlaceAt:)`),
 		/// or `nil` where no fill of the call judges the place.
 		let labelsReceivedByFillJudgingPlace: (SeamSignature.Hole.Site) -> Set<String>?
 
-		init(calledBuilders: CalledBuilders?, labelsReceivedByFillJudgingPlace: @escaping (SeamSignature.Hole.Site) -> Set<String>?) {
+		init(calledBuilders: CalledBuilders?, isPublicMockCall: Bool, labelsReceivedByFillJudgingPlace: @escaping (SeamSignature.Hole.Site) -> Set<String>?) {
 			self.calledBuilders = calledBuilders
+			self.isPublicMockCall = isPublicMockCall
 			self.labelsReceivedByFillJudgingPlace = labelsReceivedByFillJudgingPlace
 		}
 	}
@@ -1891,6 +1893,10 @@ extension DependencyTreeGenerator {
 			guard !onlyIfAvailable || ScopeGenerator.isBuilder(hole.property) || !hole.builds(property) else { return }
 			let reader = DependencyTreeGeneratorError.FillFinding.Reader(property: property, type: readerType, declarationLocation: declarationLocation, isOnlyIfAvailable: onlyIfAvailable, fillingModule: callerModule, passingCall: passingCall)
 			let sameLabelFields = fields.filter { $0.property.label == property.label }
+			// The place's own case hands the label, which the seam reads in the round that builds the place. A field of a step above
+			// says nothing of the kind: an earlier round can have bound it. A public mock's call keeps the error: SafeDI
+			// can't write the caller's mock of such a tree yet.
+			let caseHandsLabel = !call.isPublicMockCall && hole.enumPlace?.values.contains { $0.property.label == property.label } == true
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
 			// field is a level's above that fill, since a label the fill's hole carries or a scope beneath its root declares is
@@ -1905,7 +1911,7 @@ extension DependencyTreeGenerator {
 			// first, whether a field carries the label or the fill reads it from the caller's scope.
 			// This rejection keeps a builder struct's re-entry of a reopened level safe, which carries nothing bound above it (the
 			// reopened level's deliberate gap in `SeamScopeEnumsByType.routeStep`).
-			if let declaration = hole.declarationsReboundByCycles.first(where: { $0.property.label == property.label }) {
+			if !caseHandsLabel, let declaration = hole.declarationsReboundByCycles.first(where: { $0.property.label == property.label }) {
 				findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
 			} else if case let reenteringCallDeclarations = hole.reenteringCallDeclarations.filter({ $0.property.label == property.label }), !reenteringCallDeclarations.isEmpty {
 				// A place inside a fill of the call of a seam that fills another place again, which this module fills for that seam:
@@ -1995,7 +2001,7 @@ extension DependencyTreeGenerator {
 				// optional wrapper only if available, which generation leaves out (`fillSendableWrapperReads`), is the deferring seam's
 				// two forms below (`parameterReceivedInAnotherForm`), as one module reports it.
 				findings.append(.init(hole: hole, kind: .sendableWrapperReadBesidePlainMemo(reader: reader, memo: memo, instanceReader: instanceReader, routes: routes)))
-			} else if sameLabelFields.isEmpty, let declarations = hole.uncarriedDeclarations.first(where: { $0.property.label == property.label }).map({ [$0] })
+			} else if sameLabelFields.isEmpty, !caseHandsLabel, let declarations = hole.uncarriedDeclarations.first(where: { $0.property.label == property.label }).map({ [$0] })
 				// A call inside a fill that passes it to a seam passing the site up hands it that seam's copy of the hole,
 				// which does not carry what that seam binds on its path to the call presenting the site: each such call's.
 				?? hidden.calledCopyDeclarations[property.label]
