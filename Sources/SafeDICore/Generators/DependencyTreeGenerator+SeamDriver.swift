@@ -1400,8 +1400,7 @@ extension DependencyTreeGenerator {
 				refusal: TreeFallback.seamOwnRootTree,
 			)
 		}
-		// The builders that take them.
-		func shapeBuilders(of reading: inout SeamReading) {
+		step { reading in
 			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
