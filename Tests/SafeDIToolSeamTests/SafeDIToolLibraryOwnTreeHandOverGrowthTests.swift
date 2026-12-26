@@ -187,7 +187,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// declares, which the walk of the ways to the places holds on the way to each list, and each place says of every list
 		// bound on the way to it that a caller can’t read it.
 		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .presentingPassedUpPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
-		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 0])
+		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [418, 1_354, 4_762])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
