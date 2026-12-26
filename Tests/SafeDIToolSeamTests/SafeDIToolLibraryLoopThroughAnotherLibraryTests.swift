@@ -82,6 +82,119 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		}
 	}
 
+	/// `Badge` takes a `tag` only if a caller has one, and beneath `House` each round of the loop hands it the one that `Screen` is
+	/// forwarded. Nothing reads the initializer's, so no wrapper is bound for it: Swift warns of a constant nothing reads.
+	@Test
+	mutating func generate_bindsNoWrapperForInitializersParameter_whenEveryRoundOfTheLoopHandsAValueOfItsOwn() async throws {
+		let app = LibraryOwnTreeApp(name: "parameter-nothing-reads", text: """
+		// module: Screens package: Shop
+		public protocol Hall: AnyObject, Sendable {}
+		public protocol Side: AnyObject, Sendable {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(tag: String, hole: any Hall, other: SendableErasedInstantiator<(), any Side>) {
+		        self.tag = tag
+		        self.hole = hole
+		        self.other = other
+		    }
+		    @Forwarded public let tag: String
+		    @Instantiated(fulfilledByType: "Passage") public let hole: any Hall
+		    @Instantiated(fulfilledByType: "Badge") public let other: SendableErasedInstantiator<(), any Side>
+		}
+		// module: Frames package: Shop
+		import Screens
+		@Instantiable(generateDependencyTree: true)
+		public final class Frame: Instantiable, @unchecked Sendable {
+		    public init(screenBuilder: Instantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+		    @Instantiated public let screenBuilder: Instantiator<Screen>
+		}
+		// module: Houses package: Shop
+		import Screens
+		import Frames
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable, @unchecked Sendable {
+		    public init(passageBuilder: Instantiator<Passage>) {
+		        self.passageBuilder = passageBuilder
+		    }
+		    @Instantiated public let passageBuilder: Instantiator<Passage>
+		}
+		@Instantiable
+		public final class Passage: Instantiable, @unchecked Sendable, Hall {
+		    public init(frame: Frame) {
+		        self.frame = frame
+		    }
+		    @Instantiated public let frame: Frame
+		}
+		@Instantiable
+		public final class Badge: Instantiable, @unchecked Sendable, Side {
+		    public init(tag: String?) {
+		        self.tag = tag
+		    }
+		    @Received(onlyIfAvailable: true) public let tag: String?
+		}
+		// module: App package: Shop
+		import Screens
+		import Frames
+		import Houses
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(top: House) {
+		        self.top = top
+		    }
+		    @Instantiated public let top: House
+		}
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Houses"]?.generatedFiles["Houses.swift"] == generatedFileHeader + """
+		#if canImport(Frames)
+		import Frames
+		#endif
+		#if canImport(Screens)
+		import Screens
+		#endif
+
+		extension House {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_tag: @autoclosure @escaping @Sendable () -> String?) {
+		        @inline(never) func __safeDI_passageBuilder() -> Passage {
+		            let frame: Frame = __safeDI_frame()
+		            return Passage(frame: frame)
+		        }
+		        @inline(never) func __safeDI_frame() -> Frame {
+		            _ = Frame.__safeDI_Frame_757BB0C4A2780643.self // If this line does not compile, compile the code SafeDI generates for module Frames into Frames: under Bazel, add Frames’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Frame(__safeDI_badge_SideSendableBuilder: __safeDI_badge_SideSendableBuilder(), __safeDI_passage_HallBuilder: __safeDI_passage_HallBuilder())
+		        }
+		        @inline(never) func __safeDI_passage_HallBuilder() -> Frame.__safeDI_Passage_HallCarrier<any Hall> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
+		        }
+		        @inline(never) func __safeDI_screenBuilder() -> Screen.__safeDI_Passage_HallCarrier<any Hall> {
+		            .init(hole: { values_tag in __safeDI_passageBuilder() })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_badge_SideSendableBuilder() -> Frame.__safeDI_Badge_SideSendableCarrier<any Side> {
+		            .init(screenBuilder_Sendable: { values_tag in __safeDI_screenBuilder_Sendable(tag: values_tag) })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder_Sendable(tag: String?) -> Screen.__safeDI_Badge_SideSendableCarrier<any Side> {
+		            .init(other: { { _ in __safeDI_other(tag: tag) } })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_other(tag: String?) -> Badge {
+		            Badge(tag: tag)
+		        }
+		        let passageBuilder = Instantiator<Passage>(__safeDI_passageBuilder)
+		        self.init(passageBuilder: passageBuilder)
+		    }
+		}
+
+		extension House {
+		    public enum __safeDI_House_F62847E63896288C {}
+		}
+		""")
+	}
+
 	// MARK: Growth
 
 	/// Each type on the way round is asked for what it binds, few values beside those the level holds, and nothing is asked twice.

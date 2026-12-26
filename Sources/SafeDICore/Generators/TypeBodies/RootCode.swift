@@ -503,6 +503,35 @@ struct RootCode {
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
 	}
 
+	/// The names of the values the root itself is forwarded, which in a library's tree are its initializer's parameters, that
+	/// the code reads: a function captures the value, or the root's own body reads it or hands it to a function that takes it.
+	/// A type further down can read a value of the label and none of these where every way to it binds a value of its own.
+	///
+	/// The work is a look at each row of the root's functions and at each value the root's body reads or hands on, once.
+	func namesOfForwardedValuesRead() -> Set<String> {
+		guard let root = reads.functions.first.map({ module.bodies[$0.body] }) else { return [] }
+		var positions = Set<Int>()
+		for row in reads.rows where row.exists {
+			if let value = row.capturedValue, value >= root.items.count {
+				positions.insert(value - root.items.count)
+			}
+		}
+		for read in root.reads {
+			if case let .forwarded(position) = read.answer {
+				positions.insert(Int(position))
+			}
+		}
+		for call in root.calls {
+			let called = call.isInPlace ? nil : reads.function(ofBody: call.body)
+			for (row, answer) in call.answers.enumerated() {
+				if case let .forwarded(position) = answer, called.map({ reads.rows[reads.index(ofRow: Int32(row), in: $0)].isParameter }) ?? true {
+					positions.insert(Int(position))
+				}
+			}
+		}
+		return Set(positions.map { root.name(ofForwarded: root.forwarded[$0]) })
+	}
+
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
 	/// in, then its own, and last the one only that item calls.
 	private func functionsInOrderDeclared() -> [[Int]] {
