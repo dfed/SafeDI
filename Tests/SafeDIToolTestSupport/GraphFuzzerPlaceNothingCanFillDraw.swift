@@ -43,6 +43,9 @@
 /// - A window in a wrapper: a wrapper is never built only if available.
 /// - A `Room` that builds a `House` again: `SafeDIToolLibraryPlaceNothingCanFillTests` tests it.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
+/// - A type reached under two parents, only one of which provides the lamp: a pane stands in a place of a `Room` alone, and
+///   every `Room` beneath the one `Block`, which provides it. `SafeDIToolSeamValueForwardedAnewTests` holds a type that two
+///   screens build.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).

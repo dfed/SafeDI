@@ -46,6 +46,8 @@
 ///   it, which `SafeDIToolLibraryLoopThroughAnotherLibraryTests` and `SafeDIToolLibraryLoopBehindSendableBuilderTests` test.
 /// - Spellings of the value’s type: the libraries hand it on under the label and the type that they declare themselves.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
+/// - A type reached under two parents, only one of which provides the lamp: a `Pane` stands in the place of a `Room` alone.
+///   `SafeDIToolSeamValueForwardedAnewTests` holds a type that two screens build.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).

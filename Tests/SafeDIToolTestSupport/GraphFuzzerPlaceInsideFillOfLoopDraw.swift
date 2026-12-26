@@ -43,6 +43,14 @@ import Foundation
 ///   refuses a `Pane` that receives from outside the `@Sendable` function what the place can’t hand it.
 /// - Where the place stands: drawn, up to two types beneath the one that receives the builder, and in a library type of
 ///   `Doors` or of a library between the two.
+///
+/// Cells not drawn, each with its reason:
+/// - A type reached under two parents, only one of which provides the lamp or the bell: a `Pane` stands in the place of a
+///   `Passage` or a `Carpet` alone. `SafeDIToolSeamValueForwardedAnewTests` holds a type that two screens build.
+/// - Spellings of the builder’s and the lamp’s types: the libraries hand both on under the label and the type that they
+///   declare themselves.
+/// - A public mock of the loop: `SafeDIToolLibraryLoopBuilderInsideFillTests` holds one.
+/// - The second module integration: both write the same code for a library type.
 enum GraphFuzzerPlaceInsideFillOfLoopDraw {
 	/// "InFill" in ASCII.
 	static let randomSeedMask: UInt64 = 0x496E46696C6C
