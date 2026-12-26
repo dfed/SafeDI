@@ -100,12 +100,7 @@ struct SeamPlacesCycleParameters {
 	/// for the seam's root and for a declaration that makes nothing again.
 	func reboundDeclarations(atVariant variant: VariantID, drafter: SeamPlacesDeclarationDrafter) -> [SeamSignature.Places.Declaration] {
 		let world = drafter.world
-		let rebound = reboundProperties(atVariant: variant, rootVariant: drafter.rootVariant, takingCycleParameters: variantParameters?.parameters(of: variant) ?? [], in: world)
-		guard !rebound.isEmpty else { return [] }
-		// Where every receiver in the tree receives it only if available, the level carries the optional form (`reboundPropertiesOfAnyBuild`).
-		let receivedOnlyIfAvailable = world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(world.declaration(of: variant)), properties: world.propertyTable)
-		return rebound.map { reboundProperty, parentEdge in
-			let property = receivedOnlyIfAvailable.contains(reboundProperty.asUnwrappedProperty) ? reboundProperty.asOptionalProperty : reboundProperty
+		return reboundProperties(atVariant: variant, rootVariant: drafter.rootVariant, takingCycleParameters: variantParameters?.parameters(of: variant) ?? [], in: world).map { property, parentEdge in
 			let parent = world.graph.nodes[TypeFactsGraph.source(ofEdge: Int(parentEdge), in: world.graph)].scope.instantiable
 			let declaringType = parent.concreteInstantiable
 			let fieldAccess = drafter.access?.access(of: property, declaredBy: declaringType)
@@ -115,7 +110,7 @@ struct SeamPlacesCycleParameters {
 					access: fieldAccess?.level ?? .internal,
 					accessCause: fieldAccess?.cause,
 					declaringType: declaringType,
-					declarationLocation: parent.dependencies.first { $0.property == reboundProperty }?.declarationLocation,
+					declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
 					isReceivedOnlyIfAvailable: false,
 					parameterTakingType: nil,
 					isSeamParameter: false,
