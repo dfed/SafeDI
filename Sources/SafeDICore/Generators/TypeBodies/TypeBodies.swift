@@ -1859,6 +1859,10 @@ struct TypeBodies: Sendable {
 				bindings = unsettled[index].bindingsByProperty[property] ?? []
 				lookUps += bindings.count
 			}
+			if forMockGeneration, !isRequired, case .level = bodies[index].kind, bodies[index].members.indices.contains(Int(spot)) {
+				// `isHidden` may go through the member's fields after `lookUp` has.
+				lookUps += bodies[index].members[Int(spot)].fields.count
+			}
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall, .placeBuilder:
 				// What a level's function takes for what its places hold (`placeBuilder`) makes no call and no read.
