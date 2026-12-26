@@ -165,7 +165,7 @@ extension SeamAssembledPlaces {
 		}
 		let siteSendableDepth = sendableDepthByFrame[sendableDepthByFrame.count - 1]
 
-		var membersAboveByGroup = [Int32: [DeclarationID]]()
+		let membersAtEachFrame = variantCycleParameters?.membersAtEachPlace(along: frameVariants.map { $0.map(world.declaration(of:)) }, in: world) ?? []
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
@@ -201,10 +201,8 @@ extension SeamAssembledPlaces {
 		for (frame, variant) in frameVariants.enumerated() {
 			guard let cycles = variantCycleParameters, let variant else { continue }
 			let declaration = world.declaration(of: variant)
-			let group = cycles.cycleGroups[Int(declaration)]
-			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
-			membersAboveByGroup[group, default: []].append(declaration)
+			guard cycles.cycleGroups[Int(declaration)] >= 0 else { continue }
+			let scope = SeamCycleReentryScope(variant: variant, membersAbove: membersAtEachFrame[frame])
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
 			append(declarationsBetween(closedOn: memo.id(of: scope), closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo), closedOn: declaration, atFrame: frame, isThroughFill: false)
 		}
@@ -265,15 +263,13 @@ extension SeamAssembledPlaces {
 			}
 		}
 		frameVariants.append(lastVariant)
-		var membersAboveByGroup = [Int32: [DeclarationID]]()
+		let membersAtEachFrame = variantCycleParameters?.membersAtEachPlace(along: frameVariants.map { $0.map(world.declaration(of:)) }, in: world) ?? []
 		var scopes = [ScopeClosedOnAlongRoute]()
 		for (frame, variant) in frameVariants.enumerated() {
 			guard let cycles = variantCycleParameters, let variant else { continue }
 			let declaration = world.declaration(of: variant)
-			let group = cycles.cycleGroups[Int(declaration)]
-			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
-			membersAboveByGroup[group, default: []].append(declaration)
+			guard cycles.cycleGroups[Int(declaration)] >= 0 else { continue }
+			let scope = SeamCycleReentryScope(variant: variant, membersAbove: membersAtEachFrame[frame])
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
 			let declarationsBetween = declarationsBetween(closedOn: memo.id(of: scope), closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
 			guard !declarationsBetween.isEmpty else { continue }

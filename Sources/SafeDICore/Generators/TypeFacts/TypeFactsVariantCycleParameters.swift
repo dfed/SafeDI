@@ -63,15 +63,28 @@ struct TypeFactsVariantCycleParameters {
 	/// `nil` entry and at a place whose function takes none. One pass along the route. `world` is the world whose cycle fold
 	/// this is.
 	func parameterLabelsAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[String]] {
+		zip(route, membersAtEachPlace(along: route, in: world)).map { declaration, membersAbove in
+			guard let declaration else { return [] }
+			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+		}
+	}
+
+	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the members of its
+	/// group above it that the place of its function keeps (`placeMembers(of:in:in:)`); none for a `nil` entry. One pass
+	/// along the route.
+	func membersAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[DeclarationID]] {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		return route.map { declaration in
 			guard let declaration else { return [] }
-			let group = cycleGroups[Int(declaration)]
-			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
-			if group >= 0 {
-				membersAboveByGroup[group, default: []].append(declaration)
+			if world.graph.nodes[Int(declaration)].key.isFill {
+				// No call beneath the fill closes on what is built above it.
+				membersAboveByGroup = membersAboveByGroup.mapValues { $0.filter { world.graph.nodes[Int($0)].key.isFill } }
 			}
-			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+			let group = cycleGroups[Int(declaration)]
+			guard group >= 0 else { return [] }
+			let membersAbove = placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
+			membersAboveByGroup[group, default: []].append(declaration)
+			return membersAbove
 		}
 	}
 
@@ -149,8 +162,8 @@ extension TypeFactsGraph {
 				}
 				let pathBeneath = path + [declaration]
 				var children = [(declaration: DeclarationID, path: [DeclarationID], closedOn: CyclePlace?)]()
-				for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closesCycle(child, on: $0) }) {
-					if let position = pathBeneath.firstIndex(where: { closesCycle(child, on: $0) }) {
+				for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath) {
+					if let position = positionClosedOn(by: child, in: pathBeneath) {
 						// This function's own closing calls receive what its body meets elsewhere.
 						guard position < place.componentMembersAbove.count else { continue }
 						children.append((child, pathBeneath, CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))))
@@ -199,7 +212,7 @@ extension TypeFactsGraph {
 				}
 				let pathBeneath = path + [declaration]
 				var callees = [(variant: VariantID, path: [DeclarationID])]()
-				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !pathBeneath.contains(where: { closesCycle(child, on: $0) }) {
+				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !reentersFill(child, in: pathBeneath) && positionClosedOn(by: child, in: pathBeneath) == nil {
 					callees.append((callee, pathBeneath))
 				}
 				variantsToVisit.append(contentsOf: callees.reversed())

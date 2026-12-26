@@ -80,8 +80,8 @@ extension TypeFactsGraph {
 				return receiver
 			}
 			let pathBeneath = path + [declaration]
-			for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closesCycle(child, on: $0) }) {
-				if let position = pathBeneath.firstIndex(where: { closesCycle(child, on: $0) }) {
+			for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath) {
+				if let position = positionClosedOn(by: child, in: pathBeneath) {
 					let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: pathBeneath[..<position], cycleGroups: cycleGroups, closableCycles: closableCycles))
 					if !closesCycle(child, on: place.declaration), !walking.contains(closedOn), parameterLabels[closedOn]?.contains(label) == true,
 					   let receiver = firstReceive(of: label, at: closedOn, parameterLabels: parameterLabels, cycleGroups: cycleGroups, closableCycles: closableCycles, walking: walking)
