@@ -2579,7 +2579,8 @@ struct TypeBodies: Sendable {
 		/// Whether `answer` reads such a place from a level that may hold what the app goes on using.
 		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
 			if case let .level(use) = answer, readsPlaceHeldByLibrary(answer, in: index) {
-				row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) ?? !isReadFromSendableLevel(answer, in: index)
+				// Without a row, nothing says where the level comes from.
+				row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) != false
 			} else {
 				false
 			}
@@ -2738,9 +2739,6 @@ struct TypeBodies: Sendable {
 			for row in bodies[index].rows.indices where values[Int(bodies[index].rows[row].value)].holdsPlainLevel {
 				let taken = RowOfBody(body: index, row: row)
 				steps += 1 + callers[index].count
-				if callers[index].isEmpty {
-					toVisit.append(taken)
-				}
 				for (caller, call) in callers[index] {
 					let answer = bodies[caller].calls[call].answers[row]
 					let origin = self.row(answering: bodies[caller].handedOn(answer), in: caller)
