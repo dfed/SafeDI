@@ -2628,10 +2628,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_countsNoWorkPerRootAndLink_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
+	mutating func mock_countsOnlyMocksOwnFunctionsPerRootAndLink_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
 		// Each of `roots` mock roots calls `Screen`'s public mock, whose hole `DefaultService` fills with a chain of `links`
-		// links, and holds a `SendableInstantiator`. A root and a link each add their own work, whatever the other's number,
-		// so no step of `generate` counts their product.
+		// links, and holds a `SendableInstantiator`. Each mock writes functions of its own for the fill's tree,
+		// which `generator-design.md` lists as growth, so the steps that settle and write them count roots times links. A
+		// root and a link each add their own work to every other step, whatever the other's number.
 		func work(roots: Int, links: Int) async throws -> [GenerationWork.Step: Int] {
 			var app = (0..<roots).map { root in
 				"""
@@ -2705,7 +2706,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let stepsCountingTheProduct = steps.filter { step in
 			both[step, default: 0] - moreLinks[step, default: 0] != moreRoots[step, default: 0] - base[step, default: 0]
 		}
-		#expect(stepsCountingTheProduct.map { "\($0)" }.sorted() == [])
+		#expect(stepsCountingTheProduct.map { "\($0)" }.sorted() == ["settlingReadsOfMock", "writingFunctionLines"])
 	}
 
 	@Test(arguments: [false, true])
