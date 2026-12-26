@@ -27,21 +27,22 @@
 /// with each place. Both have to answer alike, or a place hands on a value that isn't built yet, or withholds one that is.
 ///
 /// A property that leads back without a fill keeps its declared order beside the places, as in 2.4.6. The type declared at a
-/// place above it may be read a round later, so building the property earlier would take a value away.
+/// place above it may be read a round later, so building the property earlier would take a value away. A loop that a library
+/// enters as a lazily instantiated property, and again as the constant it stands for, is the exception: 2.4.6 refuses a type at
+/// the place that reads the property there, and both callers build the property before the places without asking here.
 ///
 /// No mock asks: a public mock publishes the values built before a property to tests that read them, so its properties keep
 /// the order 2.4.6 builds them in, also where the way goes through a fill (`TypeFactsGraph.declarationsByValue`).
 ///
 /// It turns the ways around, so that they lead from the places, and finds the dominators of each build once. The declarations
-/// that build one type for one property count as one build, since a call of a library builds a type of the cycle under a
-/// declaration of its own. The builds of one type for two properties stay apart: a type that opens itself again, beside a place
-/// of its own, reaches that place without the first build, so its builder and the place keep their declared order. The work
+/// that build one type count as one build, whatever property they build it for: a call of a library builds a type of the cycle
+/// under a declaration of its own, and a library may enter the cycle at that type under a label of its own as well. The work
 /// grows with the declarations and the ways between them.
 struct BuildsOnEveryWayToPlaces {
 	/// - Parameters:
 	///   - sources: For each declaration, those a way leads from, without the ways that close a cycle on every build.
 	///   - sourcesOutsideFills: The same without the ways to what fills a place of another library.
-	///   - build: The type a declaration builds and the property it builds it for; `nil` for an open place.
+	///   - build: What a declaration builds; `nil` for an open place.
 	init<Build: Hashable>(sources: [[Int]], sourcesOutsideFills: [[Int]], build: (Int) -> Build?) {
 		// Without a fill, no property is built before the places beside it.
 		guard zip(sources, sourcesOutsideFills).contains(where: { $0.count > $1.count }) else {
