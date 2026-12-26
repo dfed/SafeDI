@@ -4440,9 +4440,10 @@ extension GraphFuzzerOracle {
 			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames).union(overridesDefaultingToNil(in: contents))
 			for leaf in leaves {
 				let mockFunctionNames = ["mock", "__safeDI_mock"]
-				// The eraser wraps the call itself, or that of the function the mock declares for the label, which makes it.
+				// The eraser wraps the call itself, or that of the function the mock declares for the label, or for
+				// the builder that holds the leaf (`anyT0Builder`), which makes it.
 				let erasedLabel = leaf.eraser.flatMap { eraser in
-					let wrappedCalls = mockFunctionNames.map { "\(leaf.typeName).\($0)(" } + ["__safeDI_\(eraser.label)("]
+					let wrappedCalls = mockFunctionNames.map { "\(leaf.typeName).\($0)(" } + ["__safeDI_\(eraser.label)(", "__safeDI_\(eraser.label)Builder("]
 					return wrappedCalls.contains { contents.contains("\(eraser.typeName)(\($0)") } ? eraser.label : nil
 				}
 				// `T6` held under its second label is built in a builder function of its own, whose calls are that leaf's.
