@@ -1,5 +1,0 @@
-kind matrix
-set apps1221
-texts 150
-limit 5400
-asked 2026-12-26T03:58:20Z
