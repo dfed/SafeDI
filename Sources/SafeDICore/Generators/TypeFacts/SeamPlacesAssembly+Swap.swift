@@ -73,7 +73,7 @@ struct SeamAssembledPlaces {
 	/// parameters at the place the route builds it, in the order it takes them, for `SeamSignature.Places.RouteAnswers` to
 	/// read only those of its level's cycle parameters; empty for a fill's entry level. `nil` where no variant's function
 	/// takes a cycle parameter.
-	func cycleParameterLabelsAtPosition(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> [[String]]? {
+	func cycleParameterLabelsAtPosition(of walk: SeamSiteWalk, to level: SeamPlacesLevelID) -> [[String]]? {
 		guard let variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
 		var declarations = [DeclarationID?]()
 		for step in walk.route {
@@ -86,7 +86,7 @@ struct SeamAssembledPlaces {
 				break
 			}
 		}
-		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
+		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: level.variant)], in: drafts.world)
 	}
 }
 

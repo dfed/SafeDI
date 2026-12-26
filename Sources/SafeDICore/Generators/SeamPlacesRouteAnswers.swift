@@ -44,8 +44,9 @@ extension SeamSignature.Places {
 		///   any of its places, the labels the function takes at each position's place, in the order it takes them: a cycle
 		///   parameter the place does not take is no declaration of the route. `nil` where each level's list is its place's.
 		/// - Parameter fillEntriesOpenedByClosingCalls: The positions of the fills' entry levels whose fill builds its type in a
-		///   `@Sendable` function on this route alone, which the level itself doesn't say.
-		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, fillEntriesOpenedByClosingCalls: Set<Int> = []) {
+		///   `@Sendable` function on this route alone, which the level itself doesn't say, each with the labels that
+		///   function takes as parameters, which the fill's level hands it.
+		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
 			// The order the labels are bound in: a label bound again moves to its later place.
 			var labelsInBindingOrder = [String]()
@@ -67,13 +68,9 @@ extension SeamSignature.Places {
 				}
 			}
 			labels = Set(labelsInBindingOrder)
-			// Where the route enters a fill again, the calls beneath it close on the function the first entry opened, which takes
-			// what the fill's level binds as parameters.
-			var levelsMet = Set<Int>()
-			let fillEntriesOpened = Set(route.levels.indices.filter { levelsMet.insert(route.levels[$0]).inserted && fillEntriesOpenedByClosingCalls.contains($0) })
 			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
 			// function it opens.
-			openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil || fillEntriesOpened.contains($0) }
+			openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil || fillEntriesOpenedByClosingCalls[$0] != nil }
 			for label in labelsInBindingOrder {
 				guard let (position, index) = nearest[label] else { continue }
 				let level = route.levels[position]
@@ -82,12 +79,13 @@ extension SeamSignature.Places {
 					continue
 				}
 				let declaration = places.declaration(level: level, declaration: index)
+				let isBoundOutsideFillsFunction = fillEntriesOpenedByClosingCalls[position].map { !$0.contains(label) } ?? false
 				let innermostFunction: Int? = if siteOpensSendableFunction {
 					Answer.siteFunction
 				} else {
 					// A closing call opens a fill's function inside the fill's closure, which binds the fill's fields: the function of
 					// the level of what the fill builds, next on the route.
-					openingPositions.last { $0 > position || $0 == position && fillEntriesOpened.contains($0) }.map { route.levels[fillEntriesOpened.contains($0) ? $0 + 1 : $0] }
+					openingPositions.last { $0 > position || $0 == position && isBoundOutsideFillsFunction }.map { route.levels[fillEntriesOpenedByClosingCalls[$0] == nil ? $0 : $0 + 1] }
 				}
 				guard let innermostFunction else {
 					fields.append(declaration.field)

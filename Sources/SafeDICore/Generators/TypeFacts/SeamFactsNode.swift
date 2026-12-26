@@ -213,7 +213,7 @@ final class SeamFactsNode: SeamShapingNode {
 				calledBuilders: scope.calledBuilders,
 				// The enclosing fill's own key, which names another seam's place where the enclosing call calls another seam.
 				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
-					reentered.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
+					reentered.place.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
 				},
 				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
 			)

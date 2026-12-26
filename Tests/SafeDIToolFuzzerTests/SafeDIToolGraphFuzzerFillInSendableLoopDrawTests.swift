@@ -48,7 +48,7 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0) }
-		for way in GraphFuzzerFillInSendableLoopDraw.Way.allCases {
+		for way in GraphFuzzerFillInSendableLoopDraw.Way.throughOneLibrary {
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.way == way && $0.loopIsSendable == isDrawn } == (isDrawn || way != .row), "\(way) Sendable loop \(isDrawn)")
 				#expect(draws.contains { $0.way == way && $0.loopIsSendable && $0.extraIsOnlyIfAvailable == isDrawn }, "\(way) only if available \(isDrawn)")
@@ -104,6 +104,43 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 		}
 	}
 
+	@Test
+	func draw_drawsEachWayThroughSecondLibrary_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.secondLibrarySeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0, liveReadsNote: true, leadsThroughSecondLibrary: true) }
+		for way in GraphFuzzerFillInSendableLoopDraw.Way.throughSecondLibrary {
+			for loopIsSendable in [false, true] {
+				for secondLibraryBindsNote in [false, true] {
+					#expect(draws.contains { $0.way == way && $0.loopIsSendable == loopIsSendable && $0.secondLibraryBindsNote == secondLibraryBindsNote }, "\(way) Sendable loop \(loopIsSendable) note of its own \(secondLibraryBindsNote)")
+				}
+			}
+		}
+	}
+
+	/// The way back leads through a second library type: refused where a `Sendable` builder opens one that binds no note of its
+	/// own. Before the check knew the value of a later round, SafeDI accepted these and handed the app’s type `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generation_refusesExactlyTheReadsOfTheFirstRoundsNote_whenFillLeadsBackThroughSecondLibrary() async throws {
+		for seed in UInt64(0)..<Self.secondLibrarySeedCount {
+			let draw = GraphFuzzerFillInSendableLoopDraw.draw(seed: seed, liveReadsNote: true, leadsThroughSecondLibrary: true)
+			let refusal = try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerFillInSendableLoopDraw.graph(of: draw))
+			#expect((refusal != nil) == draw.isRefused, "Seed \(seed): \(refusal ?? "accepted")")
+		}
+	}
+
+	/// The graphs of the test above that SafeDI accepts, and the same seeds where the app’s type reads no note.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenFillLeadsBackThroughSecondLibrary() async throws {
+		let draws = [false, true].flatMap { liveReadsNote in
+			(UInt64(0)..<Self.secondLibrarySeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0, liveReadsNote: liveReadsNote, leadsThroughSecondLibrary: true) }
+		}.filter { !$0.isRefused }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerFillInSendableLoopDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			#expect(outcome == .passed, "Seed \(draw.seed)\(draw.liveReadsNote ? " with a note" : "") fails: \(outcome)")
+		}
+	}
+
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -129,6 +166,8 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 80
+	/// How many seeds, from 0, draw a way back through a second library type.
+	private static let secondLibrarySeedCount: UInt64 = 40
 	/// Seeds that fail when the fill’s function isn’t `@Sendable` where a `Sendable` builder beneath it opens it again.
 	private static let reFindingSeeds: [UInt64] = [4, 5, 8, 17, 20, 22, 31, 48, 51, 59, 64, 69, 71, 75, 77]
 }
