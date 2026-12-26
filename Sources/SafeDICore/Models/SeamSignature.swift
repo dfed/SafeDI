@@ -648,7 +648,9 @@ public struct SeamSignature: Sendable {
 			public let calledSeamType: TypeDescription?
 			/// Whether a `@Sendable` function beneath the closed-on scope's own builds the place. A value the closed-on type
 			/// received would be bound outside that function, which hands the place's builder no value bound outside it, so
-			/// the message does not offer that receive.
+			/// the message does not offer that receive. It is `true` as well where the cycle closes beneath what fills another
+			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
+			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
 		}
 
@@ -1601,6 +1603,14 @@ public struct SeamSignature: Sendable {
 		/// spelled canonically, so `Box<any P>` and `Box<P>`, or `P & Q` and `Q & P`, are one hole type.
 		public var holeType: HoleType {
 			HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: builtType.spelledCanonically)
+		}
+
+		/// The `holeType` of the place that `property` is, declared by `dependency`.
+		static func holeType(of property: Property, declaredBy dependency: Dependency?) -> HoleType {
+			HoleType(
+				instantiatedType: (dependency?.asInstantiatedType ?? property.typeDescription.asInstantiatedType).spelledCanonically,
+				builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically,
+			)
 		}
 
 		/// The label the tier at `tier` takes the place's builder under.

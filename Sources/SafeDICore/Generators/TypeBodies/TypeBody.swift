@@ -364,6 +364,9 @@ struct TypeBody: Sendable {
 					}
 					guard let property = enumCase.property else { continue }
 					let label = property.label
+					if scopeEnum.key.isSendable, case .fill = enumCase.kind {
+						labelsFilledInSendableLevels[scopeEnum.key.describedType, default: []].insert(label)
+					}
 					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
 					let levelReturned: [SeamSignature.ScopeEnum.Key]? = switch enumCase.kind {
 					case .place:
@@ -423,6 +426,9 @@ struct TypeBody: Sendable {
 		/// the labels of its values, all bound before the property. What a library type that the property opens is forwarded isn't
 		/// among them.
 		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
+		/// The properties of each type, `nil` being the library type itself, whose `Sendable` level leads through what fills a
+		/// place of the library type that the property opens.
+		private(set) var labelsFilledInSendableLevels = [TypeDescription?: Set<String>]()
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
 		var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
@@ -625,48 +631,6 @@ struct TypeBody: Sendable {
 				parts.append(MadeLevel.Part(scopeEnum: scopeEnum, members: members))
 			}
 			return MadeLevel(parts: parts)
-		}
-
-		/// The labels of the values that each level holds: what the members read on the ways to it take. It visits each case of the
-		/// library's enums once for each label that its enum holds.
-		func labelsOfValuesHeld(countingStepsIn steps: inout Int) -> [SeamSignature.ScopeEnum.Key: Set<String>] {
-			var labelsByKey = [SeamSignature.ScopeEnum.Key: Set<String>]()
-			var toVisit = [(key: SeamSignature.ScopeEnum.Key, label: String)]()
-			var heldKeysByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
-			func hold(_ labels: [String], at key: SeamSignature.ScopeEnum.Key) {
-				steps += labels.count
-				for label in labels where labelsByKey[key, default: []].insert(label).inserted {
-					toVisit.append((key: key, label: label))
-				}
-			}
-			var labelsByCalledKey = [SeamSignature.ScopeEnum.Key: [String]]()
-			for calledEnum in enumsOfCalledLibraries.values.joined() {
-				steps += calledEnum.cases.count
-				labelsByCalledKey[calledEnum.key] = calledEnum.cases.flatMap { $0.values?.fields ?? [] }.map(\.property.label)
-			}
-			for scopeEnum in scopeEnums {
-				for enumCase in scopeEnum.cases {
-					steps += 1
-					let labels = (enumCase.values?.fields ?? []).map(\.property.label)
-					switch enumCase.kind {
-					case let .nested(enumKey, _, _):
-						heldKeysByKey[scopeEnum.key, default: []].append(enumKey)
-						hold(labels, at: enumKey)
-					case let .fill(innerKey, _, enumKey, _, _):
-						heldKeysByKey[scopeEnum.key, default: []].append(enumKey)
-						hold(labels, at: enumKey)
-						hold(labelsByCalledKey[innerKey, default: []], at: enumKey)
-					case .place, .inner:
-						break
-					}
-				}
-			}
-			while let (key, label) = toVisit.popLast() {
-				for heldKey in heldKeysByKey[key, default: []] {
-					hold([label], at: heldKey)
-				}
-			}
-			return labelsByKey
 		}
 
 		/// The library's own level that a root hands on around it at the places of `level`, or `nil` where the library is handed no

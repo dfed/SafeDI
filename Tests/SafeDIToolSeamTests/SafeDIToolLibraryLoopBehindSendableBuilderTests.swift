@@ -153,6 +153,20 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		}
 	}
 
+	/// The `Sailor` holds a `Flag` too, which the level of the first `Cabin` leads to. SafeDI 2.4.6 generated code that doesn’t
+	/// compile for this app, so no app loses the later `Cabin`s’ `nil`.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenTypeInLoopBehindSendableBuilderHoldsThePlaceToo(reversed: Bool) async {
+		let modules = Self.app(form: .value, flagIsAlsoOnSailor: true).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Ships", diagnostics: { fixtures in
+			"""
+			\(fixtures["Ships"]!["Ships.swift"]):\(reversed ? 5 : 6):2: error: SafeDI cannot hand every `Sailor` in `Ship`’s dependency tree what the caller of `Ship` builds for `flag: (any Flag)?`: the tree builds `Sailor` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `Ship`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Apps
 
 	/// How `Deck` holds its `Crew`, and a `Sailor` its `Cabin`.
@@ -194,7 +208,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true, false, false, false]", splitProbe: "[\(flags.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
-	private static func app(form: LoopForm, flagIsRequired: Bool = false, flagIsBeneathMast: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(form: LoopForm, flagIsRequired: Bool = false, flagIsBeneathMast: Bool = false, flagIsAlsoOnSailor: Bool = false) -> LibraryOwnTreeApp {
 		let flag = flagIsRequired ? "@Instantiated public let flag: any Flag" : "@Instantiated(onlyIfAvailable: true) public let flag: (any Flag)?"
 		let text = """
 		// module: Plans package: Port
@@ -203,7 +217,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		\(type("Deck", "(generateDependencyTree: true)", ["@Instantiated public let crew: \(form.spelling(of: "any Crew"))"]))
 		// module: Ships package: Port
 		import Plans
-		\(type("Sailor", "(fulfillingAdditionalTypes: [(any Crew).self])", conformances: ", Crew", ["@Instantiated public let cabin: \(form.spelling(of: "Cabin"))"]))
+		\(type("Sailor", "(fulfillingAdditionalTypes: [(any Crew).self])", conformances: ", Crew", ["@Instantiated public let cabin: \(form.spelling(of: "Cabin"))"] + (flagIsAlsoOnSailor ? [flag] : [])))
 		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagIsBeneathMast ? "@Instantiated public let mast: Mast" : flag]))
 		\(flagIsBeneathMast ? type("Mast", "", [flag]) : "")
 		\(type("Ship", "(generateDependencyTree: true)", ["@Instantiated public let cabin: Cabin"]))

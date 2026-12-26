@@ -30,7 +30,9 @@ import Testing
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
 ///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed.
+///   floor’s seeds to pass, and only a judged graph passes. Without the fix of the refused loop SafeDI refuses every seed.
+///   Without the fix of later rounds’ windows, SafeDI refuses seed 18 and seven others, and seeds 0, 16, 22 and 66 have no window
+///   from the second round on.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -64,7 +66,13 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			#expect(draws.count { $0.cellars == cellars } >= 5, "\(cellars) cellars")
 		}
 		for isDrawn in [false, true] {
-			#expect(draws.count { $0.handsEveryRoundItsLamp == isDrawn } >= 10, "hands every round its lamp \(isDrawn)")
+			#expect(draws.count { $0.handsEveryRoundItsWindow == isDrawn } >= 10, "hands every round its window \(isDrawn)")
+			#expect(draws.count { $0.rootMakesLamp == isDrawn } >= 10, "root makes the lamp \(isDrawn)")
+			#expect(draws.count { $0.paneReadsLamp == isDrawn } >= 10, "pane reads the lamp \(isDrawn)")
+			#expect(draws.count { $0.passageHoldsWindow == isDrawn } >= 10, "passage holds a window \(isDrawn)")
+			#expect(draws.count { $0.roomHoldsSkylight == isDrawn } >= 10, "room holds a second window \(isDrawn)")
+			// The shapes that SafeDI refused though the pane reads no lamp, or whose later rounds had no window.
+			#expect(draws.count { [.passage, .cellar, .door].contains($0.makerOfLamp) && !$0.beginsAtPassage && !$0.doorIsSendable && !$0.paneReadsLamp && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "lamp made on the way round, window only if available \(isDrawn)")
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
 			for maker in GraphFuzzerLoopThroughAnotherLibraryDraw.MakerOfLamp.allCases {
 				#expect(draws.contains { $0.doorIsSendable == isDrawn && $0.makerOfLamp == maker }, "\(maker), Sendable door \(isDrawn)")

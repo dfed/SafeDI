@@ -1379,7 +1379,8 @@ extension DependencyTreeGenerator {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces else { return }
 			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
-		step { reading in
+		// The holes of the seam's own sites and the places its calls pass up.
+		func readHoles(of reading: inout SeamReading) throws {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			// Where the facts decline a place, the seam is refused: a seam with no signature to go on must not generate code.
 			reading.holesAndPlaces = try Self.ownHolesFromFacts(
@@ -1396,7 +1397,8 @@ extension DependencyTreeGenerator {
 				refusal: TreeFallback.seamOwnRootTree,
 			)
 		}
-		step { reading in
+		// The builders that take them.
+		func shapeBuilders(of reading: inout SeamReading) {
 			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
@@ -1417,6 +1419,17 @@ extension DependencyTreeGenerator {
 				// the builders are shaped again without them.
 				reading.placesLeftNil = reading.shapedBuilders.placesLeftNil
 				reading.shapedBuilders = shaped(leavingOut: reading.placesLeftNil)
+			}
+		}
+		step { reading in
+			try readHoles(of: &reading)
+			shapeBuilders(of: &reading)
+			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
+			// from the builders. The places are read once more, and only where there is such a loop.
+			if let world = reading.world, reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true {
+				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
+				try readHoles(of: &reading)
+				shapeBuilders(of: &reading)
 			}
 			reading.world = nil
 			reading.siteWalk = nil
