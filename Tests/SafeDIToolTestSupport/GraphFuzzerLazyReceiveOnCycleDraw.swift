@@ -113,6 +113,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerLazyReceiveOnCycleOracle`).
+///
+/// Cost: the ordinary suite judges 100 seeds (`SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests`), with its other
+/// tests about 230 s of processor time in a debug build.
 enum GraphFuzzerLazyReceiveOnCycleDraw {
 	static let randomSeedMask: UInt64 = 0x4C617A7952656376
 	static let seamRandomSeedMask: UInt64 = 0x4C617A795365616D

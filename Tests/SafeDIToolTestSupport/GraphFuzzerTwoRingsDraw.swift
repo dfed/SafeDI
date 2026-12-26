@@ -36,6 +36,9 @@ import Testing
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerHoleOnTwoCyclesOracle`): the corpus oracles that draw a public mock graph's known-right path again from its
 /// seed would draw the public mock corpus's graph instead.
+///
+/// Cost: the ordinary suite draws 200 seeds and judges 18 of them
+/// (`SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests`), with its other tests about 70 s of processor time in a debug build.
 enum GraphFuzzerHoleOnTwoCyclesDraw {
 	static let randomSeedMask: UInt64 = 0x686F6C6554776F43
 

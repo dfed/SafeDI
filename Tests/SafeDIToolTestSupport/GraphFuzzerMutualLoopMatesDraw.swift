@@ -83,6 +83,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerMutualLoopMatesOracle`).
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerMutualLoopMatesDrawTests`), with its other tests
+/// about 285 s of processor time in a debug build.
 enum GraphFuzzerMutualLoopMatesDraw {
 	/// "MutLoopM" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4D75744C6F6F704D

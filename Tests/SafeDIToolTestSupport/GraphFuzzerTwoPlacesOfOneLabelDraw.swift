@@ -49,6 +49,9 @@
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 40 seeds (`SafeDIToolGraphFuzzerTwoPlacesOfOneLabelDrawTests`), with its other
+/// tests about 50 s of processor time in a debug build.
 enum GraphFuzzerTwoPlacesOfOneLabelDraw {
 	/// "TwoPlace" in ASCII.
 	static let randomSeedMask: UInt64 = 0x54776F506C616365

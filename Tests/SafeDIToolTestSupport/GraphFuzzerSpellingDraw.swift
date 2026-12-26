@@ -45,6 +45,9 @@ import Foundation
 /// - A library between two others: `GraphFuzzerPassedPlaceDraw` and `GraphFuzzerPlaceBeingBuiltDraw` draw it.
 /// - Two places filled one inside the other: `GraphFuzzerFillsInsideFillsDraw` draws them.
 /// - A public mock's own values: `GraphFuzzerMockValueInTwoFormsDraw` draws them.
+///
+/// Cost: the ordinary suite judges part of its apps, `SAFEDI_SPELLING_DRAW_EVERY_APP` all of them
+/// (`SafeDIToolGraphFuzzerSpellingDrawTests`), with its other tests about 495 s of processor time in a debug build.
 enum GraphFuzzerSpellingDraw {
 	/// "Spelling" in ASCII.
 	static let randomSeedMask: UInt64 = 0x5370656C6C696E67

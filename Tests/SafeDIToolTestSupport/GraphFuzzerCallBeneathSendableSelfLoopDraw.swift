@@ -74,6 +74,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerCallBeneathSendableSelfLoopOracle`).
+///
+/// Cost: the ordinary suite judges 40 seeds (`SafeDIToolGraphFuzzerCallBeneathSendableSelfLoopDrawTests`), with its
+/// other tests about 55 s of processor time in a debug build.
 enum GraphFuzzerCallBeneathSendableSelfLoopDraw {
 	/// "pmkSlLap" in ASCII.
 	static let randomSeedMask: UInt64 = 0x706D6B536C4C6170

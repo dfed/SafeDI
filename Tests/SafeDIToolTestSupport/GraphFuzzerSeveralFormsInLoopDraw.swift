@@ -65,6 +65,9 @@
 ///   receives here are of the other forms.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it.
+///
+/// Cost: the ordinary suite judges 40 seeds (`SafeDIToolGraphFuzzerSeveralFormsInLoopDrawTests`), with its other tests
+/// about 35 s of processor time in a debug build.
 enum GraphFuzzerSeveralFormsInLoopDraw {
 	/// "FormLoop" in ASCII.
 	static let randomSeedMask: UInt64 = 0x466F726D4C6F6F70

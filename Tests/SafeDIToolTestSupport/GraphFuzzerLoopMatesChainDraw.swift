@@ -103,6 +103,9 @@
 /// which one lap does not reach, while a graph the fix's absence refuses is judged at one lap. Two laps hold about
 /// twice the probes, and the floor judged at two laps took about 350 s in a cloud container, so the ordinary suite
 /// judges one seed at two laps, and the whole floor at two laps runs only when `SAFEDI_LOOP_MATES_CHAIN_TWO_LAPS` is set.
+///
+/// Cost: the ordinary suite judges 39 seeds (`SafeDIToolGraphFuzzerLoopMatesChainDrawTests`), with its other tests
+/// about 130 s of processor time in a debug build.
 enum GraphFuzzerLoopMatesChainDraw {
 	/// "MateChan" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4D6174654368616E

@@ -49,6 +49,9 @@
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 80 seeds (`SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests`), with its
+/// other tests about 70 s of processor time in a debug build.
 enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 	/// "LoopLibr" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F704C696272
