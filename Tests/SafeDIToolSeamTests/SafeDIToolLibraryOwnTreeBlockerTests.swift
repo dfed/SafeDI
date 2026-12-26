@@ -122,7 +122,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		let modules = Self.app("library-builds-itself-again-behind-sendable-builder-beneath-its-fill").modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
 			"""
-			\(fixtures["Middle"]!["Middle.swift"]):\(reversed ? 19 : 20):5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it.
+			\(fixtures["Middle"]!["Middle.swift"]):\(reversed ? 19 : 20):5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it. If another module declares that type now, move it there instead of adding a second one.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -135,7 +135,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		let modules = Self.app("library-builds-itself-again-behind-sendable-builder-beneath-fill-with-two-places").modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
 			"""
-			\(fixtures["Middle"]!["Middle.swift"]):21:5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it.
+			\(fixtures["Middle"]!["Middle.swift"]):21:5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it. If another module declares that type now, move it there instead of adding a second one.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

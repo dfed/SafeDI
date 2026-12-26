@@ -146,7 +146,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		let modules = Self.app(form: .value, flagIsRequired: true).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Ships", diagnostics: { fixtures in
 			"""
-			\(fixtures["Ships"]!["Ships.swift"]):\(reversed ? 10 : 11):2: error: SafeDI cannot hand every `Cabin` in `Ship`’s dependency tree what the caller of `Ship` builds for `flag: any Flag`: the tree builds `Cabin` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `Ship`’s tree builds it.
+			\(fixtures["Ships"]!["Ships.swift"]):\(reversed ? 10 : 11):2: error: SafeDI cannot hand every `Cabin` in `Ship`’s dependency tree what the caller of `Ship` builds for `flag: any Flag`: the tree builds `Cabin` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `Ship`’s tree builds it. If another module declares that type now, move it there instead of adding a second one.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

@@ -1558,14 +1558,15 @@ struct TypeBodies: Sendable {
 		///
 		/// Everything else reads the plain family wherever that leads to what the level is read for, if by a level made of it:
 		/// a caller can pass a plain builder and another `Sendable` one, and which of them code that isn't `@Sendable` gets may
-		/// not follow the order of the library's properties.
+		/// not follow the order of the library's properties. Where only the `Sendable` family leads there, in a loop that a fill
+		/// closes, a plain level is made of that family's level.
 		func useOfHandedLevel(_ level: TypeBody.Level, for label: String, at spot: Int32, onlyThroughSendable: Bool, in library: TypeBody.Library) -> TypeBody.LevelUse? {
 			for isSendable in onlyThroughSendable || level.keys[0].isSendable ? [true] : [false, true] {
 				let handedKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: nil)
 				if let way = library.wayFromHandedLevel(handedKey, to: level.keys[0], for: label, sharing: &waysByStart), let last = way.last {
 					return TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [handedKey]), of: library.type), member: last, way: way.dropLast(), spot: spot)
 				}
-				if !isSendable {
+				if !level.keys[0].isSendable {
 					let start = TypeBody.LevelWays.Start(key: handedKey, leadsThroughFills: false)
 					if let madeLevel = library.level(level.keys[0], madeFrom: handedKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]) {
 						return TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [handedKey]), of: library.type), made: madeLevel, spot: spot)
@@ -1688,10 +1689,17 @@ struct TypeBodies: Sendable {
 				// itself: a fill that calls its library again would ask for one level more in each round. Elsewhere the function
 				// reads what it needs of a plain level from a closure.
 				let levelsHeldInSendable = unsettled[index].isHandedToLibraryCall ? libraries[library]?.levelsReturned : libraries[library]?.levelsHolding
+				// The fill may ask for the very level its function is handed: the library is called again in the fill.
+				let isLevelHanded = held.first == key && !held.dropFirst().contains(key)
+				if isLevelHanded {
+					held.removeFirst()
+				}
 				if held.contains(key) || key.isSendable && !held.isEmpty && levelsHeldInSendable?.contains([key] + held) != true {
 					held = []
 				}
-				if !held.isEmpty {
+				if isLevelHanded, !held.isEmpty {
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), spot: made.spot)
+				} else if !held.isEmpty {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), member: (scopeEnum, position), spot: made.spot)
 				} else if !level.keys[level.keys.count - 1].isSendable {
 					let returned = TypeBody.Level(keys: level.keys, isReturnedByClosure: true)

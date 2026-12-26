@@ -62,7 +62,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		let modules = Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: true).app.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
 			"""
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 13):2: error: SafeDI cannot hand every `Room` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Room` again through another library type, and what is built for it there would be handed a value from before that, instead of the one built anew on the way. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 13):2: error: SafeDI cannot hand every `Room` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Room` again through another library type, and what is built for it there would be handed a value from before that, instead of the one built anew on the way. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it. If another module declares that type now, move it there instead of adding a second one.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -90,7 +90,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[62, 94, 158], [94, 142, 238], [158, 238, 398]])
+		#expect(steps == [[68, 100, 164], [104, 152, 248], [176, 256, 416]])
 	}
 
 	// MARK: Apps

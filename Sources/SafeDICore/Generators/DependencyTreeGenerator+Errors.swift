@@ -2196,7 +2196,7 @@ extension DependencyTreeGenerator {
 				SourceDiagnostic(
 					severity: .error,
 					location: location,
-					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause). To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
+					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause). To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))). If another module declares that type now, move it there instead of adding a second one.",
 				)
 			}
 		}

@@ -297,6 +297,52 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
 	}
 
+	/// A library type’s loop has two ways round: each screen opens the next, and each holds `Board`, a library type of another
+	/// module, whose place `Page` fills, which opens the first screen again. Each screen receives the `title` that the first
+	/// one declares anew.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheScreens_whenFillInEachScreenOpensTheFirstAgain() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [4, 8, 16] {
+			let boards = ModuleFixture(name: "Boards", packageName: "Shop", swiftFileContent: [
+				"public protocol Row: AnyObject {}",
+				seamFixtureType(named: "Title", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Board", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let row: any Row"]),
+			])
+			let halls = ModuleFixture(
+				name: "Halls",
+				packageName: "Shop",
+				swiftFileContent: ([
+					"public protocol Mark: AnyObject {}",
+					seamFixtureType(named: "Hall", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let title: Title", "@Instantiated let screen: Screen0"]),
+					LibraryAppType("Page", .fulfilling("Row"), ["@Received let title: Title", "@Instantiated let againBuilder: Instantiator<Screen0>"]).source(reversed: false, isInOneModule: false, isSendable: false),
+				] + (0..<screens).map { screen in
+					seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: [
+						screen == 0 ? "@Instantiated let title: Title" : "@Received let title: Title",
+						"@Instantiated let mark: any Mark",
+						"@Instantiated let boardBuilder: Instantiator<Board>",
+						"@Instantiated let nextBuilder: Instantiator<Screen\((screen + 1) % screens)>",
+					])
+				}).map { "import Boards\n\n" + $0 },
+				dependencies: ["Boards"],
+			)
+			try await work.append(countedWork(of: [boards, halls]).merging(countedWork(of: [boards])) { $0 - $1 })
+		}
+		#expect(work.allSatisfy { $0[.walkingCycleFunctionBodies, default: 0] > 0 })
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
+		}
+		// No walk of the loop is among them: following the path to each screen’s call of `Board` counts its properties, comparing a
+		// place’s ways reads the forms the screens above it take, and the levels are sorted.
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.findingCallPathLevels: [114, 230, 558],
+			.comparingFormsOfSeamWays: [3_315, 6_707, 15_027],
+			.comparingListsOfLibraryLevels: [128, 242, 498],
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

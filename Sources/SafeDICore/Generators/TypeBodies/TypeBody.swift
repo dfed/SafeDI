@@ -659,7 +659,38 @@ struct TypeBody: Sendable {
 					hold([label], at: heldKey)
 				}
 			}
-			return labelsByKey
+			return labelsReadAtPlaces(among: labelsByKey, countingStepsIn: &steps)
+		}
+
+		/// The labels of `labelsByKey`, those of the values that each level holds, whose value some place beneath the level reads:
+		/// where no member on the way there takes a value of that label, which every place beneath the member reads in its stead.
+		private func labelsReadAtPlaces(among labelsByKey: [SeamSignature.ScopeEnum.Key: Set<String>], countingStepsIn steps: inout Int) -> [SeamSignature.ScopeEnum.Key: Set<String>] {
+			var labelsRead = [SeamSignature.ScopeEnum.Key: Set<String>]()
+			var toVisit = [(key: SeamSignature.ScopeEnum.Key, label: String)]()
+			var holdersByKey = [SeamSignature.ScopeEnum.Key: [(key: SeamSignature.ScopeEnum.Key, labelsTaken: Set<String>)]]()
+			for scopeEnum in scopeEnums {
+				for enumCase in scopeEnum.cases {
+					steps += 1
+					let labelsTaken = Set((enumCase.values?.fields ?? []).map(\.property.label))
+					switch enumCase.kind {
+					case let .nested(heldKey, _, _), let .fill(_, _, heldKey, _, _):
+						holdersByKey[heldKey, default: []].append((key: scopeEnum.key, labelsTaken: labelsTaken))
+					case .place, .inner:
+						for label in labelsByKey[scopeEnum.key, default: []] where !labelsTaken.contains(label) && labelsRead[scopeEnum.key, default: []].insert(label).inserted {
+							toVisit.append((key: scopeEnum.key, label: label))
+						}
+					}
+				}
+			}
+			while let (key, label) = toVisit.popLast() {
+				for holder in holdersByKey[key, default: []] {
+					steps += 1
+					if labelsByKey[holder.key]?.contains(label) == true, !holder.labelsTaken.contains(label), labelsRead[holder.key, default: []].insert(label).inserted {
+						toVisit.append((key: holder.key, label: label))
+					}
+				}
+			}
+			return labelsRead
 		}
 
 		/// The library's own level that a root hands on around it at the places of `level`, or `nil` where the library is handed no
