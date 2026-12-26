@@ -28,6 +28,43 @@ extension TypeFactsGraph {
 		let dependency: Dependency
 	}
 
+	/// `pins` of only the labels the mock of the root binds in several forms: a label bound in one form hands every
+	/// receive of it that one declaration, so nothing is passed `nil` for it, as promotion decides
+	/// (`DependencyTreeGenerator.receivesPassedNil(inMockTreeOf:rows:)`). What binds a label is a receive that reaches the
+	/// root or a child it builds, before a pin takes it away, and what the root declares itself. A receive a type beneath
+	/// declares anew, as a rename that keeps its label does, reaches no root.
+	///
+	/// Its work is one pass over the rows of the root and of its children.
+	static func pinningLabelsBoundInSeveralForms(
+		_ pins: TypeFactsMockRootPins,
+		of graph: OrderedGraph<TypeFactsDeclaration>,
+		receives: TypeFactsReceives,
+		onlyIfAvailable: BitRows,
+		properties: [Property],
+	) -> TypeFactsMockRootPins {
+		guard pins.pinsAnyReceive else { return pins }
+		var formsByLabel = [String: Set<Property>]()
+		func bind(_ property: Property) {
+			if pins.isPinnable(property.label) {
+				formsByLabel[property.label, default: []].insert(property.asUnwrappedProperty)
+			}
+		}
+		for node in [0] + graph.edges(from: 0).map(Int.init) {
+			for row in [receives.required, onlyIfAvailable] {
+				for property in row.columns(inRow: node) {
+					bind(properties[Int(property)])
+				}
+			}
+			if let property = graph.nodes[node].property {
+				bind(property)
+			}
+		}
+		for dependency in graph.nodes[0].scope.instantiable.dependencies where !dependency.source.isReceived {
+			bind(dependency.property)
+		}
+		return pins.pinning(labels: Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key)))
+	}
+
 	/// What the root of a mock root's world and each of its children receive from above, with the mock root's pins
 	/// applied (`TypeFactsMockRootPins`): a receive only if available the mock passes `nil` because a required receive
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no
@@ -45,12 +82,18 @@ extension TypeFactsGraph {
 	/// the receives of its own children's trees, but not of the trees of the children it promotes, which production builds
 	/// above it, nor any receive of a label it declares itself.
 	///
-	/// Its work is that of the world's receive folds over the pinnable receives' columns, two folds more, and one pass
-	/// over the root's children; it is built only for a world whose pins pin something, and dies with the graph.
+	/// A place beneath a node built as its label, in a form the place does not read, is the exception: no required receive
+	/// pins it, and it is `nil` there because that node hides the mock root's value. The root still offers the value, as
+	/// 2.4.6 does, and passes it to nothing (`TypeFactsReceives.offeredUnread`).
+	///
+	/// Its work is that of the world's receive folds over the pinnable receives' columns, four folds more, and one pass
+	/// over the root's children, and, where the root offers a value nothing reads, one over the graph. Each mock root whose
+	/// pins pin something does it, over the declarations its world holds, and it dies with the graph.
 	static func rootLevelReceives(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		pins: TypeFactsMockRootPins,
 		edgeIsFill: [Bool],
+		isFrontier: (_ node: Int) -> Bool,
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
@@ -143,6 +186,32 @@ extension TypeFactsGraph {
 			},
 			followsEdge: followsEdge,
 		).rows
+		// What the subtree of a node built as a pinnable label receives of that label from above it, in every form.
+		func beneathOwnLabel(base: BitRows, hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void) -> BitRows {
+			var receivesByNode = [Int: [Int32]]()
+			for node in nodes.indices.dropFirst() where nodes[node].key.leaf == .none {
+				guard let label = nodes[node].property?.label, pins.isPinnable(label) else { continue }
+				let receives = base.columns(inRow: node).filter { properties[Int($0)].label == label }
+				if !receives.isEmpty {
+					receivesByNode[node] = receives
+				}
+			}
+			let own = BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in receivesByNode[node]?.forEach(insert) }
+			guard !receivesByNode.isEmpty else { return own }
+			GenerationWork.record(nodes.count + receivesByNode.values.reduce(0) { $0 + $1.count }, by: .foldingReceivesBeneathOwnLabel)
+			return ReadsFromAbove(
+				graph: graph,
+				own: own,
+				hidden: BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in
+					var hiddenProperties = [Int32]()
+					hidden(node) { hiddenProperties.append($0) }
+					hiddenProperties.forEach(insert)
+				},
+				followsEdge: followsEdge,
+			).rows
+		}
+		let exactBeneathOwnLabel = beneathOwnLabel(base: onlyIfAvailable, hidden: hiddenExactly)
+		let unwrappedBeneathOwnLabel = beneathOwnLabel(base: onlyIfAvailableUnwrappedIncludingRequired, hidden: hiddenUnwrapped)
 		// A frontier of a top graph receives nothing only if available of a label the world can pin: the mock worlds' table
 		// shares no declaration whose subtree receives only if available a label some world requires
 		// (`MockWorldsTable.init(worlds:)`'s `pinnableLabels`), and a world pins only labels it requires. So the base rows
@@ -178,9 +247,11 @@ extension TypeFactsGraph {
 		let children = rootEdges.map { Int(graph.edgeTargets[$0]) }
 		var exactRows = [Int: Set<Int32>]()
 		var unwrappedRows = [Int: Set<Int32>]()
+		var readRows = [Int: Set<Int32>]()
 		for child in children {
-			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }
-			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }.union(exactBeneathOwnLabel.columns(inRow: child))
+			readRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+			unwrappedRows[child] = readRows[child, default: []].union(unwrappedBeneathOwnLabel.columns(inRow: child))
 		}
 		func rootRow(base: BitRows, rows: [Int: Set<Int32>], hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void, columnProperty: (Int32) -> Int32) -> Set<Int32> {
 			var row = Set(base.columns(inRow: 0).filter { !isPinnable($0) })
@@ -197,6 +268,22 @@ extension TypeFactsGraph {
 		exactRows[0] = rootRow(base: onlyIfAvailable, rows: exactRows, hidden: hiddenExactly) { columns[Int($0)].property }
 		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 
+		let read = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: readRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+		let offeredUnread = unwrappedRows[0, default: []].subtracting(read).sorted()
+		var labelsBesideLoop = Set<String>()
+		if !offeredUnread.isEmpty {
+			// A type is on a loop under one label and may be built under another, so the type is asked for, not its place.
+			let typesOnLoops = Set(nodes.indices.lazy.filter(graph.isOnCycle).map { nodes[$0].scope.instantiable.concreteInstantiable })
+			GenerationWork.record(2 * nodes.count + children.count, by: .foldingReceivesBeneathOwnLabel)
+			for child in children {
+				if let builder = nodes[child].property, TypeFactsReceives.offersUnreadBesideLoop(ofLabelOf: builder, isOnLoop: typesOnLoops.contains(nodes[child].scope.instantiable.concreteInstantiable), mockReachesLoop: !typesOnLoops.isEmpty) {
+					labelsBesideLoop.insert(builder.label)
+				}
+			}
+			if nodes.contains(where: \.callsPublicMockWithBuilders) || nodes[0].scope.instantiable.generatesDependencyTree && nodes.indices.contains(where: { !isFrontier($0) && graph.instantiatesWhatNothingBuilds(at: $0) }) {
+				labelsBesideLoop.formUnion(offeredUnread.map { properties[Int($0)].label })
+			}
+		}
 		return TypeFactsReceives(
 			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
 				guard let exact = exactRows[node] else { return }
@@ -215,6 +302,35 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
+			offeredUnread: offeredUnread,
+			offeredUnreadBesideLoop: offeredUnread.filter { labelsBesideLoop.contains(properties[Int($0)].label) },
 		)
+	}
+}
+
+extension TypeFactsReceives {
+	/// Whether a mock that binds `builder` offers a value of its label that nothing reads, as 2.4.6 does: a `Sendable` builder
+	/// where the mock's tree holds any loop, another where the type it builds is on a loop.
+	static func offersUnreadBesideLoop(ofLabelOf builder: Property, isOnLoop: Bool, mockReachesLoop: Bool) -> Bool {
+		builder.propertyType.isSendable ? mockReachesLoop : isOnLoop
+	}
+}
+
+extension TypeFactsDeclaration {
+	/// Whether the node calls another module’s public mock that takes a builder, whether the caller fills its places or not.
+	/// Beside such a call a mock offers each value of its tree that nothing reads, as 2.4.6 does.
+	var callsPublicMockWithBuilders: Bool {
+		scope.publicMockCall.map { !$0.builders.isEmpty } ?? false
+	}
+}
+
+extension OrderedGraph where Node == TypeFactsDeclaration {
+	/// Whether the type `node` builds instantiates a dependency that no child of the node builds: an open place, for which
+	/// the mock of a type that generates its dependency tree takes a builder. Linear in the type's dependencies and children.
+	func instantiatesWhatNothingBuilds(at node: Int) -> Bool {
+		let scope = nodes[node].scope
+		guard nodes[node].key.leaf == .none, scope.publicMockCall == nil, scope.seamCall == nil else { return false }
+		let labels = Set(edgeIndices(from: node).compactMap { nodes[Int(edgeTargets[$0])].property?.label })
+		return scope.instantiable.dependencies.contains { $0.isInstantiated && !labels.contains($0.property.label) }
 	}
 }
