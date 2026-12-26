@@ -38,6 +38,13 @@ import Testing
 /// Seeds that read a wrong value with the fault the draw is made for, in which `logger` reads `Root`'s instead of nothing: 9,
 /// 17, 24, 28, 31, 35, 37, 38, 39, 45, 46, 50, 51, 53 and 56. The smallest graph of the repair is in
 /// `SafeDIToolSeamCallAgainstOneModuleTests`, in `generate_handsFillNil_whenItReadsThePlaceStillBeingBuiltAndTheLabelIsDeclaredFurtherOutToo`.
+///
+/// Seeds whose `RootLogger` reads `nil` for the library type where what fills a place counts as a reader of `Root`'s value of the
+/// place's label (without `labelBeingBuilt` in `TypeFactsGraph+FieldsReceives.swift`): 4, 6, 11, 13, 15, 16, 19, 21, 23, 26, 28, 30,
+/// 32, 35, 41, 44, 52, 53, 56 and 58. The smallest graph of that repair is in `SafeDIToolSeamFillReadsPlacesLabelTests`.
+///
+/// Seeds whose mock doesn't compile where a call's fills count as declarations beside each other (`childrenOfLabels` in
+/// `NodeRecords+OnlyIfAvailable.swift` with fills): 3, 7 and 41. The smallest graph is in that suite too.
 struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -62,6 +69,7 @@ struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 			}
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.reader == reader && $0.pagesPropertiesAreReversed == isDrawn }, "\(reader) page reversed \(isDrawn)")
+				#expect(draws.contains { $0.reader == reader && $0.rootLoggerReadsLibraryType && $0.otherPropertiesAreReversed == isDrawn }, "\(reader) read by Root’s logger, others reversed \(isDrawn)")
 			}
 		}
 		for isDrawn in [false, true] {
@@ -69,6 +77,7 @@ struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.hasLibraryBetween == isDrawn && $0.integration == integration }, "between \(isDrawn) \(integration)")
 			}
+			#expect(draws.contains { $0.hasMock && $0.libraryBetweenHasThePlace && $0.otherPropertiesAreReversed == isDrawn }, "place between too in a mock, others reversed \(isDrawn)")
 		}
 	}
 
