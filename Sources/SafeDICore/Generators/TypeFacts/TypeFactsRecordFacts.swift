@@ -202,15 +202,8 @@ struct TypeFactsRecordFacts {
 			let sendabilityDispatchers: [TypeFactsFillSendability.RecordDispatcher]
 		}
 
-		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
-		func frozen() -> Frozen {
-			var factsByRecord = module?.factsByRecord ?? [:]
-			factsByRecord.merge(self.factsByRecord) { module, _ in module }
-			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:])
-		}
-
-		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
-		/// keeps this. The mock driver's lives until its last lowering task returns.
+		/// Each record's facts, frozen: read by tasks that run at once, and kept alive with its record for as long as a holder
+		/// keeps this.
 		struct Frozen: Sendable {
 			/// The facts of each record `table` was frozen with under one of `keys` that `isIncluded`, each made once and
 			/// counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out from

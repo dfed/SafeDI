@@ -27,8 +27,6 @@ extension TypeFactsGraph {
 		let childProperties: [(instance: Int32, aliasFulfilling: Int32)]
 		let comparesForms: Bool
 		let propertyFactsOfNodes: TypeFactsPropertyFacts
-		let onlyIfAvailableRows: BitRows
-		let onlyIfAvailableUnwrappedIncludingRequired: BitRows
 		let handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]
 		let aliasHiddenColumnCount: Int
 		let receives: TypeFactsReceives
@@ -653,7 +651,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = fillCallersReadNothing ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

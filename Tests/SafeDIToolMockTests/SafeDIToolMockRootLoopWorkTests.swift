@@ -382,10 +382,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_asksConfigurationFieldArgumentsOncePerType_whenPublicMockHoldsManyPlaces() async throws {
+	mutating func generate_asksNoConfigurationFieldArgument_whenPublicMockHoldsManyPlaces() async throws {
 		// A public mock whose type builds P places, each a hole its module cannot fill, lays each place out as a child of
-		// the root's body. Each place is a leaf of the type that declares it, so asking whether the place is overridden by
-		// its configuration asks of that type's P arguments: asked once per place, doubling P made four times the asks.
+		// the root's body. A place has no configuration, so nothing asks about the P arguments of the type that declares it:
+		// asked once per place, doubling P would make four times the asks.
 		var asks = [Int]()
 		for placeCount in [8, 16] {
 			var fixture = (0..<placeCount).map { "public protocol Api\($0) {}" }
@@ -409,8 +409,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			}
 			asks.append(askCount)
 		}
-		#expect(asks[0] > 0, "\(asks)")
-		#expect(asks[1] <= 2 * asks[0], "\(asks)")
+		#expect(asks == [0, 0])
 	}
 
 	@Test

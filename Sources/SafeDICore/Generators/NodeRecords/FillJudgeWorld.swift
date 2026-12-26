@@ -43,7 +43,7 @@ protocol FillJudgeWorld {
 	/// The edge of the fill at `index`, and the index of its argument among its call's `holeArguments(of:)`.
 	func filledEdge(_ index: Int) -> (edge: Int32, holeIndex: Int32)
 	/// The declarations that build `declaration`, each once for each edge to it.
-	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID]
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// The dispatchers of `call`, made once for the call's record; `nil` for a declaration that passes no fill.
 	func callDispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]?
 
@@ -180,7 +180,7 @@ struct ModuleCallerBindings {
 		while let declaration = pending.popLast() {
 			guard boundAboveByProperty[property]?.contains(declaration) != true else { continue }
 			guard unboundAboveByProperty[property]?.contains(declaration) != true else { return isUnbound(above: declaration) }
-			let parents = world.parentDeclarations(of: declaration)
+			let parents = world.parents(of: declaration).map(\.parent)
 			guard !parents.isEmpty else { return isUnbound(above: declaration) }
 			for parent in parents {
 				switch binds(property, by: parent, building: declaration, in: world, work: &work) {
@@ -213,10 +213,6 @@ extension TypeFactsGraph: FillJudgeWorld {
 	func filledEdge(_ index: Int) -> (edge: Int32, holeIndex: Int32) {
 		let fill = fill(index)
 		return (fill.edge, fill.holeIndex)
-	}
-
-	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID] {
-		parents(of: declaration).map(\.parent)
 	}
 
 	func makeCallerRoutes() -> FillJudgeCallerRoutes {
@@ -376,8 +372,9 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		fills[index]
 	}
 
-	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID] {
-		Array(parentSources[Int(parentOffsets[Int(declaration)])..<Int(parentOffsets[Int(declaration) + 1])])
+	/// The parents name no segment, which nothing reads of the judge’s world.
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
+		parentSources[Int(parentOffsets[Int(declaration)])..<Int(parentOffsets[Int(declaration) + 1])].map { TypeFactsParent(parent: $0, segmentStart: 0, segmentCount: 0) }[...]
 	}
 
 	func callDispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]? {

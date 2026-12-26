@@ -385,8 +385,6 @@ struct TypeFactsGraph: Sendable {
 			let ownOnlyIfAvailable = receiveColumns.ownOnlyIfAvailable
 			let comparesForms = receiveColumns.comparesForms
 			let propertyFactsOfNodes = receiveColumns.propertyFactsOfNodes
-			let onlyIfAvailableRows = receiveColumns.onlyIfAvailableRows
-			let onlyIfAvailableUnwrappedIncludingRequired = receiveColumns.onlyIfAvailableUnwrappedIncludingRequired
 			let receives = receiveColumns.receives
 			let rootLevelReceives = receiveColumns.rootLevelReceives
 			let mockRootPins = receiveColumns.mockRootPins
@@ -398,7 +396,6 @@ struct TypeFactsGraph: Sendable {
 			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, carrierEdges: walk.carrierEdges, forMockGeneration: forMockGeneration, hasRoot: hasRoot, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
 			let holesArePlaces = buildOrder.holesArePlaces
 			let casesBeneath = buildOrder.casesBeneath
-			let rootLoopMembersReadOutsideTheirLoop = buildOrder.rootLoopMembersReadOutsideTheirLoop
 
 			let worldBindings = TypeFactsGraph.worldBindings(of: graph, edgeEntries: edgeEntries, edgeIsFill: edgeIsFill, builtTypes: builtTypes, positions: buildOrder.positions, loops: buildOrder.loops, ids: &ids, recordFacts: &recordFactsByRecord)
 			let bindings = worldBindings.bindings
@@ -409,7 +406,6 @@ struct TypeFactsGraph: Sendable {
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
-			let buildsInsideSendableFunction = edgeColumns.buildsInsideSendableFunction
 			let parentOffsets = edgeColumns.parentOffsets
 			let parents = edgeColumns.parents
 

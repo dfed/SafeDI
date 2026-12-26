@@ -3381,6 +3381,64 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldOfReenteringPlace_whenCallInCallersFillPassesLabelOn() async throws {
+		// `DefaultGadget` reads no `x` itself, but the call by which it instantiates `Dial` passes one on.
+		let fixture = Fixture(
+			xIsFinalClass: true,
+			featureTypes: [
+				"public protocol Knob {}",
+				seamFixtureType(named: "Dial", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) let x: X?", "@Instantiated let knob: any Knob"]),
+			],
+			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
+			gadgetDeclarations: ["@Instantiated let dial: Dial"],
+			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultKnob", fulfilling: "Knob", declarations: [])],
+		)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+			"""
+			\(readerLocation): error: The call by which `DefaultGadget` instantiates `Dial` (`dial`) passes on `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, the call would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so the call would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			"""
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldOfReenteringPlace_whenPlaceCallerFillsStandsBeneathSendableBuilder() async throws {
+		// `Panel`'s place is built inside a `@Sendable` function, so receiving `x` on `SubB` would not hand it to the builder,
+		// and the message does not suggest it.
+		let fixture = Fixture(
+			isSendable: true,
+			xIsFinalClass: true,
+			featureTypes: [seamFixtureType(named: "Panel", declarations: ["@Instantiated let second: any Second"], conformances: ", Sendable")],
+			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
+			subBDeclarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+			"""
+			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. SafeDI hands the builder for `Panel`’s `second: any Second` (`second` of `secondSendableBuilder`) only what a `@Sendable` function binds, so no value `SubB` receives reaches it: declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			"""
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldOfReenteringPlace_whenCallerAlsoFillsPlaceOnWayWithoutThePlaceThatCarriesLabel() async throws {
+		// `Host` builds `SubB` beside `Top`, so its library presents `second` on a way that passes no fill too.
+		let fixture = Fixture(
+			xIsFinalClass: true,
+			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
+			hostDeclarations: ["@Instantiated let top: Top", "@Instantiated let subB: SubB"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+			"""
+			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			"""
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFieldOfReenteringPlace_whenTypeAboveSeamCallDeclaresLabelTooAndReaderRequiresIt() async throws {
 		// `Host` binds `x` before it calls `Top`, so `gadget` carries `Host`'s `x` as a field, but on the route through
 		// `DefaultFirst`'s call of `SubB` inline reads `SubA`'s: a field of the label does not lift the rejection.

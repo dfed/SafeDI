@@ -220,7 +220,7 @@ enum FillFindingsFromFacts {
 		var pending = targets
 		while let declaration = pending.popLast() {
 			guard reaching.insert(declaration).inserted else { continue }
-			pending.append(contentsOf: world.parentDeclarations(of: declaration))
+			pending.append(contentsOf: world.parents(of: declaration).lazy.map(\.parent))
 		}
 		return reaching
 	}
@@ -611,10 +611,10 @@ enum FillFindingsFromFacts {
 				if placeFieldLabelsBoundByFillKey[fill.key] == nil {
 					placeFieldLabelsBoundByFillKey[fill.key] = boundFields.map(\.property.label).filter { label in boundFill.hole.fields.contains { $0.property.label == label } }
 				}
-				var hidden = scope.publicMockCall == nil ? hidings[fill.key] ?? .init() : .init(calledCopyDeclarations: hidings[fill.key]?.calledCopyDeclarations ?? [:])
+				var declarationsCalledCopiesLeaveOut = hidings[fill.key]?.calledCopyDeclarations ?? [:]
 				if scope.publicMockCall != nil {
-					for (label, declarations) in inheritedCalledCopyDeclarations where hidden.calledCopyDeclarations[label] == nil {
-						hidden.calledCopyDeclarations[label] = declarations
+					for (label, declarations) in inheritedCalledCopyDeclarations where declarationsCalledCopiesLeaveOut[label] == nil {
+						declarationsCalledCopiesLeaveOut[label] = declarations
 					}
 				}
 				return DependencyTreeGenerator.CaseJudgementEntry(
@@ -630,9 +630,9 @@ enum FillFindingsFromFacts {
 						},
 						reads: { reads },
 					),
-					// A public mock's call re-entered inside its fills hands its level functions what the re-entering call reads of
-					// its own scope, so only the called mocks' copies of the place hide anything, as the tree judges it.
-					hidden: hidden,
+					// A call made again inside its fills hands its level functions what the call that makes it again reads of its
+					// own scope, so only the called types' copies of the place hide anything.
+					declarationsCalledCopiesLeaveOut: declarationsCalledCopiesLeaveOut,
 				)
 			}
 		}

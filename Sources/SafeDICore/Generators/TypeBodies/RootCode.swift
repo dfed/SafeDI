@@ -636,12 +636,11 @@ struct RootCode {
 	/// takes it, the closure hands it through the function Swift picks (`linesGivingValuesToChildrenOfActors()`).
 	private func maker(of answer: TypeBody.Answer, givenTo taken: RootReads.Row, of value: Property, in function: Int) -> String {
 		func calling(_ maker: String) -> String {
-			if taken.isGivenToActor {
-				"{ \(maker)() }"
-			} else if taken.isGivenToChildOfActor {
+			// Each row that takes what makes its value is marked as one an actor takes or as one a child of an actor takes.
+			if taken.isGivenToChildOfActor, !taken.isGivenToActor {
 				"{ \(giverName)(\(maker)(), to: \(takersNames[value] ?? reads.typesHandingValuesToActors[value]?.first?.asSource ?? "").self) }"
 			} else {
-				maker
+				"{ \(maker)() }"
 			}
 		}
 		switch answer {

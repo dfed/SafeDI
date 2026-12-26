@@ -2717,7 +2717,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"foldingMockRootCycleErrorReach [45, 65, 89, 117, 369, 1305]",
 			"foldingMockRootCycleSubtrees [70, 106, 150, 202, 682, 2506]",
 			"holdingReadColumns [217, 257, 297, 337, 577, 1147]",
-			"holdingWorldFacts [1599, 1995, 2391, 2787, 5163, 10005]",
+			"holdingWorldFacts [1578, 1970, 2362, 2754, 5106, 9900]",
 		])
 	}
 

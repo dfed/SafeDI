@@ -35,7 +35,6 @@ extension TypeFactsGraph {
 		let loops: [Int32]
 		let madeAgainByEdge: [[LoopTarget]]
 		let hasLoop: Bool
-		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 	}
 
 	/// Where a world’s holes are places, and the order each scope builds its children in, with the loops of builders among
@@ -105,7 +104,6 @@ extension TypeFactsGraph {
 		// again per parent, each variant from the edge that made it.
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
-		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
 		// A test's observer, read once for the world.
 		let observer = TypeFactsBuildOrderObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
@@ -136,9 +134,6 @@ extension TypeFactsGraph {
 			// A loop is named by its first member's position, which a member ordered before it does not know yet.
 			for (child, edge) in childEdges.enumerated() where order.loopByChild[child] >= 0 {
 				loops[edge] = positions[childEdges[order.loopByChild[child]]]
-			}
-			if index == 0 {
-				rootLoopMembersReadOutsideTheirLoop = order.readOutsideTheirLoop.map { DeclarationID(graph.edgeTargets[childEdges[$0]]) }.sorted()
 			}
 			// Each member a child rebinds is a call of that member's node, sorted by property as the rebindings are. A rename
 			// has no body and is no node a call reaches: a rebound rename is a call of the member it renames, the sibling
@@ -195,7 +190,7 @@ extension TypeFactsGraph {
 		for edge in inlinePositions.indices where inlinePositions[edge] < 0 {
 			inlinePositions[edge] = positions[edge]
 		}
-		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop)
 	}
 
 	/// For each type of a library's tree that a place or a way to one stands in and that several declarations build, the

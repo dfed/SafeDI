@@ -85,7 +85,7 @@ extension FillFindingsFromFacts {
 		var builtAbove = Set<DeclarationID>()
 		var pendingAbove = [fillNode]
 		while let declaration = pendingAbove.popLast() {
-			for parent in world.parentDeclarations(of: declaration) where builtAbove.insert(parent).inserted {
+			for parent in world.parents(of: declaration).lazy.map(\.parent) where builtAbove.insert(parent).inserted {
 				pendingAbove.append(parent)
 			}
 		}
