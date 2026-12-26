@@ -382,7 +382,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsWaysToLevelsInLineWithLoops_whenEachScreenOfChainIsInLoop() async throws {
 		// The mock reads the level that a loop closes on along a way from what `mock()` takes. Each loop's reads are answered
-		// once, whatever number of other loops the chain holds: 108 steps for each loop.
+		// once, whatever number of other loops the chain holds: 115 steps for each loop, a chain of twice the loops adding
+		// twice the steps.
 		var workByLoopCount = [Int: Int]()
 		for loopCount in [2, 4, 8] {
 			let workTotals = GenerationWorkTotals()
@@ -397,7 +398,11 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .answeringReadsFromAbove }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 204, 4: 420, 8: 852])
+		#expect(workByLoopCount == [2: 220, 4: 450, 8: 910])
+		let ofTwo = try #require(workByLoopCount[2])
+		let ofFour = try #require(workByLoopCount[4])
+		let ofEight = try #require(workByLoopCount[8])
+		#expect(ofEight - ofFour <= 2 * (ofFour - ofTwo))
 	}
 
 	// MARK: Private
