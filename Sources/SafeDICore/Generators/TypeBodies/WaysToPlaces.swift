@@ -77,7 +77,7 @@ struct WaysToPlaces {
 		self.holdsPlace = holdsPlace
 		forMockGeneration = declarations.forMockGeneration
 		builds = declarations.graph.nodes.map { Build(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
-		declarationsByValue = declarations.declarationsByValue()
+		declarationsByValue = declarations.declarationsByValue(joinsEveryBuild: forMockGeneration && ways.contains { $0.contains { $0.property == nil } })
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
 		var typesByLoop = [Int: Set<TypeDescription>]()
 		for (loop, type) in zip(loops, builds.lazy.map(\.type)) {
@@ -119,13 +119,14 @@ struct WaysToPlaces {
 	private let builds: [Build]
 
 	/// For each declaration, the one it is the same as where a build closes a cycle: a lazily instantiated property is built
-	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`).
+	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`). In a mock, a type that a call of
+	/// another module's public mock takes in a fill is also the same as that type built for that property outside the call.
 	private let declarationsByValue: [Int]
 
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
-	/// one only through the type itself, built again for the same property further around a loop, start before the others where
-	/// the way there goes through a fill.
+	/// one only through the type itself, built again for the same property further around a loop, start before the others
+	/// where the way there goes through a fill, in a library: a mock keeps their declared order (`BuildsOnEveryWayToPlaces`).
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
@@ -176,7 +177,7 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
+		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
