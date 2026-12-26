@@ -47,7 +47,7 @@ struct ModuleProjection: Sendable {
 			checksum: file.ownEntryChecksum ?? entry.checksum,
 			entry: entry,
 			seamTypesTakingNoBuilder: seamSignatures
-				.filter { $0.signature.map { $0.holes.isEmpty && $0.builders.isEmpty } ?? true }
+				.filter { $0.signature?.takesNoBuilder ?? true }
 				.map(\.seamType)
 				.sorted(),
 		)

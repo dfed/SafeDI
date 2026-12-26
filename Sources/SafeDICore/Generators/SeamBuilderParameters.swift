@@ -168,7 +168,7 @@ extension DependencyTreeGenerator {
 			let fills: [FillOfCall]
 			let declaredLabels: [Set<String>]
 		}
-		var unreadableByFills = [FillsAroundSite: UnreadableInsideFills]()
+		var unreadableByFills = TableByKey<FillsAroundSite, UnreadableInsideFills>()
 		// The same by the owner visit of a site: the places of one owner stand inside the same fills.
 		var unreadableByOwnerVisit = [Int: UnreadableInsideFills]()
 		var workInsideFills = 0
@@ -211,7 +211,7 @@ extension DependencyTreeGenerator {
 			} else {
 				let insideFills = UnreadableInsideFills(hiddenFromFills)
 				workInsideFills += insideFills.count
-				unreadableByFills[fills] = insideFills
+				unreadableByFills.setValue(insideFills, for: fills)
 				return insideFills
 			}
 		}
@@ -1594,17 +1594,8 @@ extension DependencyTreeGenerator {
 	/// EXPERIMENT: what a place's judgement of one label reads, compared for meaning: the place's facts of the label, what
 	/// its fill binds of it, and the tree's reads of it. Two places of one case with equal keys are judged alike but for the
 	/// place a finding names, so one judgement serves both. Each fact is kept whole, its locations included, since a finding
-	/// names them; a declaration on a path to a call that passes the fill on keeps only what a finding reads of it
-	/// (`DeclarationOnPathToReenteringCall.reenteringCallDeclaration(reentering:fillingModule:)`).
+	/// names them.
 	private struct LabelJudgementKey: Hashable {
-		struct PathDeclaration: Hashable {
-			let declaration: SeamSignature.Hole.UncarriedDeclaration
-			let pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
-			let callingType: TypeDescription
-			let callProperty: Property
-			let calledSeam: TypeDescription
-		}
-
 		struct CycleReentryDeclaration: Hashable {
 			let property: Property
 			let declaringType: TypeDescription
@@ -1653,9 +1644,6 @@ extension DependencyTreeGenerator {
 			declarationsHiddenByFields = hole.declarationsHiddenByFields.filter { $0.property.label == label }.map {
 				DeclarationHiddenByField(property: $0.property, declaringType: $0.declaringType, declarationLocation: $0.declarationLocation, calledSeam: $0.calledSeam, receivingSeam: $0.receivingSeam)
 			}
-			pathDeclarations = entry.hidden.pathDeclarations[label]?.map {
-				PathDeclaration(declaration: $0.declaration, pathPlace: .init($0.pathHole), callingType: $0.callingType, callProperty: $0.callProperty, calledSeam: $0.calledSeam)
-			}
 			calledCopyDeclarations = entry.hidden.calledCopyDeclarations[label]
 			fieldsOfReenteringPlaces = entry.hidden.fieldsOfReenteringPlaces[label]
 			// What the place's own fill binds in the field's place, which its generator, not the hole, says.
@@ -1671,7 +1659,6 @@ extension DependencyTreeGenerator {
 		let reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration]
 		let reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField]
 		let declarationsHiddenByFields: [DeclarationHiddenByField]
-		let pathDeclarations: [PathDeclaration]?
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]?
 		let fieldsOfReenteringPlaces: [SeamSignature.Hole.FieldOfReenteringPlace]?
 		let memoOrigins: [SeamSignature.Hole.Field.SeamParameterOrigin]?
@@ -1927,7 +1914,7 @@ extension DependencyTreeGenerator {
 					for origin in memoOrigins {
 						reportTwoForms(of: property.label, by: origin, field: memoField)
 					}
-				} else if field.isDeferredParameter, hidden.pathDeclarations[property.label] == nil {
+				} else if field.isDeferredParameter {
 					// A field bound from a deferred parameter is read from the caller's scope (`fillUnderConstruction`).
 					checkReadFromCallersScope(of: property, by: reader, onlyIfAvailable: onlyIfAvailable)
 				}
@@ -2004,17 +1991,6 @@ extension DependencyTreeGenerator {
 				// public mock's root level binds (`isBoundByPublicMockRoot`), and a fill that carries one on or is handed it as a
 				// memo drops its origin, and the mock builds the called types inline, handing the reader inline's value.
 				reportTwoForms(of: property.label, by: origin, field: field)
-			} else if sameLabelFields.isEmpty, let hidings = hidden.pathDeclarations[property.label] {
-				// The seam whose call these fills are records the same for a place inside this fill that a caller of it fills
-				// (`UnreadableInsideFills`), which the branch above reports with this message.
-				findings.append(.init(hole: hole, kind: .declarationBoundOnPathToReenteringCall(
-					reader: reader,
-					readsOnlyIfAvailable: onlyIfAvailable,
-					hidings: hidings.map { $0.reenteringCallDeclaration(reentering: hole, fillingModule: callerModule) },
-					reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
-					fillingModule: callerModule,
-					seamModule: seamModule,
-				)))
 			} else if sameLabelFields.isEmpty {
 				checkReadFromCallersScope(of: property, by: reader, onlyIfAvailable: onlyIfAvailable)
 			}

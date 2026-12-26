@@ -327,6 +327,10 @@ extension DependencyTreeGenerator {
 				// A fill in a `@Sendable` function of its own reads nothing bound outside that function.
 				let isInSendableFunctionOfItsOwn = child.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
 				let labelsOfFulfiller = Set(fieldsOfFulfiller.map(\.property.label))
+				// Deliberate gap (item 130 of the 2.4.8 list): where both libraries are forwarded a value, one struct carries both, so
+				// the closure that waits for the inner value keeps the outer one, read or not. The app's code for the place runs in a
+				// `@Sendable` function, which cannot capture the outer value, so handing it over on its own takes a member that
+				// returns a function. The closure is `source(readingMember:of:asFunctionOf:takingStruct:handing:writtenIn:)`'s.
 				let fieldsHandedOn = isInSendableFunctionOfItsOwn ? [] : fieldsOfOwnLevel.filter { !labelsOfFulfiller.contains($0.property.label) }
 				let carried = fieldsHandedOn + fieldsOfFulfiller
 				fieldsForwardedByFilledKey[filledKey] = carried.isEmpty ? nil : carried

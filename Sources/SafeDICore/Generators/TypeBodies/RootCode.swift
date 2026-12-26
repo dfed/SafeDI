@@ -1394,6 +1394,12 @@ struct RootCode {
 		rowNames[row] + (reads.rows[row].isReadByClosureForActor ? "()" : "")
 	}
 
+	/// The name of the item of the index `item` in the body of `function`.
+	private func name(ofItem item: Int, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		return body.name(of: body.items[item].property)
+	}
+
 	/// The row of the index `row`, which the code reads as `name`: nothing where no call hands it a value.
 	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		reads.rows[row].exists ? Source(expression: name, form: reads.form(of: answer, given: form, in: function)) : Source()
@@ -1490,6 +1496,9 @@ struct RootCode {
 	/// `valuesOfFunction` values, which it takes one by one or in the struct of what a library type is forwarded
 	/// (`takesStruct`), the function that hands the member those after `handed`. The function captures `handed` under
 	/// their names, since it is made in the closure that is called with them.
+	///
+	/// Deliberate gap (item 130 of the 2.4.8 list): so the function keeps `handed`, what the library around it is forwarded, as
+	/// long as the inner builder lives, read or not. `draftFillCases` in `SeamScopeEnumsByType.swift` says why.
 	private static func source(readingMember step: TypeBody.LevelStep, of level: String, asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, handing handed: [(name: String, value: String)] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
 		let member = "\(level).\(enumCase.name)"
@@ -1639,14 +1648,14 @@ struct RootCode {
 
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
-		let body = module.bodies[reads.functions[function].body]
-		return switch answer {
+		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
+		switch answer {
 		case let .item(item):
-			Source(expression: body.name(of: body.items[Int(item)].property), form: form)
+			Source(expression: name(ofItem: Int(item), in: function), form: form)
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
+			Source(expression: module.bodies[reads.functions[function].body].name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: readOfRow(reads.index(ofRow: row, in: function)), answering: answer, given: form, in: function)
 		case let .handed(call, row):
@@ -1657,7 +1666,7 @@ struct RootCode {
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.
-			if !form.contains(.isLazy), body.members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
+			if !form.contains(.isLazy), module.bodies[reads.functions[function].body].members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
 				// The wrapper itself is read.
 				source(ofField: field, ofMember: member, readsWrapper: true, given: form, in: function)
 			} else if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {

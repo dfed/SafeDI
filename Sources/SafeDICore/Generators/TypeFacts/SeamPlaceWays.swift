@@ -48,7 +48,13 @@ struct SeamPlaceWays {
 	private init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByLibrary: [TypeDescription: [SeamSignature.Hole]], publicMockCalls: [TypeDescription: PublicMockCall]?) {
 		self.instantiables = instantiables
 		calledPublicMocksByPublicMock = publicMockCalls.map { _ in holesByLibrary.mapValues { Set($0.map(\.scopeSeamType)) } }
-		let holesByPlaceByLibrary = holesByLibrary.mapValues { Dictionary(grouping: $0, by: Place.init) }
+		let holesByPlaceByLibrary = holesByLibrary.mapValues { holes in
+			var holesByPlace = TableByKey<Place, [SeamSignature.Hole]>()
+			for hole in holes {
+				holesByPlace[Place(hole), default: []].append(hole)
+			}
+			return holesByPlace
+		}
 		self.holesByPlaceByLibrary = holesByPlaceByLibrary
 		var viewInstantiableByType = [TypeDescription: Instantiable]()
 		for instantiable in viewInstantiablesByModuleName.sorted(by: { $0.key < $1.key }).flatMap(\.value) where !instantiable.mockOnly {
@@ -476,7 +482,7 @@ struct SeamPlaceWays {
 
 	private let instantiables: [TypeDescription: Instantiable]
 	/// The holes of each library, of which one place can have several: one in each of its two scope enums.
-	private let holesByPlaceByLibrary: [TypeDescription: [Place: [SeamSignature.Hole]]]
+	private let holesByPlaceByLibrary: [TypeDescription: TableByKey<Place, [SeamSignature.Hole]>]
 	private let viewInstantiableByType: [TypeDescription: Instantiable]
 	/// The public mocks whose places each public mock hands on, itself among them: the ones its tree calls that matter to a
 	/// way. `nil` for libraries, whose trees call each library they lead to.

@@ -73,13 +73,6 @@ extension MockParameterFacts {
 		return FillFindingsFromFacts.haveFindings(roots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 	}
 
-	/// What the module's declarations find of the fills of each root's calls: `nil` for a root they find nothing of
-	/// (`haveFillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
-	func fillFindings(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> [FillFindingsFromFacts.Recorded?] {
-		guard let fillJudgeWorld else { return roots.map { _ in nil } }
-		return FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
-	}
-
 	/// The error of each declaration built as an erased instantiator whose first generic argument is not the `@Forwarded`
 	/// properties of the type it builds, by the declaration's `Edge.key`.
 	func erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: DeclaredTypeNames) -> [Int64: ErasedInstantiatorForwardedPropertiesMismatchError] {
