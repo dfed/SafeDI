@@ -153,9 +153,9 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		)
 	}
 
-	/// The manual shows a `Page` that declares `badge` before `screen`, and says that where the library enters the cycle
-	/// decides which of the two comes first.
-	@Test(arguments: [(EntryOfManualsCycle.page, "Badge, Screen"), (.screen, "Screen, Badge")])
+	/// The manual shows a `Page` that declares `badge` before `screen`, and says that some library types create the one first
+	/// and some the other.
+	@Test(arguments: [(EntryOfManualsCycle.page, "Badge, Screen"), (.pageUnderLabelOfCycle, "Screen, Badge"), (.screen, "Screen, Badge")])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generatedCode_createsPropertiesOfManualsPageByEntry_whenPageDeclaresPlaceFirst(entry: EntryOfManualsCycle, names: String) async throws {
 		try await expectCreations(names, byLastOf: "let root = Root()", "root.shop.open()", modules: Self.modulesOfManualsPage(enteredAt: entry, declaresScreenFirst: false, screenReceivesBadge: false))
@@ -177,9 +177,11 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 
 	// MARK: Fixtures
 
-	/// The types of the cycle that the library type makes: a `Page`, a `Screen`, or each of them.
+	/// The types of the cycle that the library type makes: a `Page`, a `Page` through a builder that has the label of the
+	/// cycle’s own, a `Screen`, or a `Screen` and a `Page`.
 	enum EntryOfManualsCycle: CaseIterable {
 		case page
+		case pageUnderLabelOfCycle
 		case screen
 		case pageAndScreen
 	}
@@ -194,9 +196,10 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 			page.swapAt(badge, screen)
 		}
 		let (builders, open) = switch entry {
-		case .page: (["pageBuilder: Instantiator<Page>"], "_ = pageBuilder.instantiate()")
+		case .page: (["pages: Instantiator<Page>"], "_ = pages.instantiate()")
+		case .pageUnderLabelOfCycle: (["pageBuilder: Instantiator<Page>"], "_ = pageBuilder.instantiate()")
 		case .screen: (["screenBuilder: Instantiator<Screen>"], "let screen = screenBuilder.instantiate()\n        Creations.names = []\n        _ = screen.pageBuilder.instantiate()")
-		case .pageAndScreen: (["screenBuilder: Instantiator<Screen>", "pageBuilder: Instantiator<Page>"], "_ = pageBuilder.instantiate()")
+		case .pageAndScreen: (["screenBuilder: Instantiator<Screen>", "pages: Instantiator<Page>"], "_ = pages.instantiate()")
 		}
 		let receivedBadge = screenReceivesBadge ? "\n    @Received(onlyIfAvailable: true) let badge: (any Badge)?" : ""
 		return [
