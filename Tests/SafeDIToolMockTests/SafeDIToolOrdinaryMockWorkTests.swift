@@ -124,10 +124,11 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 
 	/// Each mocked type of the chain builds the next and a lamp only if available, which nothing builds: the functions of a mock
 	/// read its lamp, and none binds it again. A mock has a function for each type further down the chain, so a line more in
-	/// each function is 780 more at 40 types. The lines are published SafeDI 2.4.6’s.
-	@Test(arguments: [(10, 750), (20, 1_970), (40, 5_610)])
+	/// each function is 780 more at 40 types. The lines and bytes are those of published SafeDI 2.4.6’s
+	/// `SafeDITool generate --combined-output` over the same file, which this one may stay below in bytes.
+	@Test(arguments: [(10, 750, 34_131), (20, 1_970, 106_536), (40, 5_610, 364_356)])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_writesAsManyLinesAsRelease246_whenEachMockedTypeOfChainHoldsOptionalValueNothingBuilds(length: Int, releasedLines: Int) async throws {
+	mutating func generate_writesAsManyLinesAsRelease246_whenEachMockedTypeOfChainHoldsOptionalValueNothingBuilds(length: Int, releasedLines: Int, releasedBytes: Int) async throws {
 		let chain = (0..<length).map { link in
 			Self.type(
 				"Screen\(link)",
@@ -137,6 +138,29 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 		let cost = try await cost(ofFiles: ["Chain.swift": Self.file(chain + ["public final class Lamp {}\n"])])
 		#expect(cost.lineCount == releasedLines)
+		#expect(cost.text.bytes <= releasedBytes)
+	}
+
+	/// Each mocked type of the chain builds the next, a value only if available, which nothing provides, and a type in a
+	/// thread-safe builder: each mock asks whether that builder is handed its override. A mock has functions for every type
+	/// further down the chain, so what the mocks write grows with the square of its length, and the work no faster than that.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsInWorkThatGrowsWithWhatTheMocksWrite_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideUnprovidedValue() async throws {
+		var steps = [Int]()
+		for length in [10, 20, 30, 40] {
+			let chain = (0..<length).map { link in
+				Self.type(
+					"Link\(link)",
+					(link + 1 < length ? ["@Instantiated next: Link\(link + 1)"] : []) + ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated leafBuilder: SendableInstantiator<Leaf>"],
+					hasMock: true,
+				)
+			}
+			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + [Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])])]).work[.settlingReadsOfRoot, default: 0])
+		}
+		#expect(steps[0] > 0)
+		// The square of the length, and no higher power, has equal second differences.
+		#expect(steps[3] - 2 * steps[2] + steps[1] == steps[2] - 2 * steps[1] + steps[0], "\(steps)")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which

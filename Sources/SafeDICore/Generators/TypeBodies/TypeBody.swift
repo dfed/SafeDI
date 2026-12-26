@@ -43,9 +43,8 @@ struct TypeBody: Sendable {
 		/// override may reach the one and not the other.
 		var isHandedOnInLoop = false
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
-		/// `mock()` takes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app. What the
-		/// mock makes for the types beneath the mocked type does, as in 2.4.6, and an override does where no other type receives it
-		/// (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
+		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
+		/// An override does where no other type receives it (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
 		var passesUnprovided = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.

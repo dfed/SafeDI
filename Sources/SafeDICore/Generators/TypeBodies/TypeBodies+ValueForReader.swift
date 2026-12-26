@@ -87,26 +87,19 @@ extension TypeBodies {
 	/// wrapper stands before the read.
 	///
 	/// A read past a type that instantiates the value only if available, where nothing builds it, finds an override of `mock()`
-	/// and what the mock makes. An argument of `mock()` stays above that type, as in an app, where the type’s own `nil` hides it.
+	/// alone. An argument of `mock()`, and what the mock makes for a type that names what fulfills it, stay above that type, as
+	/// in an app, where the type’s own `nil` hides them.
 	///
 	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone. A type
 	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
 	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
 	func valuesInOrder(_ bindings: [Binding], for value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
-		guard !value.isGivenOnlyByOverride else {
-			return body.isRoot ? bindings.filter {
-				switch origin(of: $0, in: body) {
-				case .overrideOfOnlyIfAvailable: true
-				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
-				}
-			} : []
-		}
 		var bindings = bindings
-		if value.passesUnprovided {
+		if value.isGivenOnlyByOverride || value.passesUnprovided {
 			bindings = body.isRoot ? bindings.filter { binding in
 				switch origin(of: binding, in: body) {
-				case .overrideOfOnlyIfAvailable, .madeForTypesBeneath: true
-				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath: false
+				case .overrideOfOnlyIfAvailable: true
+				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
 				}
 			} : []
 		}

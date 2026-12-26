@@ -178,12 +178,11 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
-		        func __safeDI_child(analytics_above: (any Analytics)?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-		            let analytics: (any Analytics)? = analytics_above
-		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics_above) } else { Footer(analytics: analytics_above) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics) } else { Footer(analytics: analytics) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, footer) } else { Child(analytics: analytics, footer: footer) }
 		        }
-		        let child: Child = __safeDI_child(analytics_above: analytics, safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Screen(child: child)
 		    }
 		}
@@ -280,16 +279,14 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
-		        func __safeDI_header(analytics_above: (any Analytics)?, safeDIBuilder: (((any Analytics)?) -> Header)?) -> Header {
-		            let analytics: (any Analytics)? = analytics_above
-		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Header(analytics: analytics) }
+		        func __safeDI_header(safeDIBuilder: (((any Analytics)?) -> Header)?) -> Header {
+		            if let safeDIBuilder { safeDIBuilder(analytics) } else { Header(analytics: analytics) }
 		        }
-		        let header: Header = __safeDI_header(analytics_above: analytics, safeDIBuilder: safeDIOverrides.header)
-		        func __safeDI_footer(analytics_above: (any Analytics)?, safeDIBuilder: (((any Analytics)?) -> Footer)?) -> Footer {
-		            let analytics: (any Analytics)? = analytics_above
-		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Footer(analytics: analytics) }
+		        let header: Header = __safeDI_header(safeDIBuilder: safeDIOverrides.header)
+		        func __safeDI_footer(safeDIBuilder: (((any Analytics)?) -> Footer)?) -> Footer {
+		            if let safeDIBuilder { safeDIBuilder(analytics) } else { Footer(analytics: analytics) }
 		        }
-		        let footer: Footer = __safeDI_footer(analytics_above: analytics, safeDIBuilder: safeDIOverrides.footer)
+		        let footer: Footer = __safeDI_footer(safeDIBuilder: safeDIOverrides.footer)
 		        return Screen(header: header, footer: footer)
 		    }
 		}
@@ -464,12 +461,11 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
-		        func __safeDI_child(analytics_above: (any Analytics)?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-		            let analytics: (any Analytics)? = analytics_above
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics) } else { Footer(analytics: analytics) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, footer) } else { Child(analytics: analytics, footer: footer) }
 		        }
-		        let child: Child = __safeDI_child(analytics_above: analytics, safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Screen(child: child)
 		    }
 		}
