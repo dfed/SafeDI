@@ -181,16 +181,23 @@ extension TypeFactsGraph {
 				oneFunctionGroupByVariant[VariantID(member)] = group
 			}
 		}
+		// Found once for all the trees, which share the loops, where some tree has a mark to find.
+		let edgeOpens = edgeFacts.map(\.opens)
+		let closingCalls = !edgeOpens.contains(where: \.isSendable) ? nil : ClosingCalls(of: variants, in: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: [])
+		let loopEntries = closingCalls.map { (calls: $0, entersLoopWithSendableWay: Self.callsEnteringLoops(of: $0)) }
 		return variants.seedVariants.enumerated().map { index, rootVariant in
 			tree(
 				from: rootVariant,
 				declarations: forms.declarations(ofRoot: index).map { Int32(graph.index(of: $0) ?? 0) },
 				oneFunctionGroupByVariant: oneFunctionGroupByVariant,
+				loopEntries: loopEntries,
 			)
 		}
 	}
 
-	private func tree(from rootVariant: VariantID, declarations: [Int32], oneFunctionGroupByVariant: [VariantID: Int]) -> TypeFactsTree {
+	/// - Parameter loopEntries: The calls of the world, and by call `callsEnteringLoops(of:)`; `nil` where no call opens a
+	///   `@Sendable` function.
+	private func tree(from rootVariant: VariantID, declarations: [Int32], oneFunctionGroupByVariant: [VariantID: Int], loopEntries: (calls: ClosingCalls, entersLoopWithSendableWay: [Bool])?) -> TypeFactsTree {
 		// The variants in the order a walk level by level first calls them, each with the set of the edge that calls it.
 		var variantIDs = [rootVariant]
 		var madeAgainSets: [Int32] = [0]
@@ -229,7 +236,12 @@ extension TypeFactsGraph {
 			)
 		}
 		let unmarked = tree(nil)
-		guard declarations.contains(where: { edgeFacts(from: $0).contains(where: \.opens.isSendable) }) else { return unmarked }
-		return tree(Self.closingCallSendableMarks(of: ClosingCalls(of: unmarked, in: self, oneFunctionGroupByVariant: oneFunctionGroupByVariant), rootVariants: [0]).marks)
+		guard let loopEntries, declarations.contains(where: { edgeFacts(from: $0).contains(where: \.opens.isSendable) }) else { return unmarked }
+		let closingCalls = ClosingCalls(of: unmarked, in: self, oneFunctionGroupByVariant: oneFunctionGroupByVariant)
+		return tree(Self.closingCallSendableMarks(
+			of: closingCalls,
+			rootVariants: [0],
+			entersLoopWithSendableWay: variantIDs.flatMap { loopEntries.entersLoopWithSendableWay[loopEntries.calls.positions(ofCallsBy: Int($0))] },
+		).marks)
 	}
 }

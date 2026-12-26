@@ -471,14 +471,13 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(ofEight - ofFour <= 2 * (ofFour - ofTwo))
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_foldsFillSendabilityNoFasterThanPairsOfLoopsAndPlaces_whenFillsOfCalledMocksFormChainOfLoops() async throws {
+	mutating func mock_foldsFillSendabilityInLineWithLoops_whenFillsOfCalledMocksFormChainOfLoops(isReversed: Bool) async throws {
 		// `Root` calls `Screen0`, a public mock of `Feature` whose stock `Depot0` fills. `Depot0` builds `Screen0` again and enters
-		// the next loop, both at its screen and at its depot. What a loop’s fills refer to is worked out once per loop. A
-		// place that is filled on two ways is handed up the chain past both, so what is read still grows with the pairs of a
-		// loop and a place beneath it: about 3.4 times the steps for twice the loops. SafeDI 2.4.6 walks every way through
-		// this chain, and doesn’t finish eight loops in 20 seconds.
+		// the next loop, both at its screen and at its depot. What a loop’s fills refer to is worked out once per loop, and a
+		// place goes no higher than the last call that fills it, so each loop adds the same steps in either order of the
+		// properties. SafeDI 2.4.6 walks every way through this chain, and doesn’t finish eight loops in 20 seconds.
 		var workByLoopCount = [Int: Int]()
 		for loopCount in [2, 4, 8] {
 			let feature = (0..<loopCount).map { index in
@@ -497,7 +496,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			let depots = (0..<loopCount).map { index in
 				let nextLoop = index + 1 < loopCount ? [("screen\(index + 1)", "Screen\(index + 1)"), ("depot\(index + 1)Builder", "Instantiator<Depot\(index + 1)>")] : []
-				let properties = [("screen\(index)Builder", "SendableInstantiator<Screen\(index)>")] + nextLoop
+				let declared = [("screen\(index)Builder", "SendableInstantiator<Screen\(index)>")] + nextLoop
+				let properties = isReversed ? declared.reversed() : declared
 				return """
 				@Instantiable(fulfillingAdditionalTypes: [Stock\(index).self])
 				public final class Depot\(index): Instantiable, Stock\(index), @unchecked Sendable {
@@ -536,7 +536,38 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .foldingFillSendability }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 516, 4: 1_676, 8: 5_868])
+		#expect(workByLoopCount == (isReversed ? [2: 562, 4: 1_302, 8: 2_782] : [2: 568, 4: 1_320, 8: 2_824]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsLoopsEnteredWithSendableWayOnceForAllMocks_whenMocksShareLoopAndTypesBeneathIt() async throws {
+		// Each `Root` has a public mock and enters the loop of `Screen0` and its `Loader0`, beneath which a chain of screens
+		// stands. The loop and the chain are read once for the module, whatever number of mocks builds them: a mock and a
+		// screen add their own steps, never their product.
+		var workByCount = [Int: Int]()
+		for count in [4, 8, 16] {
+			let roots = (0..<count).map { Self.declaration(of: "Root\($0)", isMocked: true, properties: [("@Instantiated", "screenBuilder", "Instantiator<Screen>")]) }
+			let loop = [
+				Self.declaration(of: "Screen", isMocked: false, properties: [("@Instantiated", "loaderBuilder", "SendableInstantiator<Loader>")]),
+				Self.declaration(of: "Loader", isMocked: false, properties: [("@Instantiated", "screenBuilder", "Instantiator<Screen>"), ("@Instantiated", "step0", "Step0"), ("@Instantiated", "engine", "any Engine")]),
+			]
+			let steps = (0..<count).map { index in
+				Self.declaration(of: "Step\(index)", isMocked: false, properties: index + 1 < count ? [("@Instantiated", "step\(index + 1)", "Step\(index + 1)")] : [])
+			}
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.sharedDeclarations] + roots + loop + steps,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			workByCount[count] = workTotals.recorded.filter { $0.step == .findingLoopsEnteredWithSendableWay }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByCount == [4: 24, 8: 40, 16: 72])
 	}
 
 	// MARK: Private

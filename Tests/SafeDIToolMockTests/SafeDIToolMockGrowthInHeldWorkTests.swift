@@ -24,7 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The work of mocks that grows faster than an app does, held at exact counts for three sizes. Each shape is one that a
+/// The growth debt of mocks: work that grows faster than an app does, held at exact counts for three sizes so that it gets
+/// no worse. Each shape is one that a
 /// step visits again for each mock, loop or value; none takes more time, memory or text than in 2.4.6.
 struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 	// MARK: Initialization
@@ -45,7 +46,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 	/// settles grows with the mocks times the types beneath each, as the text does.
 	@Test(arguments: Shape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInHeldSteps_whenAppDoubles(shape: Shape) async throws {
+	mutating func generate_growsFasterThanTheAppOnlyInListedDebt_whenAppDoubles(shape: Shape) async throws {
 		var workBySize = [[GenerationWork.Step: Int]]()
 		for size in [5, 10, 20] {
 			let workTotals = GenerationWorkTotals()
@@ -63,7 +64,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 				stepsThatGrowFaster[step] = counts
 			}
 		}
-		#expect(stepsThatGrowFaster == shape.heldWork)
+		#expect(stepsThatGrowFaster == shape.growthDebt)
 	}
 
 	// MARK: Shapes
@@ -93,7 +94,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 
 		/// The steps that grow by more than twice where the shape doubles, with their work at each size.
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-		var heldWork: [GenerationWork.Step: [Int]] {
+		var growthDebt: [GenerationWork.Step: [Int]] {
 			switch self {
 			case .chainOfMocksAboveCall:
 				[.settlingReadsOfMock: [34, 89, 274]]
