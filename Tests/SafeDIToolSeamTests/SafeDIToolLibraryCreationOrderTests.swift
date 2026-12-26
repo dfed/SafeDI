@@ -153,7 +153,99 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		)
 	}
 
+	/// The manual shows a `Page` that declares `badge` before `screen`, and says that some library types create the one first
+	/// and some the other.
+	@Test(arguments: [(EntryOfManualsCycle.page, "Badge, Screen"), (.pageUnderLabelOfCycle, "Screen, Badge"), (.screen, "Screen, Badge")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsPropertiesOfManualsPageByEntry_whenPageDeclaresPlaceFirst(entry: EntryOfManualsCycle, names: String) async throws {
+		try await expectCreations(names, byLastOf: "let root = Root()", "root.shop.open()", modules: Self.modulesOfManualsPage(enteredAt: entry, declaresScreenFirst: false, screenReceivesBadge: false))
+	}
+
+	/// The manual says: “To build `screen` first, declare it before `badge`.”
+	@Test(arguments: EntryOfManualsCycle.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsScreenOfManualsPageFirst_whenPageDeclaresItBeforePlace(entry: EntryOfManualsCycle) async throws {
+		try await expectCreations("Screen, Badge", byLastOf: "let root = Root()", "root.shop.open()", modules: Self.modulesOfManualsPage(enteredAt: entry, declaresScreenFirst: true, screenReceivesBadge: false))
+	}
+
+	/// The manual says: “To build `badge` first, have `Screen` receive it, even only if available”, in either order.
+	@Test(arguments: EntryOfManualsCycle.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsPlaceOfManualsPageFirst_whenScreenReceivesIt(entry: EntryOfManualsCycle, declaresScreenFirst: Bool) async throws {
+		try await expectCreations("Badge, Screen", byLastOf: "let root = Root()", "root.shop.open()", modules: Self.modulesOfManualsPage(enteredAt: entry, declaresScreenFirst: declaresScreenFirst, screenReceivesBadge: true))
+	}
+
 	// MARK: Fixtures
+
+	/// The types of the cycle that the library type makes: a `Page`, a `Page` through a builder that has the label of the
+	/// cycle’s own, a `Screen`, or a `Screen` and a `Page`.
+	enum EntryOfManualsCycle: CaseIterable {
+		case page
+		case pageUnderLabelOfCycle
+		case screen
+		case pageAndScreen
+	}
+
+	/// The `Page` that the manual shows under “Trees a seam builds differently”, with a `Screen` that opens it again, a
+	/// library type `Shop` that enters the cycle at `entry` and opens a page, and an app that fulfills `badge`.
+	private static func modulesOfManualsPage(enteredAt entry: EntryOfManualsCycle, declaresScreenFirst: Bool, screenReceivesBadge: Bool) throws -> [ModuleFixture] {
+		var page = try #require(ManualCodeBlocks.swiftCodeBlocks(ofSectionTitled: "#### Trees a seam builds differently", in: ManualCodeBlocks.manual()).first).components(separatedBy: "\n")
+		if declaresScreenFirst {
+			let badge = try #require(page.firstIndex { $0.contains("@Instantiated let badge") })
+			let screen = try #require(page.firstIndex { $0.contains("@Instantiated let screen") })
+			page.swapAt(badge, screen)
+		}
+		let (builders, open) = switch entry {
+		case .page: (["pages: Instantiator<Page>"], "_ = pages.instantiate()")
+		case .pageUnderLabelOfCycle: (["pageBuilder: Instantiator<Page>"], "_ = pageBuilder.instantiate()")
+		case .screen: (["screenBuilder: Instantiator<Screen>"], "let screen = screenBuilder.instantiate()\n        Creations.names = []\n        _ = screen.pageBuilder.instantiate()")
+		case .pageAndScreen: (["screenBuilder: Instantiator<Screen>", "pages: Instantiator<Page>"], "_ = pages.instantiate()")
+		}
+		let receivedBadge = screenReceivesBadge ? "\n    @Received(onlyIfAvailable: true) let badge: (any Badge)?" : ""
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				creations,
+				"public protocol Badge {}",
+				page.joined(separator: "\n"),
+				"""
+				@Instantiable
+				final class Screen: Instantiable {
+				    init(pageBuilder: Instantiator<Page>\(screenReceivesBadge ? ", badge: (any Badge)?" : "")) {
+				        self.pageBuilder = pageBuilder\(screenReceivesBadge ? "\n        self.badge = badge" : "")
+				        Creations.record("Screen")
+				    }
+
+				    @Instantiated let pageBuilder: Instantiator<Page>\(receivedBadge)
+				}
+				""",
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class Shop: Instantiable {
+				    init(\(builders.joined(separator: ", "))) {
+				\(builders.map { "        self.\($0.prefix { $0 != ":" }) = \($0.prefix { $0 != ":" })" }.joined(separator: "\n"))
+				    }
+
+				    public func open() {
+				        \(open)
+				    }
+
+				\(builders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [Badge.self])
+				public final class RealBadge: Instantiable, Badge {
+				    public init() {
+				        Creations.record("Badge")
+				    }
+				}
+				""",
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let shop: Shop"]),
+			].map { "import Feature\n\n\($0)" }, dependencies: ["Feature"]),
+		]
+	}
 
 	/// Records what the types of the library and the app create.
 	private static let creations = """

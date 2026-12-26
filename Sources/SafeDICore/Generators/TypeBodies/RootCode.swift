@@ -66,6 +66,10 @@ struct RootCode {
 				names[rowNames[row]] = allocator.claim(InventedName(.maker, of: rowNames[row]))
 			}
 		}
+		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
+		takersNames = reads.typesHandingValuesToActors.filter { $1.count > 1 }.keys.sorted().reduce(into: [:]) { names, value in
+			names[value] = allocator.claim(InventedName(.takers, of: value.label))
+		}
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		for (function, place) in reads.places.enumerated() {
@@ -104,6 +108,11 @@ struct RootCode {
 	private let rowNames: [String]
 	/// The name of the parameter that takes what makes a row's value (`RootReads.Row.takesMaker`), by the row's name.
 	private let makerParameterNames: [String: String]
+	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
+	/// where the root has none.
+	private let giverName: String
+	/// The name of the types of the children that take a value beside an actor, by the value, where there are several.
+	private let takersNames: [Property: String]
 	/// The name the closures of each level's function take their cases' values under, by function
 	/// (`valuesNames(of:in:amongRowsNamed:)`).
 	private let valuesNames: [String]
@@ -535,6 +544,7 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
+		lines = linesGivingValuesToChildrenOfActors() + lines
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
 	}
 
@@ -551,9 +561,24 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
-		lines += lastStatementsOfTypeFunction(0)
+		lines = linesGivingValuesToChildrenOfActors() + lines + lastStatementsOfTypeFunction(0)
 		let header = "static func \(name)(\(parametersOfTypeFunction(0))) -> \(body.returnedType.asSource) {"
 		return [attributes.isEmpty ? header : "\(attributes) \(header)"] + lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) } + ["}"]
+	}
+
+	/// The functions that hand what makes a builder on where a child of an actor takes the builder and the actor takes the child:
+	/// Swift picks the first where the child is `Sendable`, for then the actor takes nothing of the builder, and else the second,
+	/// which takes only a builder the caller gives away. Swift 6.2.3 reports a builder that holds a value the caller keeps
+	/// where it is handed over: “sending value of non-Sendable type 'Instantiator<Service>' risks causing data races”.
+	private func linesGivingValuesToChildrenOfActors() -> [String] {
+		guard !giverName.isEmpty else { return [] }
+		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: true)
+		return [
+			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }",
+			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }",
+		] + takersNames.sorted { $0.key < $1.key }.map { value, name in
+			"typealias \(name) = (\((reads.typesHandingValuesToActors[value] ?? []).map(\.asSource).joined(separator: ", ")))"
+		}
 	}
 
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
@@ -601,17 +626,27 @@ struct RootCode {
 		reads.rows[row].madeMember.map { makerNames[$0.function][$0.item] } ?? makerParameterNames[rowNames[row]] ?? ""
 	}
 
-	/// What makes the value of `answer`, which the function `function` hands to one that takes what makes it: its own such
-	/// parameter, or a closure that calls the function declared beside it. Swift checks what that closure gives away as it is
-	/// written, and converts no function that isn’t declared to give its result away.
-	private func maker(of answer: TypeBody.Answer, in function: Int) -> String {
+	/// What makes the value of `answer`, which the function `function` hands to one that takes what makes it: the function
+	/// declared beside it, or its own such parameter. Where an actor takes the value, Swift checks what a closure gives away as
+	/// the closure is written, and converts no function that isn’t declared to give its result away. Where a child of the actor
+	/// takes it, the closure hands it through the function Swift picks (`linesGivingValuesToChildrenOfActors()`).
+	private func maker(of answer: TypeBody.Answer, givenTo taken: RootReads.Row, of value: Property, in function: Int) -> String {
+		func calling(_ maker: String) -> String {
+			if taken.isGivenToActor {
+				"{ \(maker)() }"
+			} else if taken.isGivenToChildOfActor {
+				"{ \(giverName)(\(maker)(), to: \(takersNames[value] ?? reads.typesHandingValuesToActors[value]?.first?.asSource ?? "").self) }"
+			} else {
+				maker
+			}
+		}
 		switch answer {
 		case let .item(item), let .made(item):
-			return "{ \(makerNames[function][Int(item)])() }"
+			return calling(makerNames[function][Int(item)])
 		case let .row(row):
 			let index = reads.index(ofRow: row, in: function)
 			guard reads.rows[index].exists else { return "{ nil }" }
-			return reads.rows[index].madeMember == nil ? maker(ofRow: index) : "{ \(maker(ofRow: index))() }"
+			return reads.rows[index].madeMember == nil ? maker(ofRow: index) : calling(maker(ofRow: index))
 		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 			return "{ nil }"
 		}
@@ -1232,7 +1267,7 @@ struct RootCode {
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
 			guard !reads.rows[index].isParameter || !reads.rows[index].takesMaker else {
-				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), in: function))
+				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), givenTo: reads.rows[index], of: module.values[Int(body.rows[Int(row)].value)].property, in: function))
 			}
 			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
@@ -1278,10 +1313,10 @@ struct RootCode {
 		return if taken.isReadByClosureForActor {
 			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
 		} else if taken.takesMaker {
-			// The function hands the value to an actor. Swift 6.2.3 lets it take whatever a closure returns, so without `sending`
-			// it reports nothing where the builder holds a value that isn’t `Sendable` and that the caller keeps too. With it,
-			// Swift reports the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
-			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: .attributed(type, specifiers: ["sending"], attributes: [])))
+			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
+			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports
+			// the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isGivenToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
 			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)

@@ -30,10 +30,9 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isFalse_onlyForTheSeedsThatAreRefusedToday` asks more, that no other
-///   seed is refused.
-/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass unless
-///   `knownIssues` lists it, so none is named apart.
+/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isTrue_forEverySeedOfTheFloor` asks more, that no seed is refused.
+/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass, so none is named
+///   apart.
 struct SafeDIToolGraphFuzzerMockValueInTwoFormsDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -71,27 +70,21 @@ struct SafeDIToolGraphFuzzerMockValueInTwoFormsDrawTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func isAccepted_isFalse_onlyForTheSeedsThatAreRefusedToday() async throws {
+	func isAccepted_isTrue_forEverySeedOfTheFloor() async throws {
 		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
 		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
 			try await GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerMockValueInTwoFormsDraw.graph(of: GraphFuzzerMockValueInTwoFormsDraw.draw(seed: seed)))
 		}
-		#expect(zip(seeds, accepted).filter { !$0.1 }.map(\.0) == Self.refusedSeeds)
+		#expect(zip(seeds, accepted).filter { !$0.1 }.map(\.0) == [])
 	}
 
-	@Test
-	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-	}
-
-	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
-	/// issue still fails as it says.
+	/// Judges every seed of the floor, in one batch of the comparator: every probe reads what the draw says, as with 2.4.6.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+	func outcomes_pass_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			#expect(outcome.withoutDiagnosticGroup == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome.withoutDiagnosticGroup == .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
 
@@ -137,24 +130,5 @@ struct SafeDIToolGraphFuzzerMockValueInTwoFormsDrawTests {
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 2, 7]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 31
-	/// Seeds of the floor whose graph the tool refuses today.
-	private static let refusedSeeds: [UInt64] = [1, 3, 4, 5, 6, 8, 9, 11, 13, 17, 22, 23, 24, 25, 30, 31, 33, 35, 36, 40, 44, 46, 49, 52, 58, 59]
-	/// Seeds of the floor that fail today, and how; 2.4.6 builds each of these graphs, and every probe reads what the draw
-	/// says. Where a loop of builders holds both forms, the mock is refused, its code names a builder it does not have, or
-	/// it makes a builder that nothing uses.
-	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = Dictionary(uniqueKeysWithValues: refusedSeeds.map { seed in
-		let isRefusedForDesk = seedsRefusedForDesk.contains(seed)
-		let reason = seedsRefusedForFillHoldsCall.contains(seed) ? "fillHoldsCall" : "notLaidOut"
-		return (seed, .rejected(causeLine: "Feature.swift:\(isRefusedForDesk ? 51 : 11):1: error: SafeDI cannot yet generate code for `S\(seed)_\(isRefusedForDesk ? "Desk" : "Home")`: mock built after records refused (\(reason)). Please file an issue with this graph."))
-	}).merging([
-		14: .generatedCodeDrawsWarning(causeLine: "Feature: Feature+SafeDIMock.swift:302:17: warning: initialization of immutable value '__safeDI_s14_ExtraOptionalSendableBuilder_pageBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
-		41: .generatedCodeDrawsWarning(causeLine: "Feature: Feature.swift:304:17: warning: initialization of immutable value '__safeDI_s41_ExtraSendableBuilder_loadedBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
-		54: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDIMock.swift:320:36: error: cannot find '__safeDI_s54_ExtraSendableBuilder_loadedBuilder' in scope"),
-	]) { refused, _ in refused }
-
-	/// The refused seeds whose error names `Desk`, the module's second public mock; the others name `Home`.
-	private static let seedsRefusedForDesk: Set<UInt64> = [5, 17, 24, 30, 31, 35, 49]
-	/// The refused seeds whose error says `fillHoldsCall`; the others say `notLaidOut`.
-	private static let seedsRefusedForFillHoldsCall: Set<UInt64> = [1, 6, 9, 33]
+	private static let judgedSeedFloor = 60
 }

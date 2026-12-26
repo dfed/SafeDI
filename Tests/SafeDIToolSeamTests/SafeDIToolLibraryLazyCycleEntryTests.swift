@@ -151,8 +151,9 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		            return Room(shade: shade, lamp: lamp, door: door)
 		        }
 		        @inline(never) func __safeDI_hall(up: __safeDI_ShadingSendableCarrier_Hall<any Shading>) -> Hall {
+		            let up_door_Sendable = up.door_Sendable
 		            let door = SendableLazilyInstantiated<Door> {
-		                __safeDI_door(up: up.door_Sendable)
+		                __safeDI_door(up: up_door_Sendable)
 		            }
 		            return Hall(door: door)
 		        }
@@ -163,8 +164,9 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		            }
 		            return Door(roomBuilder: roomBuilder)
 		        }
+		        let __safeDI_shadingSendableBuilder_sideDoor_Sendable = __safeDI_shadingSendableBuilder.sideDoor_Sendable
 		        let sideDoor = LazilyInstantiated<Door> {
-		            __safeDI_sideDoor(up: __safeDI_shadingSendableBuilder.sideDoor_Sendable)
+		            __safeDI_sideDoor(up: __safeDI_shadingSendableBuilder_sideDoor_Sendable)
 		        }
 		        self.init(hall: hall, sideDoor: sideDoor)
 		    }
@@ -310,8 +312,9 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		            return Room(door: door, lamp: lamp, shade: shade)
 		        }
 		        @inline(never) func __safeDI_hall(up: __safeDI_ShadingSendableCarrier_Hall<any Shading>) -> Hall {
+		            let up_door_Sendable = up.door_Sendable
 		            let door = SendableLazilyInstantiated<Door> {
-		                __safeDI_door(up: up.door_Sendable)
+		                __safeDI_door(up: up_door_Sendable)
 		            }
 		            return Hall(door: door)
 		        }
@@ -322,8 +325,9 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		            }
 		            return Door(roomBuilder: roomBuilder)
 		        }
+		        let __safeDI_shadingSendableBuilder_sideDoor_Sendable = __safeDI_shadingSendableBuilder.sideDoor_Sendable
 		        let sideDoor = LazilyInstantiated<Door> {
-		            __safeDI_sideDoor(up: __safeDI_shadingSendableBuilder.sideDoor_Sendable)
+		            __safeDI_sideDoor(up: __safeDI_shadingSendableBuilder_sideDoor_Sendable)
 		        }
 		        self.init(hall: hall, sideDoor: sideDoor)
 		    }
@@ -536,8 +540,9 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		            }
 		            return Door.__safeDI_init(roomBuilder: roomBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
+		        let __safeDI_shadingSendableBuilder_sideDoor_Sendable = __safeDI_shadingSendableBuilder.sideDoor_Sendable(SafeDISendableMockScope_Shading.sideDoor_Sendable_Values())
 		        let sideDoor = LazilyInstantiated<Door> {
-		            __safeDI_sideDoor(up: __safeDI_shadingSendableBuilder.sideDoor_Sendable(SafeDISendableMockScope_Shading.sideDoor_Sendable_Values()), __safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.sideDoor))
+		            __safeDI_sideDoor(up: __safeDI_shadingSendableBuilder_sideDoor_Sendable, __safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.sideDoor))
 		        }
 		        return House(hall: hall, sideDoor: sideDoor)
 		    }

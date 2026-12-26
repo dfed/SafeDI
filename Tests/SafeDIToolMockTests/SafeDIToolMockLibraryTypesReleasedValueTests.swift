@@ -390,6 +390,27 @@ struct SafeDIToolMockLibraryTypesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The value a mock takes for a type beneath a thread-safe builder reaches that type beneath a plain builder too, where
+	/// the mock of a library type takes the value as a plain builder.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueToBothBuildersTypes_whenLibraryTypesMockTakesItPlainly(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .valueNothingBuildsBeneathPlainAndThreadSafeBuilders,
+			order: order,
+			printed: #"""
+			Screen.mock: Screen 1
+			  leafBuilder(): Leaf 2
+			    lamp: Lamp 3 name=screen
+			  spareBuilder(): Leaf 4
+			    lamp: Lamp 5 name=screen
+			Hall.mock: Hall 1
+			  leafBuilder(): Leaf 2
+			    lamp: Lamp 3 name=hall
+			"""#,
+		)
+	}
+
 	/// The same loop closed through a `SendableInstantiator`.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

@@ -2994,6 +2994,13 @@ struct CalledBuilders: Sendable {
 			words[number / 64] |= 1 << UInt64(number % 64)
 		}
 
+		/// Adds the numbers of `other`, a set over as many numbers as this one.
+		mutating func formUnion(_ other: SiteBits) {
+			for (index, word) in other.words.enumerated() {
+				words[index] |= word
+			}
+		}
+
 		func contains(_ number: Int) -> Bool {
 			words[number / 64] & (1 << UInt64(number % 64)) != 0
 		}
@@ -3057,27 +3064,34 @@ struct CalledBuilders: Sendable {
 			}
 			self.numberBySite = numberBySite
 			siteCount = sites.count
-			// Each enum's sites, as `SeamSignature.ScopeEnum.sitesReached(from:in:)` finds them, with an explicit stack: cases
-			// can recurse. Each enum is marked with the number of the enum whose walk reached it, so each is taken once per
-			// walk without a set.
-			var enumVisitedBy = [Int](repeating: -1, count: firstEnums.count)
-			var reachedBitsByKey = [SeamSignature.ScopeEnum.Key: SiteBits]()
+			// Each enum's sites, as `SeamSignature.ScopeEnum.sitesReached(from:in:)` finds them. Enums that hold one another in a
+			// loop reach the same sites, and a loop is numbered after every loop it holds an enum of, so one pass in that order
+			// unites what is already found and walks down from no enum again. A union takes one word for every 64 sites, as each
+			// set of bits does.
+			let loopByEnum = ScopeGenerator.stronglyConnectedComponents(of: heldEnumNumbers.map(Set.init))
+			var enumsByLoop = [[Int]](repeating: [], count: (loopByEnum.max() ?? -1) + 1)
+			for (number, loop) in loopByEnum.enumerated() {
+				enumsByLoop[loop].append(number)
+			}
+			var reachedBitsByLoop = [SiteBits]()
+			reachedBitsByLoop.reserveCapacity(enumsByLoop.count)
 			var steps = 0
-			for (start, scopeEnum) in firstEnums.enumerated() {
+			for (loop, enums) in enumsByLoop.enumerated() {
 				var reachedBits = SiteBits(count: sites.count)
-				enumVisitedBy[start] = start
-				var enumsToVisit = [start]
-				while let visited = enumsToVisit.popLast() {
-					steps += 1 + ownSiteNumbers[visited].count + heldEnumNumbers[visited].count
-					for number in ownSiteNumbers[visited] {
-						reachedBits.insert(number)
+				for enumNumber in enums {
+					steps += 1 + ownSiteNumbers[enumNumber].count + heldEnumNumbers[enumNumber].count
+					for siteNumber in ownSiteNumbers[enumNumber] {
+						reachedBits.insert(siteNumber)
 					}
-					for held in heldEnumNumbers[visited] where enumVisitedBy[held] != start {
-						enumVisitedBy[held] = start
-						enumsToVisit.append(held)
+					for held in heldEnumNumbers[enumNumber] where loopByEnum[held] != loop {
+						reachedBits.formUnion(reachedBitsByLoop[loopByEnum[held]])
 					}
 				}
-				reachedBitsByKey[scopeEnum.key] = reachedBits
+				reachedBitsByLoop.append(reachedBits)
+			}
+			var reachedBitsByKey = [SeamSignature.ScopeEnum.Key: SiteBits]()
+			for (number, scopeEnum) in firstEnums.enumerated() {
+				reachedBitsByKey[scopeEnum.key] = reachedBitsByLoop[loopByEnum[number]]
 			}
 			GenerationWork.record(steps, by: .findingPlacesOfCalledLevels)
 			self.reachedBitsByKey = reachedBitsByKey
