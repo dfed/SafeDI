@@ -422,7 +422,13 @@ extension TypeBodies {
 		GenerationWork.record(body.rows.count, by: .answeringReadsFromAbove)
 		guard body.rows.contains(where: { !$0.isRequired }) else { return [] }
 		GenerationWork.record(body.reads.count, by: .answeringReadsFromAbove)
-		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
+		let optionalRows = body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }
+		// Only a value of the label can hide one, and a type at the end of a long chain has a row for each type above it.
+		let labels = Set(optionalRows.lazy.map { values[Int(body.rows[$0].value)].property.label })
+		let needed = [String: [TypeBody.ReadValue]](
+			grouping: body.rows.lazy.filter { $0.isRequired && $0.readers.contains(.receiving) && labels.contains(values[Int($0.value)].property.label) }.map { values[Int($0.value)] },
+			by: \.property.label,
+		)
 		let readByType = Set(body.reads.map(\.value))
 		let receivedByType: Set<Int32> = if case .type = body.kind {
 			Set(body.reads.lazy.filter { read in
@@ -433,7 +439,7 @@ extension TypeBodies {
 			// What a library's call or a level reads is no dependency of a type, and none of it a rename.
 			readByType
 		}
-		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
+		return optionalRows.map { row in
 			let value = body.rows[row].value
 			let isHiddenByAnyType = Self.isHidden(values[Int(value)], by: needed)
 			return OptionalRow(

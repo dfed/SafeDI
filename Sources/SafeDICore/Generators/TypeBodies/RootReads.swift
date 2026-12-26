@@ -426,7 +426,8 @@ struct RootReads {
 			}
 		}
 		while let (caller, row) = changed.popLast() {
-			let body = bodies[functions[caller].body]
+			// Read in place, since a copy of the body for each row takes longer than what is read.
+			let body = functions[caller].body
 			for parameter in parametersByRow[functions[caller].firstRow + row] ?? [] where parametersHandedNil.remove(parameter) != nil {
 				for use in usesByParameter[parameter] ?? [] {
 					rowSteps += 1
@@ -436,9 +437,9 @@ struct RootReads {
 					}
 				}
 			}
-			for use in body.uses(ofRow: row) {
+			for use in bodies[body].uses(ofRow: row) {
 				rowSteps += 1
-				let call = body.calls[Int(use.call)]
+				let call = bodies[body].calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
 				let called = function(ofBody: call.body)
 				guard !functions[called].takesRowsAsShared else { continue }
@@ -446,9 +447,9 @@ struct RootReads {
 					changed.append((called, Int(use.row)))
 				}
 			}
-			guard row < body.handedUses.count else { continue }
+			guard row < bodies[body].handedUses.count else { continue }
 			// A caller another root alone reaches, by a copy of the level's callers, is none of this root's.
-			for use in body.handedUses[row] {
+			for use in bodies[body].handedUses[row] {
 				rowSteps += 1
 				guard let caller = functionByBody[Int(use.body)] else { continue }
 				let call = bodies[Int(use.body)].calls[Int(use.call)]
