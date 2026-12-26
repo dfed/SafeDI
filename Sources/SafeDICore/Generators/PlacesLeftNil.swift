@@ -68,6 +68,15 @@ enum PlacesLeftNil {
 	}
 }
 
+/// A place that a call of a library type gives `nil`.
+struct PlaceOfCallLeftNil {
+	let calledType: TypeDescription
+	/// The place's case (`SeamSignature.Hole.fillCaseKey`), whose places one fill serves.
+	let fillCaseKey: String
+	/// The type that would fill it.
+	let fulfillingType: TypeDescription
+}
+
 /// The ways through a module's scopes to its calls of library types, which a walk up from a fill follows (`PlacesLeftNil`).
 struct WaysThroughScopes {
 	/// A step from a scope to one it builds: to the scope of a property, or to the fill of a place of the call it is. Or a step

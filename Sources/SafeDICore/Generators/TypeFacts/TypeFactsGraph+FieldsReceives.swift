@@ -32,6 +32,7 @@ extension TypeFactsGraph {
 		let onlyIfAvailableUnwrappedIncludingRequired: BitRows
 		let handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]
 		let aliasHiddenColumnCount: Int
+		let placesLeftNil: [PlaceOfCallLeftNil]
 		let receives: TypeFactsReceives
 		let siblingOrderReceives: TypeFactsReceives
 		let rootLevelReceives: TypeFactsReceives?
@@ -302,6 +303,7 @@ extension TypeFactsGraph {
 		// The labels each seam call's fill binds from the site's struct but reads of the caller's scope on some route, which
 		// hide nothing from the caller (`ScopeGenerator.FillStructBindingLabels.hiddenLabels`), by the fill's edge.
 		var fillCallerReadLabelsByEdge = [Int32: Set<String>]()
+		var placesLeftNil = [PlaceOfCallLeftNil]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 			fillRows = nil
@@ -363,6 +365,7 @@ extension TypeFactsGraph {
 			// calls a library type works out that type's signature, and only the type's own module judges its fills. Every fill is
 			// judged by the reads as they are with every fill made, as the findings are; what a fill left out would read is
 			// hidden from the fills around it by the second fold.
+			let boundRows = rows(boundIDsByEdge)
 			// The labels each fill's tree reads, once however many places the type fills.
 			var labelsReadByTarget = [Int32: (required: Set<String>, onlyIfAvailable: Set<String>)]()
 			var comparedLabelCount = 0
@@ -389,7 +392,35 @@ extension TypeFactsGraph {
 				let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
 				return contain(readLabels.required) { _ in true } || contain(readLabels.onlyIfAvailable) { $0 != ownLabel }
 			}
-			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: fillReads) }
+			// What each fill's tree reads of each label, once however many places the type fills.
+			var readsByLabelByTarget = [Int32: [String: [(id: Int32, property: Property, isRequired: Bool)]]]()
+			func readsByLabel(byTarget target: Int32) -> [String: [(id: Int32, property: Property, isRequired: Bool)]] {
+				if let known = readsByLabelByTarget[target] {
+					return known
+				} else {
+					let required = rowsIncludingFills.required.columns(inRow: Int(target)).map { ($0, true) }
+					let onlyIfAvailable = rowsIncludingFills.onlyIfAvailable.columns(inRow: Int(target)).map { ($0, false) }
+					comparedLabelCount += required.count + onlyIfAvailable.count
+					let reads = Dictionary(grouping: (required + onlyIfAvailable).map { id, isRequired in (id: id, property: propertyValues[Int(id)], isRequired: isRequired) }, by: \.property.label)
+					readsByLabelByTarget[target] = reads
+					return reads
+				}
+			}
+			/// Whether the tree of an edge's fill reads a label in a form that the field of `hole` doesn't give it. A place that
+			/// carries no label costs nothing.
+			func readsAnotherForm(atEdge edge: Int32, than hole: SeamSignature.Hole) -> Bool {
+				hole.refusesFill { label in
+					comparedLabelCount += 1
+					return (readsByLabel(byTarget: graph.edgeTargets[Int(edge)])[label] ?? []).compactMap { id, property, isRequired in
+						// A fill that reads the place it builds only if available is handed `nil` for it, as inline.
+						guard isRequired || ScopeGenerator.isBuilder(hole.property) || !hole.builds(property) else { return nil }
+						return (property, isRequired, handedMemoByLabelByEdge[edge]?[label] != nil && boundRows.contains(id, inRow: Int(edge)))
+					}
+				}
+			}
+			// The forms are looked at only where some place can stay `nil`, since none of a fill's reads is hidden elsewhere.
+			let somePlaceCanStayNil = fillsOfCalls.contains(where: \.fillsPlaceBuiltOnlyIfAvailable)
+			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: fillReads) { edge, hole in somePlaceCanStayNil && readsAnotherForm(atEdge: edge, than: hole) } }
 			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
 			let edgesThatCanStayNil = edgesOfRefusedFills.isEmpty ? [] : Set(fillsOfCalls.flatMap { $0.edgesOfPlacesThatCanStayNil() }.map(Int.init))
 			if !edgesThatCanStayNil.isEmpty {
@@ -408,11 +439,15 @@ extension TypeFactsGraph {
 					let target = Int(graph.edgeTargets[step])
 					hiddenFromCallerIDsByEdge[Int32(step), default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
 				}
+				let edgesLeftNil = Set(stepsLeftNil.map(\.step))
+				placesLeftNil = fillsOfCalls.flatMap { call in
+					call.placesLeftNil(atEdges: edgesLeftNil) { nodes[Int(graph.edgeTargets[$0])].scope.instantiable.concreteInstantiable }
+				}
 				hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
 				rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
 			}
 			requiredIncludingFillsRows = rowsIncludingFills.required
-			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
+			fillRows = (boundRows, hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			// Most nodes read nothing only if available, and gather no set of what they require.
@@ -632,7 +667,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = fillCallersReadNothing ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, placesLeftNil: placesLeftNil, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

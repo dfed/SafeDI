@@ -256,9 +256,10 @@ extension SeamSignature.Hole {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
 	}
 
-	/// The labels no fill of the place can be handed on some way to it: a declaration on that way binds the label, and the
-	/// place carries no field of it there. A fill whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A
-	/// value a public mock binds from its caller's argument is not one: the caller's own can be the same value.
+	/// The labels no fill of the place can be handed on some way to it, in whatever form its tree reads them: a declaration
+	/// on that way binds the label, and the place carries no field of it there, or its field is another declaration's. A fill
+	/// whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A value a public mock binds from its caller's
+	/// argument is not one: the caller's own can be the same value.
 	var labelsNoFillIsHandedOnSomeWay: Set<String> {
 		var labels = Set<String>()
 		for declaration in uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
@@ -267,15 +268,107 @@ extension SeamSignature.Hole {
 		for field in fields where !labels.isEmpty {
 			labels.remove(field.property.label)
 		}
-		for facts in factsOfOtherWays where facts.fields.isEmpty {
-			for declaration in facts.uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
+		for declaration in uncarriedDeclarations where isNearerThanFields(declaration) {
+			labels.insert(declaration.property.label)
+		}
+		labels.formUnion(cycleReentryDeclarations.lazy.map(\.property.label))
+		labels.formUnion(reenteringCallDeclarations.lazy.map(\.property.label))
+		for facts in factsOfOtherWays {
+			for declaration in facts.uncarriedDeclarations where facts.fields.isEmpty ? !declaration.isBoundFromCallersArgument : isNearerThanFields(declaration) {
 				labels.insert(declaration.property.label)
+			}
+			if !facts.cycleReentryDeclarations.isEmpty || !facts.reenteringCallDeclarations.isEmpty {
+				labels.insert(facts.label)
 			}
 		}
 		for way in waysFromOtherRoot {
 			labels.formUnion(way.labelsNoFillIsHandedOnSomeWay)
 		}
 		return labels
+	}
+
+	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
+	/// uncarried: that is nearer the place than every field of its label.
+	private func isNearerThanFields(_ declaration: UncarriedDeclaration) -> Bool {
+		guard !declaration.isBoundFromCallersArgument, case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
+		return !place.isPresentation(of: self)
+	}
+
+	/// Whether a fill of the place is refused on some way to it because its tree reads a label in a form that the place's
+	/// field of that label doesn't give it. The labels no form of which it can be handed are
+	/// `labelsNoFillIsHandedOnSomeWay`.
+	/// - Parameter readsOfLabel: What the fill's tree reads of a label from above it, each read with whether the tree requires
+	///   it and whether a memo that some route hands the fill in the field's place gives it. None of a label it doesn't read.
+	func refusesFill(readsOfLabel: (_ label: String) -> [(property: Property, isRequired: Bool, isGivenByMemo: Bool)]) -> Bool {
+		func refuses(fields: [Field], hidden declarationsHiddenByFields: [DeclarationHiddenByField], uncarried uncarriedDeclarations: [UncarriedDeclaration]) -> Bool {
+			// Most fills read each label as its field gives it, so the lists are read again only for a label one reads otherwise.
+			var otherReads = [String: [(property: Property, isRequired: Bool)]]()
+			var labelsLookedAt = Set<String>()
+			for field in fields {
+				let label = field.property.label
+				guard labelsLookedAt.insert(label).inserted else { continue }
+				let reads = readsOfLabel(label).filter { !$0.isGivenByMemo && !field.provides($0.property) }
+				if !reads.isEmpty {
+					otherReads[label] = reads.map { ($0.property, $0.isRequired) }
+				}
+			}
+			guard !otherReads.isEmpty else { return false }
+			func byLabelReadOtherwise<Fact>(_ facts: [Fact], _ label: (Fact) -> String) -> [String: [Fact]] {
+				Dictionary(grouping: facts.filter { otherReads[label($0)] != nil }, by: label)
+			}
+			let fieldsByLabel = byLabelReadOtherwise(fields, \.property.label)
+			let hiddenByLabel = byLabelReadOtherwise(declarationsHiddenByFields, \.property.label)
+			let uncarriedByLabel = byLabelReadOtherwise(uncarriedDeclarations, \.property.label)
+			return otherReads.contains { label, reads in
+				let fields = fieldsByLabel[label] ?? []
+				return reads.contains { property, isRequired in
+					guard !fields.contains(where: { $0.provides(property) }) else { return false }
+					return isRequired && fields.contains { $0.holdsOnlyOptionally(property) }
+						|| declarationHiddenByField(providing: property, fields: fields, hidden: hiddenByLabel[label] ?? [], uncarried: uncarriedByLabel[label] ?? []) != nil
+						|| fields.first?.originOfParameter(unableToTake: property, onlyIfAvailable: !isRequired) != nil
+				}
+			}
+		}
+		return refuses(fields: fields, hidden: declarationsHiddenByFields, uncarried: uncarriedDeclarations)
+			|| factsOfOtherWays.contains { refuses(fields: $0.fields, hidden: $0.declarationsHiddenByFields, uncarried: $0.uncarriedDeclarations) }
+			|| waysFromOtherRoot.contains { $0.refusesFill(readsOfLabel: readsOfLabel) }
+	}
+
+	/// Whether `property`, which a type in a fill's tree receives, is the one the fill builds, or its instance.
+	func builds(_ property: Property) -> Bool {
+		[self.property, self.property.asLazilyInstantiatedInstanceProperty]
+			.compactMap(\.self)
+			.contains { $0 == property || $0 == property.asUnwrappedProperty }
+	}
+
+	/// The declaration of the wrapper `property` that a field of its label, a parameter of a seam whose struct carries it, hides
+	/// on the place's path, with that field, where `property` is a `LazilyInstantiated` or `SendableLazilyInstantiated` the
+	/// declaration provides: the nearest such declaration a fill's field hides (`declarationsHiddenByFields`), or the nearest a
+	/// passing-up seam binds above its call that presents the place itself, which the place's own field of a parameter of its
+	/// seam hides.
+	func declarationHiddenByField(providing property: Property) -> (declaration: DeclarationHiddenByField, field: Field)? {
+		declarationHiddenByField(providing: property, fields: fields, hidden: declarationsHiddenByFields, uncarried: uncarriedDeclarations)
+	}
+
+	private func declarationHiddenByField(providing property: Property, fields: [Field], hidden declarationsHiddenByFields: [DeclarationHiddenByField], uncarried uncarriedDeclarations: [UncarriedDeclaration]) -> (declaration: DeclarationHiddenByField, field: Field)? {
+		guard property.asLazilyInstantiatedInstanceProperty != nil else { return nil }
+		func providesRead(_ declared: Property) -> Bool {
+			declared == property || (property.typeDescription.isOptional && declared == property.asUnwrappedProperty)
+		}
+		guard let field = fields.first(where: { $0.property.label == property.label }) else { return nil }
+		if let declaration = declarationsHiddenByFields.first(where: { $0.property.label == property.label && providesRead($0.property) }) {
+			return (declaration, field)
+		} else if field.isSeamParameter,
+		          let declaration = uncarriedDeclarations.first(where: { declaration in
+		          	guard declaration.property.label == property.label, providesRead(declaration.property), case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
+		          	return place.isPresentation(of: self)
+		          }),
+		          case let .boundByPassingUpSeam(_, _, place) = declaration.reason
+		{
+			return (DeclarationHiddenByField(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, calledSeam: place.seamType, receivingSeam: scopeSeamType), field)
+		} else {
+			return nil
+		}
 	}
 
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):
@@ -452,5 +545,31 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 			placesInTree: placesInTree,
 			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
 		)
+	}
+}
+
+/// How a field of a place answers what a fill's tree reads of its label: one rule for the judge of the fills
+/// (`DependencyTreeGenerator.fillFindings`) and for the facts, which ask the caller for nothing that a refused fill reads.
+extension SeamSignature.Hole.Field {
+	/// Whether the field gives a receive of `property` its value.
+	func provides(_ property: Property) -> Bool {
+		self.property == property
+			|| (property.typeDescription.isOptional && self.property == property.asUnwrappedProperty)
+			|| self.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == property || (property.typeDescription.isOptional && $0 == property.asUnwrappedProperty) } == true
+	}
+
+	/// Whether the field holds the value of `property`, but may be `nil`.
+	func holdsOnlyOptionally(_ property: Property) -> Bool {
+		self.property.typeDescription.isOptional && self.property.asUnwrappedProperty == property
+	}
+
+	/// The origin of the field where it is a parameter of a seam that can't take the form of `property` too, or `nil`. A
+	/// pass-through takes each form its receivers receive, so where one parameter can take the reader’s form too, the seam would
+	/// take that parameter, which provides the field’s form: inline reads the caller’s declaration, which a deferred field’s fill
+	/// reads too. The seam’s own property is a parameter as declared, and provides only what it provides.
+	func originOfParameter(unableToTake property: Property, onlyIfAvailable: Bool) -> SeamParameterOrigin? {
+		guard !isBoundByPublicMockRoot, let origin = seamParameterOrigin else { return nil }
+		let read = onlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property
+		return !origin.isPassThrough || DependencyTreeGenerator.providingForm(among: [self.property, read]) == nil ? origin : nil
 	}
 }
