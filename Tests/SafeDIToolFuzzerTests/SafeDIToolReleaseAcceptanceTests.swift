@@ -541,7 +541,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 				3,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsInEachRoundReason, seeds: [
-				25, 26, 144, 176, 499, 512, 514, 535,
+				25, 26, 144, 176, 512, 514, 535,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsGivenNothingInEachRoundReason, seeds: [
+				499,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: onlyIfAvailableGetsNearestValueReason, seeds: [
 				553, 570, 572, 575, 581, 583, 584, 586, 587, 588, 590, 591,
@@ -624,6 +627,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// on. The probe's builder tells the levels it was reached through, so only that text differs: every instance and every
 	/// other value is equal, and the closure that builds the value runs as often as with 2.4.6.
 	static let opensLoopLevelsInEachRoundReason = "a loop opens its builder levels anew in each round, for values that change with the round, where 2.4.6 reuses the first round’s"
+	/// Every value and object is equal, and no closure a test writes is called more often. The levels of the loop take
+	/// nothing of the round, and still each round opens the first of them anew where 2.4.6 hands the first round's on.
+	static let opensLoopLevelsGivenNothingInEachRoundReason = "a loop opens its first builder level once a round, though it takes nothing of the round, where 2.4.6 reuses the first round’s"
 	/// A type a mock builds deep in a loop through another module's public mock receives a label only if available. 2.4.6 hands
 	/// it a farther declaration's value or `nil`, by the order of the properties, where the nearest declaration's is
 	/// available: 2.4.6’s defect, which this tree fixed. As one module's production tree 2.4.6 hands on the nearest too.
