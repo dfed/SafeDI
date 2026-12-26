@@ -542,12 +542,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 				89, 92, 94, 97, 106, 108, 109, 110, 112, 122, 128, 129, 131, 133, 138, 142, 147, 150, 153, 157, 158,
 				163, 164, 165, 166, 168, 171, 174, 180, 194, 196, 204, 211, 216, 223, 227, 230, 232, 235, 236, 237, 239,
 				241, 245, 250, 251, 254, 261, 262, 267, 269, 273, 279, 287, 289, 295, 303, 305, 307, 309, 313, 315, 318,
-				321, 324, 326, 331, 334, 336, 337, 339, 340, 341, 348, 350, 351, 354, 356, 357, 359, 364, 365, 366, 373,
-				380, 383, 392, 393, 396, 397, 398, 408, 411, 413, 414, 415, 418, 420, 424, 429, 434, 435, 436, 439, 440,
-				473, 553,
+				321, 324, 326, 331, 334, 336, 337, 339, 340, 341, 347, 348, 350, 351, 354, 356, 357, 359, 364, 365, 366,
+				373, 380, 383, 392, 393, 396, 397, 398, 408, 411, 413, 414, 415, 418, 420, 424, 429, 434, 435, 436, 439,
+				440, 473, 553,
 			]),
 			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				76, 89, 92, 93, 101, 103, 108, 110, 111, 437, 450, 464,
+				76, 81, 89, 92, 93, 101, 103, 108, 110, 111, 383, 437, 450, 464, 471, 473,
 			]),
 			exemptions(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				22, 25, 26, 89,
@@ -577,12 +577,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
 				88, 128,
 			]),
-			openDefects(.crossModuleManual, .valuesDiffer, reason: notJudgedReason, seeds: [
-				81, 383, 471, 473,
-			]),
-			openDefects(.crossModuleOpenApp, .valuesDiffer, reason: notJudgedReason, seeds: [
-				347,
-			]),
 			openDefects(.crossModuleAbove, .valuesNotCompared, reason: beyondComparatorReason, seeds: [
 				2_922,
 			]),
@@ -609,6 +603,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.6": [
 			.loopMatrix: [74: mockParameterIsGoneReason, 75: overrideIsGoneReason],
 			.crossModuleConnect: seeds([1_431, 1_445, 1_864, 1_874, 1_884, 1_894], losingFor: overrideIsGoneReason),
+			.crossModuleAbove: seeds([477], losingFor: plainInitializerRequiresAnotherBuilderReason),
 			.crossModuleLandings: seeds([224, 225] + Array(1_122...1_134), losingFor: openPlaceIsFilledReason)
 				.merging([893: overrideIsGoneReason]) { _, reason in reason },
 		],
@@ -640,6 +635,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let mockParameterIsGoneReason = "a public mock in a loop no longer takes a second value of one label that 2.4.6’s takes"
 	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
 	static let openPlaceIsFilledReason = "2.4.6’s plain initializer requires a builder of a type its own module builds, which this tree fills"
+	/// An open defect: a plain loop and a `Sendable` one reach one place, and the plain initializer takes a builder for each,
+	/// where 2.4.6’s takes the `Sendable` one alone. A call written by hand for 2.4.6 no longer compiles. Only a module that
+	/// sets `generatePlainDependencyTreeInitializers` has such an initializer.
+	static let plainInitializerRequiresAnotherBuilderReason = "a library type’s plain initializer requires a plain builder of a place beside the `Sendable` one, which 2.4.6’s takes alone"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
 	/// The tool stops with a fatal error while it generates the graph, so release acceptance runs it over the graph in a
 	/// process of its own (`GraphFuzzerReleaseAcceptanceCorpus.seedsTrappingThisTree`).
@@ -669,8 +668,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// write into the value they build the levels they were opened through. This tree opens other levels on the way than
 	/// 2.4.6, so that text differs; compared object by object, with what each builder is handed, the values are equal.
 	static let placeIsReachedAnotherWayReason = "generated code reaches a place’s builder through other levels than in 2.4.6; the objects are equal"
-	/// 2.4.6 builds no app that opens every type of the graph, so nothing shows yet whether the objects are equal.
-	static let notJudgedReason = "a probe reads the way to a place otherwise than in 2.4.6, and no app has shown yet that the objects are equal"
 	/// Every object is the same, and only a lazily instantiated one, or one an initializer for generated code takes as a
 	/// closure, is created later than by 2.4.6, at its first read. More lazy is what the wrapper promises.
 	static let lazyValueCreatedLaterReason = "values equal, and only a lazy value is created later than by 2.4.6"
