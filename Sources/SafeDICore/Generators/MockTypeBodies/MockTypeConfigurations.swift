@@ -57,7 +57,7 @@ struct MockTypeConfigurations: Sendable {
 						continue
 					}
 					toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut, property: body.items[Int(body.calls[call].spot)].property, parentConcreteType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable.asSource))
-				} else if let property = visit.property, isPublic || !places.readsNoConfiguration[visit.body] {
+				} else if let property = visit.property, isPublic || !places.readsNoConfiguration[visit.body] || places.declaresConfigurationUnread[visit.body] {
 					var record = Self.record(of: visit, builtAs: property, in: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 					if isPublic {
 						record.publicConstruction = Self.publicConstruction(
@@ -131,7 +131,7 @@ struct MockTypeConfigurations: Sendable {
 		let body = module.bodies[index]
 		return body.callsInConfigurationOrder.compactMap { call in
 			let called = body.calls[call]
-			guard !places.calls[index][call].isCut else { return nil }
+			guard !places.calls[index][call].isCut || places.calls[index][call].hasUnreadMember else { return nil }
 			let built = module.bodies[Int(called.body)]
 			let property = body.items[Int(called.spot)].property
 			switch built.mockConstruction.override {

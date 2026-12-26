@@ -93,6 +93,7 @@ struct MockTypePlaces: Sendable {
 		takesSendablePlaces = mayBeLeftOut
 		readsNoConfiguration = mayBeLeftOut
 		takesPlacesAlone = mayBeLeftOut
+		declaresConfigurationUnread = mayBeLeftOut
 		calls = bodies.map { [Call](repeating: Call(), count: $0.calls.count) }
 		for (caller, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill && !cycleEdges.isEmpty {
 			for (call, called) in body.calls.enumerated() {
@@ -195,8 +196,11 @@ struct MockTypePlaces: Sendable {
 		var readsNearestOfType = false
 		/// Whether the call, of no slot, enters a place that a slot beneath it finds by its type.
 		var entersNearestOfType = false
-		/// Whether the caller's configuration has no member for what the call builds.
+		/// Whether the call reads no member of the caller's configuration for what it builds.
 		var isCut = false
+		/// Whether the caller's configuration has a member for what the call builds that the call doesn't read
+		/// (`declaresConfigurationUnread`).
+		var hasUnreadMember = false
 	}
 
 	/// By body, then by call.
@@ -222,6 +226,10 @@ struct MockTypePlaces: Sendable {
 	/// (`readsNoConfiguration`), its type's configuration is not `Sendable`, and the places it takes are, for a function
 	/// beneath it to return to one entered above it.
 	private(set) var takesPlacesAlone: [Bool]
+	/// By body handed the places alone (`takesPlacesAlone`): whether its construction is the one that its type's
+	/// configuration describes. The module still declares that configuration with its members, as 2.4.6 does: the construction
+	/// reads defaults from one it makes, and a test may name it.
+	private(set) var declaresConfigurationUnread: [Bool]
 	private(set) var slotCount = 0
 	/// How many bodies some call enters as the nearest place of its type alone.
 	private(set) var bodiesEnteredUnderNoSlot = 0
@@ -370,6 +378,12 @@ struct MockTypePlaces: Sendable {
 		}
 		GenerationWork.record(steps, by: .findingPlacesOfMockTypes)
 		for body in beneathSendable where takesSendablePlaces[body] {
+			if !readsNoConfiguration[body] {
+				declaresConfigurationUnread[body] = true
+				for call in calls[body].indices {
+					calls[body][call].hasUnreadMember = !calls[body][call].isCut
+				}
+			}
 			leaveConfigurationOut(of: body)
 			takesPlacesAlone[body] = true
 		}
