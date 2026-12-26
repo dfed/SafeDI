@@ -1,5 +1,0 @@
-kind matrix
-set types-4f4342
-texts 31
-limit 5400
-asked 2026-12-26T15:29:52Z
