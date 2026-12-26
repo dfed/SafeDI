@@ -48,7 +48,6 @@ extension DependencyTreeGenerator {
 		publicMockContext: PublicMockContext?,
 		foreignPublicMockPlans: inout PublicMockPlans,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots) {
 		let places = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &recordFacts)
 		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsAfterSiblingsByRoot: places?.startsAfterSiblingsByRoot ?? [:], recordFacts: &recordFacts)
@@ -65,7 +64,7 @@ extension DependencyTreeGenerator {
 			// Once the module's trees throw, nothing reads its mocks.
 			try Task.checkCancellation()
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], closedWays: &closedWays, recordFacts: &recordFacts, worldAnswersFold: &worldAnswersFold)
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], closedWays: &closedWays, recordFacts: &recordFacts)
 				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
 				// forward is compared, as where a root is named from its own world.
 				if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: root.instantiable, places: root.promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
@@ -186,11 +185,10 @@ extension DependencyTreeGenerator {
 		mayHoldFillFindings: Bool,
 		closedWays: inout DependencyTreeGeneratorError.FillFinding.ClosedWays?,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> NamedMockRoot {
 		let instantiable = promoted.instantiable
-		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
-			if ProcessInfo.processInfo.environment["REHEARSAL_LABELS"] == nil { try Self.validateCycleLabelsArePassable(unpassableCycleLabels) }
+		if mayHoldUnpassableCycleLabel {
+			try Self.validateCycleLabelsArePassable(Self.unpassableCycleLabels(ofMockRoot: promoted))
 		}
 		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
 		// Before a public mock's builders, which are read as if every fill could be made: a fill that builds again what the

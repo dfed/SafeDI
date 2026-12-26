@@ -58,7 +58,7 @@ extension MockLowering {
 		}
 		for (root, records) in rootsInOrder {
 			// A public mock's records describe its module-level configurations, which are lowered after these.
-			for record in records where record.publicConstruction == nil && record.beneathRepeatedAncestor == nil && seenTypeNames.insert(record.concreteType.asSource).inserted {
+			for record in records where record.publicConstruction == nil && seenTypeNames.insert(record.concreteType.asSource).inserted {
 				let typeName = record.concreteType.asSource
 				// The first record can be of a node that reads no overrides from the configuration, beneath a cycle edge,
 				// built the other way from the nodes that read them: the configuration describes those that read them.
@@ -71,24 +71,6 @@ extension MockLowering {
 				} else {
 					sharedExtensions.append((typeName: typeName, structCode: structCode))
 					recordFulfillers(of: structRecord, inMockOf: root)
-				}
-			}
-		}
-		// Then the configurations beneath repeated ancestors, a public mock's before an internal mock's, as
-		// `generateMockCode` takes them.
-		for isPublicMock in [true, false] {
-			for (rootIndex, record) in Self.configurationsBeneathRepeatedAncestors(of: recordsInRootOrder, isPublicMock: isPublicMock) where seenTypeNames.insert(record.concreteType.asSource).inserted {
-				let typeName = record.concreteType.asSource
-				if rootedTypeNames.contains(typeName) {
-					rootedStructs[typeName] = record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames)
-				} else {
-					sharedExtensions.append((typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames)))
-					// `generateMockCode` records the fulfillers of the node that reads the configuration,
-					// where its construction differs.
-					let structRecord = recordsReadingConfiguration[record.concreteType].flatMap { recordReadingConfiguration in
-						recordReadingConfiguration.oneWayConstruction?.requirements == record.oneWayConstruction?.requirements ? nil : recordReadingConfiguration
-					} ?? record
-					recordFulfillers(of: structRecord, inMockOf: rootsInOrder[rootIndex].0)
 				}
 			}
 		}
@@ -146,90 +128,6 @@ extension MockLowering {
 		return firstRecords.compactMapValues { $0.builtWithoutMock ?? $0.builtByMock }
 	}
 
-	/// The records `recordsInRootOrder`, each root's records in roots' type order, generate a configuration from beneath
-	/// their repeated ancestors, for the mocks of one kind, in the order `generateMockCode` generates them
-	/// (`DependencyTreeGenerator.configurationsBeneathRepeatedAncestors`): each type a construction there reads the
-	/// configuration of, and each type whose configuration one of their configurations nests, transitively, unless a node of
-	/// the kind above every repeated ancestor configures the type; each from a node built with its initializer wherever one
-	/// is, else from one built with its hand-written mock.
-	private static func configurationsBeneathRepeatedAncestors(
-		of recordsInRootOrder: [[ConfigurationRecord]],
-		isPublicMock: Bool,
-	) -> [(rootIndex: Int, record: ConfigurationRecord)] {
-		struct Candidate {
-			let rootIndex: Int
-			let record: ConfigurationRecord
-		}
-		struct Construction: Hashable {
-			let concreteType: TypeDescription
-			let usesMockInitializer: Bool
-		}
-		var typesConfiguredAbove = Set<TypeDescription>()
-		for records in recordsInRootOrder {
-			for record in records where record.beneathRepeatedAncestor == nil && (record.publicConstruction != nil) == isPublicMock {
-				typesConfiguredAbove.insert(record.concreteType)
-			}
-		}
-		var candidates = [Candidate]()
-		var candidateConstructions = Set<Construction>()
-		func addCandidate(_ record: ConfigurationRecord, ofRootAt rootIndex: Int) -> Bool {
-			let isNew = !typesConfiguredAbove.contains(record.concreteType)
-				&& candidateConstructions.insert(Construction(concreteType: record.concreteType, usesMockInitializer: record.usesMockInitializer)).inserted
-			if isNew {
-				candidates.append(Candidate(rootIndex: rootIndex, record: record))
-			}
-			return isNew
-		}
-		for (rootIndex, records) in recordsInRootOrder.enumerated() {
-			for record in records {
-				guard let beneath = record.beneathRepeatedAncestor, beneath.isPublicMock == isPublicMock, beneath.readsConfiguration else { continue }
-				_ = addCandidate(record, ofRootAt: rootIndex)
-			}
-		}
-		var readTypes = [TypeDescription]()
-		for candidate in candidates where !readTypes.contains(candidate.record.concreteType) {
-			readTypes.append(candidate.record.concreteType)
-		}
-
-		var chosenCandidates = [TypeDescription: Candidate]()
-		var neededTypes = Set<TypeDescription>()
-		var foundCandidate: Bool
-		repeat {
-			chosenCandidates = [:]
-			for candidate in candidates {
-				let type = candidate.record.concreteType
-				if let chosen = chosenCandidates[type] {
-					if chosen.record.usesMockInitializer, !candidate.record.usesMockInitializer {
-						chosenCandidates[type] = candidate
-					}
-				} else {
-					chosenCandidates[type] = candidate
-				}
-			}
-			foundCandidate = false
-			neededTypes = Set(readTypes)
-			var typesToWalk = readTypes
-			while let type = typesToWalk.popLast() {
-				guard let chosen = chosenCandidates[type] else { continue }
-				// A nested configuration's node is always recorded.
-				for (child, recordIndex) in (chosen.record.beneathRepeatedAncestor?.nestedChildren ?? []).compactMap({ child in child.recordIndex.map { (child, $0) } }) where !typesConfiguredAbove.contains(child.concreteType) {
-					if addCandidate(recordsInRootOrder[chosen.rootIndex][recordIndex], ofRootAt: chosen.rootIndex) {
-						foundCandidate = true
-					}
-					if neededTypes.insert(child.concreteType).inserted {
-						typesToWalk.append(child.concreteType)
-					}
-				}
-			}
-		} while foundCandidate
-
-		var typesInOrder = [TypeDescription]()
-		for candidate in candidates where neededTypes.contains(candidate.record.concreteType) && !typesInOrder.contains(candidate.record.concreteType) {
-			typesInOrder.append(candidate.record.concreteType)
-		}
-		return typesInOrder.compactMap { chosenCandidates[$0].map { (rootIndex: $0.rootIndex, record: $0.record) } }
-	}
-
 	/// The code that declares each of `extensions`' structs in an extension of its type, then `publicDeclarations`, under the
 	/// mock condition.
 	private static func configurationCode(
@@ -247,24 +145,6 @@ extension MockLowering {
 }
 
 extension MockLowering.ConfigurationRecord {
-	/// What `DependencyTreeGenerator.configurationsBeneathRepeatedAncestors` reads of a node beneath a node whose type
-	/// repeats one around it (`ScopeGenerator.ConfigurationTypes.nodesBeneathRepeatedAncestors`).
-	struct BeneathRepeatedAncestor: Sendable, Equatable {
-		/// Whether code generated for the node reads its type's configuration: an internal mock's construction that reads a
-		/// configuration built afresh, or any node a public mock builds with a construction function.
-		let readsConfiguration: Bool
-		let isPublicMock: Bool
-		/// The children whose configurations the node's configuration nests
-		/// (`ScopeGenerator.childrenWithNestedConfigurations(of:cycleEdges:)`), in order.
-		let nestedChildren: [NestedChild]
-	}
-
-	/// A child whose configuration a configuration nests: its type, and the index of its record among the root's, `nil`
-	/// where it records none, as a node that closes a cycle or repeats a type around it.
-	struct NestedChild: Sendable, Equatable {
-		let concreteType: TypeDescription
-		let recordIndex: Int?
-	}
 }
 
 extension MockLowering.ConfigurationRecord {

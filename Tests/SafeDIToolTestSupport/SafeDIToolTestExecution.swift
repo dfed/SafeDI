@@ -74,7 +74,6 @@ func executeSafeDIToolTest(
 	activeCompilationConditions: [String] = [],
 	buildSettingArguments: [String] = [],
 	moduleMembershipArguments: [String] = [],
-	treeForcersOutput: URL? = nil,
 	generatesAsRunNoTestObserves: Bool = false,
 	checksEveryWorldReport: Bool = true,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
@@ -312,13 +311,6 @@ func executeSafeDIToolTest(
 		if buildCombinedOutput {
 			generateArguments += ["--combined-output", combinedOutput.relativePath]
 		}
-		// Where `SAFEDI_TREE_FORCERS_REPORT` names a file, each root's line of `--tree-forcers-output` is appended to it,
-		// after the test's name, so a sweep counts the roots of every test that still build a tree (`TreeForcer`).
-		let treeForcersReportPath = ProcessInfo.processInfo.environment["SAFEDI_TREE_FORCERS_REPORT"]
-		let treeForcersPath = treeForcersOutput ?? treeForcersReportPath.map { _ in TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt") }
-		if let treeForcersPath {
-			generateArguments += ["--tree-forcers-output", treeForcersPath.path]
-		}
 		if compilerReceivesInputPathsUnchanged {
 			generateArguments += ["--compiler-receives-input-paths-unchanged"]
 		}
@@ -345,18 +337,10 @@ func executeSafeDIToolTest(
 			recordingRunDirectories.append(ExpectationRecording.RunDirectory(path: reportedProjectRootPath, placeholder: "$REPORTED_PROJECT_ROOT"))
 		}
 		let generateOutput: Generate.Output
-		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, checksEveryWorldReport: checksEveryWorldReport, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, checksEveryWorldReport: checksEveryWorldReport)
 		} catch {
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
-		}
-		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
-			let testName = Test.current?.name ?? "unknown test"
-			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") && !$0.hasPrefix("mock root") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
-			if treeForcersOutput == nil {
-				try? FileManager.default.removeItem(at: treeForcersPath)
-			}
 		}
 		// With the stored blocks it read, the run must not throw where computing everything does not (`StoredBlockDecodeChecks`).
 		StoredBlockDecodeChecks.expectNoDiscardedRun(throwing: generateOutput.errorOfDiscardedRunThatReadStoredBlocks, inRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
@@ -422,17 +406,10 @@ func executeSafeDIToolTest(
 		if let moduleInfoFile {
 			StoredBlockDecodeChecks.expectStoredBlocksReadBackAsWritten(in: moduleInfoFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		}
-		homeClaimsContinuation.finish()
-		var homeClaimsByType = [String: MockHomeClaims]()
-		for await claimsByType in homeClaimsStream {
-			for (type, claims) in claimsByType {
-				homeClaimsByType[type.asSource] = claims
-			}
-		}
 		if let recordDirectory {
 			// Recorded before compiling, so a compile that fails still leaves the outputs it was given.
 			var outputs = (generatedFiles ?? [:]).sorted { $0.key < $1.key }.map {
-				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value, homeClaims: ExpectationRecording.homeClaims(of: $0.value, among: homeClaimsByType))
+				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value)
 			}
 			// With `MockProductionTwin.environmentVariable` set, a mock root that is not a production root also records its
 			// production twin's initializer: the same sources with only `isRoot: true` added, generated without recording or
@@ -562,7 +539,6 @@ func generateUnderTestObservers(
 	tool: Generate,
 	generatesAsRunNoTestObserves: Bool = false,
 	checksEveryWorldReport: Bool = true,
-	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
 	// The observers a run reads on its production path are read only where a test binds observers (`TestObservation`).
@@ -571,17 +547,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// A call names its fills’ and dispatchers’ functions as its records alone would (`FillNamesChecks`).
 	observers.append { generate in
-		try await generate()
-	}
-	observers.append { generate in
-		try await NodeRecordsChecks.checking {
-			try await generate()
-		}
-	}
-	// A run that throws generates nothing, so the checks above see no report of it (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
-	observers.append { generate in
-		try await NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns {
+		try await FillNamesChecks.checking(handingOn: FillNamesObservation.observer) {
 			try await generate()
 		}
 	}
@@ -611,12 +579,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
-	observers.append { generate in
-		try await MockFileImportsChecks.checking {
-			try await generate()
-		}
-	}
 	// Every clean declaration's kind, construction and edges' build order must be the module's row in each later world that
 	// reaches it, and the module takes a row only from a clean declaration (`TypeFactsModuleEdgesChecks`).
 	observers.append { generate in
@@ -642,9 +604,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every mock root's world is checked, and a cycle label the fold clears is one its world answers no to (`MockRootTreeChecksOracle`).
+	// A mock root’s cycle validation reports the same with and without the subtrees it skips (`MockRootTreeChecksOracle`).
 	observers.append { generate in
-		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.reportsChecks) {
+		try await MockRootTreeChecksOracle.comparing {
 			try await generate()
 		}
 	}
@@ -660,25 +622,11 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
-	observers.append { generate in
-		try await MockHomeClaimsObservation.$observer.withValue(homeClaimsObserver) {
-			try await generate()
-		}
-	}
 	return try await generate(under: observers[...]) {
-		// A run no test observes reads no node records observer, tells the oracle nothing and lays out no root a test asks
-		// for (`NodeRecordsObservation`, `NodeRecordsOracleObservation`), as a build does: the checks around it see no
-		// report of it, and no root it takes from records is counted as one a comparison should have met.
-		try await generatesAsRunNoTestObserves
-			? NodeRecordsObservation.$observer.withValue(nil) {
-				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
-					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
-					}
-				}
-			}
-			: tool.generate()
+		// A run no test observes reads no observer of its production path (`TestObservation`), as a build does.
+		try await TestObservation.$bindsObservers.withValue(!generatesAsRunNoTestObserves) {
+			try await tool.generate()
+		}
 	}
 }
 

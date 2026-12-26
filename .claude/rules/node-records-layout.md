@@ -1,25 +1,22 @@
 ---
 paths:
-  - "Sources/SafeDICore/Generators/NodeRecords/{DependencyTreeGenerator+NodeRecords,NodeRecordsObservation,TreeForcers}.swift"
+  - "Sources/SafeDICore/Generators/TypeBodies/*.swift"
   - "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift"
-  - "Tests/**/*TreeForcer*"
 ---
 
-# Production and seam roots laid out from node records
+# Roots written from the module’s bodies
 
-A root’s code, a seam’s own included, is written from the bodies of its module’s types (`TypeBodies`), its calls of seams included: “Roots written from the module’s bodies” says how. Node records lay out only mock roots (`mock-node-records-layout.md`), so what this file says of them is about those. The place tree is deleted: a root nothing lays out is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`). A change that refuses a root, or throws for it, where it generates today adds a refusal.
+A root’s code, a seam’s own included, is written from the bodies of its module’s types (`TypeBodies`), its calls of seams included: “Roots written from the module’s bodies” says how. A mock is written from the same bodies, with what only a mock adds (`MockTypeBodies`, “Mock generation flow” in `generator-design.md`). A root whose code cannot be written is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`). A change that refuses a root, or throws for it, where it generates today adds a refusal.
 
 ## The byte rule
 
-A layout has to give 2.4.5's values in both modes, compile, and leave everything a user can write or see unchanged (initializer and mock parameters, override fields, protocols, public names). Private `__safeDI_` names and the order or shape of private code may differ. It still has to be the same on every run, not depend on names or order, and not write more or grow faster than the layout it replaces. A changed test expectation or pin is listed with its reason, as now.
+A layout has to give 2.4.5's values in both modes, compile, and leave everything a user can write or see unchanged (initializer and mock parameters, override fields, protocols, public names). Private `__safeDI_` names and the order or shape of private code may differ. It still has to be the same on every run, not depend on names or order, and not write more or grow faster than the last release’s. A changed test expectation or pin is listed with its reason, as now.
 
 ## What lays each root out
 
 | Root | Laid out by | Refused as |
 |---|---|---|
 | A root of any module, a seam’s own included, whether or not it calls seams | `rootTrees`, from one `TypeBodies` for all the module’s roots | nothing refuses it; a seam whose signature is not read from facts is `TreeFallback.seamOwnRootTree` |
-
-`RootScopeInfo.Built` has the one case `nodeRecords`. `TreeFallback`, `TreeForcer` and `TreeReader` keep their names from the tree: each names why a root is refused, or what a run reads beside a root’s code, and none names a second way to write it.
 
 ## Roots written from the module’s bodies
 
@@ -41,24 +38,13 @@ A layout has to give 2.4.5's values in both modes, compile, and leave everything
 
 ## What refuses a root
 
-Nothing refuses a production root or a seam’s own root for how it is written, so each root’s forcers (`TreeForcer`) are empty and `generate --tree-forcers-output` says `none` for it; the option and its types go with the mocks’ node records. A mock root’s refusal is in `mock-node-records-layout.md`. A fill the judge finds findings of generates nothing for its root, and the run reports the findings (`DependencyTreeGenerator.FillFindingsFromFactsRoot`).
+Nothing refuses a production root, a seam’s own root or a mock for how it is written. `TreeFallback` names the few reasons left, each a fault of SafeDI’s own: a value that neither `mock()`’s parameters nor its overrides hold, a seam or public mock whose places are not read from facts, and a declaration that asks for code and gets none (`validateEveryDeclarationIsWritten`).
 
 ## A label received in several forms
 
 In a production or seam world, a receive only if available is a read of its channel, its label and its form (`Read.form`, the received type without its optional), so types beneath one function can receive one label as `Leaf?` and as `LazilyInstantiated<Leaf>?`. The nearest declaration of the label answers each read whose form it provides, and `nil` answers every other; no read looks past it. A function takes one parameter per label, whose type provides every required form and every form some call answers with a value (`TypeFactsWorld`’s `parameterType`, from `TypeFactsFormsAnswered`), and a receive of another form is passed `nil` inside the function. Every place that asks what a label’s reader gets asks for the form: a place that asks by label alone gives one reader another’s answer, which is a wrong value and no error.
 
 A mock’s world still reads such a receive by label, with form `-1`: a deliberate gap, stated at `Read.form` and in `TypeFactsGraph.binding(at:of:)`.
-
-## A dependency loop through another module’s seam
-
-An app’s type that fills a seam’s place can build that seam again, so a call inside a fill names functions that a call around it declares. The world has several routes to such a call, and `FilledCallRoutes`, made once per world, answers for all of them together; a question asked of one route alone, or of a function’s name instead of the call that declares it, is wrong for some loop.
-
-- A `@Sendable` function captures no plain local function. Where a `@Sendable` function names a function of a filled call, that function is marked `@Sendable` or declared inside it.
-- A call names a plain function of a call around it where every route that passes a `@Sendable` function passes a call that declares that function’s fill (`passCallDeclaring(_:beforeSendableFunctionReaches:)`). Where one passes none, the root is refused (`fillHoldsCall`).
-- A call’s own plain functions are declared where the call is spelled wherever some route passes a `@Sendable` function inside a fill around it (`isPastSendableFunctionInFill(_:)`), since the root would keep them outside that function.
-- The sets of fills declared above a call are trees over the fills’ numbers whose halves every set shares, and the answer for each pair of halves is kept. Copying or climbing the sets for each call grows with the square of the depth, or of a seam’s places.
-- The routes are made only where a call lies inside a fill of another and some function is `@Sendable`, and a variant is looked at again only where what its routes pass has changed.
-- A call of another module’s public mock is not answered for all routes: its loops past a `@Sendable` function stay refused (`PublicMockEnclosingCalls`).
 
 ## A seam’s own root
 
@@ -68,6 +54,4 @@ A seam’s signature is read from the facts of its world; a seam whose signature
 
 ## Tests
 
-`NodeRecordsObservation.laysOutRoots` is a test’s mode, off in every build: it keeps each root’s scope after its layout (`RootScopeInfo.kept(_:)`).
-
-No run builds anything beside a root laid out from its records to compare the two. A root’s records are held to the test’s expected text, its compiled code, its values and its diagnostics, and, across the corpora, to the values the last release’s code builds and the compile checks (`NodeRecordsOracleObservation.Exemption.checkedByValuesAndCompiles`). An observed run hands the test what the records refuse or lay out (`NodeRecordsReport`).
+A root’s code is held to the test’s expected text, its compiled code, its values and its diagnostics, and, across the corpora, to the values the last release’s code builds.

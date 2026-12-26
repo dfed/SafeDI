@@ -42,15 +42,4 @@ extension NodeRecords {
 		}
 	}
 
-	/// What a place's body holds, in the order it builds it: the place of a variant it calls, or a call that closes a cycle
-	/// on a variant whose place is being built above it.
-	enum BodyEntry: Equatable {
-		case place(VariantID)
-		/// A call that closes a cycle on `closingOn`'s place, building `building`: the closed-on variant's declaration, or,
-		/// in a mock's world, another declaration of its cycle identity (`TwinsOnPath.holdsPlaceOfItsCycleIdentity(_:)`),
-		/// whose call hands its own wrapper the function of that place, as today's tree closes a constant and a lazy
-		/// declaration of one label and type, or two spellings of one property, on each other.
-		case closer(closingOn: VariantID, building: DeclarationID)
-	}
-
 }

@@ -647,10 +647,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// Files are read in path order, so the two orders of the root's file and its types' file show that the function is
 		// named by the root's declaration order alone.
 		let fixtureFiles = Self.twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: rootFileIsReadFirst)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 		// The records declare one function, named for the property declared first, never for the label that sorts first,
 		// and every property calls it.
@@ -992,10 +989,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func layOutWrapperPair(first: String, second: String) async throws -> TestOutput {
 		let fixtureFiles = ["Fixture.swift": Self.wrapperPairFixture(first: first, second: second)]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		return output
 	}
 
@@ -1034,37 +1028,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 	@Instantiable public final class Looper: Instantiable {
 	    public init(loopBuilder: Instantiator<Loop>) { self.loopBuilder = loopBuilder }
 	    @Received let loopBuilder: Instantiator<Loop>
-	}
-	"""
-
-	/// `Root` builds `T1`, which captures `t3Builder`, and `T4`, whose `@Sendable` builder function builds `T1` again.
-	private static let nameKeptApartTypes = """
-	@Instantiable public final class T1: Instantiable {
-	    public init(t2Builder: Instantiator<T2>, anyT0Builder: ErasedInstantiator<(), AnyT0>, service: Service) {
-	        self.t2Builder = t2Builder
-	        self.anyT0Builder = anyT0Builder
-	        self.service = service
-	    }
-	    @Instantiated let t2Builder: Instantiator<T2>
-	    @Received let anyT0Builder: ErasedInstantiator<(), AnyT0>
-	    @Received let service: Service
-	}
-	@Instantiable public final class T0: Instantiable {
-	    public init(t1BuilderAlias: Instantiator<T1>?, service: Service) {
-	        self.t1BuilderAlias = t1BuilderAlias
-	        self.service = service
-	    }
-	    @Received(fulfilledByDependencyNamed: "t1Builder", ofType: Instantiator<T1>.self, onlyIfAvailable: true) let t1BuilderAlias: Instantiator<T1>?
-	    @Received let service: Service
-	}
-	public final class AnyT0 {
-	    public init(_ t0: T0) {}
-	}
-	@Instantiable public final class T2: Instantiable {
-	    public init() {}
-	}
-	@Instantiable public final class Service: Instantiable {
-	    public init() {}
 	}
 	"""
 
@@ -1107,26 +1070,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 		""" + loopTypes
 		return rootFileIsReadFirst ? ["A_Root.swift": root, "B_Types.swift": types] : ["B_Root.swift": root, "A_Types.swift": types]
-	}
-
-	private static func layingOutRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
 	}
 
 	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`

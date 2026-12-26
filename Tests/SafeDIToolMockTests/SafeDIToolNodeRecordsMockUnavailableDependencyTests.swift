@@ -45,11 +45,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPropertyFromItsOverride_whenMockedTypeInstantiatesTypeOnlyIfAvailableThatNoDeclarationFulfills() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The property is bound in `mock()`'s body, from `mock()`'s own parameter, and the child that receives it only if
 		// available reads the binding in its function, which is declared once for the constant and the `Instantiator`.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -111,9 +108,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenOverrideOfUnavailableDependencyAndEveryPlaceIsOverridden() async throws {
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func child(_ place: String) -> String {
 			".init(leaf: { marked(Leaf(), \"\(place).leaf\") }, { marked(Child(missing: $0, leaf: $1), \"\(place)\") })"
 		}
@@ -139,11 +134,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOverrideBoundBeforeNodes_whenTypeBeneathRootDeclaresUnavailableDependency() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyDeclaredBeneathRoot], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyDeclaredBeneathRoot], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `Child` declares `missing` two types beneath the root. `mock()` binds the override before its nodes, and
 		// `Child`'s function reads that binding, as it reads `absent`, the root's own: neither is handed down.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -216,9 +208,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenTypeBeneathRootDeclaresUnavailableDependencyAndEveryPlaceIsOverridden() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfPropertyDeclaredBeneathRoot]
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func mid(_ place: String) -> String {
 			"""
 			.init(\
@@ -250,11 +240,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOneBinding_whenRootAndAnotherTypeBothBuildTypeThatDeclaresUnavailableDependency() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfTypeBuiltByRootAndBeneathIt], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfTypeBuiltByRootAndBeneathIt], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `Child` is built by the root and by `Mid`. Its one function reads the binding `mock()` makes before its nodes,
 		// whichever body calls it.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -334,9 +321,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenRootAndAnotherTypeBothBuildTypeThatDeclaresUnavailableDependency() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfTypeBuiltByRootAndBeneathIt]
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func child(_ place: String) -> String {
 			".init(leaf: { marked(Leaf(), \"\(place).leaf\") }, { marked(Child(missing: $0, absent: $1, leaf: $2), \"\(place)\") })"
 		}
@@ -366,11 +351,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsEachLabelToItsOverride_whenOverridesOfTwoUnavailableDependenciesAreNamedApart() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfOverridesNamedApart], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfOverridesNamedApart], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// Two types declare `missing`, of two types, so `mock()` names the overrides apart, and each type's function binds
 		// its label to the name of its own.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -441,9 +423,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenOverridesOfTwoUnavailableDependenciesAreNamedApart() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfOverridesNamedApart]
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
@@ -466,11 +446,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_writesNoLineForProperty_whenRootAndTypeBeneathItDeclareSameUnavailableDependency() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyRootAndChildDeclare], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyRootAndChildDeclare], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The root and `Child` declare `missing`, one declaration of the world. `mock()` binds its override before the nodes,
 		// which is the root's own property, and `Child`'s function reads it.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -525,9 +502,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenRootAndTypeBeneathItDeclareSameUnavailableDependency() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfPropertyRootAndChildDeclare]
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
@@ -544,22 +519,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		}
 	}
 
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsNilAsTheWalkWritesIt_whenOnlySendableFunctionBuildsTypeThatDeclaresUnavailableDependency() async throws {
-		// `mock()` takes no override of a property declared only inside a `@Sendable` function, so the record is
-		// production's, and the text the walk's.
-		let fixture = ["Root.swift": Self.fixtureOfPropertyDeclaredInSendableFunction]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
-	}
-
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsBuiltBothInsideAndOutsideSendableFunction() async throws {
 		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function and by value. `Car`'s `radio`, which
@@ -603,11 +563,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Dashboard+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Dashboard {
@@ -668,72 +625,6 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Dashboard+SafeDIMock.swift"] ?? "")")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsNamedApartOnLazyCycle() async throws {
-		// The acceptance case of the kind that lays out a cycle's closer: `Node` declares `token`, which nothing fulfills,
-		// is built again through its own `Instantiator`, and is named apart from the `node` a sibling receives. The function
-		// the cycle closes on takes no parameter for `node`, its own label, and the call that closes the cycle names it as
-		// it is named apart, so the records lay the mock out in the slot form; `SafeDIToolNodeRecordsMockCycleWalkTests`
-		// compares its values with the walk's.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Host: Instantiable {
-			    public init(node: Node, peer: Peer) {
-			        self.node = node
-			        self.peer = peer
-			    }
-
-			    @Instantiated let node: Node
-			    @Received let peer: Peer
-			}
-
-			@Instantiable
-			public final class Node: Instantiable {
-			    public init(loopBuilder: Instantiator<Loop>, token: Token?) {
-			        self.loopBuilder = loopBuilder
-			        self.token = token
-			    }
-
-			    @Instantiated let loopBuilder: Instantiator<Loop>
-			    @Instantiated(onlyIfAvailable: true) let token: Token?
-			}
-
-			@Instantiable
-			public final class Loop: Instantiable {
-			    public init(node: Node) {
-			        self.node = node
-			    }
-
-			    @Instantiated let node: Node
-			}
-
-			@Instantiable
-			public final class Peer: Instantiable {
-			    public init(node: Other) {
-			        self.node = node
-			    }
-
-			    @Received let node: Other
-			}
-
-			@Instantiable
-			public final class Other: Instantiable {
-			    public init() {}
-			}
-
-			public final class Token {}
-			""",
-		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	// MARK: Private
@@ -907,36 +798,6 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	}
 	"""
 
-	/// A root that builds, through a `SendableInstantiator`, a type that instantiates `missing` only if available.
-	private static let fixtureOfPropertyDeclaredInSendableFunction = """
-	public protocol Missing: Sendable {}
-
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(childBuilder: SendableInstantiator<Child>) {
-	        self.childBuilder = childBuilder
-	    }
-
-	    @Instantiated let childBuilder: SendableInstantiator<Child>
-	}
-
-	@Instantiable
-	public struct Child: Instantiable {
-	    public init(missing: Missing?, leaf: Leaf) {
-	        self.missing = missing
-	        self.leaf = leaf
-	    }
-
-	    @Instantiated(onlyIfAvailable: true) let missing: Missing?
-	    @Instantiated let leaf: Leaf
-	}
-
-	@Instantiable
-	public struct Leaf: Instantiable {
-	    public init() {}
-	}
-	"""
-
 	/// A root that instantiates `absent` only if available and builds, in place and through an `Instantiator`, a type
 	/// whose child instantiates `missing` only if available and receives `absent`. Nothing fulfills either.
 	private static let fixtureOfPropertyDeclaredBeneathRoot = """
@@ -1074,23 +935,4 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	}
 	"""
 
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// mock root of the run, in the order of the roots' names.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports.sorted { $0.root < $1.root })
-	}
 }

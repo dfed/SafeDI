@@ -1964,28 +1964,13 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFillsHandWrittenMockConstructionFromNodeRecords_whenItTakesDependencyOnlyInactiveClauseDeclares() async throws {
-		// The fill builds `DefaultUserService` with its mock, whose `analytics` only the inactive `#if FEATURE` clause
-		// declares, so the walk passes it the value of its own name: the records pass it the same value, read from the
-		// mock's own `analytics` above the fill, and lay the root out with the walk's text.
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(
-						modules: Self.fillModules(isReleaseConfiguration: true),
-						integration: .moduleInfo,
-						filesToDelete: &filesMade,
-					)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Screen" {
-			reports.append(report)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+	modules: Self.fillModules(isReleaseConfiguration: true),
+	integration: .moduleInfo,
+	filesToDelete: &filesMade,
+)
 		let generatedFiles = output.modules["App"]?.generatedFiles
 		#expect(generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
@@ -2047,8 +2032,6 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		}
 		#endif
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test

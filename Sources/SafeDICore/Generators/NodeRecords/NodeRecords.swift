@@ -208,21 +208,6 @@ extension NodeRecordParentFacts {
 	func isReachedInsideSendableFunction(_ declaration: DeclarationID) -> Bool {
 		reachedInsideSendableFunctionAnswers[Int(declaration)]
 	}
-
-	var parentChainAnswers: [NodeRecordParentChainAnswers] {
-		[]
-	}
-}
-
-/// What a declaration's chain of one-parent parents answers, folded once per whole world.
-struct NodeRecordParentChainAnswers: Sendable {
-	/// Whether the declaration reads its overrides beneath a child of a `@Sendable` function that captures the local
-	/// (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`); a world not folded walks each question's chain itself.
-	let readsOverridesOfChildCapturingLocal: Bool
-	/// Whether the declaration lies beneath a node built in a `@Sendable` function that is handed its configuration
-	/// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`). Only a whole mock world's walk asks it, and that
-	/// world is folded ahead of its walk; a world that takes rows answers `false` before it reads this.
-	let isBeneathSendableNodeHandedItsConfiguration: Bool
 }
 
 /// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
@@ -333,23 +318,11 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 	/// from all of the world's parents (`parentsAcrossSharedGraph`), as the world built whole does; any other from
 	/// `parents(of:)`.
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
-		if let acrossSharedGraph = parentsAcrossSharedGraph(of: declaration) {
-			acrossSharedGraph.isBuiltByRootAlone
-		} else {
-			hasRoot && parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
-		}
+		hasRoot && parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
 	}
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		if let acrossSharedGraph = parentsAcrossSharedGraph(of: declaration) {
-			acrossSharedGraph.isSentToActor
-		} else {
-			parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
-		}
-	}
-
-	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {
-		parentsAcrossSharedGraph.isEmpty ? nil : parentsAcrossSharedGraph[Int(declaration)]
+		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
 
 	/// What a graph with no root answers for its root: no declaration and no variant has it.
@@ -377,108 +350,6 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 /// `TypeFactsEdge.buildPosition`, since the world's answers do not model sibling order), never a variant's keys, and a
 /// world whose calls of one variant find different answers is refused. Records still carry today's `functionName`, which
 /// the engine's allocator names apart.
-struct NodeRecords: Sendable {
-
-	/// How the records answer the world's receives and renames only if available, which a mock world's rows are compared
-	/// against (`MockWorldsRows.differences(fromWorldsBuiltWhole:)`). Held as long as the records: a set and an answer per
-	/// variant.
-	let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
-
-	/// The root's body: a place for each of the root's children, in the order the root builds them, indented as a root's
-	/// statements are.
-	let rootBody: [GeneratedCode]
-	/// The members of a mock's loops of builders whose every function this walk made takes their level and reads none of
-	/// it, which a second walk leaves the level out of (`init(world:seamHoles:outerDeclarations:declaredTypeNames:frontierRows:filledCalls:solvedCycleFunctionParameters:)`);
-	/// empty for a second walk and for every other world.
-	let membersReadingNoLevel: Set<DeclarationID>
-
-	/// The holes the root's tree reaches along more than one path, each placed once for each path
-	/// (`placesOfHolesOnSeveralPaths`).
-	let holesPlacedPerPath: Set<DeclarationID>
-	/// Whether a seam call of the world passes `nil` for a parameter its tier omits, or no tier takes, where the world holds
-	/// a value for it (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`): the root's world is judged for the error.
-	let seamCallOmitsProvidedValue: Bool
-	/// The parameters each variant's function takes, by variant, as its record declares them: empty for a variant no call
-	/// closes a cycle on. The capture fold reads them (`WorldCaptureFold`), so a root laid out from its records solves its
-	/// cycle functions only as the records solve them.
-	let functionParametersByVariant: [[Property]]
-	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
-	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world
-	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.
-	let cycleVariants: [CycleVariantRecord]
-
-	/// The declarations of the `Sendable` structs a mock root's loops of `@Sendable` members are handed their level's
-	/// overrides in, which `mock()` declares before its body, their lines unindented (`NodeRecords.SendableLoopStruct`).
-	let mockLoopSendableStructDeclarations: [String]
-
-	/// Which functions a mock root's calls enter the places of its cycles with, which decides what `mock()` declares for
-	/// them (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`); `nil` for a world with no
-	/// cycle and for a production root's.
-	let mockEnteredPlacesUse: MockEnteredPlacesUse?
-
-	/// The types of the configurations a mock root's functions that take the places entered are handed, where an actor
-	/// is sent a value such a function builds (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`);
-	/// `nil` where none is, and for a world with no cycle and a production root's.
-	let mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable: MockConfigurationTypeNamesThatMustBeSendable?
-
-	/// Each variant's declaration.
-	let declarationByVariant: [DeclarationID]
-
-	/// By variant.
-	let records: [PlaceRecord?]
-
-	/// Each declaration's kind.
-	let kinds: [NodeRecordKind]
-
-	/// What each variant's body holds, in the order it builds it, by variant, in a mock root's world; empty in a production
-	/// root's.
-	let bodyEntries: [[BodyEntry]]
-
-}
-
-/// The kinds of node `NodeRecords` makes a record of. Each is made by one file of this folder, `NodeRecords+<Kind>.swift`,
-/// which holds its classifier (whether a node is of the kind) and its record. A world holding a node of no kind is
-/// refused whole.
-enum NodeRecordKind: Sendable {
-	/// A constant or an `Instantiator` built by its type's initializer or `instantiate()`, off every cycle, with nothing
-	/// received only if available, renamed or filled in its scope.
-	case builtByInitializer
-	/// A seam of another module built inline, because no module SafeDI knows generates its initializer, and otherwise a
-	/// node `builtByInitializer` makes: its line ends with the comment that says why (`NodeRecords+InlineSeam.swift`).
-	case inlineSeam
-	/// A call of another module's seam that passes it no builder, made as a node `builtByInitializer` makes the seam's leaf,
-	/// whose builder function begins with the call's guard line (`NodeRecords+SeamCall.swift`).
-	case seamCall
-	/// A property instantiated only if available that no declaration fulfills, bound to `nil` and written as text
-	/// (`NodeRecords+UnavailableDependency.swift`).
-	case unavailableDependency
-	/// A node that would be of kind `builtByInitializer` but that its type receives a property only if available, which its
-	/// construction is passed where the variant's calls find it available, and `nil` where not (`OnlyIfAvailableAnswers`).
-	case receivesOnlyIfAvailable
-	/// A rename a scope declares (`@Received(fulfilledByDependencyNamed:ofType:)`), written as text: bound from its fulfilling
-	/// property, or, only if available, to `nil` where no declaration it reads is available (`NodeRecords+Rename.swift`).
-	case rename
-	/// An `ErasedInstantiator`, or a constant or an `Instantiator` erased to its property's type (`NodeRecords+Erased.swift`).
-	case erased
-	/// A `LazilyInstantiated`, erased or not (`NodeRecords+Lazy.swift`).
-	case lazy
-	/// A `SendableInstantiator`, erased or not, or a `SendableLazilyInstantiated` (`NodeRecords+Sendable.swift`).
-	case sendable
-	/// A hole a seam's tree declares, whose place is its site's code, or a property passed `nil` in any other world
-	/// (`NodeRecords+SeamHole.swift`).
-	case seamHole
-	/// A node on a cycle, otherwise of stage 1's kinds, whose children's places include the closing place of each call back
-	/// to a place being built above it (`NodeRecords+Cycle.swift`).
-	case cycle
-	/// A node of a mock root's world whose record is the one production makes of it (`builtByInitializer`'s, erased or
-	/// lazy as the node is), decorated with its override, which it reads before it calls its type's initializer
-	/// (`NodeRecords+MockDecoration.swift`).
-	case mockConstruction
-	/// A constant or an `Instantiator` built by a call of another module's public mock, which passes the called mock its own
-	/// `SafeDIOverrides` and fills no builder (`NodeRecords+PublicMockCall.swift`).
-	case publicMockCall
-	/// A property instantiated only if available that no declaration fulfills, in a mock root's world: bound to the
-	/// override `mock()` takes of it, or to `nil` where it takes none (`NodeRecords+MockUnavailableDependency.swift`).
-	case mockUnavailableDependency
+enum NodeRecords {
 }
 

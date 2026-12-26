@@ -35,7 +35,7 @@ struct MockParameterFacts {
 	///   - recordFacts: What each record gives its facts, and the module's tables.
 	init(roots: [ConstructionScope], startsAfterSiblingsByRoot: [Int: [Bool]] = [:], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
-		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
+		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, recordFacts: &recordFactsByRecord)
 		let graph = walk.graph
 		self.graph = graph
 		self.roots = rootDeclarations.map { graph.index(of: $0) ?? 0 }

@@ -32,7 +32,7 @@ struct TypeFactsModuleDeclarations {
 	init(roots: [ConstructionScope], forMockGeneration: Bool, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		self.forMockGeneration = forMockGeneration
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
-		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
+		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
 		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk, forMockGeneration: forMockGeneration)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)

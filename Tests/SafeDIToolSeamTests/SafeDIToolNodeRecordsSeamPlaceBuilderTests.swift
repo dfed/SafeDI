@@ -46,35 +46,7 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenSeamsOwnMockBindsPlacesFromBuilder(cell: SeamPlaceBuilderCell) async throws {
 		let modules = cell.modules
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Service" }.map(\.refusal) == [nil])
-		#expect(reports.filter { $0.isMockRoot && $0.root == "Service" }.map(\.isLaidOutFromNodeRecords) == [true])
-		if let expectedMock = cell.mockDifferingFromWalks {
-			// Differences 1 and 2 of the laid out text: each function is declared once in the root's body and handed its overrides.
-			let mock = try Self.mock(of: #require(output.modules["Feature"]?.generatedFiles["Feature.swift"]))
-			#expect(mock == expectedMock, "Unexpected mock \(mock)")
-		} else {
-			#expect(output.modules["Feature"]?.generatedFiles == walkOutput.modules["Feature"]?.generatedFiles)
-		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: [
-				DifferentialValueProbe("plainProbe()"),
-				DifferentialValueProbe(name: "overridden root", expression: "overriddenProbe()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// Every builder and override was read: each marks the value it set.
-		for marker in cell.markers {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Private
@@ -88,24 +60,6 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 		return String(generatedFile[start.lowerBound..<end.upperBound])
 	}
 
-	/// Runs `body` with mock roots laid out from node records, and returns what it returns with every root's report.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
 }
 
 /// A seam `Service` that generates its own mock and holds places of `UserService`, with what its laid out mock is.

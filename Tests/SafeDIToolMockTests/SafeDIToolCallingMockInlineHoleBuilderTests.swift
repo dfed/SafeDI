@@ -2395,19 +2395,58 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRootBuildsTypeWhoseCycleThePublicMocksFillBuildsToo() async throws {
 		let modules = Self.cycleBesideFillModules()
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		guard compileVerificationIsEnabled else { return }
 		let compilation = try #require(output.compilation)
 		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
 		guard compilation.failure == nil else { return }
-		let walkOutput = try await generatingMocksByTheWalk {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		let comparison = try #require(try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		try await RecordedMockValues.expect(
+			.text("""
+			probe App.Root.mock()
+			<1> Root
+			  f: <2> F
+			    api: ErasedInstantiator<Int, Api> (not traversed)
+			  g: <3> G
+			    api: ErasedInstantiator<Int, Api> (not traversed)
+			probe (App.Root.mock().g.api.instantiate(7) as! App.Live).gBuilder.instantiate()
+			<1> G
+			  api: ErasedInstantiator<Int, Api> (not traversed)
+			probe ((App.Root.mock().g.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8) as! App.Live).gBuilder.instantiate()
+			<1> G
+			  api: ErasedInstantiator<Int, Api> (not traversed)
+			probe ((App.Root.mock().f.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8) as! App.Live).gBuilder.instantiate().api.instantiate(9)
+			<1> Live
+			  id: Int 9
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			    instantiate() again: <3> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			probe App.Root.mock(live_ApiBuilder: { App.Fake(id: $0) }).g.api.instantiate(7)
+			<1> Fake
+			  id: Int 7
+			probe App.Root.mock(live_ApiBuilder: { App.Fake(id: $0) }).f.api.instantiate(7)
+			<1> Fake
+			  id: Int 7
+			probe ((App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) })))).g.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8) as! App.Live).gBuilder.instantiate().api.instantiate(9)
+			<1> Live
+			  id: Int 109
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			    instantiate() again: <3> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			probe ((App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) })))).f.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8))
+			<1> Live
+			  id: Int 8
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			    instantiate() again: <3> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+
+			"""),
+			of: DifferentialValuePath(output: output, modules: modules),
 			probes: [
 				DifferentialValueProbe("App.Root.mock()"),
 				DifferentialValueProbe("(App.Root.mock().g.api.instantiate(7) as! App.Live).gBuilder.instantiate()"),
@@ -2419,10 +2458,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				DifferentialValueProbe("((App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) })))).f.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8))"),
 			],
 			filesToDelete: &filesToDelete,
-		))
-		for difference in comparison.differences {
-			Issue.record("The laid-out mock builds other values than the walk for \(difference)\n\(comparison.report)")
-		}
+		)
 	}
 
 	/// `G` of the cycle beside `F`'s fill also builds itself: a `G` that `Root`'s `g` builds through that builder reads
@@ -2432,21 +2468,131 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsValuesOfRootWithoutTheFill_whenTypeOfCycleThePublicMocksFillBuildsTooBuildsItself() async throws {
 		let modules = Self.cycleBesideFillModules(gBuildsItself: true)
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		guard compileVerificationIsEnabled else { return }
 		let compilation = try #require(output.compilation)
 		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
 		guard compilation.failure == nil else { return }
 		let modulesWithoutFill = Self.cycleBesideFillModules(gBuildsItself: true, rootCallsF: false)
-		let outputWithoutFill = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modulesWithoutFill, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		let outputWithoutFill = try await executeSafeDIToolMultiModuleTest(modules: modulesWithoutFill, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let overridden = "App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) }))))"
-		let comparison = try #require(try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: outputWithoutFill, modules: modulesWithoutFill),
+		try await RecordedMockValues.expect(
+			.text("""
+			probe App.Root.mock().g
+			<1> G
+			  api: ErasedInstantiator<Int, Api> (not traversed)
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <3> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			        instantiate() again: <4> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			    instantiate() again: <5> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <6> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			probe App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) })))).g.gBuilder.instantiate().api.instantiate(7)
+			<1> Live
+			  id: Int 107
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <3> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <4> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			            instantiate() again: <5> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			        instantiate() again: <6> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <7> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			    instantiate() again: <8> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <9> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <10> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			probe App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) })))).g.gBuilder.instantiate().gBuilder.instantiate().api.instantiate(8)
+			<1> Live
+			  id: Int 108
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <3> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <4> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			            instantiate() again: <5> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			        instantiate() again: <6> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <7> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			    instantiate() again: <8> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <9> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <10> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			probe ((App.Root.mock(safeDIOverrides: .init(g: .init(api: .init({ App.Live(id: $0 + 100, gBuilder: $1) })))).g.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8) as! App.Live).gBuilder.instantiate().gBuilder.instantiate().api.instantiate(9)
+			<1> Live
+			  id: Int 109
+			  gBuilder: Instantiator<G>
+			    instantiate(): <2> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <3> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <4> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			            instantiate() again: <5> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			        instantiate() again: <6> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <7> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+			    instantiate() again: <8> G
+			      api: ErasedInstantiator<Int, Api> (not traversed)
+			      gBuilder: Instantiator<G>
+			        instantiate(): <9> G
+			          api: ErasedInstantiator<Int, Api> (not traversed)
+			          gBuilder: Instantiator<G>
+			            instantiate(): <10> G
+			              api: ErasedInstantiator<Int, Api> (not traversed)
+			              gBuilder: Instantiator<G> (not called: G.gBuilder is being called twice on this path)
+
+			"""),
+			of: DifferentialValuePath(output: output, modules: modules),
 			probes: [
 				DifferentialValueProbe("App.Root.mock().g"),
 				DifferentialValueProbe("\(overridden).g.gBuilder.instantiate().api.instantiate(7)"),
@@ -2454,10 +2600,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 				DifferentialValueProbe("((\(overridden).g.api.instantiate(7) as! App.Live).gBuilder.instantiate().api.instantiate(8) as! App.Live).gBuilder.instantiate().gBuilder.instantiate().api.instantiate(9)"),
 			],
 			filesToDelete: &filesToDelete,
-		))
-		for difference in comparison.differences {
-			Issue.record("The laid-out mock builds other values than the mock without the fill for \(difference)\n\(comparison.report)")
-		}
+		)
 	}
 
 	@Test
@@ -2489,29 +2632,6 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		])
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootFromRecords_whenCalledPublicMockPassesUpBuilderAndAnotherIsBuiltInline() async throws {
-		// No type of `App` fulfills `Api`, so `Root`'s call of `F`'s mock passes its place up and `mock()` takes the builder
-		// that call passes up, while `G`, built inline, reads `mock()`'s `api`. The records bind both, so the root builds no
-		// tree: `G`'s place gets `api`, and `F`'s the builder's value.
-		let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", appFulfillsApi: false)
-		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
-		let output = try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var outcomes = [String]()
-		for await report in stream where report.root == "Root" {
-			outcomes.append(report.outcome)
-		}
-		#expect(outcomes == [MockRootTreeSkipReport.leftUnbuilt])
-		try await expectValues(of: output, modules: modules, pairs: [
-			("App.Root.mock(apiBuilder: { App.Fake() }, api: App.Other()).g.api is App.Other", "true"),
-			("App.Root.mock(apiBuilder: { App.Fake() }, api: App.Other()).f.api is App.Fake", "true"),
-		])
-	}
-
 	// MARK: Tests – work
 
 	@Test
@@ -2533,93 +2653,6 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 			resolutions.append(resolved)
 		}
 		#expect(resolutions == [1, 1])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsInlinePlaceBuildersInWorkLinearInDeclarations_whenInlineBuiltPublicMockHoldsManyLeaves() async throws {
-		// `G`, built inline by `Root`'s mock and labeling its place apart from `F`'s, holds five, ten or twenty leaves beside
-		// it: the records find the builder `G`'s place reads in one walk of the root's world, each edge and declaration once.
-		var workPerLeaf = [Double]()
-		for leafCount in [5, 10, 20] {
-			let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", leafCountOfG: leafCount, gLabel: "service")
-			let workTotals = GenerationWorkTotals()
-			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			}
-			var work = 0
-			for counted in workTotals.recorded where counted.step == .findingInlinePlaceBuildersOfMockRoot {
-				work += counted.elementCount
-			}
-			workPerLeaf.append(Double(work) / Double(leafCount))
-		}
-		#expect(workPerLeaf.allSatisfy { $0 > 0 })
-		#expect(workPerLeaf.allSatisfy { $0 <= workPerLeaf[0] * 1.1 }, "work per leaf at 5, 10 and 20 leaves: \(workPerLeaf)")
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_spellsEarlyReturnOncePerFunction_whenRootBuildsManyPublicMocksInline() async throws {
-		// `Root`'s mock calls `F`'s mock, taking the builder of `F`'s hole, and builds five, ten or twenty public mocks
-		// inline, each holding an erased instantiator that only `App`'s `Live` fulfills, whose function tries that builder
-		// before it builds `Part`. Every place reads one function of `Live`'s, so its one early return is spelled once
-		// however many places there are: never once per place, and never with a product of places.
-		var spelled = [Int]()
-		for holderCount in [5, 10, 20] {
-			let holders = (0..<holderCount).map { index in
-				"""
-				@Instantiable(generateMock: .public)
-				public final class G\(index): Instantiable {
-				    public init(api: ErasedInstantiator<Int, any Api>) {
-				        self.api = api
-				    }
-
-				    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
-				}
-				"""
-			}
-			let caller = """
-			@Instantiable(generateMock: .public)
-			public final class F: Instantiable {
-			    init(api: ErasedInstantiator<Int, any Api>) {
-			        self.api = api
-			    }
-
-			    @Instantiated(fulfilledByType: "Live") public let api: ErasedInstantiator<Int, any Api>
-			}
-			"""
-			let modules = [
-				ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
-					"FeatTypes.swift": (["import SafeDI\n\npublic protocol Api {}", caller] + holders).joined(separator: "\n\n"),
-				]),
-				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
-					"AppTypes.swift": """
-					import Feat
-					import SafeDI
-
-					\(WrappedPlace.erasedInstantiator.live(instantiatingPart: true))
-
-					@Instantiable(generateMock: true)
-					public final class Root: Instantiable {
-					    public init(f: F, \((0..<holderCount).map { "g\($0): G\($0)" }.joined(separator: ", "))) {}
-
-					    @Instantiated public let f: F
-					\((0..<holderCount).map { "    @Instantiated public let g\($0): G\($0)" }.joined(separator: "\n"))
-					}
-					""",
-				], dependencies: ["Feat"]),
-			]
-			let workTotals = GenerationWorkTotals()
-			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [modules] in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			}
-			var work = 0
-			for counted in workTotals.recorded where counted.step == .spellingEarlyReturns {
-				work += counted.elementCount
-			}
-			spelled.append(work)
-		}
-		#expect(spelled == [1, 1, 1])
 	}
 
 	// MARK: Private

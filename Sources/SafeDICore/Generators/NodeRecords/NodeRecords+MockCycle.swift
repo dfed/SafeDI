@@ -38,16 +38,4 @@
 /// override does, which is what the walk builds beneath such an edge.
 extension NodeRecords {
 
-	/// The configurations a mock's functions are handed with the places entered, where the places must be `Sendable`
-	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
-	struct MockConfigurationTypeNamesThatMustBeSendable: Sendable {
-		/// The concrete type of each function handed the places.
-		let typeNames: Set<String>
-		/// The kind the world is refused as where one of the types' configurations is not of the `Sendable` form.
-		let refusalWhereOneIsNot: NodeRecordRefusal
-		/// Whether `mock()` declares the `Sendable` places beside plain places of its other cycles
-		/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
-		let declaresPlainPlacesBeside: Bool
-
-	}
 }

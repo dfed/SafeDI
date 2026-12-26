@@ -46,43 +46,41 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 	mutating func generate_laysOutOneFunctionTakingTheOptionalWrapper_whenOneParentPassesTheWrapperAndAnotherNothing() async throws {
 		// `Second` passes `Leaf` a lazy wrapper of `theme` and `Third` nothing: one function takes the wrapper as optional,
 		// reads its instance through optional chaining, and `Third`'s call passes `nil` (cell s1).
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(isRoot: true) public final class Root: Instantiable {
-					    public init(second: Second, third: Third) { self.second = second; self.third = third }
-					    @Instantiated let second: Second
-					    @Instantiated let third: Third
-					}
-					@Instantiable public final class First: Instantiable {
-					    public init(theme: Theme, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-					    @Instantiated let theme: Theme
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					@Instantiable public final class Second: Instantiable {
-					    public init(theme: LazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-					    @Instantiated let theme: LazilyInstantiated<Theme>
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					@Instantiable public final class Leaf: Instantiable {
-					    public init(theme: Theme?, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-					    @Received(onlyIfAvailable: true) let theme: Theme?
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					@Instantiable public final class Theme: Instantiable {
-					    public init() {}
-					}
-					@Instantiable public final class Third: Instantiable {
-					    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+		let output = try await executeSafeDIToolTest(
+	swiftFileContent: [
+		"""
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    public init(second: Second, third: Third) { self.second = second; self.third = third }
+		    @Instantiated let second: Second
+		    @Instantiated let third: Third
 		}
+		@Instantiable public final class First: Instantiable {
+		    public init(theme: Theme, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
+		    @Instantiated let theme: Theme
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		@Instantiable public final class Second: Instantiable {
+		    public init(theme: LazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
+		    @Instantiated let theme: LazilyInstantiated<Theme>
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		@Instantiable public final class Leaf: Instantiable {
+		    public init(theme: Theme?, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
+		    @Received(onlyIfAvailable: true) let theme: Theme?
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		@Instantiable public final class Theme: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Third: Instantiable {
+		    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		""",
+	],
+	buildSwiftOutputDirectory: true,
+	filesToDelete: &filesToDelete,
+)
 
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -117,7 +115,6 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.refusal))")
 	}
 
 	@Test
@@ -125,44 +122,42 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 	mutating func generate_laysOutTheLazyWrappersFunctionTakingNil_whenASendableWrapperALazyWrapperAndNothingReachTheReceive() async throws {
 		// `First` passes a Sendable lazy wrapper, `Second` a lazy one and `Third` nothing: `nil` goes to the lazy wrapper's
 		// function, which takes it as optional, and the Sendable one's takes its wrapper as declared (cell s3).
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(isRoot: true) public final class Root: Instantiable {
-					    public init(second: Second, first: First, third: Third) { self.second = second; self.first = first; self.third = third }
-					    @Instantiated let second: Second
-					    @Instantiated let first: First
-					    @Instantiated let third: Third
-					}
-					@Instantiable public final class First: Instantiable {
-					    public init(theme: SendableLazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-					    @Instantiated let theme: SendableLazilyInstantiated<Theme>
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					@Instantiable public final class Second: Instantiable {
-					    public init(theme: LazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-					    @Instantiated let theme: LazilyInstantiated<Theme>
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					@Instantiable public final class Leaf: Instantiable {
-					    public init(theme: Theme?, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-					    @Received(onlyIfAvailable: true) let theme: Theme?
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					@Instantiable public final class Theme: Instantiable, Sendable {
-					    public init() {}
-					}
-					@Instantiable public final class Third: Instantiable {
-					    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-					    @Instantiated let leafBuilder: Instantiator<Leaf>
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+		let output = try await executeSafeDIToolTest(
+	swiftFileContent: [
+		"""
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    public init(second: Second, first: First, third: Third) { self.second = second; self.first = first; self.third = third }
+		    @Instantiated let second: Second
+		    @Instantiated let first: First
+		    @Instantiated let third: Third
 		}
+		@Instantiable public final class First: Instantiable {
+		    public init(theme: SendableLazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
+		    @Instantiated let theme: SendableLazilyInstantiated<Theme>
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		@Instantiable public final class Second: Instantiable {
+		    public init(theme: LazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
+		    @Instantiated let theme: LazilyInstantiated<Theme>
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		@Instantiable public final class Leaf: Instantiable {
+		    public init(theme: Theme?, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
+		    @Received(onlyIfAvailable: true) let theme: Theme?
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		@Instantiable public final class Theme: Instantiable, Sendable {
+		    public init() {}
+		}
+		@Instantiable public final class Third: Instantiable {
+		    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
+		    @Instantiated let leafBuilder: Instantiator<Leaf>
+		}
+		""",
+	],
+	buildSwiftOutputDirectory: true,
+	filesToDelete: &filesToDelete,
+)
 
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -208,30 +203,10 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.refusal))")
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	private static func layingOutRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
 }

@@ -1109,7 +1109,6 @@ struct SeamHoles: Sendable {
 	/// on a route to a place nested by type, called on the struct `memberCall`'s parent name is bound to, with the case's
 	/// payload: its binding's name, the payload struct's type and its fields.
 	struct ValuesBinding: Sendable {
-
 		private(set) var bindingName: String
 		let type: TypeDescription
 		/// The type of the value the binding binds, as the seam's extension spells it: the payload struct, or the struct the
@@ -1120,19 +1119,12 @@ struct SeamHoles: Sendable {
 		let memberCall: (parentName: String, caseName: String)
 		/// Whether the member is called at the top of the builder function of the binding's property, not before it.
 		let isCalledInsideFunction: Bool
-
 	}
 
 	/// How a call hands an inner seam's struct up: the member of its own case that returns it.
 	struct RouteCase {
 		/// The call of the call's own member, which returns the struct the inner seam is handed.
 		var memberCall: String?
-		/// The struct `memberCall` is called on, where the seam's tree binds it with a type: the type key's read of the call.
-		var passedUpStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
-		/// The struct of the fill's own level `memberCall` is called on, where the call is inside a fill handed it as a
-		/// parameter (`FillCallerReads.innerScopeParameters`), typed by the parameter: the node records' read of the call,
-		/// which the tree spells from `memberCall` alone.
-		var fillLevelStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
 	}
 
 	/// The name of every builder the seam's generated initializer takes, inside the initializer, which a call its tree

@@ -445,9 +445,12 @@ struct RootCode {
 
 	// MARK: Statements
 
+	/// The indentation of a root's statements.
+	static let rootStatementIndentation = "        "
+
 	/// The root's statements, each indented as a root's are.
-	func statements() throws -> [GeneratedCode] {
-		guard let root = reads.functions.first else { return [] }
+	func body() throws -> String {
+		guard let root = reads.functions.first else { return "" }
 		let body = module.bodies[root.body]
 		let functionsByRootItem = functionsInOrderDeclared()
 		var lines = [String]()
@@ -457,7 +460,7 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
-		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
+		return GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: Self.rootStatementIndentation)
 	}
 
 	/// The declaration of the function the module calls the root's body by outside every root, each of its lines unindented:
@@ -648,7 +651,7 @@ struct RootCode {
 		} else {
 			let called = reads.function(ofBody: built)
 			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
-			value = Expression.call(function: functionNames[called], arguments: (TypeKeyLayout.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
+			value = Expression.call(function: functionNames[called], arguments: (CallArgument.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
 		}
 		return form.handedToClosureInPlaceOfCall(value, for: builder, ofBody: reads.functions[function].body, forwardsValue: isForwarded)
 	}
@@ -739,7 +742,7 @@ struct RootCode {
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
 			if property.propertyType.isAnyInstantiator {
 				// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
-				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+				let forwarded = CallArgument.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
 				let arguments = forwarded + arguments(of: body.calls[Int(call)], at: place, calling: called, isInsideClosure: true, in: function).map(\.spelled)
 				let call = Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", "))
 				// An erased place's instantiator builds the place's own type around the fill.
@@ -1018,7 +1021,7 @@ struct RootCode {
 			if property.propertyType.isConstant {
 				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			} else if property.propertyType.isAnyInstantiator {
-				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+				let forwarded = CallArgument.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
 				return ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: property.typeDescription.unwrapped.spelledForConstruction, isErased: isErased, handing: functionNames[called], forwardedArguments: (forwarded + arguments).joined(separator: ", "), onOneLine: false)
 			} else {
 				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased)
@@ -1178,7 +1181,7 @@ struct RootCode {
 		guard !isFunctionOfForwarded, case let .built(built, _, _) = body.items[spot].kind, let fields = enumCase.values?.fields, !fields.isEmpty else {
 			return Self.source(readingMember: step, of: level, isFunctionOfForwarded: isFunctionOfForwarded)
 		}
-		let values = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+		let values = CallArgument.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
 		return "\(level).\(enumCase.name)(\(Self.payload(of: enumCase, in: step.scopeEnum, holding: values)))"
 	}
 

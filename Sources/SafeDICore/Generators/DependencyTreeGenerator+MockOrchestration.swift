@@ -108,9 +108,6 @@ extension DependencyTreeGenerator {
 		// The `@Sendable` captures of a wrapper that is not `Sendable` each mock root's world holds, folded where the root is
 		// made, whatever its code is laid out from, in the order the roots are made.
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
-		// What each declaration the mock roots' worlds reach shows of the questions their scopes ask their worlds, folded
-		// once for the module (`TypeFactsWorldAnswersFold`).
-		var worldAnswersFold = TypeFactsWorldAnswersFold()
 		// The public mocks the module's own files declare, whose plans its module info carries.
 		var ownPublicMockTypes = Set<TypeDescription>()
 		// The plan of each of the module's own public mocks left unbuilt, read from its world, which its module stores
@@ -187,7 +184,6 @@ extension DependencyTreeGenerator {
 		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
 		// The answers for the loops the module's public mocks hold, each made once (`LoopReentryPlan`).
-		var loopReentries = LoopReentryAnswers()
 		// The ways the errors of the module's mock roots name, each found once.
 		var closedWays = mockScopes.placeWays.map(DependencyTreeGeneratorError.FillFinding.ClosedWays.init)
 		// Where the bodies of the module's types build its mocks, its roots are named from facts worked out once for all of
@@ -199,7 +195,6 @@ extension DependencyTreeGenerator {
 			publicMockContext: publicMockContext,
 			foreignPublicMockPlans: &foreignPublicMockPlans,
 			recordFacts: &moduleRecordFacts,
-			worldAnswersFold: &worldAnswersFold,
 		)
 		do {
 			unbuiltMockRoots = rootsFromFacts.roots.roots
@@ -321,9 +316,7 @@ extension DependencyTreeGenerator {
 			publicMockContext: publicMockContext,
 			foreignPublicMocks: foreignPublicMocks,
 			foreignPublicMockTypesCalled: Set(foreignPublicMocks.keys.filter { typeDescriptionToScopeMap[$0]?.publicMockCall != nil }),
-			publicMockCallParts: MockWorldsCallParts(),
 			moduleRecordFacts: frozenModuleRecordFacts,
-			loopReentries: loopReentries,
 			typeBodies: typeBodies,
 		)
 		let unbuiltLowerings = try await BoundedConcurrency.map(unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { root, _ in
@@ -790,14 +783,6 @@ extension DependencyTreeGenerator {
 			placeWays: declarationsOnOtherWays?.ways,
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
-	}
-
-	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`, counting each question the root's
-	/// scopes leave to its world (`GenerationWork.Step.askingMockRootWorld`).
-	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil, leavesSendableCaptureToTree: Bool = false, comparesWithFold: Bool = true, filledCalls: FilledCallsJudging? = nil) -> MockRootWorldAnswers? {
-		let checks = promoted.scopeTreeChecks
-		GenerationWork.record((checks.asksWorldForSendableCaptures && !leavesSendableCaptureToTree ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0) + (checks.asksWorldForFillFindings && filledCalls != nil ? 1 : 0), by: .askingMockRootWorld)
-		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold, worldBuiltWhole: worldBuiltWhole, leavesSendableCaptureToTree: leavesSendableCaptureToTree, comparesWithFold: comparesWithFold, filledCalls: filledCalls)
 	}
 
 	/// The facts the fold of received properties reads of `typeDescriptionToScopeMap`'s scopes, folded once for every mock
@@ -1725,7 +1710,6 @@ extension DependencyTreeGenerator {
 		guard !typesNoDeclarationCanFulfill.isEmpty else { return }
 		throw noInstantiableFoundErrors(of: typesNoDeclarationCanFulfill)
 	}
-
 }
 
 /// The order a run promotes, names and lays out its mock roots in: type order, or the reverse where a test sets

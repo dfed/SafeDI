@@ -804,12 +804,12 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierStatements`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
+	/// `narrowestTierBody`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
 	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
-		narrowestTierStatements: [GeneratedCode],
+		narrowestTierBody: String,
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 	) throws -> String {
@@ -861,8 +861,8 @@ actor ScopeGenerator: Sendable {
 					unavailableProperties: unavailableProperties,
 				)
 				var bodyLines = memoLines
-				if !narrowestTierStatements.isEmpty {
-					bodyLines.append(GeneratedCode.lines(narrowestTierStatements).spelled())
+				if !narrowestTierBody.isEmpty {
+					bodyLines.append(narrowestTierBody)
 				}
 				bodyLines.append("\(bodyIndent)self.init(\(argumentList))")
 				body = bodyLines.joined(separator: "\n")

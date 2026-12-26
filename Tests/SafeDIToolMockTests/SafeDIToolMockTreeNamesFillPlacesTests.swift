@@ -43,7 +43,7 @@ struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 
 	// MARK: Answered
 
-	@Test(.mocksByTheWalk)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRootFromNodeRecordsAs245WritesIt_whenFillInstantiatesTypeNothingFulfillsInsideSendableFunction() async throws {
 		// `AppWidget` builds a `Panel` inside a `SendableInstantiator`'s builder function, and `Panel` instantiates the

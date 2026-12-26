@@ -267,6 +267,36 @@ struct TypeFactsOutcomes: Sendable {
 			rootSources = variants.rootSources
 		}
 
+		init(
+			readOffsets: [Int32],
+			cellRules: [CellRule],
+			families: [VariantFamily],
+			callOffsets: [Int32],
+			callees: [Int32],
+			callEdges: [Int32],
+			buildsInCallersBody: [Bool],
+			sourceOffsets: [Int32],
+			sources: [AnswerSource],
+			sourceIsBeingBuilt: [Bool],
+			rootSources: [AnswerSource],
+		) {
+			rootVariants = [0]
+			self.readOffsets = readOffsets
+			self.cellRules = cellRules
+			self.families = families
+			self.callOffsets = callOffsets
+			self.callees = callees
+			self.callEdges = callEdges
+			self.buildsInCallersBody = buildsInCallersBody
+			self.sourceOffsets = sourceOffsets
+			self.sources = sources
+			self.sourceIsBeingBuilt = sourceIsBeingBuilt
+			sourcePins = []
+			cellReadsOnlyIfAvailable = []
+			variantIsFill = []
+			self.rootSources = rootSources
+		}
+
 		/// How a read’s outcome is decided.
 		enum CellRule: UInt8, Sendable {
 			/// The read carries a value, which a function captures when every call passes one statement of the root’s body.
@@ -372,6 +402,12 @@ struct TypeFactsOutcomes: Sendable {
 	/// The form of each read of `variant`’s outcome, in its read order (`TypeFactsWorld.outcomes(of:)`).
 	func forms(of variant: Int32) -> ArraySlice<TypeFactsOutcome> {
 		forms[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
+	}
+
+	/// The declaration each read of `variant` reads, in its read order: the statement a `captured` or
+	/// `readBeforeSendableFunction` outcome reads, -1 for any other.
+	func declarations(of variant: Int32) -> ArraySlice<Int32> {
+		declarations[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
 	}
 
 	/// The edge each read of `variant` is bound before, in its read order (`TypeFactsWorld.boundBefore(of:)`).
@@ -533,30 +569,6 @@ struct TypeFactsOutcomes: Sendable {
 		private var changedCells = [Int32]()
 	}
 
-	/// The fold of a graph with no root, the mock worlds' shared graph, over rounds of seeds: each round folds only the
-	/// variants no round before reached and the outcomes the round's seeds offer, and joins what changes into the cells
-	/// it feeds, old ones included. A join is commutative and each cell climbs its lattice at most twice, so the cells after
-	/// every round equal one fold over every round's variants and seeds, and the rounds together cost what that one fold
-	/// costs: linear in the variants, their calls' sources and the seeds' reads, however the seeds are split into rounds.
-	///
-	/// It holds every cell, each passed-through source's dependent and each read's outcome columns for as long as its
-	/// owner keeps it: the shared graph's rounds, which drop it with their other state once the last round is added.
-	struct Rounds: Sendable {
-		init() {}
-
-		private var cells = Cells(loggingChanges: ())
-		private var readOffsets: [Int32] = [0]
-		/// Each variant's first edge among every declaration's edges (`OrderedGraph.edgeOffset(of:)`).
-		private var edgeOffsets = [Int]()
-		private var forms = [TypeFactsOutcome]()
-		private var declarations = [Int32]()
-		private var boundBefore = [Int32]()
-		/// Each caller cell's passed-through dependents, as a list through `nextDependent` from `firstDependent`, -1 at its end.
-		private var firstDependent = [Int32]()
-		private var dependentCells = [Int32]()
-		private var dependentEdges = [Int32]()
-		private var nextDependent = [Int32]()
-	}
 }
 
 /// What one call hands its callee's read (`TypeFactsWorld.callAnswer(ofCall:of:at:)`): the per-call fact a variant's

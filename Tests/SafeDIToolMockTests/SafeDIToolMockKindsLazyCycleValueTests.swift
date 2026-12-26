@@ -50,7 +50,22 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		// `Alpha` sorts first, so the depth-first walk starts there and leaves out `Bravo` → `Alpha`: the edge out of
 		// the type that builds `Badge`.
 		let fixture = Self.twoTypeCycle(entry: "Alpha", badgeHolder: "Bravo")
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: Self.twoTypeCycleProbes(entry: "Alpha", badgeHolder: "Bravo"), filesToDelete: &filesToDelete)
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "default"
+			probe Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "default"
+			probe Bravo.mock(safeDIOverrides: .init(badge: .init(title: "holder"))).nextBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "default"
+			probe Alpha.mock(safeDIOverrides: .init(nextBuilder: .init(badge: .init(title: "entry")))).nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "entry"
+
+			"""),
+			ofMocksIn: fixture,
+			probes: Self.twoTypeCycleProbes(entry: "Alpha", badgeHolder: "Bravo"),
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -59,16 +74,22 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		// `Alpha` builds `Badge` and sorts first, so the depth-first walk leaves out `Bravo` → `Alpha`: the edge into
 		// the type that builds `Badge`.
 		let fixture = Self.twoTypeCycle(entry: "Bravo", badgeHolder: "Alpha")
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: Self.twoTypeCycleProbes(entry: "Bravo", badgeHolder: "Alpha"), filesToDelete: &filesToDelete)
-	}
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "default"
+			probe Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "default"
+			probe Alpha.mock(safeDIOverrides: .init(badge: .init(title: "holder"))).nextBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "default"
+			probe Bravo.mock(safeDIOverrides: .init(nextBuilder: .init(badge: .init(title: "entry")))).nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title
+			String "entry"
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValues_whenThreeTypeCycleIsNamedInEveryOrder() async throws {
-		for names in Self.permutations(of: ["Alpha", "Bravo", "Charlie"]) {
-			let fixture = Self.threeTypeCycle(names: names)
-			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: Self.threeTypeCycleProbes(names: names), filesToDelete: &filesToDelete)
-		}
+			"""),
+			ofMocksIn: fixture,
+			probes: Self.twoTypeCycleProbes(entry: "Bravo", badgeHolder: "Alpha"),
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -87,12 +108,27 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 			"T0.swift": seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>", "@Instantiated let t3Builder: Instantiator<T3>"]),
 			"T1.swift": seamFixtureType(named: "T1", isFinalClass: true, declarations: []),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe { let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_T1: { t1 })).t1Builder === t1 }()
+			Bool true
+			probe { let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()
+			Bool true
+			probe { let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate() === t1 }()
+			Bool false
+			probe { let t1 = T1(); return Root.mock(safeDIOverrides: .init(t1Builder: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()
+			Bool true
+
+			"""),
+			ofMocksIn: fixture,
+			probes: [
 			DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_T1: { t1 })).t1Builder === t1 }()"),
 			DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
 			DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
 			DifferentialValueProbe("{ let t1 = T1(); return Root.mock(safeDIOverrides: .init(t1Builder: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -110,14 +146,33 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 			"V.swift": seamFixtureType(named: "V", isFinalClass: true, declarations: ["@Received let l: L"]),
 			"L.swift": seamFixtureType(named: "L", isFinalClass: true, declarations: []),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe { let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().vBuilder.instantiate().l === l }()
+			Bool true
+			probe { let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().vBuilder.instantiate() === v }()
+			Bool true
+			probe { let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()
+			Bool true
+			probe { let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()
+			Bool true
+			probe { let p = Root.mock().wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate(); return p.uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === p.l }()
+			Bool true
+			probe { let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === l }()
+			Bool true
+
+			"""),
+			ofMocksIn: fixture,
+			probes: [
 			DifferentialValueProbe("{ let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().vBuilder.instantiate().l === l }()"),
 			DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().vBuilder.instantiate() === v }()"),
 			DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()"),
 			DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()"),
 			DifferentialValueProbe("{ let p = Root.mock().wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate(); return p.uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === p.l }()"),
 			DifferentialValueProbe("{ let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === l }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -136,30 +191,29 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 			}
 			""",
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe { let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().mark === mark }()
+			Bool true
+			probe { let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().mark === mark }()
+			Bool true
+			probe { let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().screenBuilder.instantiate().mark === mark }()
+			Bool true
+
+			"""),
+			ofMocksIn: fixture,
+			probes: [
 			DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().mark === mark }()"),
 			DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().mark === mark }()"),
 			DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().screenBuilder.instantiate().mark === mark }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// Every order of `elements`, in a fixed order.
-	private static func permutations(of elements: [String]) -> [[String]] {
-		guard elements.count > 1 else { return [elements] }
-		var result = [[String]]()
-		for (index, element) in elements.enumerated() {
-			var rest = elements
-			rest.remove(at: index)
-			for tail in permutations(of: rest) {
-				result.append([element] + tail)
-			}
-		}
-		return result
-	}
 
 	private static let badge = """
 	@Instantiable
@@ -233,24 +287,4 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		]
 	}
 
-	/// `Root` → `names[0]` → `names[1]` → `names[2]` → `names[0]` through `Instantiator`s, with `names[1]` building
-	/// `Badge`. The roles never move: only which name each role has.
-	private static func threeTypeCycle(names: [String]) -> [String: String] {
-		[
-			"Badge.swift": badge,
-			"Root.swift": root(entry: names[0]),
-			"\(names[0]).swift": link(names[0], next: names[1], buildsBadge: false),
-			"\(names[1]).swift": link(names[1], next: names[2], buildsBadge: true),
-			"\(names[2]).swift": link(names[2], next: names[0], buildsBadge: false),
-		]
-	}
-
-	private static func threeTypeCycleProbes(names: [String]) -> [DifferentialValueProbe] {
-		[
-			DifferentialValueProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().badge.title"),
-			DifferentialValueProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title"),
-			DifferentialValueProbe("\(names[1]).mock(safeDIOverrides: .init(badge: .init(title: \"holder\"))).nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title"),
-			DifferentialValueProbe("\(names[0]).mock(safeDIOverrides: .init(nextBuilder: .init(badge: .init(title: \"entry\")))).nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title"),
-		]
-	}
 }

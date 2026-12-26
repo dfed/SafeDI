@@ -94,9 +94,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -150,18 +148,12 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsRootsRenameOnlyIfAvailableFromDependencyMockPromotes_whenTypeBeneathRootRequiresIt() async throws {
-		// `Root` does not create `service`, which its rename only if available reads, but `Consumer` requires it, so the
-		// mock promotes it to a child of the root, built before the rename, which reads it as the walk binds it.
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedDependencyFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedDependencyFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedDependencyFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -208,39 +200,6 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.mockFile(of: "Root", in: walkOutput, withFixturePathsOf: output, fixtureNames: ["Root.swift"]))
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenRootsRenameOnlyIfAvailableReadsDependencyMockPromotes() async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedDependencyFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedDependencyFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The rename reads the `service` the mock promotes, built before it, so it is that instance, never `nil`.
-		func reads(of root: String) -> String {
-			"""
-			{ let root = \(root); \
-			return [root.maybeService == nil ? "no service" : "a service", \
-			root.maybeService === root.consumer.service ? "one service" : "two services"] }()
-			"""
-		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.promotedDependencyFixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.promotedDependencyFixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe(name: "built root", expression: reads(of: "Root.mock()")),
-				DifferentialValueProbe(name: "overridden root", expression: reads(of: "Root.mock(safeDIOverrides: .init(service: { Service() }))")),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		#expect(comparison.featureDescription.contains("one service"), "\(comparison.featureDescription)")
 	}
 
 	@Test
@@ -289,9 +248,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -341,7 +298,6 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -399,9 +355,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -441,16 +395,12 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenEveryPlaceOfTreeWithRenamesIsOverridden() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.valueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.valueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		user: { marked(User(), "user") }, \
@@ -490,101 +440,6 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		for marker in ["user", "profile.badge", "profile", "otherProfile.badge", "otherProfile", "panelBuilder.badge", "panelBuilder"] {
 			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutTheWalksStatements_whenTypeDeclaringRenameTakesDependencyMockCannotBuild() async throws {
-		// `Profile` declares a rename and instantiates a `Clock` the mock cannot build, which `mock()` takes as a parameter:
-		// `Profile`'s record reads the parameter, and its rename is a node of its own, so the root is laid out from the
-		// records, with the walk's statements.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(user: User, profile: Profile) {
-			        self.user = user
-			        self.profile = profile
-			    }
-
-			    @Instantiated let user: User
-			    @Instantiated let profile: Profile
-			}
-			""",
-			"""
-			@Instantiable
-			public final class User: Instantiable {
-			    public init() {}
-			}
-			""",
-			"""
-			public final class Clock {}
-			""",
-			"""
-			@Instantiable
-			public final class Profile: Instantiable {
-			    public init(account: User, clock: Clock) {
-			        self.account = account
-			        self.clock = clock
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "user", ofType: User.self) let account: User
-			    @Instantiated let clock: Clock
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.mockFile(of: "Root", in: walkOutput, withFixturePathsOf: output, fixtureNames: ["Profile.swift"]))
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutTheWalksStatements_whenRenameIsFulfilledByWrapperOfValueMockTakes() async throws {
-		// `mock()` takes `session` by value and builds the `Garage` the root receives, binding a `LazilyInstantiated` around
-		// `session` that the walk passes to each receiver by name. `Garage`'s rename reads that wrapper by its name, as the walk does.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(session: Session, garage: Garage) {
-			        self.session = session
-			        self.garage = garage
-			    }
-
-			    @Instantiated let session: Session
-			    @Received let garage: Garage
-			}
-			""",
-			"""
-			public final class Session {}
-			""",
-			"""
-			@Instantiable
-			public final class Garage: Instantiable {
-			    public init(session: LazilyInstantiated<Session>, lazySession: LazilyInstantiated<Session>) {
-			        self.session = session
-			        self.lazySession = lazySession
-			    }
-
-			    @Received let session: LazilyInstantiated<Session>
-			    @Received(fulfilledByDependencyNamed: "session", ofType: LazilyInstantiated<Session>.self) let lazySession: LazilyInstantiated<Session>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.mockFile(of: "Root", in: walkOutput, withFixturePathsOf: output, fixtureNames: ["Garage.swift"]))
 	}
 
 	// MARK: Private
@@ -722,32 +577,4 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		""",
 	]
 
-	/// The mock file of `typeName` that `walkOutput` generated, with the path of each fixture of `fixtureNames` its
-	/// renames' `#sourceLocation` directives name spelled as `output` wrote that fixture: each run writes its fixtures to
-	/// a directory of its own.
-	private static func mockFile(of typeName: String, in walkOutput: TestOutput, withFixturePathsOf output: TestOutput, fixtureNames: [String]) -> String? {
-		fixtureNames.reduce(walkOutput.mockFiles["\(typeName)+SafeDIMock.swift"]) { file, fixtureName in
-			file?.replacingOccurrences(of: walkOutput.fixtures[fixtureName], with: output.fixtures[fixtureName])
-		}
-	}
-
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// root of the run.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
 }

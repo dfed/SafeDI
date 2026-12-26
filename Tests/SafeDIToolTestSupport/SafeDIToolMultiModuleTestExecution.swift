@@ -394,35 +394,31 @@ func executeSafeDIToolMultiModuleTest(
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
-	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
-	// module rejects the graph, the graph generates nothing (`NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns`).
-	try await NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns {
-		try await executeSafeDIToolMultiModuleTestHoldingReports(
-			modules: modules,
-			integration: integration,
-			compileVerification: compileVerification,
-			writesTargetGraph: writesTargetGraph,
-			scansDuringGenerate: scansDuringGenerate,
-			moduleInfoOverrides: moduleInfoOverrides,
-			discardsStoredSeamSignatures: discardsStoredSeamSignatures,
-			writesDOTTrees: writesDOTTrees,
-			modulesBeneath: modulesBeneath,
-			viewsReferToModules: viewsReferToModules,
-			writesModuleTypes: writesModuleTypes,
-			writesModuleProjections: writesModuleProjections,
-			checksEveryWorldReport: checksEveryWorldReport,
-			fixtureDirectoryName: fixtureDirectoryName,
-			filesToDelete: &filesToDelete,
-			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
-			recordDirectory: recordDirectory,
-			sourceLocation: sourceLocation,
-		)
-	}
+	try await executeSafeDIToolMultiModuleTestRun(
+		modules: modules,
+		integration: integration,
+		compileVerification: compileVerification,
+		writesTargetGraph: writesTargetGraph,
+		scansDuringGenerate: scansDuringGenerate,
+		moduleInfoOverrides: moduleInfoOverrides,
+		discardsStoredSeamSignatures: discardsStoredSeamSignatures,
+		writesDOTTrees: writesDOTTrees,
+		modulesBeneath: modulesBeneath,
+		viewsReferToModules: viewsReferToModules,
+		writesModuleTypes: writesModuleTypes,
+		writesModuleProjections: writesModuleProjections,
+		checksEveryWorldReport: checksEveryWorldReport,
+		fixtureDirectoryName: fixtureDirectoryName,
+		filesToDelete: &filesToDelete,
+		generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
+		recordDirectory: recordDirectory,
+		sourceLocation: sourceLocation,
+	)
 }
 
 /// See `executeSafeDIToolMultiModuleTest`, which runs this with the node records reports of each module's `generate` held.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-private func executeSafeDIToolMultiModuleTestHoldingReports(
+private func executeSafeDIToolMultiModuleTestRun(
 	modules: [ModuleFixture],
 	integration: MultiModuleIntegration,
 	compileVerification: MultiModuleCompileVerification,
@@ -490,8 +486,6 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	// respelled, so only runs over module info files have the twin.
 	let comparesUnobservedRun = integration == .moduleInfo && moduleInfoOverrides.isEmpty
 	var outputs = [String: ModuleTestOutput]()
-	// The homes each module's mocks call, recorded with its outputs (`ExpectationRecording.homeClaims(of:among:)`).
-	var homeClaimsByModuleName = [String: [String: MockHomeClaims]]()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
 	for module in writtenModules {
@@ -690,15 +684,8 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let tool = try Generate.parse(generateArguments)
 			// Call `generate()` rather than `run()`: `run()` prints located errors in compiler format and
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
-			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, checksEveryWorldReport: checksEveryWorldReport, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-				homeClaimsContinuation.finish()
-				for await claimsByType in homeClaimsStream {
-					for (type, claims) in claimsByType {
-						homeClaimsByModuleName[moduleName, default: [:]][type.asSource] = claims
-					}
-				}
+				generateOutput = try await generateUnderTestObservers(tool: tool, checksEveryWorldReport: checksEveryWorldReport)
 			} catch {
 				// A run that read a stored seam signature and failed reports what a run computing every signature reports.
 				if !discardsStoredSeamSignatures {
@@ -784,7 +771,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let moduleName = module.fixture.name
 			let output = outputs[moduleName]
 			for (fileName, content) in (output?.generatedFiles ?? [:]).sorted(by: { $0.key < $1.key }) {
-				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content, homeClaims: ExpectationRecording.homeClaims(of: content, among: homeClaimsByModuleName[moduleName] ?? [:])))
+				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: fileName, content: content))
 			}
 			if let dotTree = output?.dotTree {
 				recordedOutputs.append(ExpectationRecording.Output(integration: "\(integration)", module: moduleName, outputName: ExpectationRecording.dotTreeOutputName, content: dotTree))
@@ -996,51 +983,9 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// Whether node records lay a root out, whether they record filled calls, and whether mocks write homes, is no
-		// observer but the mode the observed run generated in, a test's or the sweep's switch's
-		// (`NodeRecordsChecks.laysOutMockRoots`, `NodeRecordsChecks.recordsFilledCalls`,
-		// `NodeRecordsChecks.writesHomes`), so the unobserved run takes it again.
-		let laysOutRoots = NodeRecordsChecks.laysOutRoots
-		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
-		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
-		let writesHomes = NodeRecordsChecks.writesHomes
-		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
-		let writesMocksFromTypeBodies = RehearsalSwitches.writesMocksFromTypeBodies
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
-				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
-				var observers = [ObserverOfGenerate]()
-				observers.append { generate in
-					try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await generate()
-				}
-				observers.append { generate in
-					try await RehearsalSwitches.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await RehearsalSwitches.$writesMocksFromTypeBodies.withValue(writesMocksFromTypeBodies) {
-						try await generate()
-					}
-				}
-				let output = try await generate(under: observers[...]) {
-					try await Generate.parse(unobservedArguments).generate()
-				}
+				let output = try await Generate.parse(unobservedArguments).generate()
 				return .success(output)
 			} catch {
 				return .failure(error)

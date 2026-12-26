@@ -24,70 +24,7 @@ import Foundation
 /// `lanes/node-records-fills/step3-interface.md`), made from the world alone: each fill's function, the call's dispatchers,
 /// what the call passes each builder it fills, what the root dispatcher hands of the caller's scope, and the call's names.
 /// Each fill is laid out once per case, whatever the paths that reach it. The engine spells the call in place from these.
-struct FilledCallRecords: Sendable {
-	/// One fill of the call: its facts, its function's record, and the names the call gives it. A class, so that a copy of
-	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
-	/// facts' many fields.
-	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?) {
-			self.facts = facts
-			self.signature = signature
-			self.functionName = functionName
-			self.scopeParameterName = scopeParameterName
-			self.callerDeclarations = callerDeclarations
-			self.callerDeclarationNamesApart = callerDeclarationNamesApart
-			self.variant = variant
-		}
-
-		let facts: FillFacts
-		let signature: FillSignature
-		let functionName: String
-		let scopeParameterName: String
-		/// The declaration visible where the call declares the fill of each label its tree reads from above it, as declared
-		/// there, which the fill's function captures where it takes no parameter of the label.
-		let callerDeclarations: [Property]
-		/// The name a mock root binds each of `callerDeclarations` under apart from its label, by label
-		/// (`FillCallerSources.rootBindingNamesApart(facts:call:variant:)`): the fill's function binds the label to it before
-		/// its tree, where it captures the declaration.
-		let callerDeclarationNamesApart: [String: String]
-		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
-		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
-		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
-		let variant: VariantID?
-	}
-
-	/// The call's node.
-	let call: DeclarationID
-	/// The call's fills that generate code, one per case, in the order of the call's fill arguments.
-	let fills: [Fill]
-	/// The call's dispatchers, in the order it declares them, each `@Sendable` as the call decides.
-	let dispatchers: [DispatcherRecord]
-	/// Each dispatcher's function, by key.
-	let dispatcherNames: [String: String]
-	/// The function of the fill of each place the call fills itself, by the place's key (`ScopeGenerator.fillKey(of:)`): a
-	/// place of a case nested by type is filled by its case's fill. A call inside one of the call's fills names these.
-	let fillNameByKey: [String: String]
-	let decisions: FillEmissionDecisions
-	let fields: FilledCallFields
-	/// What the call passes each builder it fills, in the order of the called seam's builders.
-	let closureArguments: [ClosureArgumentEntry]
-	let builtClosures: [BuiltClosure]
-	/// What the call hands each built closure's root dispatcher, by the closure's index in `builtClosures`: the binding of
-	/// each struct it carries, in the order of the closure's `carriedStructs` (`BuiltClosure.spelled(dispatcherName:structNames:)`).
-	let carriedStructNames: [[String]]
-
-	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
-	let spelledClosureArguments: [String]
-	/// The dispatcher each of `builtClosures` calls, in its order, as `spelledClosureArguments` names it.
-	let closureDispatcherNames: [String]
-	/// The fills the root may declare once whose tree holds a seam call re-entering this call's levels or an enclosing
-	/// call's (`holdsReenteringCall(beneath:in:)`), which names this call's dispatchers.
-	let fillKeysHoldingReenteringCalls: Set<String>
-	/// The function of an enclosing call's fill of the same node that each fill of the call its call places no tree of calls
-	/// instead, by the fill's key: the fill builds its value as that function does, since the node reads nothing from above
-	/// but its own label (`filledSeamCallRecord`).
-	var enclosingFillFunctionByFillKey = [String: String]()
-
+enum FilledCallRecords {
 	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call.
 	static func holdsSeamCall(beneath fillNode: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var pending = Array(world.edges(from: fillNode))
@@ -126,7 +63,6 @@ struct FilledCallRecords: Sendable {
 		}
 		return false
 	}
-
 }
 
 /// What the filled calls enclosing a call declare, which the call names rather than declares again, as the tree hands a call

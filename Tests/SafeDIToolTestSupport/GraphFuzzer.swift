@@ -17407,10 +17407,6 @@ struct GraphFuzzerFailure: Equatable {
 		/// A base corpus graph's generated `mock()` – a root's, or a mocked type's beside its mirror – builds other values
 		/// than the production build of the same tree (`GraphFuzzerValueOraclePlan`).
 		case mockBuildsOtherValuesThanProduction = "a generated mock builds other values than the production build of the same tree"
-		/// A base corpus graph's mock laid out from node records builds other values than the tree's mock of the same
-		/// value-oracle fixture, or initializes its instances in another order (`GraphFuzzerValueOracleRun.mockOrderGraph`).
-		/// The tree's mocks are 2.4.4's, so a mock the records lay out keeps 2.4.4's creation order wherever it is on.
-		case recordsMockBuildsOtherwiseThanTreeMock = "a mock laid out from node records builds otherwise than the tree's mock"
 		/// The tool rejects the value-oracle fixture of a base corpus graph it accepts: a mirror the model got wrong, a mock
 		/// accepting a tree production rejects, or a root's mock rejected where the root is accepted.
 		case valueOracleFixtureRejected = "the tool rejects the value-oracle fixture of a graph it accepts"
@@ -17480,7 +17476,6 @@ struct GraphFuzzerFailure: Equatable {
 		/// The tool rejects the remedy of places of one builder that forward other values, whose places forward the same
 		/// values (`GraphFuzzerToolRuns.forwardingRemedyFailure`). No known issue lists it.
 		case remedyOfPlacesForwardingOtherValuesRejected = "the remedy of places of one builder that forward other values is rejected"
-		case rootFunctionTextDiffersForOneKey = "two root functions of one root with one key have different text"
 		/// A second path to a type that holds a place adds or changes a level, or, where the generator nests by type, an
 		/// enum, a case, a struct or a field, besides its own property's case (`GraphFuzzerToolRuns.secondPathFailure`).
 		case secondPathChangesScope = "a second path to a type that holds a place changes the scope beyond its own case"
@@ -18338,7 +18333,6 @@ struct GraphFuzzerToolRuns {
 		lineShiftRuns: (run: GraphFuzzerToolRun, shiftedRun: GraphFuzzerToolRun)? = nil,
 		valueOracle: GraphFuzzerValueOracleRun? = nil,
 		withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)? = nil,
-		rootFunctionKeyDisagreements: [String] = [],
 		withoutSecondPath: GraphFuzzerSecondPathRun? = nil,
 		remedyRuns: [GraphFuzzerRemedyRun] = [],
 		builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun] = [],
@@ -18357,7 +18351,6 @@ struct GraphFuzzerToolRuns {
 		self.builderSurfaceRuns = builderSurfaceRuns
 		self.drawnHolePlaces = drawnHolePlaces
 		self.withoutSecondHolePlaceOutcome = withoutSecondHolePlaceOutcome
-		self.rootFunctionKeyDisagreements = rootFunctionKeyDisagreements
 		self.withoutSecondPath = withoutSecondPath
 		self.remedyRuns = remedyRuns
 		self.fixture = fixture
@@ -18397,8 +18390,6 @@ struct GraphFuzzerToolRuns {
 	let readTwinPluginOutcome: GraphFuzzerToolOutcome?
 	let valueOracle: GraphFuzzerValueOracleRun?
 	let withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)?
-	/// Each key a root reaches root functions of with two texts (`collectingRootFunctionKeyDisagreements(during:)`).
-	let rootFunctionKeyDisagreements: [String]
 	let withoutSecondPath: GraphFuzzerSecondPathRun?
 	let remedyRuns: [GraphFuzzerRemedyRun]
 	let builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun]
@@ -18438,17 +18429,6 @@ struct GraphFuzzerToolRuns {
 		)
 	}
 
-	/// The failure of a graph one of whose roots reaches two root functions with one key and different text, or `nil`: a
-	/// root declares a root function once per name, from the first call that reaches it (`RootFunctionHoisting`), so its
-	/// key must name everything its text is a function of. Nothing in the generator compares the text.
-	var rootFunctionKeyFailure: GraphFuzzerFailure? {
-		guard !rootFunctionKeyDisagreements.isEmpty else { return nil }
-		return GraphFuzzerFailure(
-			seed: fixture.seed,
-			kind: .rootFunctionTextDiffersForOneKey,
-			details: "\(rootFunctionKeyDisagreements.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)",
-		)
-	}
 
 	/// The failure of a rejected base corpus graph a remedy one of whose errors states leaves an error at the declaration
 	/// the error is at, or `nil`: following an error's advice must fix that error and add none there. Another error
@@ -19184,7 +19164,7 @@ enum GraphFuzzerOracle {
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])
-			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.rootFunctionKeyFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
+			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
 			// Whether a closure a level function returns keeps a level's values, read from the generated text, so it judges
 			// with compiles and without.
 			let levelFunctionCaptures: GraphFuzzerLevelFunctionCaptures? = if case let .accepted(generatedFiles, _) = runs.firstOutcome {
@@ -19339,13 +19319,7 @@ enum GraphFuzzerOracle {
 				creationOrderScope: holeFills(of: runs.fixture, holderTypeNames: nil).map { DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, holeFills: $0) },
 			))
 		}
-		// A base corpus graph whose mocks laid out from node records differ from the tree's.
-		let mockOrderGraphs = toolRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
-			guard runs.valueOracleFixtureFailure == nil, let graph = runs.valueOracle?.mockOrderGraph else { return nil }
-			return (runs, graph)
-		}
-		guard let allComparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs + mockOrderGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }
-		let comparisons = Array(allComparisons.dropLast(mockOrderGraphs.count))
+		guard let comparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }
 		// A renamed graph's code that differs from the graph's only in the order of its label-sorted lists and blocks is that
 		// order only if it means the same: with its renaming undone, it must compile with the graph and build the values the
 		// graph's own code builds, against the same inline build. A seed's renamed graphs declare its types again, so each
@@ -19390,25 +19364,6 @@ enum GraphFuzzerOracle {
 				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
 					seed: runs.fixture.seed,
 					kind: .valueOracleFixtureDoesNotCompile,
-					details: "\(error)\n\(builds)",
-				))
-			}
-		}
-		for ((runs, _), comparison) in zip(mockOrderGraphs, allComparisons.suffix(mockOrderGraphs.count)) {
-			let builds = "What the tool generated with mocks laid out from node records:\n\(runs.valueOracle?.outcome?.description ?? "")\nWith every mock built by the tree:\n\(runs.valueOracle?.treeOutcome?.description ?? "")"
-			switch comparison.result {
-			case let .success(valueComparison):
-				guard !valueComparison.differences.isEmpty else { continue }
-				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
-					seed: runs.fixture.seed,
-					kind: .recordsMockBuildsOtherwiseThanTreeMock,
-					details: "\(valueComparison.differences.map(\.description).joined(separator: "\n"))\n\(valueComparison.report)\(builds)",
-					valueDifferences: valueComparison.differences.map(\.description),
-				))
-			case let .failure(error):
-				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
-					seed: runs.fixture.seed,
-					kind: .recordsMockBuildsOtherwiseThanTreeMock,
 					details: "\(error)\n\(builds)",
 				))
 			}
@@ -20081,20 +20036,14 @@ enum GraphFuzzerOracle {
 		// The validation walk skips a subtree whose walk along an equal context completed and found nothing. A graph whose
 		// first run skipped one is run again with no skip, which must give the same outcome (`cleanSubtreeSkipFailure`).
 		let (skippedSubtrees, skippedSubtreesContinuation) = AsyncStream.makeStream(of: Void.self)
-		// Every root's root functions with one key must have one text (`rootFunctionKeyFailure`).
-		// A base corpus graph the tool accepts is run again as its value-oracle fixture (below), whose R6 check reads the
-		// homes of both runs' mocks put back inline, from the claims each run records (`GraphFuzzerRestoredHomes`).
 		let runsValueOracle = compileVerificationIsEnabled && GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty && fixture.modules == nil
-		let (firstRunAndClaims, rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
-			try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
-				if case .skippedCleanSubtree = observation {
-					skippedSubtreesContinuation.yield()
-				}
-			}) {
-				try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
+		let firstRun = try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
+			if case .skippedCleanSubtree = observation {
+				skippedSubtreesContinuation.yield()
 			}
-		})
-		let (firstRun, drawnHomeClaims) = firstRunAndClaims
+		}) {
+			try await toolRun(of: fixture)
+		}
 		let firstOutcome = firstRun.outcome
 		skippedSubtreesContinuation.finish()
 		var skippedSubtreeCount = 0
@@ -20154,18 +20103,10 @@ enum GraphFuzzerOracle {
 		var valueOracle: GraphFuzzerValueOracleRun?
 		if runsValueOracle, case let .accepted(generatedFiles, _) = firstOutcome {
 			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles)
-			let (valueOracleOutcome, valueOracleHomeClaims) = plan.modelFailures.isEmpty
-				? try await collectingHomeClaims(if: true) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
-				: (nil, [:])
-			// Where mock roots are laid out from node records, the fixture is generated again with every mock built by the
-			// tree, whose mocks are 2.4.4's, which the records' mocks must match in values and creation order. That run's
-			// mock roots are none of the run observed, so it reports to no observer.
-			let treeOutcome = valueOracleOutcome != nil && NodeRecordsChecks.laysOutMockRoots
-				? try await NodeRecordsObservation.$observer.withValue(nil) {
-					try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
-				}
+			let valueOracleOutcome = plan.modelFailures.isEmpty
+				? try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false))
 				: nil
-			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, drawnHomeClaims: drawnHomeClaims, valueOracleHomeClaims: valueOracleHomeClaims, treeOutcome: treeOutcome)
+			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome)
 		}
 		// A graph with a hole drawn with a second place of it is run again without that place, which must leave every builder
 		// label and case name the tool generates as it is (`holeNameStabilityFailure`). Regenerated from the seed, so only a
@@ -20257,7 +20198,6 @@ enum GraphFuzzerOracle {
 			lineShiftRuns: lineShiftedRun.map { (run: firstRun, shiftedRun: $0) },
 			valueOracle: valueOracle,
 			withoutSecondHolePlaceOutcome: withoutSecondHolePlaceOutcome,
-			rootFunctionKeyDisagreements: rootFunctionKeyDisagreements,
 			withoutSecondPath: withoutSecondPath,
 			remedyRuns: remedyRuns,
 			builderSurfaceRuns: builderSurfaceRuns,
@@ -20280,25 +20220,6 @@ enum GraphFuzzerOracle {
 	///     seam or public mock would.
 	///   - discardingStoredSeamSignatures: Whether each module of a graph split across modules computes the signatures of
 	///     the seams it calls from the declarations, rather than reading them from their modules' `.safedi` files.
-	/// What `body` returns, with the claims of each `mock()` that calls homes the tool recorded while it ran
-	/// (`MockHomeClaimsObservation`), by the mocked type's spelling; none where `collects` is `false`, so a run that reads
-	/// none computes none.
-	static func collectingHomeClaims<T>(if collects: Bool, during body: () async throws -> T) async throws -> (T, [String: MockHomeClaims]) {
-		guard collects else { return try await (body(), [:]) }
-		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
-		let value = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body()
-		}
-		continuation.finish()
-		var claimsByType = [String: MockHomeClaims]()
-		for await claims in stream {
-			for (type, claim) in claims {
-				claimsByType[type.asSource] = claim
-			}
-		}
-		return (value, claimsByType)
-	}
-
 	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, writesDOTTrees: Bool = false) async throws -> GraphFuzzerToolOutcome {
 		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees).outcome
 	}

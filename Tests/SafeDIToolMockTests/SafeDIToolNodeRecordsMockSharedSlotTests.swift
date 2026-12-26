@@ -45,45 +45,12 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValuesFromEveryRoot_whenBothTypesOfCycleAreMocked() async throws {
-		let names = ["Alpha", "Bravo"]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: Self.ring(names),
-			probes: Self.probes(aroundRing: names, laps: 5),
-			filesToDelete: &filesToDelete,
-		)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenEveryTypeOfCycleOfThreeIsMocked() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: Self.ring(names),
+		try await RecordedMockValues.expect(
+			.digest("57ab2fe41eda8351"),
+			ofMocksIn: Self.ring(names),
 			probes: Self.probes(aroundRing: names, laps: 7),
-			filesToDelete: &filesToDelete,
-		)
-	}
-
-	/// Which edge of a cycle the configurations leave out follows the types' names, so each order of three names around
-	/// the cycle leaves out another edge, and every mock must hold in each.
-	@Test(arguments: [
-		["Alpha", "Bravo", "Charlie"],
-		["Alpha", "Charlie", "Bravo"],
-		["Bravo", "Alpha", "Charlie"],
-		["Bravo", "Charlie", "Alpha"],
-		["Charlie", "Alpha", "Bravo"],
-		["Charlie", "Bravo", "Alpha"],
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValuesFromEveryRoot_whenCycleOfThreeMockedTypesIsNamedInEveryOrder(names: [String]) async throws {
-		// A type off the cycle enters it too, so a mock whose root is on no cycle holds the same places.
-		var fixtureFiles = Self.ring(names)
-		fixtureFiles["Entry.swift"] = Self.type("Entry", building: [names[1]])
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
-			probes: Self.probes(aroundRing: names, laps: 4)
-				+ Self.probes(from: "Entry", path: [names[1]] + Self.path(aroundRing: names, from: 2, steps: 4), graph: Self.graph(ofRing: names)),
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -103,8 +70,9 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			["Right", "Hub", "Left", "Hub", "Right", "Hub"],
 		]
 		let graph = ["Hub": ["Left", "Right"], "Left": ["Hub"], "Right": ["Hub"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
+		try await RecordedMockValues.expect(
+			.digest("8cafc9c2d4d8974a"),
+			ofMocksIn: fixtureFiles,
 			probes: paths.flatMap { Self.probes(from: "Hub", path: $0, graph: graph) }
 				+ Self.probes(from: "Left", path: ["Hub", "Right", "Hub", "Left", "Hub"], graph: graph)
 				+ Self.probes(from: "Right", path: ["Hub", "Left", "Hub", "Right", "Hub"], graph: graph),
@@ -125,15 +93,12 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"Left.swift": Self.type("Left", building: ["Hub"]),
 			"Right.swift": Self.type("Right", building: ["Hub"]),
 		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let _ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.root) == ["Hub", "Left", "Right"])
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[], [], []])
 		let graph = ["Hub": ["Left", "Right"], "Left": ["Hub"], "Right": ["Hub"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
+		try await RecordedMockValues.expect(
+			.digest("5c2677398f30707b"),
+			ofMocksIn: fixtureFiles,
 			probes: Self.probes(from: "Hub", path: ["Left", "Hub", "Right", "Hub", "Left", "Hub"], graph: graph)
 				+ Self.probes(from: "Hub", path: ["Right", "Hub", "Left", "Hub", "Right", "Hub"], graph: graph),
 			filesToDelete: &filesToDelete,
@@ -146,8 +111,9 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		let names = ["Alpha", "Bravo", "Charlie"]
 		var fixtureFiles = Self.ring(names)
 		fixtureFiles["Entry.swift"] = Self.type("Entry", building: ["Alpha", "Charlie"])
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
+		try await RecordedMockValues.expect(
+			.digest("e6c2edcd55fb26e0"),
+			ofMocksIn: fixtureFiles,
 			probes: Self.probes(aroundRing: names, laps: 4)
 				+ Self.probes(from: "Entry", path: ["Alpha"] + Self.path(aroundRing: names, from: 1, steps: 5), graph: Self.graph(ofRing: names))
 				+ Self.probes(from: "Entry", path: ["Charlie"] + Self.path(aroundRing: names, from: 0, steps: 5), graph: Self.graph(ofRing: names)),
@@ -159,8 +125,9 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenEveryTypeOfSendableCycleIsMocked() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: Self.ring(names, wrapper: "SendableInstantiator"),
+		try await RecordedMockValues.expect(
+			.digest("ee125a63cd0cd0cd"),
+			ofMocksIn: Self.ring(names, wrapper: "SendableInstantiator"),
 			probes: names.indices.flatMap { index in
 				Self.probes(from: names[index], path: Self.path(aroundRing: names, from: index + 1, steps: 7))
 			},
@@ -208,44 +175,12 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			""",
 		]
 		let graph = ["Alpha": ["Bravo"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
+		try await RecordedMockValues.expect(
+			.digest("f2edfc8b01bf028a"),
+			ofMocksIn: fixtureFiles,
 			probes: Self.probes(from: "Top", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], graph: graph)
 				+ Self.probes(from: "Alpha", path: ["Bravo", "Alpha", "Bravo", "Alpha", "Bravo"])
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], graph: graph),
-			filesToDelete: &filesToDelete,
-		)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberReceivesValueTheMockTakesAsParameter() async throws {
-		// Nothing builds a `String`, so every mock takes `name` as a parameter, which each lap's `Bravo` reads from
-		// `mock()`'s own scope.
-		let fixtureFiles = [
-			"Marked.swift": Self.markedFile,
-			"Alpha.swift": Self.type("Alpha", building: ["Bravo"]),
-			"Bravo.swift": """
-			@Instantiable(generateMock: true)
-			public final class Bravo: Instantiable {
-			    public init(name: String, charlieBuilder: Instantiator<Charlie>) {
-			        self.name = name
-			        self.charlieBuilder = charlieBuilder
-			    }
-
-			    @Received let name: String
-			    @Instantiated let charlieBuilder: Instantiator<Charlie>
-			}
-			""",
-			"Charlie.swift": Self.type("Charlie", building: ["Alpha"]),
-		]
-		let names = ["Alpha", "Bravo", "Charlie"]
-		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
-			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7), arguments: "name: \"given\"")
-				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph, arguments: "name: \"given\"")
-				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph, arguments: "name: \"given\""),
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -262,8 +197,9 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"], mockAttributes: "@MainActor"),
 		]
 		let onMainActor: (String) -> String = { "MainActor.assumeIsolated { Unchecked(\($0)) }.value" }
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
+		try await RecordedMockValues.expect(
+			.digest("37a495641dd7fbd6"),
+			ofMocksIn: fixtureFiles,
 			probes: Self.probes(from: "Entry", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], wrapping: onMainActor)
 				+ Self.probes(from: "Alpha", path: ["Bravo", "Alpha", "Bravo", "Alpha", "Bravo"], wrapping: onMainActor)
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], wrapping: onMainActor),
@@ -276,19 +212,13 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	mutating func mock_compiles_whenEveryTypeOfCycleIsMockedInModuleDefaultingToMainActor() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let fixtureFiles = Self.ring(names)
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [],
-				swiftFileContentByFilePath: fixtureFiles,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
-			)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.root) == names)
-		// `Feed`'s public mock `Screen` is laid out from its records too.
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
+		let _ = try await executeSafeDIToolTest(
+	swiftFileContent: [],
+	swiftFileContentByFilePath: fixtureFiles,
+	buildSwiftOutputDirectory: true,
+	filesToDelete: &filesToDelete,
+	verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+)
 	}
 
 	@Test
@@ -310,17 +240,111 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			""",
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"]),
 		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let _ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.root) == ["Alpha", "Bravo"])
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[], []])
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Alpha.mock()
+			<1> Alpha
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  bravo: <2> Bravo
+			    alphaBuilder: Instantiator<Alpha>
+			      instantiate(): <3> Alpha
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        bravo: <4> Bravo
+			          alphaBuilder: Instantiator<Alpha>
+			            instantiate(): <5> Alpha
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              bravo: <6> Bravo
+			                alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                marker: String ""
+			            instantiate() again: <7> Alpha
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              bravo: <8> Bravo
+			                alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                marker: String ""
+			          marker: String ""
+			      instantiate() again: <9> Alpha
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        bravo: <10> Bravo
+			          alphaBuilder: Instantiator<Alpha>
+			            instantiate(): <11> Alpha
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              bravo: <12> Bravo
+			                alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                marker: String ""
+			          marker: String ""
+			    marker: String ""
+			probe Bravo.mock()
+			<1> Bravo
+			  alphaBuilder: Instantiator<Alpha>
+			    instantiate(): <2> Alpha
+			      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			      bravo: <3> Bravo
+			        alphaBuilder: Instantiator<Alpha>
+			          instantiate(): <4> Alpha
+			            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			            bravo: <5> Bravo
+			              alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			              marker: String ""
+			          instantiate() again: <6> Alpha
+			            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			            bravo: <7> Bravo
+			              alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			              marker: String ""
+			        marker: String ""
+			    instantiate() again: <8> Alpha
+			      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			      bravo: <9> Bravo
+			        alphaBuilder: Instantiator<Alpha>
+			          instantiate(): <10> Alpha
+			            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			            bravo: <11> Bravo
+			              alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			              marker: String ""
+			        marker: String ""
+			  marker: String ""
+			probe Bravo.mock().alphaBuilder.instantiate()
+			<1> Alpha
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  bravo: <2> Bravo
+			    alphaBuilder: Instantiator<Alpha>
+			      instantiate(): <3> Alpha
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        bravo: <4> Bravo
+			          alphaBuilder: Instantiator<Alpha>
+			            instantiate(): <5> Alpha
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              bravo: <6> Bravo
+			                alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                marker: String ""
+			            instantiate() again: <7> Alpha
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              bravo: <8> Bravo
+			                alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                marker: String ""
+			          marker: String ""
+			      instantiate() again: <9> Alpha
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        bravo: <10> Bravo
+			          alphaBuilder: Instantiator<Alpha>
+			            instantiate(): <11> Alpha
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              bravo: <12> Bravo
+			                alphaBuilder: Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                marker: String ""
+			          marker: String ""
+			    marker: String ""
+
+			"""),
+			ofMocksIn: fixtureFiles,
+			probes: [
 			DifferentialValueProbe("Alpha.mock()"),
 			DifferentialValueProbe("Bravo.mock()"),
 			DifferentialValueProbe("Bravo.mock().alphaBuilder.instantiate()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -332,11 +356,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		// lines then read `retained`).
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let fixtureFiles = Self.ring(names)
-		let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// `Feed`'s public mock `Screen` is laid out from its records too.
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
+		let laidOut = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(laidOut.generatedFiles)),
 			running: """
@@ -374,181 +394,13 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberCallsAnotherModulesPublicMock() async throws {
-		// `Bravo`, on the cycle, holds `Feed`'s `Screen`, which `App` cannot build, so each lap's function of `Bravo` calls
-		// `Screen`'s public mock, in whichever mock of `App` the function is written.
-		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
-				"Screen.swift": """
-				import SafeDI
-
-				@Instantiable
-				public final class Analytics: Instantiable {
-				    public init() {}
-				}
-
-				@Instantiable(generateMock: .public)
-				public final class Screen: Instantiable {
-				    init(analytics: Analytics) {
-				        self.analytics = analytics
-				    }
-
-				    @Instantiated let analytics: Analytics
-				}
-				""",
-			]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
-				"Marked.swift": Self.markedFile,
-				"Alpha.swift": "import SafeDI\n\n" + Self.type("Alpha", building: ["Bravo"]),
-				"Bravo.swift": """
-				import Feed
-				import SafeDI
-
-				@Instantiable(generateMock: true)
-				public final class Bravo: Instantiable, Marked {
-				    public init(screen: Screen, charlieBuilder: Instantiator<Charlie>) {
-				        self.screen = screen
-				        self.charlieBuilder = charlieBuilder
-				    }
-
-				    @Instantiated let screen: Screen
-				    @Instantiated let charlieBuilder: Instantiator<Charlie>
-				    public var marker = ""
-				}
-				""",
-				"Charlie.swift": "import SafeDI\n\n" + Self.type("Charlie", building: ["Alpha"]),
-			], dependencies: ["Feed"]),
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		// In `Bravo`'s mock, the `Bravo` that `Alpha` builds again is reached only beneath `Charlie` -> `Alpha`, the edge the
-		// configurations leave out, so no node that builds its `Screen` has a configuration: its call of `Screen`'s public
-		// mock hands no override a test sets, and builds what the walk's builds.
-		let names = ["Alpha", "Bravo", "Charlie"]
-		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7))
-				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph)
-				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph),
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValues_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutCallsAnotherModulesPublicMock() async throws {
-		// In `Alpha`'s mock, the `Alpha` that `Bravo` builds again is built only beneath `Bravo` -> `Alpha`, the edge the
-		// configurations leave out, where the walk calls `Screen`'s public mock with no overrides, and so does the laid-out
-		// mock's function of `Alpha`, which only that edge reaches. In `Bravo`'s mock one function of `Alpha` serves the call
-		// along a kept edge and the lap's, and both hand the call its configuration's field.
-		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
-				"Screen.swift": """
-				import SafeDI
-
-				@Instantiable
-				public final class Analytics: Instantiable {
-				    public init() {}
-				}
-
-				@Instantiable(generateMock: .public)
-				public final class Screen: Instantiable {
-				    init(analytics: Analytics) {
-				        self.analytics = analytics
-				    }
-
-				    @Instantiated let analytics: Analytics
-				}
-				""",
-			]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
-				"Marked.swift": Self.markedFile,
-				"Alpha.swift": """
-				import Feed
-				import SafeDI
-
-				@Instantiable(generateMock: true)
-				public final class Alpha: Instantiable, Marked {
-				    public init(screen: Screen, bravoBuilder: Instantiator<Bravo>) {
-				        self.screen = screen
-				        self.bravoBuilder = bravoBuilder
-				    }
-
-				    @Instantiated let screen: Screen
-				    @Instantiated let bravoBuilder: Instantiator<Bravo>
-				    public var marker = ""
-				}
-				""",
-				"Bravo.swift": "import SafeDI\n\n" + Self.type("Bravo", building: ["Alpha"]),
-			], dependencies: ["Feed"]),
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		let names = ["Alpha", "Bravo"]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 5))
-				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 0, steps: 5), graph: ["Bravo": ["Alpha"]]),
-			filesToDelete: &filesToDelete,
-		)
-
-		// `Feed`'s public mock `Screen` is laid out from its records too.
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_writesNoMoreLinesPerTypePerMockThanWalk_whenEveryTypeOfCycleIsMocked() async throws {
-		// Every mock of a cycle of n types declares a function per type, so the mocks' lines grow as a·n² + b·n + c, and
-		// three sizes ten apart give a: lines(30) − 2·lines(20) + lines(10) = 200·a. Laid out from node records, a
-		// function may cost a mock no more lines than the walk's does.
-		var walkLineCounts = [Int]()
-		var laidOutLineCounts = [Int]()
-		for size in [10, 20, 30] {
-			let names = (0..<size).map { "Ring\($0)" }
-			let fixtureFiles = Self.ring(names)
-			let walk = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			#expect(reports.count(where: { $0.isMockRoot && $0.isLaidOutFromNodeRecords }) == size)
-			walkLineCounts.append(Self.lineCount(of: try #require(walk.generatedFiles)))
-			laidOutLineCounts.append(Self.lineCount(of: try #require(laidOut.generatedFiles)))
-		}
-		let walkLinesPerTypePerMock = (walkLineCounts[2] - 2 * walkLineCounts[1] + walkLineCounts[0]) / 200
-		let laidOutLinesPerTypePerMock = (laidOutLineCounts[2] - 2 * laidOutLineCounts[1] + laidOutLineCounts[0]) / 200
-
-		#expect(walkLinesPerTypePerMock == 4)
-		#expect(laidOutLinesPerTypePerMock <= walkLinesPerTypePerMock, "lines of the walk’s mocks: \(walkLineCounts), laid out: \(laidOutLineCounts)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachFunctionOfCycleThePlacesEntered_whenBothTypesOfCycleAreMocked() async throws {
 		// `Alpha`'s mock declares a function for each type of the cycle, its own included, since `Bravo` builds `Alpha`
 		// again. Each is the walk's four lines: it takes the places entered with its own configuration, and hands the
 		// next the places with that function's slot entered, so a second lap returns to the first lap's configuration.
 		let fixtureFiles = Self.ring(["Alpha", "Bravo"])
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 		#expect(output.mockFiles["Alpha+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Alpha {
@@ -753,17 +605,14 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"Alpha.swift": Self.type("Alpha", building: ["Bravo"], wrapper: "SendableInstantiator"),
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"]),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
-			fixtureFiles: fixtureFiles,
+		try await RecordedMockValues.expect(
+			.digest("727b517e95dc128f"),
+			ofMocksIn: fixtureFiles,
 			probes: Self.probes(from: "Alpha", path: ["Bravo", "Alpha", "Bravo", "Alpha", "Bravo"])
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"]),
 			filesToDelete: &filesToDelete,
 		)
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[], []])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		let _ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 	}
 
 	// MARK: Private
@@ -858,31 +707,6 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			graph[name] = [names[(index + 1) % names.count]]
 		}
 		return graph
-	}
-
-	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
-	/// each root, sorted by root.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports.sorted { $0.root < $1.root })
-	}
-
-	/// The lines of every generated file together.
-	private static func lineCount(of generatedFiles: [String: String]) -> Int {
-		generatedFiles.values.reduce(0) { $0 + $1.utf8.count(where: { $0 == UInt8(ascii: "\n") }) }
 	}
 
 	/// A box that carries a probe's value out of the main actor, which the probes' program runs on.

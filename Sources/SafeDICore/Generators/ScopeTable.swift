@@ -143,12 +143,6 @@ final class ScopeRecord: Sendable {
 	let sortedDeclaredPropertyForms: [(property: Property, forms: Set<Property>)]
 	/// See `Scope.declaredLazilyInstantiatedInstanceProperties`.
 	let declaredLazilyInstantiatedInstanceProperties: Set<Property>
-	/// Whether the scope calls another tree: a seam's call, a public mock's call, or a hole argument. Folded over a mock
-	/// root's records, it is `MockRootTreeChecks.holdsCall`, read without a walk of the root's scopes.
-	let holdsCall: Bool
-	/// Whether the scope's type has a dependency, or the scope a child, of a `Sendable` wrapper type. Folded over a mock
-	/// root's records, it is the walk's `holdsSendableWrapper` in `MockRootTreeChecks`.
-	let holdsSendableWrapper: Bool
 	/// The names every function that builds this scope spells `@escaping`: those of its type's own function
 	/// (`EscapingTypeNames`), those the signature of the seam or public mock it calls declares, and those of the function of
 	/// each type that fills one of the call's holes, since the call's level functions and dispatchers hand each fill the
@@ -267,9 +261,6 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		self.createdBindings = createdBindings
-		holdsCall = false
-		holdsSendableWrapper = instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
-			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
 	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument], typesDeclaredEscaping: Set<TypeDescription>, interning intern: (Property) -> PropertyID) {
@@ -328,9 +319,6 @@ final class ScopeRecord: Sendable {
 		sortedDeclaredPropertyForms = scope.sortedDeclaredPropertyForms
 		declaredLazilyInstantiatedInstanceProperties = scope.declaredLazilyInstantiatedInstanceProperties
 		createdBindings = scope.createdBindings
-		holdsCall = scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty
-		holdsSendableWrapper = scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
-			|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 }
 

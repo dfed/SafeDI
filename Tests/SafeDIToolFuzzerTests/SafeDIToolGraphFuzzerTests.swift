@@ -2539,13 +2539,13 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(arguments: ValueComparisonUnderTest.allCases)
 	func finding_isFailure_whenKnownValueFailureIsFollowedByFailureTheKnownIssueDoesNotDocument(comparison: ValueComparisonUnderTest) {
 		// A known value failure masks nothing: the failures after it in the oracle's chain are reported as they would
-		// be alone. A root function's key that two texts share, unlike a renamed graph's difference, is masked by a known
+		// be alone. A mock that bypasses a hand-written one, unlike a renamed graph's difference, is masked by a known
 		// failure of most other kinds, so it shows that the value failure is one that masks nothing.
 		let knownIssue = Self.valueDivergenceKnownIssue(of: comparison)
 		let known = GraphFuzzerFailure(seed: 430, kind: comparison.failureKind, details: Self.documentedDifference, valueDifferences: [Self.documentedDifference])
-		let rootFunctionKey = GraphFuzzerFailure(seed: 430, kind: .rootFunctionTextDiffersForOneKey, details: "Two root functions of `Root` share one key.")
+		let bypassed = GraphFuzzerFailure(seed: 430, kind: .generatedMockBypassesHandWrittenMock, details: "`Root` is built with its initializer.")
 
-		#expect(GraphFuzzerFinding(failure: known, laterFailures: [rootFunctionKey], knownIssue: knownIssue) == .failure(rootFunctionKey))
+		#expect(GraphFuzzerFinding(failure: known, laterFailures: [bypassed], knownIssue: knownIssue) == .failure(bypassed))
 		#expect(GraphFuzzerFinding(failure: known, laterFailures: [], knownIssue: knownIssue) == .knownIssue(knownIssue, known))
 	}
 
@@ -5013,17 +5013,9 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The oracle's runs of `fixture` with every mock root laid out from node records, with each mock root's report.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func toolRunsLayingOutMockRoots(of fixture: GraphFuzzerFixture) async throws -> (toolRuns: GraphFuzzerToolRuns, mockRootReports: [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let toolRuns = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await GraphFuzzerOracle.toolRuns(of: fixture, multiModuleRenamings: [])
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot {
-			reports.append(report)
-		}
-		return (toolRuns, reports)
+	private static func toolRunsLayingOutMockRoots(of fixture: GraphFuzzerFixture) async throws -> GraphFuzzerToolRuns {
+		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, multiModuleRenamings: [])
+		return toolRuns
 	}
 
 	/// The differences between the first outcome of `toolRuns` and its outcome under the reversal of type names alone, each
@@ -5052,17 +5044,6 @@ struct SafeDIToolGraphFuzzerTests {
 		)
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALazyCyclesMocksAreLaidOutFromNodeRecords() async throws {
-		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: Self.lazyCycleFixture)
-
-		// Every mock was laid out, so the outcomes compared are in the form that hands each function the places entered.
-		#expect(!mockRootReports.isEmpty)
-		#expect(mockRootReports.map(\.isLaidOutFromNodeRecords) == mockRootReports.map { _ in true })
-		#expect(Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference)) == [.mockConfigurationFieldPresence])
-	}
-
 	/// Seeds 3 and 77 of the base corpus: where one naming leaves a lazy cycle's field out, a laid-out mock's function of the
 	/// field's type, and of a type only that field's configuration reaches (seed 3's `T8`, beneath `T7`), is handed only new
 	/// configurations, so it builds its node with no override, while the other naming's function reads the override the
@@ -5079,9 +5060,8 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(arguments: [3, 77, 114, 279, 413, 2_394, 2_529, 2_564] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
-		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed))
 
-		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
 		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
 		// The renaming moves the field; no difference is the files' code.
 		#expect(aspects.contains(.mockConfigurationFieldPresence))
@@ -5096,9 +5076,8 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(arguments: [4, 190] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBindsWithNoOverrideALeafChildOfATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
-		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
 
-		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
 		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
 		#expect(aspects.contains(.mockConfigurationFieldPresence))
 		#expect(!aspects.contains(.mockCode))
@@ -5111,9 +5090,8 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenOneNamingEntersWithANewConfigurationOutrightAFunctionADroppedFieldReachesInTheOther() async throws {
-		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 508, features: []))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 508, features: []))
 
-		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
 		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
 		#expect(aspects.contains(.mockConfigurationFieldPresence))
 		#expect(!aspects.contains(.mockCode))
@@ -5123,7 +5101,7 @@ struct SafeDIToolGraphFuzzerTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMocksLeafOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: fixture)
 		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
 		let override = "{ safeDIBuilder(ringSession) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }"
 
@@ -5142,7 +5120,7 @@ struct SafeDIToolGraphFuzzerTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBindsWithNoOverrideALeafChildInAFunctionAKeptConfigurationReaches() async throws {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: fixture)
 		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
 		let binding = "let ringCache: S190_RingCache = __safeDI_ringCache(safeDIBuilder: "
 		let next = ")\n            let ringNext1Builder = "
@@ -5191,9 +5169,8 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(arguments: [3, 99, 213] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutPublicMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
-		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
 
-		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
 		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
 		#expect(aspects.contains(.mockConfigurationFieldPresence))
 		#expect(!aspects.contains(.mockCode))
@@ -5202,7 +5179,7 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutPublicMockReadsAKeptConfigurationsOverrideOfALeafAsNil() async throws {
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 3, features: [.generateMockPublic]))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 3, features: [.generateMockPublic]))
 		guard case let .accepted(files, _) = toolRuns.firstOutcome, let fileName = files.keys.first(where: { $0.hasSuffix("S3_T6+SafeDIMock.swift") }) else {
 			Issue.record("The fixture's graph is rejected.")
 			return
@@ -5222,7 +5199,7 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches() async throws {
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 77))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 77))
 		let fileName = "S77_T7+SafeDIMock.swift"
 		// `T8`'s function is also handed the root's own field, which both namings keep, so its override is read in both.
 		let override = "return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder) } else { S77_T8(t7Builder: t7Builder) }"
@@ -5238,52 +5215,13 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMocksOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 77))
+		let toolRuns = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 77))
 		let fileName = "S77_T7+SafeDIMock.swift"
 		let override = "{ safeDIBuilder(t8Builder) } else { S77_T7(t8Builder: t8Builder) }"
 
 		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { $0 }, renamedOutcomeBy: { code in
 			#expect(code.contains(override))
 			return code.replacingOccurrences(of: override, with: "{ safeDIBuilder(Instantiator { fatalError() }) } else { S77_T7(t8Builder: t8Builder) }")
-		})
-
-		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockHandsAConfigurationOfAnotherTypeInADroppedFieldsPlace() async throws {
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: Self.lazyCycleFixture)
-		let fileName = "\(Self.mockDifferencePrefix)T7+SafeDIMock.swift"
-		// The outcome under reversed type names has no field for the builder of T8, so its function hands a new
-		// configuration in the field's place.
-		let handed = "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())"
-
-		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { $0 }, renamedOutcomeBy: { code in
-			#expect(code.contains(handed))
-			return code.replacingOccurrences(of: handed, with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration())")
-		})
-
-		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockHandsADroppedFieldToAnotherFunctionThanTheOneThatEntersAPlace() async throws {
-		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: Self.lazyCycleFixture)
-		let fileName = "\(Self.mockDifferencePrefix)T7+SafeDIMock.swift"
-		let entering = "__safeDI_entered.entering(0, "
-		let passing = "__safeDI_entered.passing(0, "
-		let read = "__safeDI_entered.configuration.t8Builder)"
-		let newConfiguration = "\(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())"
-
-		// Both outcomes hand the configuration to the same other function, so only the dropped field's read differs.
-		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { code in
-			#expect(code.contains("\(entering)\(read)"))
-			return code.replacingOccurrences(of: "\(entering)\(read)", with: "\(passing)\(read)")
-		}, renamedOutcomeBy: { code in
-			#expect(code.contains("\(entering)\(newConfiguration)"))
-			return code.replacingOccurrences(of: "\(entering)\(newConfiguration)", with: "\(passing)\(newConfiguration)")
 		})
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
@@ -5828,16 +5766,6 @@ struct SafeDIToolGraphFuzzerTests {
 		])
 	}
 
-	/// The aspects of the difference in `T7`'s mock between the graph of `lazyCycleWithTwoLeavesAndDefaultsFixture` and its
-	/// reversal of type names, with the reversal's mock edited by `edit`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func aspectsOfT7sMockWithDroppedReads(editedBy edit: (String?) -> String) async throws -> [GraphFuzzerOutcomeDifference.Aspect] {
-		try await differences(of: lazyCycleWithTwoLeavesAndDefaultsFixture, under: reversalOfTypeNames, editingRenamedOutcome: { files in
-			let fileName = Self.mockFileName(of: "T7")
-			files[fileName] = edit(files[fileName])
-		}).filter { $0.fileName == mockFileName(of: "T7") }.map(\.aspect)
-	}
-
 	/// The aspects of the difference in `T7`'s laid-out mock between the graph of `lazyCycleWithTwoLeavesAndDefaultsFixture`
 	/// and its reversal of type names, with the reversal's mock edited by `edit`. Under the reversal the first outcome's mock
 	/// leaves no place out while the reversal's does, and the function the reversal enters through its dropped field passes
@@ -5854,61 +5782,6 @@ struct SafeDIToolGraphFuzzerTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_namePresence_whenALaidOutLazyCycleWithDefaultsDropsAFieldBesideAMockThatLeavesNoPlaceOut() async throws {
 		#expect(try await Self.aspectsOfT7sLaidOutMockWithDroppedField { $0 ?? "" } == [.mockConfigurationFieldPresence])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockReadsNoOverrideOfAChildBuiltInPlaceWherePlacesAreNotLeftOut() async throws {
-		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
-			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : nil {", in: $0)
-		}
-
-		#expect(aspects == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockReadsTheOverrideOfAChildBuiltInPlaceOnlyWhereItsPlaceIsLeftOut() async throws {
-		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
-			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? __safeDI_entered.configuration.t4 : nil {", in: $0)
-		}
-
-		#expect(aspects == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreNotLeftOut() async throws {
-		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
-			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t5 {", in: $0)
-		}
-
-		#expect(aspects == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreLeftOut() async throws {
-		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
-			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? __safeDI_entered.configuration.t5 : __safeDI_entered.configuration.t4 {", in: $0)
-		}
-
-		#expect(aspects == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenBothLaidOutMocksReadAChildsValueOtherThanTheHandedConfigurationsOverride() async throws {
-		// Both outcomes read the same value, which is no field of the configuration handed with the places entered, so the
-		// guarded read is not the override read only where the places entered are not left out.
-		let fileName = Self.mockFileName(of: "T7")
-		let differences = try await Self.differences(of: Self.lazyCycleWithTwoLeavesAndDefaultsFixture, under: Self.reversalOfTypeNames, editingOutcome: { files in
-			files[fileName] = Self.replacing("if let safeDIBuilder = __safeDI_entered.configuration.t4 {", with: "if let safeDIBuilder = __safeDI_entered.configuration.t5.t4 {", in: files[fileName])
-		}, editingRenamedOutcome: { files in
-			files[fileName] = Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t5.t4 {", in: files[fileName])
-		})
-
-		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
 	}
 
 	@Test
@@ -5957,28 +5830,12 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenALaidOutMockEntersADroppedFieldsPlaceNotLeftOutWhereItLeavesPlacesOut() async throws {
-		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
-			Self.replacing("__safeDI_entered.leavingOut.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", in: $0)
-		}
-
-		#expect(aspects == [.mockCode])
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_namePresence_whenALaidOutConstructionNoConfigurationReachesPassesDefaultsThroughSendableAutoclosures() async throws {
 		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames)
 
 		#expect(Set(differences.map(\.aspect)) == [.mockConfigurationFieldPresence])
-	}
-
-	@Test(.mocksByTheWalk)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_namePresence_whenEveryDiscardedReadIsThePathOfItsNode() async throws {
-		#expect(try await Self.aspectsOfT7sMockWithDroppedReads { $0 ?? "" } == [.mockConfigurationFieldPresence])
 	}
 
 	@Test
@@ -5999,14 +5856,6 @@ struct SafeDIToolGraphFuzzerTests {
 			"@Instantiable(generateMock: true)\npublic final class \(prefix)T7: Instantiable, Sendable {\n\tpublic init(t8Builder: SendableInstantiator<\(prefix)T8>, theme: Int = 1) {\n\t\tself.t8Builder = t8Builder\n\t}\n\t@Instantiated let t8Builder: SendableInstantiator<\(prefix)T8>\n}\n",
 			"@Instantiable(generateMock: true)\npublic final class \(prefix)T8: Instantiable, Sendable {\n\tpublic init(t7Builder: SendableInstantiator<\(prefix)T7>, count: Int = 2, size: Int = 3) {\n\t\tself.t7Builder = t7Builder\n\t}\n\t@Instantiated let t7Builder: SendableInstantiator<\(prefix)T7>\n}\n",
 		])
-	}
-
-	@Test(.mocksByTheWalk)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_namePresence_whenADroppedConstructionPassesADefaultThroughAnExtractedLocal() async throws {
-		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames)
-
-		#expect(Set(differences.map(\.aspect)) == [.mockConfigurationFieldPresence])
 	}
 
 	@Test
@@ -7174,43 +7023,9 @@ struct SafeDIToolGraphFuzzerTests {
 
 	// MARK: Long run
 
-	/// Binds the long run's sharing and homes switches around `body`. Swift 6.2.4's release builds on Linux abort in
-	/// `swift_task_dealloc` ("freed pointer was not the last allocation") when these two nested async `withValue` calls
-	/// are inlined into the long run's frame (graph-fuzzer.yml run 46279045661, every slice), so they stay out of line
-	/// and unoptimized here.
-	@inline(never) @_optimize(none)
-	private static func bindingMockWorldSwitches(_ body: () async throws -> Void) async throws {
-		try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
-			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
-				// Where the mocks call their homes, each module's layout of its mock worlds is observed, and its oracle's
-				// differences (`MockWorldsLayoutReport.differences`: the rows, the homes, and each root's candidacy from facts
-				// against its names) fail the run. The bound switch decides, so the oracle runs wherever homes are written,
-				// by their default as well as by the environment.
-				guard MockBuilderHomesObservation.writesHomes else { return try await body() }
-				let (layoutStream, layoutContinuation) = AsyncStream.makeStream(of: [String].self)
-				try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { layoutContinuation.yield($0.differences) }) {
-					try await body()
-				}
-				layoutContinuation.finish()
-				var layoutDifferences = [String]()
-				for await differences in layoutStream {
-					layoutDifferences += differences
-				}
-				#expect(layoutDifferences == [], "The layout oracle of the mock worlds differs")
-			}
-		}
-	}
-
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		try await Self.bindingMockWorldSwitches {
-			try await longRun()
-		}
-	}
-
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private func longRun() async throws {
 		let configuration = try #require(GraphFuzzerLongRunConfiguration.current)
 		let report = GraphFuzzerReport(path: configuration.reportPath)
 		func reportProblem(_ problem: String) {
@@ -10447,7 +10262,6 @@ struct SafeDIToolGraphFuzzerTests {
 	/// otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
 		let issues = addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
-		guard NodeRecordsChecks.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots else { return issues }
 		let withConfigurationCode = GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockConfigurationCode), reason: cycleEdgeChosenByNameConfigurationCodeReason, seeds: cycleEdgeChosenByNameConfigurationCodeSeeds, to: issues)
 		return removingConfigurationFieldPresence(fromSeeds: cycleEdgeChosenByNameConfigurationCodeSeeds, of: withConfigurationCode)
 	}
@@ -10475,8 +10289,6 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape added for `seeds`, where the run lays out every mock root.
 	private static func addingLaidOutMockShapes(seeds: [UInt64], to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		// The lists are `static let`s, read once, maybe before the long run binds its switch, so the switch is read here too.
-		guard NodeRecordsChecks.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots else { return issues }
 		return GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: seeds, to: issues)
 	}
 
@@ -10906,30 +10718,6 @@ struct GraphFuzzerLongRunConfiguration {
 	/// how many have a `Delta` depending on `Gamma`, whose two integrations combine declarations in different orders;
 	/// `cpu …` with what each `GraphFuzzerPhase` cost (`GraphFuzzerPhaseAccount`); and `completed …` at the end.
 	let reportPath: String?
-
-	/// Whether the long run lays out every mock root from node records (`NodeRecordsObservation.laysOutMockRoots` bound to
-	/// `true` around the whole run): `SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS` is set to anything but the empty string.
-	/// The mock gate's slice sets it on a commit whose tests name it, in place of editing the switch's default in the
-	/// sources, so that it can run the tests Verify built.
-	static var laysOutMockRoots: Bool {
-		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS"] ?? "").isEmpty
-	}
-
-	/// Whether the long run shares a module's mock worlds (`NodeRecordsObservation.sharesMockWorlds` bound to `true` around
-	/// the whole run): `SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS` is set to anything but the empty string. Set beside
-	/// `SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS`, so that the value oracle compiles and compares the mocks the worlds'
-	/// pre-pass lays out, until production's sharing switch flips.
-	static var sharesMockWorlds: Bool {
-		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS"] ?? "").isEmpty
-	}
-
-	/// Whether the long run's mocks call their types' homes (`MockBuilderHomesObservation.writesHomes` bound to `true` around
-	/// the whole run): `SAFEDI_GRAPH_FUZZER_WRITES_HOMES` is set to anything but the empty string. Homes are written only by
-	/// the worlds' pre-pass, so it is set beside `SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS`; the mock corpora run once with
-	/// it and once without, so that the value oracle judges both forms.
-	static var writesHomes: Bool {
-		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_WRITES_HOMES"] ?? "").isEmpty
-	}
 
 	/// The process's settings: `configuration(inEnvironment:)` of its environment.
 	static var current: GraphFuzzerLongRunConfiguration? {

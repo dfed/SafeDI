@@ -50,7 +50,6 @@ extension TypeFactsGraph {
 	) -> ReadColumns {
 		let graph = walk.graph
 		let nodes = graph.nodes
-		let frontiers = walk.frontiers
 		// What each record of the world gives its facts, made once per record (`TypeFactsRecordFacts`).
 		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
 			recordFactsByRecord.facts(of: scope)
@@ -61,12 +60,7 @@ extension TypeFactsGraph {
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		let ownReadsByNode = zip(nodes, frontiers).enumerated().map { index, nodeAndFrontier in
-			let (node, frontier) = nodeAndFrontier
-			if let frontier {
-				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: ids.id(ofLabel: $0.label), kindPosition: $0.kindPosition)) })
-				return frontier.reads.map { read in ids.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
-			}
+		let ownReadsByNode = nodes.enumerated().map { index, node in
 			var ownForms = [OnlyIfAvailableForm]()
 			var reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
 			if let label = inlinePlaceBuilderReads?.labelByReader[Int32(index)] {
@@ -104,7 +98,7 @@ extension TypeFactsGraph {
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
 		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
 			let hidden = BitRows(rowCount: nodes.count, space: space) { index, insert in
-				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
+				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
 					readsByLabel[binding.label]?.forEach(insert)
 				}
 				if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {

@@ -3570,7 +3570,6 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [],
 			swiftFileContentByFilePath: fixture,
@@ -3660,9 +3659,9 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 		], "Unexpected output \(output.mockFiles)")
 		// The records make `qBuilder` again in `bBuilder`'s `_received` function, which hands it to the one function `B`'s
 		// builds share, where the walk makes it again at the top of `bBuilder`'s own function: the values are the walk's.
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		try await RecordedMockValues.expect(
+			.digest("ad0072a07e7bdea3"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Parent.mock()"),
 				DifferentialValueProbe("Parent.mock().bBuilder.instantiate().innerABuilder.instantiate().qBuilder.instantiate().bBuilder.instantiate().innerABuilder.instantiate().innerBBuilder.instantiate()"),
@@ -3683,9 +3682,6 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test

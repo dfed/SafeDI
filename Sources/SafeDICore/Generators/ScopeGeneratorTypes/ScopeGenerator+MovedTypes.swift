@@ -22,7 +22,6 @@
 // does not depend on the actor, which is deleted with the tree. Each name keeps its old spelling through these
 // aliases, which go with the actor.
 extension ScopeGenerator {
-	typealias BuilderCallArgument = SafeDICore.BuilderCallArgument
 	typealias BuiltDeclaration = SafeDICore.BuiltDeclaration
 	typealias CaseFields = SafeDICore.CaseFields
 	typealias ConstructedType = SafeDICore.ConstructedType

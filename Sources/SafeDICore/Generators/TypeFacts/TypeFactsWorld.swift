@@ -132,50 +132,11 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let isCarrier: Bool
 }
 
-/// One declaration a node binds, in its binding order.
-struct TypeFactsBinding: Equatable, Sendable {
-	let label: LabelID
-	let property: PropertyID
-	let declaringType: TypeClassID
-	let parameterTakingType: TypeClassID?
-	let declaringModule: ModuleID
-	let isReceivedOnlyIfAvailable: Bool
-	let isSeamParameter: Bool
-	let isCycleParameter: Bool
-	let isReboundByBuilderFunction: Bool
-	let isForwarded: Bool
-}
-
 /// A node that has an edge to another, with the properties declared on the way as a run of a flat column.
 struct TypeFactsParent: Equatable, Sendable {
 	let parent: DeclarationID
 	let segmentStart: Int32
 	let segmentCount: Int32
-}
-
-/// A hole: the type no declaration of the module fulfills.
-struct TypeFactsHole: Equatable, Sendable {
-	let instantiatedType: TypeClassID
-	let isErased: Bool
-}
-
-/// A property a subtree receives from above, with whether some receive requires it.
-struct TypeFactsReceived: Equatable, Sendable {
-	let property: PropertyID
-	let isRequired: Bool
-	/// Required only through an alias received only if available.
-	let isRequiredThroughAlias: Bool
-}
-
-/// One receive a node's own type makes: the read it makes, the properties that fulfill it (which no world reports yet),
-/// whether it is required, and the alias it is read through.
-struct TypeFactsReceive: Equatable, Sendable {
-	let read: ReadID
-	let acceptedStart: Int32
-	let acceptedCount: Int32
-	let isRequired: Bool
-	/// The `PropertyID.raw` of the alias the receive is read through, -1 for a direct receive.
-	let alias: Int32
 }
 
 /// An answer to a read, by value: compared by its form and what it provides, never by the declaration that gives it.
@@ -276,17 +237,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 
 	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
-	/// Owed: the graph's bindings carry the world's IDs (`TypeFactsGraph.worldBindings(of:)`) until the snapshot looks a
-	/// value up to its run ID.
-	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding>
-	/// Owed by the table-side columns.
-	func hole(_ declaration: DeclarationID) -> TypeFactsHole?
-	/// The union fact of what the subtree receives from above. Owed: the graph's union rows carry the world's IDs
-	/// (`TypeFactsGraph.receives`) until the snapshot looks a value up to its run ID.
-	func received(by declaration: DeclarationID) -> ArraySlice<TypeFactsReceived>
-	/// The receives the declaration's own type makes, in declaration order; `reads(of:)` is its subtree's. Owed by the
-	/// table-side columns.
-	func receives(of declaration: DeclarationID) -> ArraySlice<TypeFactsReceive>
 
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
@@ -485,24 +435,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		edgeFacts(from: Int(declaration))
 	}
 
-	func bindings(of _: DeclarationID) -> ArraySlice<TypeFactsBinding> {
-		[]
-	}
-
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
 		parents(of: Int(declaration))
-	}
-
-	func hole(_: DeclarationID) -> TypeFactsHole? {
-		nil
-	}
-
-	func received(by _: DeclarationID) -> ArraySlice<TypeFactsReceived> {
-		[]
-	}
-
-	func receives(of _: DeclarationID) -> ArraySlice<TypeFactsReceive> {
-		[]
 	}
 
 	func forms(of _: AnswerID) -> ArraySlice<PropertyID> {
@@ -918,5 +852,4 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let fill = fills[index]
 		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
 	}
-
 }

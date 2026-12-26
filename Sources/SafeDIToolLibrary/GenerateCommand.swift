@@ -1003,7 +1003,7 @@ public struct Generate: AsyncParsableCommand {
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
-				for root in results.generatedRoots {
+				for root in results.generatedRoots where !GeneratedCodeLoss.lostRoots.contains(root.typeDescription.asSource) {
 					if let sourceFilePath = root.sourceFilePath, !root.code.isEmpty {
 						sourceFileToExtensions[sourceFilePath, default: []].append(root)
 					}
@@ -1027,7 +1027,12 @@ public struct Generate: AsyncParsableCommand {
 				// Each mock's code alone, in the order the combined output holds them, with the mocked type's spelling,
 				// which '--split-combined-output-mocks' spreads over its files. The mock configuration has none.
 				var mockParts = [(code: String, typeName: String?, fulfillers: Set<FulfillerImports.Fulfiller>)]()
+				// The types whose code the writes hold, which is checked against the declarations before a file is written.
+				var written: DependencyTreeGenerator.WrittenOutput = [:]
 				func appendWrite(destination: URL?, holdsMockCode: Bool, roots: [DependencyTreeGenerator.GeneratedRoot]) {
+					for root in roots where !root.code.isEmpty {
+						written[holdsMockCode ? .mock : .initializer, default: []].insert(root.typeDescription)
+					}
 					if holdsMockCode, splitCombinedOutputMocks {
 						for root in roots.sorted(by: { $0.code < $1.code }) where !root.code.isEmpty {
 							mockParts.append((code: root.code, typeName: root.typeDescription.asSource, fulfillers: Set(root.fulfillers)))
@@ -1075,7 +1080,7 @@ public struct Generate: AsyncParsableCommand {
 				if let mockResult = mocksResult {
 					var sourceFileToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
 					var typeNameToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
-					for mock in mockResult.generatedRoots {
+					for mock in mockResult.generatedRoots where !GeneratedCodeLoss.lostMocks.contains(mock.typeDescription.asSource) {
 						if let sourceFilePath = mock.sourceFilePath {
 							sourceFileToMockExtensions[sourceFilePath, default: []].append(mock)
 						}
@@ -1136,6 +1141,8 @@ public struct Generate: AsyncParsableCommand {
 						}
 					}
 				}
+
+				try await generator.validateEveryDeclarationIsWritten(mocks: mockRequest, written: written)
 
 				// ---- Emission ----
 				if let combinedOutput, splitCombinedOutputMocks {
@@ -2691,4 +2698,12 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 			)
 		}
 	}
+}
+
+/// What a test makes `generate` lose of what it generated, to show that a loss is reported: nothing else sets these.
+enum GeneratedCodeLoss {
+	/// The names of the types whose generated initializers are lost.
+	@TaskLocal static var lostRoots = Set<String>()
+	/// The names of the types whose generated mocks are lost.
+	@TaskLocal static var lostMocks = Set<String>()
 }

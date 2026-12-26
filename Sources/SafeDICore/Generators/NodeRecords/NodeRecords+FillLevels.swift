@@ -22,31 +22,13 @@
 /// calling seam's own enums that a fill inside the call reads (`SeamHoles.innerScopes(at:innerKey:)`), made from the
 /// calling seam's signature and the call's node, with no `Scope` and no name the call allocates. Empty for a call a root
 /// that is no seam makes, whose tree holds no hole.
-struct FillInnerScopes: Sendable {
-	/// What each fill of the call takes after its case's values: one parameter per struct of the calling seam's levels that
-	/// the inner seam hands the fill, in the order of their names. One entry per case the call fills, in the order of the
-	/// call's hole arguments, keyed by the case (`ScopeGenerator.fillCaseKey(of:)`).
-	let fills: [Fill]
-	/// For each enum of the called seam, in the order the called seam declares them, the name of the scope value its
-	/// dispatcher is handed, and the structs a level function of it takes where the call's case returns the called
-	/// seam's struct (`FillDispatcher.innerScopeName`, `FillDispatcher.carriedInnerScopes`); an enum with neither is left out.
-	let enums: [Enum]
-	/// The path of the call from the root of the calling seam's tree, and that seam's holes, which the dispatchers read
-	/// the structs a call hands its root dispatcher from (`FillDispatchers`); `nil` for a call a root that is no seam makes.
-	fileprivate let callingSeam: (callPath: [Property], seamHoles: SeamHoles)?
+enum FillInnerScopes {
 
 	struct Fill: Hashable, Sendable {
 		let caseKey: String
 		/// The key of the fill of the case's first place (`ScopeGenerator.fillKey(of:)`), which the dispatchers' cases name.
 		let fillKey: String
 		let innerScopeParameters: [Field]
-	}
-
-	struct Enum: Hashable, Sendable {
-		let key: SeamSignature.ScopeEnum.Key
-		let innerScopeName: String?
-		/// `nil` where the call's case returns no struct of the called seam.
-		let carriedInnerScopes: [Field]?
 	}
 
 	/// A parameter, compared by its label and type.

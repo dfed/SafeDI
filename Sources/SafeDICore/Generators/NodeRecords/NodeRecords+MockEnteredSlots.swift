@@ -20,15 +20,7 @@
 
 /// A member of a mock root's entered places: a property of the mock's tree a path can close on, which a step to it
 /// returns to the place entered there (the slot form of a mock's cycle).
-struct MockEnteredSlot: Hashable, Sendable {
-	/// The member of the entered places: the property's label, or a reserved name where an earlier slot already has
-	/// that label.
-	let name: String
-	/// The `T` of `T.SafeDIMockConfiguration`: the concrete type the property builds.
-	let configurationType: TypeDescription
-	/// The member that holds the nearest place of `configurationType`, set where that type is reached under several
-	/// slots: one name per type.
-	let nearestOfTypeSlotName: String?
+enum MockEnteredSlot {
 }
 
 /// Which of the functions a mock root declares for the places its cycles enter its calls use, beside the one that looks

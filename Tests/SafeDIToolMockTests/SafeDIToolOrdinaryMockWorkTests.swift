@@ -50,8 +50,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	mutating func generate_doesSameWorkForEachFeatureAdded_whenOrdinaryAppsMocksDouble(closesLoop: Bool) async throws {
 		let costs = try await costs(closesLoop: closesLoop)
 		var stepsThatGrowFaster = [String]()
-		// Naming the mock roots reads the parents of each world's declarations, which is listed growth debt.
-		for step in GenerationWork.Step.allCases where step != .answeringWorldParents {
+		for step in GenerationWork.Step.allCases {
 			let counts = costs.map { $0.work[step, default: 0] }
 			// From 20 to 40 screens two features are added, and from 40 to 80 four. One part in a hundred is left for a table
 			// that grows by whole blocks.

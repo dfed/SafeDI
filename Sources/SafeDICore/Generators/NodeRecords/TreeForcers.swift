@@ -102,30 +102,14 @@ public struct TreeForcerReport: Sendable {
 /// A production root's code laid out from its node records, and the facts the checks of its tree read instead of it.
 struct NodeRecordsLayout: Sendable {
 	/// The extension that declares the root's generated initializer.
-	let code: GeneratedCode
-	/// The root's body as node records make it, which a test compares with the tree's: empty where no test observes node
-	/// records, since nothing else reads it, and every root's layout lives until every root is planned.
-	let rootBody: [GeneratedCode]
-	/// How many records node records made.
-	let recordCount: Int
-	/// Whether the root is laid out from the per-type plan of its cycles (`NodeRecords.cycleVariants`), whose call places
-	/// stand where the tree builds a place or closes on one, so that only the code compares with the tree's.
-	let isLaidOutFromCyclePlan: Bool
+	let code: String
 	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
 	/// which the tier omission check judges from the world.
 	let seamCallOmitsProvidedValue: Bool
-	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
-	/// captures reads.
-	let functionParametersByVariant: [[Property]]
-
 	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`), whose world is judged for the
 	/// values the tiers its seam calls omit where `seamCallOmitsProvidedValue`.
-	init(code: GeneratedCode, seamCallOmitsProvidedValue: Bool = false) {
+	init(code: String, seamCallOmitsProvidedValue: Bool = false) {
 		self.code = code
-		rootBody = []
-		recordCount = 0
-		isLaidOutFromCyclePlan = false
 		self.seamCallOmitsProvidedValue = seamCallOmitsProvidedValue
-		functionParametersByVariant = []
 	}
 }

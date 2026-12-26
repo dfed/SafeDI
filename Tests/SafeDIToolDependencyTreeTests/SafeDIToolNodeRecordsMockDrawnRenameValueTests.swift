@@ -49,32 +49,16 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		for (index, content) in SafeDIToolReceivedPropertiesByComponentTests.screensWithOnlyIfAvailableAliases(seed: 94).enumerated() {
 			files["F\(index).swift"] = content
 		}
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		// Each root's report is read here rather than checked against the tree's records: a cycle's functions, which the
-		// walk nests, are written in the mock root's body.
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		}
-		continuation.finish()
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		var screenReports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Screen0" {
-			screenReports.append(report)
-		}
-		#expect(screenReports.map(\.refusal) == [nil])
 		let generatedFiles = try #require(output.generatedFiles)
-		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
-			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: walkGeneratedFiles),
+		try await RecordedMockValues.expect(
+			.digest("c958cfa4e2bb6b1d"),
+			of: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
 			probes: ["Screen0.mock()", "Screen2.mock()", "Entry0.mock()", "Entry1.mock()"].map { DifferentialValueProbe($0) },
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
@@ -87,72 +71,24 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		for (index, content) in GraphFuzzerGenerator.fixture(forSeed: 3_502).swiftFileContent.enumerated() {
 			files["F\(index).swift"] = content
 		}
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		}
-		continuation.finish()
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		var rootReports = [NodeRecordsReport]()
-		for await report in stream where report.root == "S3502_T1" {
-			rootReports.append(report)
-		}
-		#expect(rootReports.map(\.refusal) == [nil])
 		let generatedFiles = try #require(output.generatedFiles)
-		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
-			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: walkGeneratedFiles),
+		try await RecordedMockValues.expect(
+			.text("""
+			probe S3502_T1.mock()
+			<1> S3502_T1
+			  anyT0Builder: ErasedInstantiator<(), S3502_AnyT0> (not traversed)
+			  t3: <2> S3502_T3
+			    t2Builder: Instantiator<S3502_T2> (not traversed: forwarded arguments)
+			  service: <3> S3502_Service
+
+			"""),
+			of: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
 			probes: [DifferentialValueProbe("S3502_T1.mock()")],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// `First` builds `Page` in an `Instantiator` and `Second` builds it as a constant, and `Page` builds itself again and
-	/// receives `value` only if available, which nothing in the mock declares: both callers read the mock root's own
-	/// override, so the one place answers both (a real adopter's shape).
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootFromNodeRecords_whenCyclePlacesCallersAnswerOnlyIfAvailableLabelAlike() async throws {
-		let refusals = try await rootRefusalsAndValueDifferences(of: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-				public init(firstBuilder: Instantiator<First>, secondBuilder: Instantiator<Second>) { self.firstBuilder = firstBuilder; self.secondBuilder = secondBuilder }
-				@Instantiated let firstBuilder: Instantiator<First>
-				@Instantiated let secondBuilder: Instantiator<Second>
-			}
-
-			@Instantiable
-			public final class First: Instantiable {
-				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
-				@Instantiated let pageBuilder: Instantiator<Page>
-			}
-
-			@Instantiable
-			public final class Second: Instantiable {
-				public init(page: Page) { self.page = page }
-				@Instantiated let page: Page
-			}
-
-			@Instantiable
-			public final class Page: Instantiable {
-				public init(pageBuilder: Instantiator<Page>, value: Value?) { self.pageBuilder = pageBuilder; self.value = value }
-				@Instantiated let pageBuilder: Instantiator<Page>
-				@Received(onlyIfAvailable: true) let value: Value?
-			}
-
-			@Instantiable
-			public final class Value: Instantiable {
-				public init() {}
-			}
-		""")
-		#expect(refusals.refusals == [nil])
-		#expect(refusals.valueDifferences == [])
 	}
 
 	/// `Zone` builds itself in a loop of builders and builds `Spin`, which the configuration of `Zone` leaves out, whose erased
@@ -299,54 +235,6 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		}
 		#endif
 		""")
-	}
-
-	/// `First` declares `value`, which `Page` receives only if available, and `Second` does not: the calls of `Page`'s cycle
-	/// answer `value` apart, so `Page`'s one function takes `value` as a parameter, which each call passes what it sees.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootFromNodeRecords_whenCyclePlacesCallersAnswerOnlyIfAvailableLabelApart() async throws {
-		let refusals = try await rootRefusalsAndValueDifferences(of: """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-				public init(first: First, second: Second) { self.first = first; self.second = second }
-				@Instantiated let first: First
-				@Instantiated let second: Second
-			}
-
-			@Instantiable
-			public struct First: Instantiable {
-				public init(value: Value, pageBuilder: Instantiator<Page>) { self.value = value; self.pageBuilder = pageBuilder }
-				@Instantiated let value: Value
-				@Instantiated let pageBuilder: Instantiator<Page>
-			}
-
-			@Instantiable
-			public struct Second: Instantiable {
-				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
-				@Instantiated let pageBuilder: Instantiator<Page>
-			}
-
-			@Instantiable
-			public struct Page: Instantiable {
-				public init(value: Value?, detailBuilder: Instantiator<Detail>) { self.value = value; self.detailBuilder = detailBuilder }
-				@Received(onlyIfAvailable: true) let value: Value?
-				@Instantiated let detailBuilder: Instantiator<Detail>
-			}
-
-			@Instantiable
-			public struct Detail: Instantiable {
-				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
-				@Instantiated let pageBuilder: Instantiator<Page>
-			}
-
-			@Instantiable
-			public struct Value: Instantiable {
-				public init() {}
-			}
-		""")
-		#expect(refusals.refusals == [nil])
-		#expect(refusals.valueDifferences == [])
 	}
 
 	/// `Root` builds `Reader`'s `@Sendable` builder and `Holder`, which declares `value` and builds `Reader`'s builder too;
@@ -585,126 +473,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		""")
 	}
 
-	/// `Root` builds `T5` and `T3`'s erased builder, a loop of `@Sendable` builders that make each other again, and `T1`,
-	/// which receives `T3`'s builder only if available; `T5`'s and `T3`'s functions take the places the mock's cycles
-	/// entered, and each makes the other again with no level's overrides to hand. Each rebinding hands the other's
-	/// function the root's override entered beneath the places entered above it, as the walk makes it again there, so the
-	/// records lay the root out, and its values equal the walk's (a drawn graph's shape).
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMembersTakingEnteredPlacesMakeEachOtherAgainWithNoLevel() async throws {
-		let refusals = try await rootRefusalsAndValueDifferences(of: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-				public init(t5Builder: SendableInstantiator<T5>, t1: T1, t0: T0, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>, service: Service) {
-					self.t5Builder = t5Builder
-					self.t1 = t1
-					self.t0 = t0
-					self.anyT3Builder = anyT3Builder
-					self.service = service
-				}
-				@Instantiated let t5Builder: SendableInstantiator<T5>
-				@Instantiated let t1: T1
-				@Instantiated let t0: T0
-				@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>
-				@Instantiated let service: Service
-			}
-
-			@Instantiable
-			public final class Service: Instantiable, Sendable {
-				public init() {}
-			}
-
-			@Instantiable
-			public final class T0: Instantiable, @unchecked Sendable {
-				public init(t2: T2) { self.t2 = t2 }
-				@Instantiated let t2: T2
-			}
-
-			@Instantiable
-			public final class T1: Instantiable, @unchecked Sendable {
-				public init(anyT5Builder: ErasedInstantiator<T2, AnyT5>, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?) {
-					self.anyT5Builder = anyT5Builder
-					self.anyT3Builder = anyT3Builder
-				}
-				@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>
-				@Received(onlyIfAvailable: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?
-			}
-
-			@Instantiable
-			public final class T2: Instantiable, @unchecked Sendable {
-				public init(t3Builder: Instantiator<T3>, t5Builder: SendableInstantiator<T5>) {
-					self.t3Builder = t3Builder
-					self.t5Builder = t5Builder
-				}
-				@Instantiated let t3Builder: Instantiator<T3>
-				@Received let t5Builder: SendableInstantiator<T5>
-			}
-
-			@Instantiable
-			public final class T3: Instantiable, @unchecked Sendable {
-				public init(t1: T3?, t2Builder: SendableInstantiator<T2>, t5Builder: SendableInstantiator<T5>) {
-					self.t1 = t1
-					self.t2Builder = t2Builder
-					self.t5Builder = t5Builder
-				}
-				@Forwarded let t1: T3?
-				@Instantiated let t2Builder: SendableInstantiator<T2>
-				@Received let t5Builder: SendableInstantiator<T5>
-			}
-
-			public final class AnyT3: Sendable {
-				public init(_ value: T3) { self.value = value }
-				public let value: T3
-			}
-
-			@Instantiable
-			public final class T5: Instantiable, @unchecked Sendable {
-				public init(t2: T2, t1Builder: SendableInstantiator<T1>, service: Service) {
-					self.t2 = t2
-					self.t1Builder = t1Builder
-					self.service = service
-				}
-				@Forwarded let t2: T2
-				@Instantiated let t1Builder: SendableInstantiator<T1>
-				@Received let service: Service
-			}
-
-			public final class AnyT5: Sendable {
-				public init(_ value: T5) { self.value = value }
-				public let value: T5
-			}
-		""")
-		#expect(refusals.refusals == [nil])
-		#expect(refusals.valueDifferences == [])
-	}
-
 	// MARK: Private
-
-	/// The refusals reported for `Root`'s mock, and the differences between its values laid out from node records and by
-	/// the walk, where compile verification is on.
-	private mutating func rootRefusalsAndValueDifferences(of source: String) async throws -> (refusals: [String?], valueDifferences: [String]) {
-		let files = ["F0.swift": source]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		}
-		continuation.finish()
-		filesToDelete += filesMade
-		var refusals = [String?]()
-		for await report in stream where report.root == "Root" {
-			refusals.append(report.refusal)
-		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: try #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: try #require(walkOutput.generatedFiles)),
-			probes: [DifferentialValueProbe("Root.mock()")],
-			filesToDelete: &filesToDelete,
-		)
-		return (refusals, comparison.map { $0.differences.isEmpty ? [] : ["\($0.report)"] } ?? [])
-	}
 
 	private var filesToDelete: [URL]
 }

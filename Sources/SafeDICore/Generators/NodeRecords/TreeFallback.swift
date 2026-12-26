@@ -24,47 +24,26 @@
 enum TreeFallback: Hashable, Sendable {
 	/// A seam's own root built as a tree, and why.
 	case seamOwnRootTree(SeamOwnRootTreeReason)
-	/// A cycle variant's body built as a tree inside a root its node records lay out.
-	case cycleVariantTreeView
-	/// A mock root that keeps its tree before its records are asked, and why.
-	case mockKeepsTree(UnbuiltMockRoot.Refusal)
-	/// One check of a mock root's tree that its world does not answer (`MockRootTreeChecks.needingTree`); a root that fails
-	/// several checks counts once under each.
-	case mockTreeCheck(MockRootTreeCheck)
-	/// A mock root whose calls need its tree (`MockRootTreeChecks.callsThatNeedTree`).
-	case mockCallsNeedTree
 	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
 	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
-	/// A mock root built from its tree after its records refused it, with their refusal (`UnbuiltMockRootLowering.refusal`).
-	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A mock whose code needs a value that neither `mock()`'s parameters nor its overrides hold: the value, and the type
 	/// that needs it (`MockTypeBodies`).
 	case mockValueMissing(value: String, type: String)
-	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
-	case drawnGraphTree
+	/// A declaration that asks for generated code and gets none (`validateEveryDeclarationIsWritten(mocks:written:)`).
+	case nothingWritten(DependencyTreeGenerator.ExpectedOutput.Kind)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
 		switch self {
 		case .seamOwnRootTree:
 			"seam own root tree"
-		case .cycleVariantTreeView:
-			"cycle variant tree view"
-		case .mockKeepsTree:
-			"mock keeps tree"
-		case .mockTreeCheck:
-			"mock tree check"
-		case .mockCallsNeedTree:
-			"mock calls need tree"
 		case .mockPublicMockHolesDeclined:
 			"public mock holes declined"
-		case .mockBuiltAfterRecordsRefused:
-			"mock built after records refused"
 		case .mockValueMissing:
 			"mock value missing"
-		case .drawnGraphTree:
-			"drawn graph tree"
+		case let .nothingWritten(output):
+			"its \(output.description) is missing from the generated code"
 		}
 	}
 
@@ -78,16 +57,10 @@ enum TreeFallback: Hashable, Sendable {
 		switch self {
 		case let .seamOwnRootTree(reason):
 			reason.description
-		case .cycleVariantTreeView, .mockCallsNeedTree, .drawnGraphTree:
+		case .nothingWritten:
 			""
-		case let .mockKeepsTree(refusal):
-			refusal.rawValue
-		case let .mockTreeCheck(check):
-			check.rawValue
 		case let .mockPublicMockHolesDeclined(decline):
 			decline.rawValue
-		case let .mockBuiltAfterRecordsRefused(refusal):
-			refusal?.rawValue ?? "no refusal recorded"
 		case let .mockValueMissing(value, type):
 			"`\(value)` for `\(type)`"
 		}

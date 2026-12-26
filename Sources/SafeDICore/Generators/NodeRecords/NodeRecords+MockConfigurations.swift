@@ -19,12 +19,4 @@
 // SOFTWARE.
 extension NodeRecords {
 
-	/// What the walk of a world's configured nodes finishes, in order: a configuration record, or, at a variant of a clean
-	/// world's frontier, the row it takes there, with the pair its frame carries, the concrete type of the node that places
-	/// it (`nil` beneath the root) and the walk order it is entered at.
-	enum MockConfigurationItem: Sendable {
-		case record(MockLowering.ConfigurationRecord)
-		case frontier(row: Int32, pair: MockWorldsConfigurationRecords.Pair, parentConcreteType: String?, walkOrder: Int)
-	}
-
 }

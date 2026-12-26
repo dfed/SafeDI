@@ -93,11 +93,21 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			""",
 		]
 		let t1 = "T0.mock().t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() })"
-		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe { let t0 = T0.mock().t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() }).t0Builder.instantiate(); return t0.t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() }).t0Builder.instantiate().t0Builder.instantiate().t4Builder.instantiate() !== t0.t0Builder.instantiate() }()
+			Bool true
+			probe { let t4 = T0.mock().t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() }).t0Builder.instantiate().t0Builder.instantiate(); return t4.t4Builder.instantiate().t4Builder.instantiate() !== t4 }()
+			Bool true
+
+			"""),
+			ofMocksIn: fixtureFiles,
+			probes: [
 			DifferentialValueProbe("{ let t0 = \(t1).t0Builder.instantiate(); return t0.t3Builder.instantiate(ErasedInstantiator<(), AnyT3> { AnyT3() }).t0Builder.instantiate().t0Builder.instantiate().t4Builder.instantiate() !== t0.t0Builder.instantiate() }()"),
 			DifferentialValueProbe("{ let t4 = \(t1).t0Builder.instantiate().t0Builder.instantiate(); return t4.t4Builder.instantiate().t4Builder.instantiate() !== t4 }()"),
-		], filesToDelete: &filesToDelete)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -145,18 +155,30 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			""",
 		]
 		let panel = "Screen.mock(token_Token: Token()).editorBuilder.instantiate().panelBuilder.instantiate()"
-		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe { let panel = Screen.mock(token_Token: Token()).editorBuilder.instantiate().panelBuilder.instantiate(); return panel.screenBuilder.instantiate().editorBuilder.instantiate().token === panel.token }()
+			Bool true
+			probe Screen.mock(token_Token: Token()).editorBuilder.instantiate().token == nil
+			Bool true
+
+			"""),
+			ofMocksIn: fixtureFiles,
+			probes: [
 			DifferentialValueProbe("{ let panel = \(panel); return panel.screenBuilder.instantiate().editorBuilder.instantiate().token === panel.token }()"),
 			DifferentialValueProbe("Screen.mock(token_Token: Token()).editorBuilder.instantiate().token == nil"),
-		], filesToDelete: &filesToDelete)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfFiveTypesBuildsTheNextThree() async throws {
 		// Five types, each builds the next three through `Instantiator`s: the lap-two difference.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("c10faba712b06739"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -329,7 +351,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 15)"),
@@ -348,14 +371,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 20)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 20)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 20)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfTenTypesBuildsTheNextThree() async throws {
 		// Ten types, each builds the next three.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("f2bfd9cc48f97379"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -638,7 +665,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 30)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 30)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 30)"),
@@ -657,14 +685,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 40)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 40)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 40)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenRingOfTenTypesBuildsTheNext() async throws {
 		// A ring of ten `Instantiator`s.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("f47c6deac2f9afcb"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -887,7 +919,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 30)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 30)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 30)"),
@@ -906,14 +939,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 40)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 40)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 40)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenRingOfThirtyTypesBuildsTheNext() async throws {
 		// A ring of thirty `Instantiator`s.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("aed24167480975bb"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -1456,7 +1493,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 90)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 90)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 90)"),
@@ -1475,14 +1513,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 120)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 120)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 120)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEvenTypesOfFiveTypeCycleHoldSendableInstantiators() async throws {
 		// Five types, each builds the next three, the even ones through `SendableInstantiator`s: types reached under two properties, across `@Sendable` functions. The walks log every creation, so the order of creation is compared beside the digests.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("755aacda4a4dfcbe"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			import SafeDI
 
@@ -1682,7 +1724,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 15)"),
@@ -1701,14 +1744,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 20)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 20)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 20)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEvenTypesOfSixTypeCycleHoldSendableInstantiators() async throws {
 		// Six types, each builds the next three, the even ones through `SendableInstantiator`s. The walks log every creation, so the order of creation is compared beside the digests.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("bff779bd653c8ddc"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			import SafeDI
 
@@ -1931,7 +1978,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 18)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 18)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 18)"),
@@ -1950,14 +1998,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 24)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 24)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 24)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenOneTypeOfSevenTypeCycleHoldsSendableInstantiators() async throws {
 		// Seven types, each builds the next three, only `T4` through `SendableInstantiator`s.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("d856ffe5f6b0460"),
+			ofMocksIn: [
 			"Types.swift": Self.sevenTypeCycleTypes,
 			"Walks.swift": #"""
 			/// What a mock’s overrides recorded, in order: each step of a walk, then each override the step read.
@@ -2074,7 +2126,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 21)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 21)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 21)"),
@@ -2093,44 +2146,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 28)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 28)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 28)"),
-		], filesToDelete: &filesToDelete)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRoot_whenFoldDropsClosingOfVariantMetAgainInSevenTypeCycle() async throws {
-		// `t4Builder`'s variant is met again from `T1`, whose path holds no `T4`: there the tree builds `T4` again, and its
-		// subtree closes on `T2` inside `T5`'s `SendableInstantiator`, which the variant's first walk closed on `T4`. One
-		// variant cannot say that closing, so the fold says it dropped one, which check 38 skips. The records read no
-		// closing-call mark: `T4` is built two ways, from the per-type plan, so the root is laid out from them.
-		// `mock_buildsWalksValues_whenOneTypeOfSevenTypeCycleHoldsSendableInstantiators` holds its values to the walk's.
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in factsContinuation.yield(report) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": Self.sevenTypeCycleTypes], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		factsContinuation.finish()
-		var laidOut = [Bool]()
-		for await report in stream where report.isMockRoot {
-			laidOut.append(report.isLaidOutFromNodeRecords)
-		}
-		var drops = [Bool]()
-		for await report in factsStream where report.root == "Hub" && report.forMockGeneration {
-			drops.append(report.dropsClosingOfVariantMetAgain)
-		}
-
-		#expect(laidOut == [true])
-		#expect(drops.contains(true), "\(drops)")
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfFourTypesBuildsEveryOther() async throws {
 		// Four types, each builds every other: the four-type graph.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("c8650a0cac502b9a"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -2281,7 +2308,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 12)"),
@@ -2300,14 +2328,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 16)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 16)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 16)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfThreeTypesBuildsEveryMemberAndItself() async throws {
 		// A three-member all-to-all tangle, each member building itself too.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("c08805d9bf78d15c"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -2436,7 +2468,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -2455,14 +2488,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEachOfFourTypesBuildsEveryMemberAndItself() async throws {
 		// A four-member all-to-all tangle, each member building itself too.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("4cac30737d7ef080"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -2625,7 +2662,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 12)"),
@@ -2644,14 +2682,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 16)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 16)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 16)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenMockRootIsInsideItsOwnCycle() async throws {
 		// The mock’s root is a member of its cycle: a step back to its type enters a new place.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("d5ebbba38373ec3b"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class T0: Instantiable {
@@ -2808,7 +2850,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 15)"),
@@ -2827,14 +2870,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 20)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 20)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 20)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenCycleIsEnteredFromRootAndFromBeneathIt() async throws {
 		// `Root` enters the cycle at `T0`, and the `Entry` it builds enters it at `T2`.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("a6212c18924b8375"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -3026,7 +3073,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 15)"),
@@ -3045,14 +3093,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 20)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 20)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 20)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenCycleTypeIsBuiltUnderTwoLabels() async throws {
 		// `T1` is built under `t1Builder` and `sendableT1Builder`, so a new place of it takes the nearest configuration of its type.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("2d15d79ec1605709"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -3169,7 +3221,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -3188,14 +3241,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenRingOfSendableClassesCrossesSendableFunctions() async throws {
 		// A ring of `SendableInstantiator`s of `Sendable` classes: every function on the cycle is `@Sendable`.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("c65094ca69733e44"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable, Sendable {
@@ -3338,7 +3395,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 15)"),
@@ -3357,14 +3415,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 20)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 20)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 20)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenRingOfSendableStructsCrossesSendableFunctions() async throws {
 		// The same ring of `Sendable` structs.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("c65094ca69733e44"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable, Sendable {
@@ -3507,7 +3569,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 15)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 15)"),
@@ -3526,14 +3589,398 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 20)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 20)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 20)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenCycleClosesOnLazilyInstantiated() async throws {
 		// Each member closes the cycle on the `LazilyInstantiated<T0>` `Hub` declares.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 9)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t1Builder"
+			  8: String "t0.t1Builder"
+			  9: String "-> t0"
+			  10: String "t0"
+			  11: String "-> t2Builder"
+			  12: String "t0.t2Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t1Builder"
+			  16: String "t0.t1Builder"
+			  17: String "-> t2Builder"
+			  18: String "t0.t1Builder.t2Builder"
+			probe walks(seeds: 1 ..< 2, depth: 9)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t2Builder"
+			  8: String "t0.t2Builder"
+			  9: String "-> t1Builder"
+			  10: String "-> t2Builder"
+			  11: String "t0.t2Builder"
+			  12: String "-> t1Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t2Builder"
+			  16: String "t0.t2Builder"
+			probe walks(seeds: 2 ..< 3, depth: 9)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t2Builder"
+			  8: String "t0.t2Builder"
+			  9: String "-> t1Builder"
+			  10: String "-> t2Builder"
+			  11: String "t0.t2Builder"
+			  12: String "-> t1Builder"
+			  13: String "-> t2Builder"
+			  14: String "t0.t2Builder"
+			  15: String "-> t0"
+			  16: String "t0"
+			probe walks(seeds: 3 ..< 4, depth: 9)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t2Builder"
+			  8: String "t0.t2Builder"
+			  9: String "-> t0"
+			  10: String "t0"
+			  11: String "-> t2Builder"
+			  12: String "t0.t2Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t2Builder"
+			  16: String "t0.t2Builder"
+			  17: String "-> t0"
+			  18: String "t0"
+			probe walks(seeds: 4 ..< 5, depth: 9)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t0"
+			  8: String "t0"
+			  9: String "-> t1Builder"
+			  10: String "t0.t1Builder"
+			  11: String "-> t2Builder"
+			  12: String "t0.t1Builder.t2Builder"
+			  13: String "-> t1Builder"
+			  14: String "t0.t1Builder"
+			  15: String "-> t2Builder"
+			  16: String "t0.t1Builder.t2Builder"
+			  17: String "-> t0"
+			  18: String "t0"
+			probe walks(seeds: 5 ..< 6, depth: 9)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t0"
+			  8: String "t0"
+			  9: String "-> t2Builder"
+			  10: String "t0.t2Builder"
+			  11: String "-> t1Builder"
+			  12: String "-> t2Builder"
+			  13: String "t0.t2Builder"
+			  14: String "-> t0"
+			  15: String "t0"
+			  16: String "-> t1Builder"
+			  17: String "t0.t1Builder"
+			probe walks(seeds: 6 ..< 7, depth: 9)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t1Builder"
+			  8: String "t0.t1Builder"
+			  9: String "-> t2Builder"
+			  10: String "t0.t1Builder.t2Builder"
+			  11: String "-> t1Builder"
+			  12: String "t0.t1Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t1Builder"
+			  16: String "t0.t1Builder"
+			  17: String "-> t2Builder"
+			  18: String "t0.t1Builder.t2Builder"
+			probe walks(seeds: 7 ..< 8, depth: 9)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t1Builder"
+			  8: String "t0.t1Builder"
+			  9: String "-> t0"
+			  10: String "t0"
+			  11: String "-> t2Builder"
+			  12: String "t0.t2Builder"
+			  13: String "-> t1Builder"
+			  14: String "-> t0"
+			  15: String "t0"
+			  16: String "-> t2Builder"
+			  17: String "t0.t2Builder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 9)
+			Array<UInt64>
+			  0: UInt64 3220
+			  1: UInt64 2208009464201175663
+			probe walks(seeds: 0 ..< 1, depth: 12)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t1Builder"
+			  8: String "t0.t1Builder"
+			  9: String "-> t0"
+			  10: String "t0"
+			  11: String "-> t2Builder"
+			  12: String "t0.t2Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t1Builder"
+			  16: String "t0.t1Builder"
+			  17: String "-> t2Builder"
+			  18: String "t0.t1Builder.t2Builder"
+			  19: String "-> t0"
+			  20: String "t0"
+			  21: String "-> t2Builder"
+			  22: String "t0.t2Builder"
+			  23: String "-> t0"
+			  24: String "t0"
+			probe walks(seeds: 1 ..< 2, depth: 12)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t2Builder"
+			  8: String "t0.t2Builder"
+			  9: String "-> t1Builder"
+			  10: String "-> t2Builder"
+			  11: String "t0.t2Builder"
+			  12: String "-> t1Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t2Builder"
+			  16: String "t0.t2Builder"
+			  17: String "-> t0"
+			  18: String "t0"
+			  19: String "-> t2Builder"
+			  20: String "t0.t2Builder"
+			  21: String "-> t0"
+			  22: String "t0"
+			probe walks(seeds: 2 ..< 3, depth: 12)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t2Builder"
+			  8: String "t0.t2Builder"
+			  9: String "-> t1Builder"
+			  10: String "-> t2Builder"
+			  11: String "t0.t2Builder"
+			  12: String "-> t1Builder"
+			  13: String "-> t2Builder"
+			  14: String "t0.t2Builder"
+			  15: String "-> t0"
+			  16: String "t0"
+			  17: String "-> t1Builder"
+			  18: String "t0.t1Builder"
+			  19: String "-> t0"
+			  20: String "t0"
+			  21: String "-> t1Builder"
+			  22: String "t0.t1Builder"
+			probe walks(seeds: 3 ..< 4, depth: 12)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t2Builder"
+			  4: String "t0.t2Builder"
+			  5: String "-> t0"
+			  6: String "t0"
+			  7: String "-> t2Builder"
+			  8: String "t0.t2Builder"
+			  9: String "-> t0"
+			  10: String "t0"
+			  11: String "-> t2Builder"
+			  12: String "t0.t2Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t2Builder"
+			  16: String "t0.t2Builder"
+			  17: String "-> t0"
+			  18: String "t0"
+			  19: String "-> t1Builder"
+			  20: String "t0.t1Builder"
+			  21: String "-> t0"
+			  22: String "t0"
+			  23: String "-> t2Builder"
+			  24: String "t0.t2Builder"
+			probe walks(seeds: 4 ..< 5, depth: 12)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t0"
+			  8: String "t0"
+			  9: String "-> t1Builder"
+			  10: String "t0.t1Builder"
+			  11: String "-> t2Builder"
+			  12: String "t0.t1Builder.t2Builder"
+			  13: String "-> t1Builder"
+			  14: String "t0.t1Builder"
+			  15: String "-> t2Builder"
+			  16: String "t0.t1Builder.t2Builder"
+			  17: String "-> t0"
+			  18: String "t0"
+			  19: String "-> t1Builder"
+			  20: String "t0.t1Builder"
+			  21: String "-> t0"
+			  22: String "t0"
+			  23: String "-> t2Builder"
+			  24: String "t0.t2Builder"
+			probe walks(seeds: 5 ..< 6, depth: 12)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t0"
+			  8: String "t0"
+			  9: String "-> t2Builder"
+			  10: String "t0.t2Builder"
+			  11: String "-> t1Builder"
+			  12: String "-> t2Builder"
+			  13: String "t0.t2Builder"
+			  14: String "-> t0"
+			  15: String "t0"
+			  16: String "-> t1Builder"
+			  17: String "t0.t1Builder"
+			  18: String "-> t0"
+			  19: String "t0"
+			  20: String "-> t2Builder"
+			  21: String "t0.t2Builder"
+			  22: String "-> t1Builder"
+			probe walks(seeds: 6 ..< 7, depth: 12)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t1Builder"
+			  8: String "t0.t1Builder"
+			  9: String "-> t2Builder"
+			  10: String "t0.t1Builder.t2Builder"
+			  11: String "-> t1Builder"
+			  12: String "t0.t1Builder"
+			  13: String "-> t0"
+			  14: String "t0"
+			  15: String "-> t1Builder"
+			  16: String "t0.t1Builder"
+			  17: String "-> t2Builder"
+			  18: String "t0.t1Builder.t2Builder"
+			  19: String "-> t1Builder"
+			  20: String "t0.t1Builder"
+			  21: String "-> t2Builder"
+			  22: String "t0.t1Builder.t2Builder"
+			  23: String "-> t1Builder"
+			  24: String "t0.t1Builder"
+			probe walks(seeds: 7 ..< 8, depth: 12)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> t0"
+			  2: String "t0"
+			  3: String "-> t1Builder"
+			  4: String "t0.t1Builder"
+			  5: String "-> t2Builder"
+			  6: String "t0.t1Builder.t2Builder"
+			  7: String "-> t1Builder"
+			  8: String "t0.t1Builder"
+			  9: String "-> t0"
+			  10: String "t0"
+			  11: String "-> t2Builder"
+			  12: String "t0.t2Builder"
+			  13: String "-> t1Builder"
+			  14: String "-> t0"
+			  15: String "t0"
+			  16: String "-> t2Builder"
+			  17: String "t0.t2Builder"
+			  18: String "-> t1Builder"
+			  19: String "-> t0"
+			  20: String "t0"
+			  21: String "-> t1Builder"
+			  22: String "t0.t1Builder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 12)
+			Array<UInt64>
+			  0: UInt64 4302
+			  1: UInt64 3483271000573578625
+
+			"""),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Hub: Instantiable {
@@ -3653,7 +4100,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -3672,14 +4120,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenCycleRunsThroughLazyWrappersAndTypeIsBuiltUnderTwoLabels() async throws {
 		// A cycle through lazy wrappers, `T0` built under `t0Builder` and `other`.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("cf4d99fb1c9fa5d7"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Hub: Instantiable {
@@ -3805,7 +4257,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -3824,7 +4277,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3832,7 +4287,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	mutating func mock_buildsWalksValues_whenValueAndItsLazyTwinShareOneSlotAndOneIsOffTheCycle() async throws {
 		// Twins: `t0: T0` and `t0: LazilyInstantiated<T0>` are one place, whichever the path entered first.
 		// The mock per-type plan builds no body for the value twin of a lazily built place, which today’s tree builds.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("9c1c7fd8e139704"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Hub: Instantiable {
@@ -3977,7 +4434,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 12)"),
@@ -3996,14 +4454,249 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 16)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 16)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 16)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenReenteredLazyCycleBuildsFreshDefault() async throws {
 		// V1 (h5): a re-entered cycle builds a fresh `State` default, as 2.4.0 does.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 1200
+			  1: UInt64 967183323458360813
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> followersBuilder"
+			  11: String "followersBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "followersBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> followersBuilder"
+			  11: String "followersBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> followersBuilder"
+			  11: String "followersBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 1600
+			  1: UInt64 17838118477527781045
+			probe { let p0 = Profile.mock(); let p1 = p0.followersBuilder.instantiate().profileBuilder.instantiate(); let p2 = p1.followersBuilder.instantiate().profileBuilder.instantiate(); let p3 = p2.followersBuilder.instantiate().profileBuilder.instantiate(); return [p0.state === p1.state, p1.state === p2.state, p2.state === p3.state] }()
+			Array<Bool>
+			  0: Bool false
+			  1: Bool false
+			  2: Bool false
+
+			"""),
+			ofMocksIn: [
 			"A.swift": #"""
 			import SafeDI
 			public final class State { public init() { } }
@@ -4092,7 +4785,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -4112,14 +4806,161 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
 			DifferentialValueProbe("{ let p0 = Profile.mock(); let p1 = p0.followersBuilder.instantiate().profileBuilder.instantiate(); let p2 = p1.followersBuilder.instantiate().profileBuilder.instantiate(); let p3 = p2.followersBuilder.instantiate().profileBuilder.instantiate(); return [p0.state === p1.state, p1.state === p2.state, p2.state === p3.state] }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenReenteredCycleBuildsFreshDefaultBeneathSibling() async throws {
 		// V1 (h7): the same beneath `settingsBuilder`.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> settingsBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> settingsBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 545
+			  1: UInt64 14123817452908917005
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> followersBuilder"
+			  11: String "followersBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> settingsBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followersBuilder"
+			  5: String "followersBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followersBuilder"
+			  8: String "followersBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> followersBuilder"
+			  11: String "followersBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followersBuilder"
+			  2: String "followersBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> settingsBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 567
+			  1: UInt64 16806801213764113795
+			probe { let p0 = Profile.mock(); let p1 = p0.followersBuilder.instantiate().profileBuilder.instantiate(); let p2 = p1.followersBuilder.instantiate().profileBuilder.instantiate(); return [p0.settingsBuilder.instantiate().state === p1.settingsBuilder.instantiate().state, p1.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state, p2.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state] }()
+			Array<Bool>
+			  0: Bool false
+			  1: Bool false
+			  2: Bool false
+
+			"""),
+			ofMocksIn: [
 			"A.swift": #"""
 			import SafeDI
 			public final class State { public init() { } }
@@ -4216,7 +5057,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -4236,14 +5078,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
 			DifferentialValueProbe("{ let p0 = Profile.mock(); let p1 = p0.followersBuilder.instantiate().profileBuilder.instantiate(); let p2 = p1.followersBuilder.instantiate().profileBuilder.instantiate(); return [p0.settingsBuilder.instantiate().state === p1.settingsBuilder.instantiate().state, p1.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state, p2.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state] }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenBuilderIsReachedThroughDeeperPath() async throws {
 		// V2 (h11): a builder reached through a deeper path reads the deeper override.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("b62fe9daffa9612b"),
+			ofMocksIn: [
 			"A.swift": #"""
 			import SafeDI
 			@Instantiable(generateMock: true)
@@ -4345,7 +5191,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -4364,14 +5211,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenBuilderIsReachedThroughDeeperPathOnLapTwo() async throws {
 		// V2 (lap two of h11).
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("b62fe9daffa9612b"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			@Instantiable(generateMock: true) public final class App: Instantiable {
@@ -4469,7 +5320,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -4488,14 +5340,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenBuilderOfPublicPropertiesIsReachedThroughDeeperPathOnLapTwo() async throws {
 		// V2 (lap two of h11, public properties).
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("b62fe9daffa9612b"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			@Instantiable(generateMock: true) public final class App: Instantiable {
@@ -4593,7 +5449,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -4612,14 +5469,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenBuilderOfInternalPropertiesIsReachedThroughDeeperPath() async throws {
 		// V2 (h11 as the oracle’s refutation wrote it).
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("b62fe9daffa9612b"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			@Instantiable(generateMock: true)
@@ -4721,7 +5582,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -4740,14 +5602,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenSiblingOfCycleReadsItsOwnOverride() async throws {
 		// V3 (h16): `footer` reads its own override, not its sibling `header`’s.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("4cda1fe3b63405a1"),
+			ofMocksIn: [
 			"A.swift": #"""
 			import SafeDI
 			public protocol CardProtocol { var title: String { get }; var detail: Instantiator<Detail> { get } }
@@ -4848,7 +5714,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -4867,14 +5734,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenSiblingOfCycleReadsItsOwnOverrideOnLapTwo() async throws {
 		// V3 (lap two of h16).
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("4cda1fe3b63405a1"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			public protocol CardProtocol { var title: String { get }; var detail: Instantiator<Detail> { get } }
@@ -4971,7 +5842,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -4990,14 +5862,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenSiblingOfPublicPropertiesReadsItsOwnOverrideOnLapTwo() async throws {
 		// V3 (lap two of h16, public properties).
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("4cda1fe3b63405a1"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			public protocol CardProtocol { var title: String { get }; var detail: Instantiator<Detail> { get } }
@@ -5094,7 +5970,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -5113,14 +5990,158 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_compilesAndBuildsWalksValues_whenActorNamedApartSitsOnLazyCycle() async throws {
 		// D1: `Node`, an actor, is on the cycle through `Loop` and is named apart from `Peer`’s `node: Other`: the cycle kind’s cell. 2.4.1 fails to compile it; the mock laid out from its records compiles and builds the walks’ values.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 1200
+			  1: UInt64 4744508123417211389
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 1200
+			  1: UInt64 4744508123417211389
+			probe { let host = Host.mock(); return host.peer.node === host.peer.node }()
+			Bool true
+
+			"""),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Host: Instantiable {
@@ -5213,7 +6234,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -5233,14 +6255,260 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
 			DifferentialValueProbe("{ let host = Host.mock(); return host.peer.node === host.peer.node }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOnlyIfAvailableOverride_whenUnfulfilledDependencyIsNamedApartOnLazyCycle() async throws {
 		// D4: `Node`’s unfulfilled `token` is offered as an override, and read on every lap of the cycle.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 2412
+			  1: UInt64 9151773741648444301
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			  16: String "-> node"
+			  17: String "-> loopBuilder"
+			  18: String "node_Node"
+			  19: String "node_Node.loopBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			  16: String "-> node"
+			  17: String "-> loopBuilder"
+			  18: String "node_Node"
+			  19: String "node_Node.loopBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			  16: String "-> node"
+			  17: String "-> loopBuilder"
+			  18: String "node_Node"
+			  19: String "node_Node.loopBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> node"
+			  5: String "-> loopBuilder"
+			  6: String "node_Node"
+			  7: String "node_Node.loopBuilder"
+			  8: String "-> node"
+			  9: String "-> loopBuilder"
+			  10: String "node_Node"
+			  11: String "node_Node.loopBuilder"
+			  12: String "-> node"
+			  13: String "-> loopBuilder"
+			  14: String "node_Node"
+			  15: String "node_Node.loopBuilder"
+			  16: String "-> node"
+			  17: String "-> loopBuilder"
+			  18: String "node_Node"
+			  19: String "node_Node.loopBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "node_Node"
+			  2: String "node_Other"
+			  3: String "peer"
+			  4: String "-> peer"
+			  5: String "-> node"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 2816
+			  1: UInt64 4791382207365608573
+			probe { let token = Token(); return Host.mock(safeDIOverrides: .init(token: token)).node.token === token }()
+			Bool true
+			probe { let token = Token(); return Host.mock(safeDIOverrides: .init(token: token)).node.loopBuilder.instantiate().node.token === token }()
+			Bool true
+			probe { let token = Token(); return Host.mock(safeDIOverrides: .init(token: token)).node.loopBuilder.instantiate().node.loopBuilder.instantiate().node.token === token }()
+			Bool true
+			probe Host.mock().node.loopBuilder.instantiate().node.token == nil
+			Bool true
+
+			"""),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Host: Instantiable {
@@ -5346,7 +6614,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -5369,14 +6638,128 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("{ let token = Token(); return Host.mock(safeDIOverrides: .init(token: token)).node.loopBuilder.instantiate().node.token === token }()"),
 			DifferentialValueProbe("{ let token = Token(); return Host.mock(safeDIOverrides: .init(token: token)).node.loopBuilder.instantiate().node.loopBuilder.instantiate().node.token === token }()"),
 			DifferentialValueProbe("Host.mock().node.loopBuilder.instantiate().node.token == nil"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenLazyCycleOfSendableBuildersPassesItselfOnlyIfAvailableAndMemberNameSortsFirst() async throws {
 		// W2: `Beta`’s mock builds `Alpha` (renamed `Zeta` in the other cell, so it sorts after `Beta`), which builds `Beta` again, passed itself only if available.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> betaBuilder"
+			  5: String "alphaBuilder.betaBuilder"
+			  6: String "-> service"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "service"
+			  2: String "-> service"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 794
+			  1: UInt64 601351139290585256
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "service"
+			  2: String "-> alphaBuilder"
+			  3: String "alphaBuilder"
+			  4: String "-> betaBuilder"
+			  5: String "alphaBuilder.betaBuilder"
+			  6: String "-> service"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "service"
+			  2: String "-> service"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 799
+			  1: UInt64 17074333735781827087
+
+			"""),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable
 			public final class Service: Instantiable, Sendable { public init() {} }
@@ -5462,7 +6845,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -5481,14 +6865,126 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 8)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenLazyCycleOfSendableBuildersPassesItselfOnlyIfAvailableAndMemberNameSortsLast() async throws {
 		// W2: `Beta`’s mock builds `Alpha` (renamed `Zeta` in the other cell, so it sorts after `Beta`), which builds `Beta` again, passed itself only if available.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> betaBuilder"
+			  5: String "-> service"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "service"
+			  2: String "-> service"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 667
+			  1: UInt64 1024585016926984732
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> service"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "service"
+			  2: String "-> service"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "service"
+			  2: String "-> zetaBuilder"
+			  3: String "zetaBuilder"
+			  4: String "-> betaBuilder"
+			  5: String "-> service"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "service"
+			  2: String "-> service"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 670
+			  1: UInt64 1880092935528384683
+
+			"""),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable
 			public final class Service: Instantiable, Sendable { public init() {} }
@@ -5574,7 +7070,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -5593,14 +7090,249 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 8)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenReenteredCycleThroughLazyWrapperBuildsFreshDefault() async throws {
 		// h5 through a `LazilyInstantiated`: `Profile` builds `followers` lazily, so each `Profile` the cycle builds again reads a fresh `State` default.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 1200
+			  1: UInt64 3780813120892519873
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			  10: String "-> followers"
+			  11: String "followers"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "followers"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			  10: String "-> followers"
+			  11: String "followers"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> suggestedBuilder"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			  10: String "-> followers"
+			  11: String "followers"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> suggestedBuilder"
+			  2: String "suggestedBuilder"
+			  3: String "-> profileBuilder"
+			  4: String "-> suggestedBuilder"
+			  5: String "suggestedBuilder"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "suggestedBuilder"
+			  9: String "-> profileBuilder"
+			  10: String "-> suggestedBuilder"
+			  11: String "suggestedBuilder"
+			  12: String "-> profileBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 1600
+			  1: UInt64 4376550022950578552
+			probe { let p0 = Profile.mock(); let p1 = p0.followers.instance.profileBuilder.instantiate(); let p2 = p1.followers.instance.profileBuilder.instantiate(); let p3 = p2.followers.instance.profileBuilder.instantiate(); return [p0.state === p1.state, p1.state === p2.state, p2.state === p3.state] }()
+			Array<Bool>
+			  0: Bool false
+			  1: Bool false
+			  2: Bool false
+
+			"""),
+			ofMocksIn: [
 			"A.swift": #"""
 			import SafeDI
 			public final class State { public init() { } }
@@ -5689,7 +7421,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -5709,14 +7442,161 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
 			DifferentialValueProbe("{ let p0 = Profile.mock(); let p1 = p0.followers.instance.profileBuilder.instantiate(); let p2 = p1.followers.instance.profileBuilder.instantiate(); let p3 = p2.followers.instance.profileBuilder.instantiate(); return [p0.state === p1.state, p1.state === p2.state, p2.state === p3.state] }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenReenteredCycleThroughLazyWrapperBuildsFreshDefaultBeneathSibling() async throws {
 		// h7 through a `LazilyInstantiated`: the same beneath `settingsBuilder`, with `followers` built lazily.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe walks(seeds: 0 ..< 1, depth: 6)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 6)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 6)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> settingsBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 6)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 6)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 6)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 6)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> settingsBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 6)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 6)
+			Array<UInt64>
+			  0: UInt64 545
+			  1: UInt64 3394975382115158569
+			probe walks(seeds: 0 ..< 1, depth: 8)
+			Array<String>
+			  0: String "walk 0"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			  10: String "-> followers"
+			  11: String "followers"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 1 ..< 2, depth: 8)
+			Array<String>
+			  0: String "walk 1"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 2 ..< 3, depth: 8)
+			Array<String>
+			  0: String "walk 2"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> settingsBuilder"
+			probe walks(seeds: 3 ..< 4, depth: 8)
+			Array<String>
+			  0: String "walk 3"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> followers"
+			  5: String "followers"
+			  6: String "-> profileBuilder"
+			  7: String "-> followers"
+			  8: String "followers"
+			  9: String "-> profileBuilder"
+			  10: String "-> followers"
+			  11: String "followers"
+			  12: String "-> profileBuilder"
+			probe walks(seeds: 4 ..< 5, depth: 8)
+			Array<String>
+			  0: String "walk 4"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 5 ..< 6, depth: 8)
+			Array<String>
+			  0: String "walk 5"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walks(seeds: 6 ..< 7, depth: 8)
+			Array<String>
+			  0: String "walk 6"
+			  1: String "-> followers"
+			  2: String "followers"
+			  3: String "-> profileBuilder"
+			  4: String "-> settingsBuilder"
+			probe walks(seeds: 7 ..< 8, depth: 8)
+			Array<String>
+			  0: String "walk 7"
+			  1: String "-> settingsBuilder"
+			  2: String "settingsBuilder"
+			probe walkDigest(seeds: 0 ..< 400, depth: 8)
+			Array<UInt64>
+			  0: UInt64 567
+			  1: UInt64 1634977444716346675
+			probe { let p0 = Profile.mock(); let p1 = p0.followers.instance.profileBuilder.instantiate(); let p2 = p1.followers.instance.profileBuilder.instantiate(); return [p0.settingsBuilder.instantiate().state === p1.settingsBuilder.instantiate().state, p1.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state, p2.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state] }()
+			Array<Bool>
+			  0: Bool false
+			  1: Bool false
+			  2: Bool false
+
+			"""),
+			ofMocksIn: [
 			"A.swift": #"""
 			import SafeDI
 			public final class State { public init() { } }
@@ -5813,7 +7693,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
@@ -5833,14 +7714,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
 			DifferentialValueProbe("{ let p0 = Profile.mock(); let p1 = p0.followers.instance.profileBuilder.instantiate(); let p2 = p1.followers.instance.profileBuilder.instantiate(); return [p0.settingsBuilder.instantiate().state === p1.settingsBuilder.instantiate().state, p1.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state, p2.settingsBuilder.instantiate().state === p2.settingsBuilder.instantiate().state] }()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenLazyWrapperIsReachedThroughDeeperPathOnLapTwo() async throws {
 		// Lap two of h11 through a `LazilyInstantiated`: `profile` is built lazily by `Home` and by `Feed`, and each `Profile` reads the override of the nearest place on its path.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("2ba03f27453592fb"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			@Instantiable(generateMock: true) public final class App: Instantiable {
@@ -5938,7 +7823,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -5957,14 +7843,18 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenSiblingOfCycleThroughLazyWrapperReadsItsOwnOverrideOnLapTwo() async throws {
 		// Lap two of h16 through a `LazilyInstantiated`: each `Card` builds `detail` lazily, and `header` and `footer` each read their own override.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("4cda1fe3b63405a1"),
+			ofMocksIn: [
 			"G.swift": #"""
 			import SafeDI
 			public protocol CardProtocol { var title: String { get }; var detail: LazilyInstantiated<Detail> { get } }
@@ -6061,7 +7951,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 9)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 9)"),
@@ -6080,7 +7971,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 12)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 12)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -6088,7 +7981,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	mutating func mock_buildsWalksValues_whenLazyWrapperAndItsValueTwinShareOneSlotWithKindsSwapped() async throws {
 		// Twins with the kinds swapped: `A` and `C` build `t0` lazily and `B` builds it by value; they are one place, whichever the path entered first.
 		// The mock per-type plan builds no body for the value twin of a lazily built place, which today’s tree builds.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+		try await RecordedMockValues.expect(
+			.digest("4a1f9309ca40ab6e"),
+			ofMocksIn: [
 			"Types.swift": #"""
 			@Instantiable(generateMock: true)
 			public final class Hub: Instantiable {
@@ -6233,7 +8128,8 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			}
 			#endif
 			"""#,
-		], probes: [
+		],
+			probes: [
 			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 12)"),
 			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 12)"),
@@ -6252,7 +8148,9 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 16)"),
 			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 16)"),
 			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 16)"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private

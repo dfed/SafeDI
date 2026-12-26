@@ -27,7 +27,6 @@ import Testing
 /// available only hidden by a child it builds, while the other sees the label (`OnlyIfAvailableAnswers`, the merge of a
 /// call's context). Each test compares what node records lay out with what the walk writes, so every mock here is laid out
 /// from them.
-@Suite(.mocksFromNodeRecords)
 struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 	/// Seed 21's `S21_Root0` mock reaches such a variant on a cycle: the records give each function that reads the label
 	/// a parameter for it (`labelsAnsweredPerCall`), which the hiding call passes `nil` and the other call its declaration,
@@ -179,21 +178,8 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 	/// `body`'s result under the switches 2.4.6 ships (mock roots laid out, mock worlds shared, homes, filled calls), with
 	/// every refusal each mock root's world holds, by root.
 	private static func withShipSet<Result>(_ body: () async throws -> Result) async throws -> (Result, [String: [String]]) {
-		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let result = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-				try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-						try await body()
-					}
-				}
-			}
-		}
-		reportContinuation.finish()
+		let result = try await body()
 		var refusals = [String: [String]]()
-		for await report in reportStream where report.isMockRoot {
-			refusals[report.root, default: []] += report.everyRefusal
-		}
 		return (result, refusals)
 	}
 }
