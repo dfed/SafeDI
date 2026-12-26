@@ -451,11 +451,13 @@ extension TypeBodies {
 	///
 	/// Where the body's own type needs the label in another form, the type it calls hides the value from its readers in a public
 	/// mock (`TypeBody.ReadValue.isHiddenFromReader`), unless it passes the value on to a type of the loop whose readers get it
-	/// (`rowsPassedOnInLoops`), as in 2.4.6. Two differences are left, both in trees whose own app 2.4.6 refuses. A type of
-	/// the loop between the one that needs the label and the one the loop returns to has one row for the readers of both, so
-	/// where one of them gets the value in a later round, the other does too, and 2.4.6 gives it `nil`. And where two types of
-	/// the loop have a public mock, a reader that gets the value in a later round of one mock gets it in the other’s too;
-	/// 2.4.6 answers for each mock apart, which takes work that grows with the mocks times the types.
+	/// (`rowsPassedOnInLoops`), as in 2.4.6. Three differences are left, each only in trees whose own app 2.4.6 refuses once
+	/// it holds the value. A type of the loop between the one that needs the label and the one the loop returns to has one row
+	/// for the readers of both, so where one of them gets the value in a later round, the other does too, and 2.4.6 gives it
+	/// `nil`. Where two types have a public mock, in the loop or outside it, a reader that gets the value in a later round of
+	/// one mock gets it in the other’s too; 2.4.6 answers for each mock apart, which takes work that grows with the mocks
+	/// times the types. And where a public mock outside the loop enters it at another type than the one the loop returns to,
+	/// the readers of that type get `nil` from the second round on, and 2.4.6 hands them the value.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
 	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOnInLoops: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenFromReader: Bool)] {
