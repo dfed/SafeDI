@@ -58,14 +58,16 @@ struct SafeDIToolLibraryPlaceInsideSendableFunctionTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsThePlaceInEveryRound_whenTheLibrarysModuleDeclaresItsType(voyage: Voyage, reversed: Bool) async throws {
 		let app = voyage.app(declaringPennantIn: .ships)
-		let flags = voyage.flagsOfThreeRounds
+		let hasFlag = voyage.flagsOfThreeRounds.map { "\($0) != nil" }.joined(separator: ", ")
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
 			name: app.name,
 			modules: app.modules(reversed: reversed),
 			oneModule: app.oneModule(reversed: reversed),
-			probe: "[\(flags.map { "\($0) != nil" }.joined(separator: ", "))]",
+			// The last value says that the library hands a `Flag` in every round, so `nil` on both sides doesn’t pass.
+			probe: "([\(hasFlag)], true)",
+			splitProbe: "([\(hasFlag)], [\(hasFlag)].allSatisfy(\\.self))",
 			filesToDelete: &files,
 		)
 	}
