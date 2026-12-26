@@ -563,6 +563,330 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Panel` and `Store` stand at another depth in each screen, and `Clock` beneath them, in `Box` and in `Late` itself.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsOwnClockForEveryPlace_whenScreensHoldSharedTypesAtDifferentDepths() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Early", attribute: "generateMock: true", declarations: ["@Instantiated let panel: Panel"]),
+				releasedValueType(named: "Late", attribute: "generateMock: true", declarations: ["@Instantiated let store: Store", "@Instantiated let clock: Clock", "@Instantiated let box: Box"]),
+				releasedValueType(named: "Panel", declarations: ["@Instantiated let store: Store", "@Instantiated let clock: Clock"]),
+				releasedValueType(named: "Box", declarations: ["@Instantiated let panel: Panel"]),
+				releasedValueType(named: "Store", declarations: ["@Instantiated let clock: Clock"]),
+				releasedValueType(named: "Clock"),
+			],
+			showing: #"""
+			walk.show("Early.mock()", Early.mock())
+			walk.show("Late.mock()", Late.mock())
+			let clock = walk.passed(Clock())
+			walk.show("the store’s clock overridden", Late.mock(safeDIOverrides: .init(box: .init(panel: .init(store: .init(clock: { clock }))))))
+			"""#,
+			printed: #"""
+			Early.mock() = Early#1
+			Early#1: panel=Panel#1
+			Panel#1: store=Store#1 clock=Clock#1
+			Store#1: clock=Clock#2
+			Late.mock() = Late#1
+			Late#1: store=Store#2 clock=Clock#3 box=Box#1
+			Store#2: clock=Clock#4
+			Box#1: panel=Panel#2
+			Panel#2: store=Store#3 clock=Clock#5
+			Store#3: clock=Clock#6
+			the store’s clock overridden = Late#2
+			Late#2: store=Store#4 clock=Clock#7 box=Box#2
+			Store#4: clock=Clock#8
+			Box#2: panel=Panel#3
+			Panel#3: store=Store#5 clock=Clock#9
+			Store#5: clock=Clock passed
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `Shared` reads three values beneath `Page`. `Near` builds them itself, and `Far` has them built by `Holder`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderItsScreensOwnValues_whenOnlyOneScreenBuildsThemItself() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Near", attribute: "generateMock: true", declarations: ["@Instantiated let value0: Value0", "@Instantiated let value1: Value1", "@Instantiated let value2: Value2", "@Instantiated let page: Page"]),
+				releasedValueType(named: "Far", attribute: "generateMock: true", declarations: ["@Instantiated let holder: Holder"]),
+				releasedValueType(named: "Holder", declarations: ["@Instantiated let value0: Value0", "@Instantiated let value1: Value1", "@Instantiated let value2: Value2", "@Instantiated let page: Page"]),
+				releasedValueType(named: "Page", declarations: ["@Instantiated let shared: Shared"]),
+				releasedValueType(named: "Shared", declarations: ["@Received let value0: Value0", "@Received let value1: Value1", "@Received let value2: Value2"]),
+				releasedValueType(named: "Value0"),
+				releasedValueType(named: "Value1"),
+				releasedValueType(named: "Value2"),
+			],
+			showing: #"""
+			walk.show("Near.mock()", Near.mock())
+			walk.show("Far.mock()", Far.mock())
+			let value = walk.passed(Value1())
+			walk.show("a value overridden", Far.mock(safeDIOverrides: .init(holder: .init(value1: { value }))))
+			"""#,
+			printed: #"""
+			Near.mock() = Near#1
+			Near#1: value0=Value0#1 value1=Value1#1 value2=Value2#1 page=Page#1
+			Page#1: shared=Shared#1
+			Shared#1: value0=Value0#1 value1=Value1#1 value2=Value2#1
+			Far.mock() = Far#1
+			Far#1: holder=Holder#1
+			Holder#1: value0=Value0#2 value1=Value1#2 value2=Value2#2 page=Page#2
+			Page#2: shared=Shared#2
+			Shared#2: value0=Value0#2 value1=Value1#2 value2=Value2#2
+			a value overridden = Far#2
+			Far#2: holder=Holder#2
+			Holder#2: value0=Value0#3 value1=Value1 passed value2=Value2#3 page=Page#3
+			Page#3: shared=Shared#3
+			Shared#3: value0=Value0#3 value1=Value1 passed value2=Value2#3
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `Page` receives a `Session` only if available, and `Screen` builds one of that label lazily, and a `Clock` as `Page` does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPageNothing_whenScreenBuildsItsOnlyIfAvailableLabelLazily() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Screen", attribute: "generateMock: true", declarations: ["@Instantiated let page: Page", "@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let clock: Clock"]),
+				releasedValueType(named: "Page", declarations: ["@Instantiated let clock: Clock", "@Received(onlyIfAvailable: true) let session: Session?"]),
+				releasedValueType(named: "Session"),
+				releasedValueType(named: "Clock"),
+			],
+			showing: #"""
+			walk.show("Screen.mock()", Screen.mock())
+			"""#,
+			printed: #"""
+			Screen.mock() = Screen#1
+			Screen#1: page=Page#1 session=lazy#1 clock=Clock#1
+			Page#1: clock=Clock#2 session=Session#1
+			lazy#1.instance = Session#1
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// Each screen builds one `Theme`, which `Shared` reads in every `Page` that the `Sendable` builder makes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPagesAroundTheOneTheme_whenScreensBuildThemThroughSendableBuilder() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Dawn", attribute: "generateMock: true", declarations: ["@Instantiated let theme: Theme", "@Instantiated let pageBuilder: SendableInstantiator<Page>"]),
+				releasedValueType(named: "Dusk", attribute: "generateMock: true", declarations: ["@Instantiated let theme: Theme", "@Instantiated let pageBuilder: SendableInstantiator<Page>"]),
+				releasedValueType(named: "Page", conformances: ", @unchecked Sendable", declarations: ["@Instantiated let shared: Shared"]),
+				releasedValueType(named: "Shared", conformances: ", @unchecked Sendable", declarations: ["@Received let theme: Theme"]),
+				releasedValueType(named: "Theme", conformances: ", @unchecked Sendable"),
+			],
+			showing: #"""
+			walk.show("Dawn.mock()", Dawn.mock())
+			walk.show("Dusk.mock()", Dusk.mock())
+			let theme = walk.passed(Theme())
+			walk.show("the theme overridden", Dusk.mock(safeDIOverrides: .init(theme: { theme })))
+			"""#,
+			printed: #"""
+			Dawn.mock() = Dawn#1
+			Dawn#1: theme=Theme#1 pageBuilder=builder
+			Dawn#1.pageBuilder() = Page#1
+			Page#1: shared=Shared#1
+			Shared#1: theme=Theme#1
+			Dusk.mock() = Dusk#1
+			Dusk#1: theme=Theme#2 pageBuilder=builder
+			Dusk#1.pageBuilder() = Page#2
+			Page#2: shared=Shared#2
+			Shared#2: theme=Theme#2
+			the theme overridden = Dusk#2
+			Dusk#2: theme=Theme passed pageBuilder=builder
+			Dusk#2.pageBuilder() = Page#3
+			Page#3: shared=Shared#3
+			Shared#3: theme=Theme passed
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `First` and `Third` hold the `Sendable` builder of `Store` in `Panel`, `Second` itself.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsStoreAnewForEachScreen_whenOneScreenHoldsItsSendableBuilderBeneathPanel() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "First", attribute: "generateMock: true", declarations: ["@Instantiated let panel: Panel"]),
+				releasedValueType(named: "Second", attribute: "generateMock: true", declarations: ["@Instantiated let storeBuilder: SendableInstantiator<Store>"]),
+				releasedValueType(named: "Third", attribute: "generateMock: true", declarations: ["@Instantiated let panel: Panel"]),
+				releasedValueType(named: "Panel", declarations: ["@Instantiated let storeBuilder: SendableInstantiator<Store>"]),
+				releasedValueType(named: "Store", conformances: ", @unchecked Sendable", declarations: ["@Instantiated let clock: Clock"]),
+				releasedValueType(named: "Clock", conformances: ", @unchecked Sendable"),
+			],
+			showing: #"""
+			walk.show("First.mock()", First.mock())
+			walk.show("Second.mock()", Second.mock())
+			walk.show("Third.mock()", Third.mock())
+			let clock = walk.passed(Clock())
+			walk.show("the clock overridden", Third.mock(safeDIOverrides: .init(panel: .init(storeBuilder: .init(clock: { clock })))))
+			"""#,
+			printed: #"""
+			First.mock() = First#1
+			First#1: panel=Panel#1
+			Panel#1: storeBuilder=builder
+			Panel#1.storeBuilder() = Store#1
+			Store#1: clock=Clock#1
+			Second.mock() = Second#1
+			Second#1: storeBuilder=builder
+			Second#1.storeBuilder() = Store#2
+			Store#2: clock=Clock#2
+			Third.mock() = Third#1
+			Third#1: panel=Panel#2
+			Panel#2: storeBuilder=builder
+			Panel#2.storeBuilder() = Store#3
+			Store#3: clock=Clock#3
+			the clock overridden = Third#2
+			Third#2: panel=Panel#3
+			Panel#3: storeBuilder=builder
+			Panel#3.storeBuilder() = Store#4
+			Store#4: clock=Clock passed
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `Holder`, which a `Sendable` builder makes, and `Plain` both hold a `Panel` and a `Gauge`, each with a `Leaf`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLeafInsideAndOutsideSendableBuilder_whenPlainParentHoldsItToo() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Root", attribute: "generateMock: true", declarations: ["@Instantiated let holderBuilder: SendableInstantiator<Holder>", "@Instantiated let plain: Plain"]),
+				releasedValueType(named: "Screen", attribute: "generateMock: true", declarations: ["@Instantiated let panel: Panel", "@Instantiated let gauge: Gauge"]),
+				releasedValueType(named: "Holder", conformances: ", @unchecked Sendable", declarations: ["@Instantiated let panel: Panel", "@Instantiated let gauge: Gauge"]),
+				releasedValueType(named: "Plain", declarations: ["@Instantiated let panel: Panel", "@Instantiated let gauge: Gauge"]),
+				releasedValueType(named: "Panel", conformances: ", @unchecked Sendable", declarations: ["@Instantiated let leaf: Leaf"]),
+				releasedValueType(named: "Gauge", conformances: ", @unchecked Sendable", declarations: ["@Instantiated let leaf: Leaf"]),
+				releasedValueType(named: "Leaf", conformances: ", @unchecked Sendable"),
+			],
+			showing: #"""
+			walk.show("Root.mock()", Root.mock())
+			walk.show("Screen.mock()", Screen.mock())
+			let leaf = walk.passed(Leaf())
+			walk.show("the gauge’s leaf overridden", Root.mock(safeDIOverrides: .init(holderBuilder: .init(gauge: .init(leaf: { leaf })))))
+			"""#,
+			printed: #"""
+			Root.mock() = Root#1
+			Root#1: holderBuilder=builder plain=Plain#1
+			Root#1.holderBuilder() = Holder#1
+			Holder#1: panel=Panel#1 gauge=Gauge#1
+			Panel#1: leaf=Leaf#1
+			Gauge#1: leaf=Leaf#2
+			Plain#1: panel=Panel#2 gauge=Gauge#2
+			Panel#2: leaf=Leaf#3
+			Gauge#2: leaf=Leaf#4
+			Screen.mock() = Screen#1
+			Screen#1: panel=Panel#3 gauge=Gauge#3
+			Panel#3: leaf=Leaf#5
+			Gauge#3: leaf=Leaf#6
+			the gauge’s leaf overridden = Root#2
+			Root#2: holderBuilder=builder plain=Plain#2
+			Root#2.holderBuilder() = Holder#2
+			Holder#2: panel=Panel#4 gauge=Gauge#4
+			Panel#4: leaf=Leaf#7
+			Gauge#4: leaf=Leaf passed
+			Plain#2: panel=Panel#5 gauge=Gauge#5
+			Panel#5: leaf=Leaf#8
+			Gauge#5: leaf=Leaf#9
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `Screen0` holds a `Leaf`, a `Sendable` builder of a type with one, and a `Page` with one beneath `Holder`. `Screen1` holds `Page` beneath `Box`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLeafForEachHolder_whenScreenHoldsItBesideSendableBuilderAndSharedParent() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Screen0", attribute: "generateMock: true", declarations: ["@Instantiated let holder: Holder", "@Instantiated let leaf: Leaf", "@Instantiated let ringBuilder: SendableInstantiator<Ring>"]),
+				releasedValueType(named: "Screen1", attribute: "generateMock: true", declarations: ["@Instantiated let box: Box"]),
+				releasedValueType(named: "Box", declarations: ["@Instantiated let page: Page"]),
+				releasedValueType(named: "Holder", declarations: ["@Instantiated let page: Page"]),
+				releasedValueType(named: "Ring", conformances: ", @unchecked Sendable", declarations: ["@Instantiated let leaf: Leaf"]),
+				releasedValueType(named: "Page", declarations: ["@Instantiated let leaf: Leaf"]),
+				releasedValueType(named: "Leaf", conformances: ", @unchecked Sendable"),
+			],
+			showing: #"""
+			walk.show("Screen0.mock()", Screen0.mock())
+			walk.show("Screen1.mock()", Screen1.mock())
+			let leaf = walk.passed(Leaf())
+			walk.show("the ring’s leaf overridden", Screen0.mock(safeDIOverrides: .init(ringBuilder: .init(leaf: { leaf }))))
+			"""#,
+			printed: #"""
+			Screen0.mock() = Screen0#1
+			Screen0#1: holder=Holder#1 leaf=Leaf#1 ringBuilder=builder
+			Holder#1: page=Page#1
+			Page#1: leaf=Leaf#2
+			Screen0#1.ringBuilder() = Ring#1
+			Ring#1: leaf=Leaf#3
+			Screen1.mock() = Screen1#1
+			Screen1#1: box=Box#1
+			Box#1: page=Page#2
+			Page#2: leaf=Leaf#4
+			the ring’s leaf overridden = Screen0#2
+			Screen0#2: holder=Holder#2 leaf=Leaf#5 ringBuilder=builder
+			Holder#2: page=Page#3
+			Page#3: leaf=Leaf#6
+			Screen0#2.ringBuilder() = Ring#2
+			Ring#2: leaf=Leaf passed
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// `Chain1` requires a builder of `Log`, and `Shared`, two levels above, receives a `Log` only if available.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLinkItsOwnLogBuilder_whenSharedTypeAboveReceivesLogOnlyIfAvailable() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Screen0", attribute: "generateMock: true", declarations: ["@Instantiated let shared: Shared"]),
+				releasedValueType(named: "Screen1", attribute: "generateMock: true", declarations: ["@Instantiated let shared: Shared"]),
+				releasedValueType(named: "Shared", declarations: ["@Instantiated let chain0: Chain0", "@Received(onlyIfAvailable: true) let log: Log?"]),
+				releasedValueType(named: "Chain0", declarations: ["@Instantiated let chain1: Chain1"]),
+				releasedValueType(named: "Chain1", declarations: ["@Instantiated let chain2: Chain2", "@Received let log: Instantiator<Log>"]),
+				releasedValueType(named: "Chain2"),
+				releasedValueType(named: "Log"),
+			],
+			showing: #"""
+			walk.show("Screen0.mock()", Screen0.mock())
+			walk.show("Screen1.mock()", Screen1.mock())
+			let log = walk.passed(Log())
+			walk.show("the log overridden", Screen1.mock(safeDIOverrides: .init(log: { log })))
+			"""#,
+			printed: #"""
+			Screen0.mock() = Screen0#1
+			Screen0#1: shared=Shared#1
+			Shared#1: chain0=Chain0#1 log=nil
+			Chain0#1: chain1=Chain1#1
+			Chain1#1: chain2=Chain2#1 log=builder
+			Chain1#1.log() = Log#1
+			Screen1.mock() = Screen1#1
+			Screen1#1: shared=Shared#2
+			Shared#2: chain0=Chain0#2 log=nil
+			Chain0#2: chain1=Chain1#2
+			Chain1#2: chain2=Chain2#2 log=builder
+			Chain1#2.log() = Log#2
+			the log overridden = Screen1#2
+			Screen1#2: shared=Shared#3
+			Shared#3: chain0=Chain0#3 log=nil
+			Chain0#3: chain1=Chain1#3
+			Chain1#3: chain2=Chain2#3 log=builder
+			Chain1#3.log() = Log passed
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
