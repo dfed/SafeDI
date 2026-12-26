@@ -79,6 +79,18 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
+	/// What precedes a place's label in the name under which the functions of the types inside fills read its builder.
+	public static let mockFillPlaceBuilderNamePrefix = "__safeDI_placeBuilder_"
+	/// Whether a public mock's configuration overrides nothing, as one that a test leaves out or writes as `.init()`, for a
+	/// type whose override comes before the value the mock is passed.
+	public static let mockConfigurationIsUnsetPropertyName = "__safeDI_isUnset"
+	/// Whether a public mock's configuration was made with an initializer that takes a value which can't tell whether a test
+	/// set it.
+	public static let mockConfigurationMayHoldSetValuePropertyName = "__safeDI_mayHoldSetValue"
+	/// Makes a public mock's overrides without those of the values that its `mock()` is passed itself.
+	public static let mockOverridesLeavingOutFunctionName = "__safeDI_leavingOut"
+	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
+	public static let mockIsBeneathPublicMockParameterName = "__safeDI_isBeneathPublicMock"
 	/// The name of the root declaration that stands for the overrides the body that places a node record hands its
 	/// children (`ValuePath.handedToChildrenByPlacingBody`), which that body resolves before anything is spelled: no
 	/// generated code declares or spells it.
@@ -256,10 +268,17 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteringFieldFirstFunctionName = "enteringFieldFirst"
 	/// The label under which that function is told that the configuration it is handed is not its node's own field.
 	static let mockEnteringOwnFieldLeftOutArgumentLabel = "ownFieldLeftOut"
-	/// The label under which that function is handed the other slots whose nodes the walk keys as the call's node
-	/// (`MockLowering.cycleNodeKey(of:builtAs:)`): a place of one of them entered above makes the node one that repeats a
-	/// node around it, which reads the nearest configuration of its type.
-	static let mockEnteringSharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
+	/// The label under which that function is handed the number that the call's slot has in common with each other slot whose
+	/// nodes the walk keys as the call's node (`MockEnteredSlot.numbersOfSharedWalkKeys(_:)`): a place of one of them entered
+	/// above makes the node one that repeats a node around it, which reads the nearest configuration of its type.
+	static let mockEnteringSharingWalkKeyArgumentLabel = "sharedWalkKey"
+	/// The label under which that function is handed a configuration with no overrides, for a call that repeats one above it
+	/// and finds no nearest configuration of its type.
+	static let mockEnteringWithoutOverridesArgumentLabel = "withoutOverrides"
+	/// The label under which that function is handed the first slot that builds the type the way the call does, with its
+	/// initializer or with its hand-written mock method, where loops build it both ways, and the member of a place that keeps
+	/// it: only a place entered with the same one is a nearest place of the type.
+	static let mockEnteringBuiltAlikeArgumentLabel = "builtAlike"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"
