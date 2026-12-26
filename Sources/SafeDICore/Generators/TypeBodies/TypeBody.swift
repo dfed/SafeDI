@@ -503,7 +503,10 @@ struct TypeBody: Sendable {
 		///
 		/// Every level of one enum fills the same places, whichever way leads to it. The ways hold one entry for each list of
 		/// levels that a way ends at, as `levelsHolding` does, and a list holds each level once.
-		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key) -> WaysThroughFills {
+		///
+		/// With `includingValuesOfOtherModules`, a member counts too that only the module which declares its values’ struct can
+		/// call: such ways tell why no other leads to a level.
+		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false) -> WaysThroughFills {
 			var ways = WaysThroughFills(from: key)
 			var next = 0
 			var steps = 0
@@ -514,12 +517,12 @@ struct TypeBody: Sendable {
 					steps += 1
 					let levelsHeld = enumCase.levelsHeld
 					let levelsReached = levelsHeld + levels.dropFirst()
-					guard !levelsHeld.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
+					guard !levelsHeld.isEmpty, let scopeEnum, includingValuesOfOtherModules ? enumCase.values?.fields.isEmpty ?? true : takesNothingToRead(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
 					ways.append(levelsReached, reachedFrom: next, position: position)
 				}
 				next += 1
 			}
-			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			GenerationWork.record(steps, by: includingValuesOfOtherModules ? .findingPlacesAskedForBefore : .answeringReadsFromAbove)
 			return ways
 		}
 

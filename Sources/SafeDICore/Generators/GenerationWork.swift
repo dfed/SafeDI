@@ -685,7 +685,9 @@ public struct GenerationWork: Sendable {
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels(isLibraryType:)`):
 		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
-		/// a place built only if available is an error.
+		/// a place built only if available is an error. And, for a library type's own tree, the ways that its code led to a
+		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
+		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
 		case findingPlacesAskedForBefore
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it

@@ -34,6 +34,7 @@ struct TypeBodies: Sendable {
 		let levelsLacking = levelsLackingAtRoots
 		if !levelsLacking.isEmpty {
 			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
+			findLevelsBehindValuesOfOtherModules()
 			handNoLevelOfAnEarlierRound()
 			handNothingForOptionalLevels()
 		}
@@ -72,6 +73,33 @@ struct TypeBodies: Sendable {
 		}
 		readLevelsThroughWidestCalls(in: declarations)
 		settleReads()
+	}
+
+	/// Finds the levels that a library's own root lacks only because each way to one leads through a member that another module
+	/// alone can call (`TypeBody.Library.takesNothingToRead(_:of:)`). SafeDI 2.4.6's code calls it, and doesn't compile, so a
+	/// place that would be `nil` for that reason is an error, whether something has to build it or not.
+	///
+	/// A library's ways are walked twice for each family of a place's levels, whichever levels are looked for.
+	private mutating func findLevelsBehindValuesOfOtherModules() {
+		for root in roots {
+			guard let library = bodies[root].library.flatMap({ libraries[$0] }), !library.librariesOfOtherModules.isEmpty else { continue }
+			var waysByOwnKey = [SeamSignature.ScopeEnum.Key: (all: TypeBody.Library.WaysThroughFills, callable: TypeBody.Library.WaysThroughFills)]()
+			for row in bodies[root].rows {
+				guard let level = values[Int(row.value)].level else { continue }
+				var isReachedByAny = false
+				var isReachedByCallable = false
+				for isSendable in [false, true] {
+					let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[level.keys.count - 1].holeType, isSendable: isSendable, describedType: nil)
+					let ways = waysByOwnKey[ownKey] ?? (all: library.waysThroughFills(from: ownKey, includingValuesOfOtherModules: true), callable: library.waysThroughFills(from: ownKey))
+					waysByOwnKey[ownKey] = ways
+					isReachedByAny = isReachedByAny || ways.all.way(to: level, in: library) != nil
+					isReachedByCallable = isReachedByCallable || ways.callable.way(to: level, in: library) != nil
+				}
+				if isReachedByAny, !isReachedByCallable {
+					levelsBehindValuesOfOtherModules.insert(level)
+				}
+			}
+		}
 	}
 
 	/// Fills the places of a level with `nil` where nothing hands a library's own tree the level of places built only if
@@ -376,8 +404,12 @@ struct TypeBodies: Sendable {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
 		for row in root.rows {
-			if let level = values[Int(row.value)].level, !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) {
-				reasons[level.keys[level.keys.count - 1].holeType] = .insideSendableFunction
+			guard let level = values[Int(row.value)].level else { continue }
+			let holeType = level.keys[level.keys.count - 1].holeType
+			if levelsBehindValuesOfOtherModules.contains(level) {
+				reasons[holeType] = .throughValuesOfOtherModule
+			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
+				reasons[holeType] = .insideSendableFunction
 			}
 		}
 		return reasons
@@ -500,6 +532,8 @@ struct TypeBodies: Sendable {
 	/// that the fill declares is reported even if it is built only if available: no app loses its `nil`. A place that a library's
 	/// own initializer takes gets `nil` there, as in every other later round.
 	private var levelsHeldBySendableLevels = Set<TypeBody.Level>()
+	/// The levels that a library's own root lacks for `findLevelsBehindValuesOfOtherModules()`'s reason.
+	private var levelsBehindValuesOfOtherModules = Set<TypeBody.Level>()
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
 	private var waysToPlaces: WaysToPlaces?
