@@ -57,7 +57,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerPlacesSharingReaderDraw {
 	/// "PlcShare" in ASCII.
-	static let randomSeedMask: UInt64 = 0x506C_6353_6861_7265
+	static let randomSeedMask: UInt64 = 0x506C635368617265
 
 	/// How `Page` declares the place `logger`.
 	enum PlaceForm: CaseIterable, Equatable {
