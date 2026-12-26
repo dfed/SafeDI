@@ -180,6 +180,10 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		}
 	}
 
+	/// The seeds of the apps whose loops stand one behind another, so that generated code reads one override in each loop
+	/// behind the place. Seeds 376 and 377 are larger copies of 375, which take ten minutes and 3 GB each when compared so.
+	private static let seedsOfLoopsOneBehindAnother: Set<UInt64> = [374, 375]
+
 	/// The source of the app of `seed`.
 	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
 		let tables = tables
@@ -187,6 +191,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
 		app.passesOverrides = self == .formerTests
+		app.followsWaysToOverriddenPlaces = self == .formerTests && Self.seedsOfLoopsOneBehindAnother.contains(seed)
 		return app
 	}
 }
@@ -293,6 +298,8 @@ struct GraphFuzzerCrossModuleListedApp {
 	let modules: [Module]
 	/// Whether the probes also call each mock once for each place its `safeDIOverrides` offers.
 	var passesOverrides = false
+	/// Whether a probe that overrides a place tells apart where a path leaves the way to it.
+	var followsWaysToOverriddenPlaces = false
 
 	/// The names of the classes and actors the app declares.
 	private let classNames: Set<String>
@@ -597,6 +604,7 @@ struct GraphFuzzerCrossModuleListedApp {
 		source.passesNilWhereAnOptionalHasNoSample = true
 		if passesOverrides {
 			source.passesOverrides = true
+			source.followsWaysToOverriddenPlaces = followsWaysToOverriddenPlaces
 			source.initializerParameters = initializerParameters
 			source.actorNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^(?:public |package )?actor (\w+)"#, in: text) })
 		}
