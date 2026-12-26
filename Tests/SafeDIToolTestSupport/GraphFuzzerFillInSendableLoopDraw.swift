@@ -39,8 +39,8 @@ import Foundation
 /// - Whether the builder that closes the loop is `Sendable`: drawn, but for `Way.row` (below).
 /// - Whether `Caller` opens `Screen` with a `Sendable` builder: drawn.
 /// - Two ways back at once: `drawLeadingBackTwoWays(seed:)` draws a fill with a plain builder of `Screen`, held by the fill
-///   itself or by a type it builds, beside a `Sendable` builder of `Row`, which binds a note that the fill receives and `Live`
-///   reads. `Caller` opens no `Row` itself, or one with a plain or a `Sendable` builder, declared before or after `Screen`’s.
+///   itself or by a type it builds, beside a `Sendable` builder of `Row`, which binds a note that the fill receives, always or
+///   only if available, and `Live` reads. `Caller` opens no `Row` itself, or one with a plain or a `Sendable` builder, declared before or after `Screen`’s.
 /// - How `Row` holds `badge`: drawn, by value, lazily and through an instantiator.
 /// - Whether `extra` is built only if available: drawn. Declaration order in `Fill`: drawn.
 /// - A library between: drawn. Integrations: both are drawn.
@@ -121,13 +121,15 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		let secondLibraryBindsNote: Bool
 		/// Whether `Fill` receives the note that `Live` reads.
 		let fillReceivesNote: Bool
+		/// Whether the fill that leads back two ways receives the note only if available.
+		let twoWaysFillReceivesNoteOnlyIfAvailable: Bool
 		let callersRowBuilder: CallersRowBuilder
 		/// Whether `Caller` declares its builder of `Row` before the one of `Screen`.
 		let callersRowIsDeclaredFirst: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
-			let wayPrefix = Way.throughSecondLibrary.contains(way) ? "T" : Way.twoAtOnce.contains(way) ? "W" : ""
+			let wayPrefix = Way.throughSecondLibrary.contains(way) ? "T" : Way.twoAtOnce.contains(way) ? (twoWaysFillReceivesNoteOnlyIfAvailable ? "O" : "W") : ""
 			return "\(wayPrefix)\(liveReadsNote ? "N" : "S")\(seed)_"
 		}
 
@@ -161,13 +163,14 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			liveReadsNote: liveReadsNote,
 			secondLibraryBindsNote: random.percentChance(50) && leadsThroughSecondLibrary,
 			fillReceivesNote: random.percentChance(50) && liveReadsNote,
+			twoWaysFillReceivesNoteOnlyIfAvailable: false,
 			callersRowBuilder: .missing,
 			callersRowIsDeclaredFirst: false,
 		)
 	}
 
-	/// The draw of `seed` whose fill leads back two ways at once, with a note that each `Row` binds.
-	static func drawLeadingBackTwoWays(seed: UInt64) -> Draw {
+	/// The draw of `seed` whose fill leads back two ways at once, with a note that each `Row` binds and the fill receives.
+	static func drawLeadingBackTwoWays(seed: UInt64, twoWaysFillReceivesNoteOnlyIfAvailable: Bool = false) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		return Draw(
 			seed: seed,
@@ -182,6 +185,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			liveReadsNote: true,
 			secondLibraryBindsNote: false,
 			fillReceivesNote: false,
+			twoWaysFillReceivesNoteOnlyIfAvailable: twoWaysFillReceivesNoteOnlyIfAvailable,
 			callersRowBuilder: random.element(of: CallersRowBuilder.allCases),
 			callersRowIsDeclaredFirst: random.percentChance(50),
 		)
@@ -217,6 +221,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		}
 		let note = Member(attribute: "@Instantiated", label: "note", type: "\(prefix)Note")
 		let receivedNote = Member(attribute: "@Received", label: "note", type: "\(prefix)Note")
+		let twoWaysNote = draw.twoWaysFillReceivesNoteOnlyIfAvailable ? Member(attribute: "@Received(onlyIfAvailable: true)", label: "note", type: "\(prefix)Note?") : receivedNote
 		let isTwoWays = Way.twoAtOnce.contains(draw.way)
 		let link = Member(attribute: "@Instantiated", label: "link", type: "\(prefix)Link")
 		let fillMembers = switch draw.way {
@@ -226,8 +231,8 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case .child: withExtra(link)
 		case .inTurn, .secondLibraryInTurn: withExtra(builder("otherBuilder", of: "Other", isSendable: draw.loopIsSendable))
 		case .secondLibrary: withExtra(builder("secondBuilder", of: "Second", isSendable: draw.loopIsSendable))
-		case .rowAndScreen: withExtra(receivedNote, builder("screenBuilder", of: "Screen", isSendable: false), builder("rowBuilder", of: "Row", isSendable: draw.loopIsSendable))
-		case .rowAndScreenThroughChild: withExtra(receivedNote, link, builder("rowBuilder", of: "Row", isSendable: draw.loopIsSendable))
+		case .rowAndScreen: withExtra(twoWaysNote, builder("screenBuilder", of: "Screen", isSendable: false), builder("rowBuilder", of: "Row", isSendable: draw.loopIsSendable))
+		case .rowAndScreenThroughChild: withExtra(twoWaysNote, link, builder("rowBuilder", of: "Row", isSendable: draw.loopIsSendable))
 		}
 		let beneathFill = switch draw.way {
 		case .row, .screen, .screenByAnotherLabel, .secondLibrary, .rowAndScreen:
