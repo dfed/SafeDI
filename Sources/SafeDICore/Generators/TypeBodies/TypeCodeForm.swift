@@ -51,6 +51,9 @@ protocol TypeCodeForm {
 	/// Whether the form may give `name`, which begins as each function's name does, to a local that a call of a function may
 	/// follow: a function whose property's label spells it is named apart.
 	func mayNameLocal(_ name: String) -> Bool
+	/// Whether the function of an `actor` that a loop of types builds again may read a level that isn’t `Sendable` before the
+	/// closure of a wrapper that needs it.
+	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
 }
 
 extension TypeCodeForm {
@@ -60,6 +63,10 @@ extension TypeCodeForm {
 
 	func mayNameLocal(_: String) -> Bool {
 		false
+	}
+
+	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
+		true
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
