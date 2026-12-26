@@ -28,13 +28,14 @@ extension DependencyTreeGenerator {
 	/// (`FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots:in:callerModule:declaredTypeNames:)`).
 	///
 	/// The findings of every root, with `recordedFindings`, those of the mock roots whose own worlds answered, are one error,
-	/// each finding reported once. A root without any can't be written for a reason SafeDI doesn't know, and says so.
+	/// each finding reported once. A root without any can't be written for a reason SafeDI doesn't know, and says so, as
+	/// does one that was refused for another reason than its fills.
 	///
 	/// A cycle is named by the way to its place that the library's file tells, where production's error names the shortest
 	/// (`FillFindingsFromFacts.Recorded.namingShortestWays(in:readFrom:)`): those ways are read from what the library's types
 	/// instantiate, and a mock also builds what they receive.
 	func fillErrors(
-		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
+		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope, refusal: UnbuiltMockRoot.Refusal)],
 		besides recordedFindings: [FillFindingsFromFacts.Recorded],
 		compilesGeneratedMocks: Bool,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
@@ -42,7 +43,7 @@ extension DependencyTreeGenerator {
 		guard !roots.isEmpty || !recordedFindings.isEmpty else { return [] }
 		let judgements = fillJudgements(ofMockRoots: roots, recordFacts: &recordFacts)
 		var errors = zip(roots, judgements).compactMap { root, judgement in
-			judgement == nil ? DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(.treeCheck), root: root.instantiable) : nil
+			judgement == nil || root.refusal != .treeCheck ? DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(root.refusal), root: root.instantiable) : nil
 		}
 		let findings = Self.fillFindings(
 			of: (recordedFindings + judgements.compactMap(\.self)).map(FillFindingsSource.facts),
@@ -57,7 +58,7 @@ extension DependencyTreeGenerator {
 
 	/// What the fills of each of `roots` are found to do wrong, judged from one world of them all.
 	private func fillJudgements(
-		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
+		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope, refusal: UnbuiltMockRoot.Refusal)],
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> [FillFindingsFromFacts.Recorded?] {
 		guard !roots.isEmpty else { return [] }

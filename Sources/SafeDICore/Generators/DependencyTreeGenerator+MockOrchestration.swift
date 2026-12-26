@@ -293,7 +293,7 @@ extension DependencyTreeGenerator {
 		// The roots refused for their fills whose own worlds don't answer what is wrong with them, judged together below.
 		// What the worlds of the other refused roots answer of their fills, one error for all of them.
 		var recordedFillFindings = [FillFindingsFromFacts.Recorded]()
-		var rootsToJudgeTogether = [(instantiable: Instantiable, scope: ConstructionScope)]()
+		var rootsToJudgeTogether = [(instantiable: Instantiable, scope: ConstructionScope, refusal: UnbuiltMockRoot.Refusal)]()
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
@@ -436,12 +436,7 @@ extension DependencyTreeGenerator {
 					if foldsCaptures, promoted.instantiable.generateMock != .public, case let captures = Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], worldAnswers: nil, worldBuiltWhole: worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), callPlaces: &worldAnswersFold.callPlaces), !captures.isEmpty {
 						throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(Set(captures)))
 					}
-					guard refusal != .treeCheck else {
-						rootsToJudgeTogether.append((instantiable: instantiable, scope: promoted.worldRoot))
-						continue
-					}
-					// A mock root its world does not name, which the place tree named before it was deleted.
-					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+					rootsToJudgeTogether.append((instantiable: instantiable, scope: promoted.worldRoot, refusal: refusal))
 				}
 			} catch let error as DependencyTreeGeneratorError {
 				mockRootErrors.append(error)
