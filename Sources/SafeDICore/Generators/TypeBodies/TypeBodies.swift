@@ -377,7 +377,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
-		markLevelsSentToActors()
+		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
 			// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
 			findFunctionsDeclaredOncePerModule()
@@ -3614,9 +3614,13 @@ struct TypeBodies: Sendable {
 	/// that takes it on. So does the row of an actor that hands its level only to instances whose
 	/// declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the level then.
 	///
+	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
+	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
+	/// would report nothing. What a `Sendable` level holds is `Sendable`.
+	///
 	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
 	/// module that builds no actor.
-	private mutating func markLevelsSentToActors() {
+	private mutating func markLevelsSentToActors(forMockGeneration: Bool) {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
 		var steps = 0
@@ -3644,6 +3648,7 @@ struct TypeBodies: Sendable {
 		/// `Sendable`, as the level may then hold it.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
+				guard !forMockGeneration || bodies[index].levelUses[Int(use)].member?.scopeEnum.key.isSendable == true else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
 				return !fields.contains { field in
