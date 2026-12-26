@@ -29,6 +29,7 @@ extension DependencyTreeGenerator {
 		additionalMocksToGenerate: Set<String>,
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
+		endOfTreesWalk: EndOfTreesWalk?,
 	) async throws -> MockGenerationResult {
 		// Which builders spell their type's `mockAttributes` is a fact of the whole module, read by every mock's lowering.
 		let builderAttributesByType = MockBuilderIsolation.builderAttributes(among: typeDescriptionToFulfillingInstantiableMap, additionalMocksToGenerate: additionalMocksToGenerate).builderAttributesByType
@@ -39,6 +40,7 @@ extension DependencyTreeGenerator {
 				additionalMocksToGenerate: additionalMocksToGenerate,
 				storesPublicMockPlans: storesPublicMockPlans,
 				publicMockContext: publicMockContext,
+				endOfTreesWalk: endOfTreesWalk,
 			)
 		}
 		return try await bindingBuilderAttributes(builderAttributesByType) {
@@ -48,6 +50,7 @@ extension DependencyTreeGenerator {
 				additionalMocksToGenerate: additionalMocksToGenerate,
 				storesPublicMockPlans: storesPublicMockPlans,
 				publicMockContext: publicMockContext,
+				endOfTreesWalk: endOfTreesWalk,
 			)
 		}
 	}
@@ -73,6 +76,7 @@ extension DependencyTreeGenerator {
 		additionalMocksToGenerate: Set<String>,
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
+		endOfTreesWalk: EndOfTreesWalk?,
 	) async throws -> MockGenerationResult {
 		// The roots of the mock roots' worlds are recorded on every run, since node records lay every mock root out from
 		// them.
@@ -90,6 +94,7 @@ extension DependencyTreeGenerator {
 					additionalMocksToGenerate: additionalMocksToGenerate,
 					storesPublicMockPlans: storesPublicMockPlans,
 					publicMockContext: publicMockContext,
+					endOfTreesWalk: endOfTreesWalk,
 					worldRootRecording: worldRootRecording,
 					promotionRecording: promotionRecording,
 				)
@@ -107,6 +112,7 @@ extension DependencyTreeGenerator {
 		additionalMocksToGenerate: Set<String>,
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
+		endOfTreesWalk: EndOfTreesWalk?,
 		worldRootRecording: (stream: AsyncStream<(mockedType: TypeDescription, worldRoot: MockWorldRoot)>, continuation: AsyncStream<(mockedType: TypeDescription, worldRoot: MockWorldRoot)>.Continuation)?,
 		promotionRecording: (stream: AsyncStream<MockRootPromotion>, continuation: AsyncStream<MockRootPromotion>.Continuation)?,
 	) async throws -> MockGenerationResult {
@@ -119,6 +125,7 @@ extension DependencyTreeGenerator {
 			mockEmittingModule: emittingModuleToCheck,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			foreignPublicMockPlans: &foreignPublicMockPlans,
+			endOfTreesWalk: endOfTreesWalk,
 		)
 		let typeDescriptionToScopeMap = mockScopes.typeDescriptionToScopeMap
 		let flatParameterMockDefaults = mockScopes.flatParameterMockDefaults
@@ -1391,6 +1398,7 @@ extension DependencyTreeGenerator {
 		mockEmittingModule: EmittingModule?,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		foreignPublicMockPlans: inout PublicMockPlans,
+		endOfTreesWalk: EndOfTreesWalk? = nil,
 	) async throws -> MockScopes {
 		GenerationLayerObservation.record(.mockScopes(ofModule: seams.currentModule.moduleName), inRunOf: seams.currentModule.moduleName)
 		// Build a map of erased wrapper types → concrete fulfilling types.
@@ -1478,10 +1486,11 @@ extension DependencyTreeGenerator {
 		// A call of another module's public mock whose places this module fills is judged for cycles as production judges a
 		// call of that type's seam: over the trees built inline with the fills, from the mock roots and from each called type's
 		// root, so that a calling mock reports the cycle its production tree reports.
-		try validateCyclesOfCallsWithPlaces(
+		try await validateCyclesOfCallsWithPlaces(
 			publicMockCalls: publicMockCalls,
 			inlineTypeDescriptionToScopeMap: inlineTypeDescriptionToScopeMap,
 			additionalMocksToGenerate: additionalMocksToGenerate,
+			endOfTreesWalk: endOfTreesWalk,
 		)
 		// Validate mock scopes for cycles. Mock-only types (generateMock: true without
 		// isRoot) bypass root validation but can still have partially-lazy cycles.
@@ -1493,13 +1502,14 @@ extension DependencyTreeGenerator {
 		// one cache serves this validation and every mock root. The map's facts are folded once, for this validation and
 		// every mock root's promotion.
 		let receivedCycleFacts = Self.receivedCycleFacts(of: typeDescriptionToScopeMap)
-		try validatePropertiesAreFulfillable(
+		let trees = treesToValidate(
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			additionalMockRootScopes: additionalMockRootScopes,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			cyclesOnly: true,
 			receivedCycleFacts: receivedCycleFacts,
 		)
+		try await validatePropertiesAreFulfillable(in: trees, walkingAfter: endOfTreesWalk)
 
 		// Locate the hand-written methods named `mock` (no `customMockName`) for
 		// each concrete type. Several map entries can carry the same method
