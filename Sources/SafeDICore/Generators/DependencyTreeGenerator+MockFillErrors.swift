@@ -54,7 +54,7 @@ extension DependencyTreeGenerator {
 
 	/// What the fills of `roots` are found to do wrong, judged from one world of them all, and the positions of the roots
 	/// without a finding.
-	private func fillJudgement(
+	func fillJudgement(
 		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
 		compilesGeneratedMocks: Bool,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
