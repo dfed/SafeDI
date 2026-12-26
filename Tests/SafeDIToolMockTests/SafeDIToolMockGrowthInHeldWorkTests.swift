@@ -115,7 +115,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .mocksThatReadOneLabelAsTypesOfTheirOwn:
 				[:]
 			case .loopThatCallsPublicMockOfUndeclaredValues:
-				[.findingReceivesHandedOnInLoops: [88, 268, 928], .settlingReadsOfMock: [239, 874, 3_344]]
+				[.findingReceivesHandedOnInLoops: [88, 268, 928], .settlingReadsOfMock: [233, 863, 3_323]]
 			}
 		}
 
