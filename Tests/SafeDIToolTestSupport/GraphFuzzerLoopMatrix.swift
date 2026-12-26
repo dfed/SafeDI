@@ -555,6 +555,8 @@ struct GraphFuzzerLoopMatrixSource {
 	var passesNilWhereAnOptionalHasNoSample = false
 	/// Whether each mock is also called once for each place `safeDIOverrides` offers, with a value there.
 	var passesOverrides = false
+	/// Whether a probe that overrides a place tells apart where a path leaves the way to it (`DifferentialValueProbe`).
+	var followsWaysToOverriddenPlaces = false
 	/// The parameters of each type's initializer, by the type's name, which say what an override that is handed what the
 	/// type is built from builds it with, and how a sample of a type the probes know no other way is built.
 	var initializerParameters = [String: [InitializerParameter]]()
@@ -1440,7 +1442,7 @@ extension GraphFuzzerLoopMatrixSource {
 					probes.append(DifferentialValueProbe(
 						name: "\(entry.callee)(\((required + ["safeDIOverrides: \(place.name)"]).joined(separator: ", ")))",
 						expression: "\(entry.callee)(\((required + ["safeDIOverrides: \(place.expression)"]).joined(separator: ", ")))",
-						followedLabels: place.name.components(separatedBy: "."),
+						followedLabels: followsWaysToOverriddenPlaces ? place.name.components(separatedBy: ".") : [],
 					))
 				}
 				for combination in OverridePlaces.Combination.allCases {

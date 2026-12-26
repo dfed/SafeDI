@@ -226,7 +226,7 @@ struct DifferentialValueProbe: Equatable {
 	///   take the same value through different declarations, such as a public mock's parameter and an internal mock's
 	///   override; `nil` when both evaluate `expression`.
 	/// - Parameter followedLabels: The labels that lead from the probe's value to what the probe is about, such as the place
-	///   it overrides. The path along them is told apart from every other one, however alike the last calls above the two
+	///   it overrides. Paths that leave them at different labels are told apart, however alike the last calls above them
 	///   are (`DifferentialValueLimits`).
 	init(name: String, expression: String, knownRightExpression: String? = nil, followedLabels: [String] = []) {
 		self.name = name
@@ -410,7 +410,7 @@ struct DifferentialValueLimits: Equatable {
 	///     this many of them. It bounds a probe of a small graph whose loops of builders re-enter one another, whose paths
 	///     otherwise multiply with each lap, by the number of such contexts, at the price of not judging a place that differs
 	///     from an earlier one only further up. A probe that names `followedLabels` also tells apart where
-	///     a path leaves them.
+	///     a path leaves them, which multiplies its contexts by the number of labels.
 	///   - countsInstancesNotMet: Whether each probe's description also counts the stamped instances built between the first
 	///     and the last it met that it did not meet (`DifferentialValueCreationStamp`): what a builder builds and throws
 	///     away, which no line shows.
@@ -1997,8 +1997,8 @@ enum DifferentialValueOracle {
 			}
 		}
 
-		/// How far the current path keeps to `followedLabels`. An override's place may be read again further round a loop,
-		/// where the last calls alone look like those of the one path that leads to the place.
+		/// How far the current path keeps to `followedLabels`. Generated code may read one override at several places, and the
+		/// last calls alone don't tell the paths to them apart.
 		private var following: FollowedLabels {
 			var following = followingAtLastCall
 			for label in labelsSinceLastCall where label != "some" {
