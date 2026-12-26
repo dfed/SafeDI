@@ -21327,13 +21327,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			app: """
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable, Sendable {
-			    public init(lampBuilder: SendableInstantiator<Lamp>, base: Base) {
+			    public init(\(properties.joined(separator: ", "))) {
 			        self.lampBuilder = lampBuilder
 			        self.base = base
 			    }
 
-			    @Instantiated public let lampBuilder: SendableInstantiator<Lamp>
-			    @Instantiated public let base: Base
+			    @Instantiated public let \(properties[0])
+			    @Instantiated public let \(properties[1])
 			}
 
 			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
