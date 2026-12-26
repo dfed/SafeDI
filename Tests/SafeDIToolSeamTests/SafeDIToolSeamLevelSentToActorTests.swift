@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// Library types whose own tree builds an `actor` with an open place in or beneath it. What fills the place holds on to the
@@ -144,8 +145,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Profile.__safeDI_Profile_7E6B4B110EF1F200.self
 		            return Profile(__safeDI_user: user, __safeDI_badgeBuilder: up())
 		        }
+		        let __safeDI_badgeBuilder_friendBuilder = __safeDI_badgeBuilder.friendBuilder(user)
 		        let friendBuilder = Instantiator<Profile> {
-		            __safeDI_friendBuilder(user: $0, up: { __safeDI_badgeBuilder.friendBuilder(user) })
+		            __safeDI_friendBuilder(user: $0, up: { __safeDI_badgeBuilder_friendBuilder })
 		        }
 		        let badge: any Badge = __safeDI_badgeBuilder.badge(user, friendBuilder)
 		        self.init(user: user, badge: badge, friendBuilder: friendBuilder)
@@ -237,8 +239,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            return Frame(__safeDI_contentBuilder: __safeDI_contentBuilder(up: up))
 		        }
 		        let frame: Frame = __safeDI_frame(up: __safeDI_badgeBuilder.frame_contentBuilder(SafeDIScope_Badge.frame_contentBuilder_Values(user: user)))
+		        let __safeDI_badgeBuilder_sheetBuilder = __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user))
 		        let sheetBuilder = Instantiator<Sheet> {
-		            __safeDI_content(up: { __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user)) })
+		            __safeDI_content(up: { __safeDI_badgeBuilder_sheetBuilder })
 		        }
 		        self.init(user: user, frame: frame, sheetBuilder: sheetBuilder)
 		    }
@@ -294,6 +297,141 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				let nextPin = pin.friendBuilder.instantiate(second).badge as! Pin
 				let lastPin = nextPin.friendBuilder.instantiate(third).badge as! Pin
 				return [pin.user === first, nextPin.user === second, lastPin.user === third]
+			}()
+			""",
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
+	/// A `Profile`’s builder outlives it here, and holds nothing of its round: the level it hands the next `Profile` is read when
+	/// the first one is built, not when the builder is called.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_releasesTheUser_whenBuilderOfLibraryThatIsActorOutlivesIt(builder: String, reversed: Bool) async throws {
+		let app = LibraryOwnTreeApp(
+			name: "actor-whose-builder-outlives-it",
+			text: """
+			// module: Social package: Shop
+			public protocol Badge: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Profile: Instantiable {
+				public init(user: User, badge: any Badge, friendBuilder: \(builder)<Profile>) { self.user = user; self.badge = badge; self.friendBuilder = friendBuilder }
+				@Forwarded nonisolated public let user: User
+				@Instantiated nonisolated public let badge: any Badge
+				@Instantiated public let friendBuilder: \(builder)<Profile>
+			}
+			// module: App package: Shop
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+				public init(user: User, friendBuilder: \(builder)<Profile>) { self.user = user; self.friendBuilder = friendBuilder }
+				@Received public let user: User
+				@Received public let friendBuilder: \(builder)<Profile>
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(profileBuilder: Instantiator<Profile>) { self.profileBuilder = profileBuilder }
+				@Instantiated public let profileBuilder: Instantiator<Profile>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				weak var userOfFirst: User?
+				let friendBuilder = {
+					let user = User()
+					userOfFirst = user
+					return (root.profileBuilder.instantiate(user).badge as! Pin).friendBuilder
+				}()
+				let isReleased = userOfFirst == nil
+				let next = User()
+				return [isReleased, (friendBuilder.instantiate(next).badge as! Pin).user === next]
+			}()
+			""",
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
+	/// `Sheet` fills the place of `Frame`, which holds a builder of it that forwards a note, and `Page` hands it the user. `Page`
+	/// builds a `Sheet` on its own too, whose level takes the user of that `Page`.
+	@Test(arguments: ["ErasedInstantiator", "SendableErasedInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheUserOfItsPage_whenActorFillsPlaceOfLibraryHeldInBuilder(builder: String, reversed: Bool) async throws {
+		let app = LibraryOwnTreeApp(
+			name: "actor-in-place-held-in-builder",
+			text: """
+			// module: Frames package: Shop
+			public protocol Content {}
+			public final class Note: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(contentBuilder: \(builder)<Note, any Content>) { self.contentBuilder = contentBuilder }
+				@Instantiated(fulfilledByType: "Content") public let contentBuilder: \(builder)<Note, any Content>
+			}
+			// module: Social package: Shop
+			import Frames
+			public protocol Badge: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(user: User, frame: Frame, sheetBuilder: Instantiator<Sheet>) { self.user = user; self.frame = frame; self.sheetBuilder = sheetBuilder }
+				@Forwarded public let user: User
+				@Instantiated public let frame: Frame
+				@Instantiated public let sheetBuilder: Instantiator<Sheet>
+			}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+			public actor Sheet: Instantiable, Content {
+				public init(user: User, note: Note, badge: any Badge) { self.user = user; self.note = note; self.badge = badge }
+				@Received nonisolated public let user: User
+				@Forwarded nonisolated public let note: Note
+				@Instantiated nonisolated public let badge: any Badge
+			}
+			// module: App package: Shop
+			import Frames
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+				public init(user: User, note: Note) { self.user = user; self.note = note }
+				@Received public let user: User
+				@Received public let note: Note
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let (root, note, nextNote) = (Root(), Note(), Note())
+				let users = [User(), User()]
+				let pages = users.map { root.pageBuilder.instantiate($0) }
+				return zip(pages, users).flatMap { page, user in
+					[note, nextNote].flatMap { note in
+						let inFrame = (page.frame.contentBuilder.instantiate(note) as! Sheet).badge as! Pin
+						let ofPage = page.sheetBuilder.instantiate(note).badge as! Pin
+						return [inFrame.user === user, inFrame.note === note, ofPage.user === user, ofPage.note === note]
+					}
+				}
 			}()
 			""",
 		)
@@ -959,6 +1097,57 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Instantiated public let link\(link + 1): Link\(link + 1)"])
 			}
 		}
+	}
+
+	/// `Sheet`, an actor, holds `places` open places of one type, each a lazy value that takes the level `Sheet` is handed, and
+	/// `callers` types build it from a level that takes their user, beside the place of `Frame`, which holds a builder of it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsAsMuchForMoreCallers_howeverManyPlacesOfAnActorTakeTheLevel() async throws {
+		func work(places: Int, callers: Int) async throws -> Int {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(
+							name: "Frames",
+							packageName: "shop",
+							swiftFileContent: [
+								"public protocol Content {}",
+								seamFixtureType(named: "Frame", isSeam: true, isFinalClass: true, declarations: [#"@Instantiated(fulfilledByType: "Content") public let contentBuilder: ErasedInstantiator<(), any Content>"#]),
+							],
+						),
+						ModuleFixture(
+							name: "Social",
+							packageName: "shop",
+							swiftFileContent: [
+								"public protocol Badge {}",
+								"public struct User: Sendable {}",
+								"import Frames\n" + seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: ["@Forwarded public let user: User", "@Instantiated public let frame: Frame"] + (0..<callers).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+								"import Frames\n" + Self.actor(named: "Sheet", declarations: ["@Received public let user: User"] + (0..<places).map { "@Instantiated public let badge\($0): LazilyInstantiated<any Badge>" })
+									.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Content).self])\n")
+									.replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Content"),
+							] + (0..<callers).map { caller in
+								seamFixtureType(named: "Panel\(caller)", isFinalClass: true, declarations: ["@Instantiated public let sheetBuilder: Instantiator<Sheet>"])
+							},
+							dependencies: ["Frames"],
+						),
+					],
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					checksEveryWorldReport: false,
+					filesToDelete: &files,
+				)
+			}
+			return work.recorded.reduce(0) { $0 + ($1.step == .answeringReadsFromAbove ? $1.elementCount : 0) }
+		}
+
+		let forFewPlaces = try await (work(places: 4, callers: 8), work(places: 4, callers: 16))
+		let forManyPlaces = try await (work(places: 16, callers: 8), work(places: 16, callers: 16))
+		#expect(forFewPlaces.0 > 0)
+		#expect(forManyPlaces.1 - forManyPlaces.0 == forFewPlaces.1 - forFewPlaces.0, "\(forFewPlaces) \(forManyPlaces)")
 	}
 
 	// MARK: Private

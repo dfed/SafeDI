@@ -1058,8 +1058,18 @@ struct RootCode {
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
 				: source.value
-			return Argument(label: rowNames[index], value: taken.isReadByClosureForActor ? "{ \(value) }" : value)
+			return Argument(label: rowNames[index], value: taken.isReadByClosureForActor ? Self.closureReading(value) : value)
 		}
+	}
+
+	/// The closure that reads `value` when an actor’s initializer takes it (`TypeBody.Row.isReadByClosureForActor`). What the
+	/// closure around it is called with is captured under a name that `value` doesn’t hold, since a `$0` inside would be the
+	/// closure’s own.
+	private static func closureReading(_ value: String) -> String {
+		let parameter = "$0"
+		guard value.contains(parameter) else { return "{ \(value) }" }
+		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { value.contains($0) }
+		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(value.replacingOccurrences(of: parameter, with: name)) }"
 	}
 
 	/// An argument of a call the root writes.
