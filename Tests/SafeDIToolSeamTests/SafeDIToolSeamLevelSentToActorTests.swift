@@ -598,6 +598,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The actor also builds another library type, `Other`, whose place the app fills with an object that reads the root’s ledger.
+	/// The members say `sending` there, or Swift would let the actors share the ledger: SafeDI 2.4.6’s code for the library
+	/// doesn’t compile, however the actor holds that type.
+	@Test(arguments: ["Other", "Instantiator<Other>", "LazilyInstantiated<Other>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorThatLeadsBackToItsPageBuildsAnotherLibraryTypeToo(other: String, reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
 	/// The page only builds the first `Sheet`: the loop leads from the actor through `Tab` back to the actor alone, so its
 	/// member says `sending`.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
@@ -1852,6 +1863,69 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			}
 			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
 			public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
+				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "true",
+		)
+	}
+
+	/// A library whose actor `Sheet` leads through `Tab` back to the `Page` that builds it and also builds `Other`, held as
+	/// `other`, and an app whose objects put the root’s ledger, which isn’t `Sendable`, into the places of both.
+	private static func appWhoseActorBuildsAnotherLibraryTypeToo(other: String, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-that-builds-another-library-type-too",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			public protocol Crest {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Other: Instantiable {
+				public init(crest: any Crest) { self.crest = crest }
+				@Instantiated public let crest: any Crest
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge, tabBuilder: Instantiator<Tab>, other: \(other)) { self.badge = badge; self.tabBuilder = tabBuilder; self.other = other }
+				@Instantiated public let badge: any Badge
+				@Instantiated public let tabBuilder: Instantiator<Tab>
+				@Instantiated public let other: \(other)
+			}
+			@Instantiable
+			public final class Tab: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Crest).self])
+			public final class Seal: Instantiable, Crest {
 				public init(ledger: Ledger) { self.ledger = ledger }
 				@Received public let ledger: Ledger
 			}
