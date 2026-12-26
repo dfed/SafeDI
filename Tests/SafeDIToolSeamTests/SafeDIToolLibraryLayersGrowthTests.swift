@@ -149,7 +149,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// The library's run finds what a loop hands on once for the ways and the places together, and reads the loop's calls once
 		// for each loop that is left when screens built above are taken out, never for each order of them. These counts are twice
 		// the tool's, since a test's run looks at each library a second time to confirm what the tool skips.
-		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [426, 1_422, 4_070])
+		// Part of them, [20, 38, 62], reads what the loop hands each fill on a way, which grows with the fills and their labels.
+		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [446, 1_460, 4_132])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}

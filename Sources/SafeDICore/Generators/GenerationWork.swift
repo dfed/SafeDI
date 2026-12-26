@@ -286,7 +286,8 @@ public struct GenerationWork: Sendable {
 		/// Finding the types that a seam's tree builds between a place a cycle closes on and the calls that close it
 		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): each call of each type of a loop, when the types built
 		/// above a place are taken out of it one after another and once more for the place itself. A loop without one of its types is
-		/// read once, whatever the places beneath, and no way around a loop is walked.
+		/// read once, whatever the places beneath, and no way around a loop is walked. The levels above a call that enters a fill
+		/// again count too, once per call, and the values of the places beneath that fill, once per place.
 		case findingSeamReentrySteps
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
@@ -670,8 +671,8 @@ public struct GenerationWork: Sendable {
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are
-		/// shaped from (`SeamFactsNode.root(of:walk:cycleParameters:)`) ask once for each route key, and once more for the
-		/// loops closed beneath a type that fills a place, with an element for each loop handed up. A key keeps the cycle
+		/// shaped from (`SeamFactsNode.root(of:walk:cycleParameters:)`) ask once for each route key, and once more, for
+		/// both of them, for the loops closed beneath a type that fills a place, with an element for each loop handed up. A key keeps the cycle
 		/// identities on the route above that recur beneath along calls some route builds in line; the walk enters a route
 		/// only where it meets a place or a call beneath. So inside a cycle whose layers of builders each build both builders
 		/// of the next, which lead on only to the call that closes the cycle, both grow with the layers; keyed by every

@@ -462,7 +462,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [82, 154, 298])
+		#expect(steps == [76, 148, 292])
 	}
 
 	/// Each place is compared with the labels that its fill can't be handed, and what the one type that fills them all reads is
