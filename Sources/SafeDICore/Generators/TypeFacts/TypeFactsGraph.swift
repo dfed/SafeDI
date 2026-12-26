@@ -3465,7 +3465,7 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again further around a cycle,
-	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). So do, in a library, those
+	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). So do, in a mock too, those
 	/// that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant the
 	/// property stands for: a hole may read what they build. A fact of the parent's type in one tree, so every declaration of
 	/// it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
@@ -3533,10 +3533,8 @@ struct TypeFactsGraph: Sendable {
 				let target = Int(graph.edgeTargets[edge])
 				guard !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
 				guard !dominatorTree.dominates(target, source) else {
-					if !forMockGeneration {
-						isClosingApart[edge] = true
-						predecessorsClosingApart[target].append(source)
-					}
+					isClosingApart[edge] = true
+					predecessorsClosingApart[target].append(source)
 					continue
 				}
 				isLeft[edge] = true

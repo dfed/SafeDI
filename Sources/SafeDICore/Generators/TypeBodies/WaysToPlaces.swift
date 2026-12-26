@@ -120,7 +120,7 @@ struct WaysToPlaces {
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
 	/// one only through the type itself, built again further around a loop, start before the others where the way there goes
-	/// through a fill, in a library: a mock keeps their declared order (`BuildsOnEveryWayToPlaces`). So do, in a library, those
+	/// through a fill, in a library: a mock keeps their declared order (`BuildsOnEveryWayToPlaces`). So do, in a mock too, those
 	/// that lead to one only around a loop entered as a lazily instantiated property, and entered again as the constant the
 	/// property stands for: a place may read what they build.
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
@@ -163,7 +163,7 @@ struct WaysToPlaces {
 					if !isFill {
 						sourcesOutsideFills[target].append(source)
 					}
-				} else if !forMockGeneration {
+				} else {
 					sourcesOfWaysClosingApart[target].append(source)
 				}
 			}
@@ -192,7 +192,6 @@ struct WaysToPlaces {
 			for way in ways[declaration] {
 				guard let property = way.property, let target = indexByDeclaration[way.target], leadsAlongWaysClosingApart[target], !dominatorTreeByValue.dominates(byValue[target], byValue[source]) else { continue }
 				let closesLoopApart = dominatorTree.dominates(target, source)
-				guard !closesLoopApart || !forMockGeneration else { continue }
 				let start: SiblingOrder.Start = leads[target] && !closesLoopApart && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
 				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
