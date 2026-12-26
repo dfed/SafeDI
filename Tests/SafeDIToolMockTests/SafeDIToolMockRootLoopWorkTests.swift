@@ -375,6 +375,27 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		#expect(sharingDifferences == [])
 	}
 
+	@Test(arguments: [2, 4], [4, 16, 64])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_foldsCycleSubtreesInWorkNotGrowingWithChain_whenEachMockRootBuildsTwoTypesOverOneChain(rootCount: Int, chainLength: Int) async throws {
+		let (workBefore, _, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, buildsChainAgain: true, themeReceivedInTwoForms: true)
+		let (workAfter, _, _) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, buildsChainAgain: true, themeReceivedInTwoForms: true)
+		func workAdded(by step: GenerationWork.Step) -> Int {
+			workAfter[step, default: 0] - workBefore[step, default: 0]
+		}
+		let m = Self.ownLeafCount
+		// `Shared` and `Other` both build `Chain0`, so their sets share the nodes that hold the chain's labels
+		// (`LabelMap.entries(notSharedWith:)`), and the added root inserts none of those: it inserts the labels it builds,
+		// `shared`, `other`, `theme` and its own leaves, as its children's and as its own (2(m + 3)), and one label that
+		// both of its children's sets hold in a node of their own, `chain0`. Inserting the whole of the smaller set, every
+		// root inserted the label of each link.
+		#expect(workAdded(by: .foldingMockRootCycleSubtrees) == 2 * (m + 3) + 1)
+		// The same labels, each of which an error could close on.
+		#expect(workAdded(by: .foldingMockRootCycleErrorReach) == 2 * (m + 3) + 1)
+		// `theme`, which the root declares. The form each link receives is one entry, which both sets share.
+		#expect(workAdded(by: .foldingMockRootCycleLabelReach) == 1)
+	}
+
 	@Test(arguments: [2, 4, 8], [4, 16])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsNoImportFoldPerAddedMockRoot_whenSharedChainBuildsTypeAnotherModuleFulfills(rootCount: Int, chainLength: Int) async throws {
@@ -712,8 +733,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// each way sharing changed a world (`MockWorldSharingReport.differences`). Observing the sharing counts no work: its
 	/// report is made after the loop, from graphs no step counts.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
-		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
+	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, buildsChainAgain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
+		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, buildsChainAgain: buildsChainAgain, themeReceivedInTwoForms: themeReceivedInTwoForms)
 		let workTotals = GenerationWorkTotals()
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let (sharingStream, sharingContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
@@ -774,19 +795,22 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// Where `buildsSecondChain` is set, each root also builds `Other`, which builds a second chain of `chainLength`,
 	/// `OtherChain0` to `OtherChain<S - 1>`, so that the root builds two children whose subtrees each declare S labels.
 	///
+	/// Where `buildsChainAgain` is set, each root also builds `Other`, which builds `Chain0` as `Shared` does, so that the
+	/// root builds two children whose subtrees share one chain.
+	///
 	/// Where `closesRing` is set, the last link instantiates an `Instantiator` of `Chain0`, so the chain closes a lazy cycle
 	/// beneath `Shared`.
 	///
 	/// Where `fulfillsAcrossModules` is set, `Chain1` builds its `AnyThing` as a `DefaultThing` that `Impl` declares and no
 	/// file imports, as `SafeDIToolFulfillerImportTests` draws it, so every mock's file imports `Impl` for a type its shared
 	/// subtree builds.
-	private static func fixture(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) -> [String] {
+	private static func fixture(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, buildsChainAgain: Bool = false, themeReceivedInTwoForms: Bool = false) -> [String] {
 		var fixture = [String]()
 		for root in 0...rootCount - 1 {
 			let ownLeaves = (0..<ownLeafCount).map { "Own\(root)x\($0)" }
 			fixture.append(seamFixtureType(
 				named: "Screen\(root)",
-				declarations: [promotesOwnWrapper ? "@Received let wrapper\(root): Wrapper\(root)" : "@Instantiated let shared: Shared"] + (everyLinkReceivesTheme ? ["@Instantiated let theme: Theme"] : []) + (buildsSecondChain ? ["@Instantiated let other: Other"] : []) + ownLeaves.map { "@Instantiated let \($0.prefix(1).lowercased() + $0.dropFirst()): \($0)" },
+				declarations: [promotesOwnWrapper ? "@Received let wrapper\(root): Wrapper\(root)" : "@Instantiated let shared: Shared"] + (everyLinkReceivesTheme ? ["@Instantiated let theme: Theme"] : []) + (buildsSecondChain || buildsChainAgain ? ["@Instantiated let other: Other"] : []) + ownLeaves.map { "@Instantiated let \($0.prefix(1).lowercased() + $0.dropFirst()): \($0)" },
 			).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"))
 			for leaf in ownLeaves {
 				fixture.append(seamFixtureType(named: leaf, declarations: []))
@@ -830,6 +854,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			for link in 0..<chainLength {
 				fixture.append(seamFixtureType(named: "OtherChain\(link)", isFinalClass: true, declarations: link + 1 < chainLength ? ["@Instantiated let otherChain\(link + 1): OtherChain\(link + 1)"] : []))
 			}
+		}
+		if buildsChainAgain {
+			fixture.append(seamFixtureType(named: "Other", declarations: ["@Instantiated let chain0: Chain0"]))
 		}
 		if pinsReceiveTwoLevelsAbove {
 			fixture.append(seamFixtureType(named: "Log", declarations: []))

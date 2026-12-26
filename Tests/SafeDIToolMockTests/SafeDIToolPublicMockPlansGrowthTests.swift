@@ -81,9 +81,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 
 	/// As above, over every step generation counts: each further layer doubles the ways to `Queue`'s place inside the fill, and
 	/// a step that went down each way would double with it. With as many layers added again, no step adds more than it did
-	/// but the two folds over the module's mock scope map, which insert a type's labels into the set of each layer above it:
-	/// the limit `MockRootCycleSubtrees` documents, which has nothing to do with public mocks' plans, and the comparison of
-	/// what the ways to a place hold, which reads the labels of every layer above each way, as in a library of such layers
+	/// but the comparison of what the ways to a place hold, which reads the labels of every layer above each way, as in a library of such layers
 	/// (`SafeDIToolLibraryLayersGrowthTests`).
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -96,7 +94,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 			let work = workByStep.map { $0[step, default: 0] }
 			return work[2] - work[1] > work[1] - work[0]
 		}
-		#expect(stepsAddingMore == [.comparingFormsOfSeamWays, .foldingMockRootCycleSubtrees, .foldingMockRootCycleErrorReach])
+		#expect(stepsAddingMore == [.comparingFormsOfSeamWays])
 		// The plan comes from the walk that lists a library's places. With twice the layers, twice as many types are walked, and
 		// each compares the labels of twice as many layers above it, so the comparison grows no faster than their square.
 		let comparisons = workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] }
