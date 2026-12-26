@@ -319,7 +319,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size, isEnteredAtScreen: true)))
 		}
-		#expect(work.map { $0[.orderingSiblings, default: 0] } == [381, 657, 1_209])
+		#expect(work.map { $0[.orderingSiblings, default: 0] } == [371, 647, 1_199])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
 	}
 
