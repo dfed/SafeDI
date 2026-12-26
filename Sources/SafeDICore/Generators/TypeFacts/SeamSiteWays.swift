@@ -266,6 +266,7 @@ struct SeamSiteWays {
 	init(of graph: SeamRouteGraph, walk: inout SeamSiteWalk, in places: SeamAssembledPlaces) {
 		var builder = Builder(graph: graph, places: places)
 		builder.visitEachScope(of: &walk)
+		walk.reentryMemo = builder.reentryMemo
 		visits = builder.visits
 		visitCountByScope = builder.visitsByScope.map(\.count)
 		childVisits = builder.childVisits
@@ -349,13 +350,16 @@ struct SeamSiteWays {
 					declarationsToFollow.append(declaration)
 				}
 			}
+			var stepCount = 0
 			while let declaration = declarationsToFollow.popLast() {
 				for scope in scopesByDeclaration[declaration, default: []] {
+					stepCount += 1 + graph.scopes[scope].children.count
 					for child in graph.scopes[scope].children where sharedDeclarations.insert(declarations[child.scope]).inserted {
 						declarationsToFollow.append(declarations[child.scope])
 					}
 				}
 			}
+			GenerationWork.record(stepCount, by: .findingScopesOnSeveralRoutes)
 			var leadsToSharedScope = declarations.map(sharedDeclarations.contains)
 			for scope in graph.fromTheRootDown.reversed() where graph.scopes[scope].children.contains(where: { leadsToSharedScope[$0.scope] }) {
 				leadsToSharedScope[scope] = true

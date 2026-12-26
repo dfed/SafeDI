@@ -589,6 +589,30 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_readsTheFillsTreesOnce_whenRefusedMockRootsShareTheTypesThatMakeTheFills() async {
+		// As in the test above, each root is judged with the others. Every root holds a type that holds every shared type, each of
+		// which calls `Screen`’s mock and fills its builder. Judged again for each root, a run read every shared fill once per root.
+		var workByRootCount = [[Int]]()
+		for rootCount in [2, 4] {
+			var workBySharedTypeCount = [Int]()
+			for sharedTypeCount in [4, 8, 16] {
+				let work = GenerationWorkCount(of: [.readingFillTrees])
+				let messages = await GenerationWork.$observer.withValue(work.observer) {
+					await errorMessagesGenerating(feed: Self.feedWhoseFillClosesACycleBesideAFilledCall, app: Self.appOfRootsSharingCallers(rootCount: rootCount, sharedTypeCount: sharedTypeCount))
+				}
+				#expect(messages.count == 2)
+				workBySharedTypeCount.append(work.elementCount)
+			}
+			workByRootCount.append(workBySharedTypeCount)
+		}
+		#expect(workByRootCount[0][0] > 0)
+		// Two more roots cost the same whatever they share, and twice as many more shared types cost twice as much more.
+		#expect(Set(zip(workByRootCount[1], workByRootCount[0]).map { $0 - $1 }).count == 1)
+		#expect(workByRootCount[0][2] - workByRootCount[0][1] == 2 * (workByRootCount[0][1] - workByRootCount[0][0]))
+	}
+
 	@Test(arguments: [false, true])
 	mutating func mock_namesTheShorterWayBeneathTheFill_whenTheFillsTreeBuildsTheTypeThatClosesTheCycleTwice(anotherRootReachesTheFill: Bool) async {
 		// `DefaultService` closes the cycle where it fills `Panel`'s `service` and again beneath `Helper`, which the mock of
@@ -654,8 +678,91 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""" + (anotherRootReachesTheFill ? otherRoot : ""),
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
 			"note: `Screen`’s mock builds `screenBuilder: Instantiator<Screen>`, which `Screen` receives here.",
+		])
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_reportsEachFillOnce_whenTwoMocksCallOneMockWhoseFillClosesACycle(isReversed: Bool) async {
+		// `Home` and `Shop` both call the mock of `Screen`, and `Shop` calls the mock of `Page` too. The fills of both close a
+		// cycle.
+		func feedTypes(screen: String, panel: String, service: String) -> String {
+			let builder = "\(screen.lowercased())Builder"
+			return """
+			public protocol \(service) {}
+
+			@Instantiable(generateMock: .public)
+			public final class \(screen): Instantiable {
+			    init(\(panel.lowercased()): Instantiator<\(panel)>, \(builder): Instantiator<\(screen)>) {
+			        self.\(panel.lowercased()) = \(panel.lowercased())
+			        self.\(builder) = \(builder)
+			    }
+
+			    @Instantiated let \(panel.lowercased()): Instantiator<\(panel)>
+			    @Received let \(builder): Instantiator<\(screen)>
+			}
+
+			@Instantiable
+			public final class \(panel): Instantiable {
+			    public init(\(service.lowercased()): \(service)) {
+			        self.\(service.lowercased()) = \(service.lowercased())
+			    }
+
+			    @Instantiated let \(service.lowercased()): \(service)
+			}
+
+			"""
+		}
+		func fill(service: String, screen: String) -> String {
+			let builder = "\(screen.lowercased())Builder"
+			return """
+			@Instantiable(fulfillingAdditionalTypes: [\(service).self])
+			public final class Default\(service): \(service), Instantiable {
+			    public init(\(builder): Instantiator<\(screen)>) {
+			        self.\(builder) = \(builder)
+			    }
+
+			    @Instantiated let \(builder): Instantiator<\(screen)>
+			}
+
+			"""
+		}
+		let roots = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Shop: Instantiable {
+			    public init(page: Page, screen: Screen) {
+			        self.page = page
+			        self.screen = screen
+			    }
+
+			    @Instantiated let page: Page
+			    @Instantiated let screen: Screen
+			}
+
+			""",
+		]
+		let messages = await errorMessagesGenerating(
+			feed: feedTypes(screen: "Screen", panel: "Panel", service: "Service") + feedTypes(screen: "Page", panel: "Tab", service: "Store"),
+			app: ([fill(service: "Service", screen: "Screen"), fill(service: "Store", screen: "Page")] + (isReversed ? roots.reversed() : roots)).joined(separator: "\n"),
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen`’s mock builds `screenBuilder: Instantiator<Screen>`, which `Screen` receives here.",
+			"SafeDI cannot fill the builder for `Tab`’s `store: Store` (`store` of `storeBuilder`) in `Page`’s dependency tree: `DefaultStore`, which fills it, instantiates `pageBuilder: Instantiator<Page>`, which `Page`’s tree is building where it builds `store` (Page -> pageBuilder -> Page -> tab -> Tab -> store -> DefaultStore -> pageBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Page`’s initializer builds `Page` with, and building it again would hand it other values than `Page`’s tree holds. Declare an @Instantiable type that fulfills `Store` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Page`’s mock builds `pageBuilder: Instantiator<Page>`, which `Page` receives here.",
 		])
 	}
 
@@ -2612,6 +2719,70 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"holdingReadColumns [217, 257, 297, 337, 577, 1147]",
 			"holdingWorldFacts [1599, 1995, 2391, 2787, 5163, 10005]",
 		])
+	}
+
+	private static let feedWhoseFillClosesACycleBesideAFilledCall = """
+	public protocol Service {}
+
+	public protocol Helper {}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(panel: Instantiator<Panel>) {
+	        self.panel = panel
+	    }
+
+	    @Instantiated let panel: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(service: Service) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: Service
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Card: Instantiable {
+	    init(helper: Helper) {
+	        self.helper = helper
+	    }
+
+	    @Instantiated let helper: Helper
+	}
+
+	"""
+
+	/// `rootCount` mocked types that each hold all of `sharedTypeCount` types, each of which calls `Screen`’s mock.
+	private static func appOfRootsSharingCallers(rootCount: Int, sharedTypeCount: Int) -> String {
+		func declaration(attribute: String, name: String, properties: [(label: String, type: String)]) -> String {
+			"""
+			\(attribute)
+			public final class \(name): Instantiable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+
+			\(properties.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+
+
+			"""
+		}
+		let roots = (0..<rootCount).map { root in
+			declaration(attribute: "@Instantiable(generateMock: true)", name: "Root\(root)", properties: [(label: "hub", type: "Hub")])
+		}
+		let hub = declaration(attribute: "@Instantiable", name: "Hub", properties: (0..<sharedTypeCount).map { (label: "shared\($0)", type: "Shared\($0)") })
+		let sharedTypes = (0..<sharedTypeCount).map { declaration(attribute: "@Instantiable", name: "Shared\($0)", properties: [(label: "screen", type: "Screen")]) }
+		let fills = [
+			declaration(attribute: "@Instantiable(fulfillingAdditionalTypes: [Service.self])", name: "DefaultService", properties: [(label: "panel", type: "Instantiator<Panel>"), (label: "widget", type: "Widget")])
+				.replacingOccurrences(of: "DefaultService: Instantiable", with: "DefaultService: Service, Instantiable"),
+			declaration(attribute: "@Instantiable", name: "Widget", properties: [(label: "card", type: "Card")]),
+			"@Instantiable(fulfillingAdditionalTypes: [Helper.self])\npublic final class DefaultHelper: Helper, Instantiable {\n    public init() {}\n}\n",
+		]
+		return (roots + [hub] + sharedTypes + fills).joined()
 	}
 
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {

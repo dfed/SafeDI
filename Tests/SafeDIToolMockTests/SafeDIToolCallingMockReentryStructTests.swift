@@ -2213,8 +2213,9 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
 			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let up_pageBuilder_serviceBuilder = up.pageBuilder_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values())
 			            let pageBuilder = Instantiator<Page> {
-			                __safeDI_pageBuilder(up: up.pageBuilder_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()))
+			                __safeDI_pageBuilder(up: up_pageBuilder_serviceBuilder)
 			            }
 			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
 			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)

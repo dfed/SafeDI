@@ -274,7 +274,7 @@ extension SeamSiteWalk {
 		let orderedCalls = calls.sorted { first, second in
 			first.route.map(\.level.edge).lexicographicallyPrecedes(second.route.map(\.level.edge))
 		}
-		var reentryMemo = SeamCycleReentryMemo()
+		var reentryMemo = givenWalk.reentryMemo
 		var passingUp = [DependencyTreeGenerator.CallPassingUpPlaces]()
 		for met in orderedCalls {
 			let node = world.graph.nodes[Int(met.call)]

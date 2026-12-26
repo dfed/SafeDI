@@ -20,7 +20,8 @@
 
 /// The sources of `SafeDIToolSeamPlaceReachedOverSeveralWaysTests`’ apps by name, each module after a
 /// `// module: Name package: Package` line, in the order the modules depend on one another. In each, two ways through the
-/// tree of a library type lead to one place the app fills, and one thing differs between them.
+/// tree of a library type lead to one place the app fills, and one thing differs between them. In those named after what is
+/// built again, one way there can lead through a library that the tree calls.
 let placeReachedOverSeveralWaysAppSources: [String: String] = [
 	"values-made-in-two-orders": #"""
 	// module: Library package: shop
@@ -4298,6 +4299,580 @@ let placeReachedOverSeveralWaysAppSources: [String: String] = [
 		}
 
 		@Received(onlyIfAvailable: true) public let session: Session?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"called-library-built-again-beneath-its-fill": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	public protocol Tokens: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Store: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>) {
+			self.shelfBuilder = shelfBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	// module: Feature package: shop
+	import Library
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(storeBuilder: Instantiator<Store>) {
+			self.storeBuilder = storeBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class LiveApi: Instantiable, Api {
+		public init(tokens: any Tokens) {
+			self.tokens = tokens
+		}
+
+		@Instantiated public let tokens: any Tokens
+	}
+
+	// module: App package: shop
+	import Library
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Tokens.self])
+	public final class LiveTokens: Instantiable, Tokens {
+		public init(storeBuilder: Instantiator<Store>) {
+			self.storeBuilder = storeBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"caller-of-the-library-built-again-beneath-its-fill": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	public protocol Tokens: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Store: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>, rackBuilder: Instantiator<Rack>) {
+			self.shelfBuilder = shelfBuilder
+			self.rackBuilder = rackBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+
+		@Instantiated public let rackBuilder: Instantiator<Rack>
+	}
+
+	@Instantiable
+	public final class Rack: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>) {
+			self.shelfBuilder = shelfBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	// module: Feature package: shop
+	import Library
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(storeBuilder: Instantiator<Store>) {
+			self.storeBuilder = storeBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class LiveApi: Instantiable, Api {
+		public init(tokens: any Tokens) {
+			self.tokens = tokens
+		}
+
+		@Instantiated public let tokens: any Tokens
+	}
+
+	// module: App package: shop
+	import Library
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Tokens.self])
+	public final class LiveTokens: Instantiable, Tokens {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"library-called-by-a-middle-one-built-again-beneath-its-fill": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	public protocol Tokens: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Store: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>) {
+			self.shelfBuilder = shelfBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mall: Instantiable {
+		public init(floorBuilder: Instantiator<Floor>) {
+			self.floorBuilder = floorBuilder
+		}
+
+		@Instantiated public let floorBuilder: Instantiator<Floor>
+	}
+
+	@Instantiable
+	public final class Floor: Instantiable {
+		public init(storeBuilder: Instantiator<Store>) {
+			self.storeBuilder = storeBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+	}
+
+	// module: Feature package: shop
+	import Library
+	import Middle
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(mallBuilder: Instantiator<Mall>) {
+			self.mallBuilder = mallBuilder
+		}
+
+		@Instantiated public let mallBuilder: Instantiator<Mall>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class LiveApi: Instantiable, Api {
+		public init(tokens: any Tokens) {
+			self.tokens = tokens
+		}
+
+		@Instantiated public let tokens: any Tokens
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Tokens.self])
+	public final class LiveTokens: Instantiable, Tokens {
+		public init(storeBuilder: Instantiator<Store>) {
+			self.storeBuilder = storeBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"caller-in-a-middle-library-built-again-beneath-the-fill": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	public protocol Tokens: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Store: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>) {
+			self.shelfBuilder = shelfBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mall: Instantiable {
+		public init(floorBuilder: Instantiator<Floor>) {
+			self.floorBuilder = floorBuilder
+		}
+
+		@Instantiated public let floorBuilder: Instantiator<Floor>
+	}
+
+	@Instantiable
+	public final class Floor: Instantiable {
+		public init(storeBuilder: Instantiator<Store>) {
+			self.storeBuilder = storeBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+	}
+
+	// module: Feature package: shop
+	import Library
+	import Middle
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(mallBuilder: Instantiator<Mall>) {
+			self.mallBuilder = mallBuilder
+		}
+
+		@Instantiated public let mallBuilder: Instantiator<Mall>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class LiveApi: Instantiable, Api {
+		public init(tokens: any Tokens) {
+			self.tokens = tokens
+		}
+
+		@Instantiated public let tokens: any Tokens
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Tokens.self])
+	public final class LiveTokens: Instantiable, Tokens {
+		public init(floorBuilder: Instantiator<Floor>) {
+			self.floorBuilder = floorBuilder
+		}
+
+		@Instantiated public let floorBuilder: Instantiator<Floor>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"called-library-type-on-another-way-built-again-beneath-its-fill": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	public protocol Tokens: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Store: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>, rackBuilder: Instantiator<Rack>) {
+			self.shelfBuilder = shelfBuilder
+			self.rackBuilder = rackBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+
+		@Instantiated public let rackBuilder: Instantiator<Rack>
+	}
+
+	@Instantiable
+	public final class Rack: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>) {
+			self.shelfBuilder = shelfBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	// module: Feature package: shop
+	import Library
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(storeBuilder: Instantiator<Store>, cornerBuilder: Instantiator<Corner>) {
+			self.storeBuilder = storeBuilder
+			self.cornerBuilder = cornerBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+
+		@Instantiated public let cornerBuilder: Instantiator<Corner>
+	}
+
+	@Instantiable
+	public final class Corner: Instantiable {
+		public init(hallBuilder: Instantiator<Hall>) {
+			self.hallBuilder = hallBuilder
+		}
+
+		@Instantiated public let hallBuilder: Instantiator<Hall>
+	}
+
+	@Instantiable
+	public final class Hall: Instantiable {
+		public init(ledgeBuilder: Instantiator<Ledge>) {
+			self.ledgeBuilder = ledgeBuilder
+		}
+
+		@Instantiated public let ledgeBuilder: Instantiator<Ledge>
+	}
+
+	@Instantiable
+	public final class Ledge: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class LiveApi: Instantiable, Api {
+		public init(tokens: any Tokens) {
+			self.tokens = tokens
+		}
+
+		@Instantiated public let tokens: any Tokens
+	}
+
+	// module: App package: shop
+	import Library
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Tokens.self])
+	public final class LiveTokens: Instantiable, Tokens {
+		public init(rackBuilder: Instantiator<Rack>) {
+			self.rackBuilder = rackBuilder
+		}
+
+		@Instantiated public let rackBuilder: Instantiator<Rack>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"caller-built-again-beneath-a-fill-one-way-builds-in-its-own-tree": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	public protocol Tokens: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Store: Instantiable {
+		public init(shelfBuilder: Instantiator<Shelf>) {
+			self.shelfBuilder = shelfBuilder
+		}
+
+		@Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	// module: Feature package: shop
+	import Library
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(storeBuilder: Instantiator<Store>, cornerBuilder: Instantiator<Corner>) {
+			self.storeBuilder = storeBuilder
+			self.cornerBuilder = cornerBuilder
+		}
+
+		@Instantiated public let storeBuilder: Instantiator<Store>
+
+		@Instantiated public let cornerBuilder: Instantiator<Corner>
+	}
+
+	@Instantiable
+	public final class Corner: Instantiable {
+		public init(hallBuilder: Instantiator<Hall>) {
+			self.hallBuilder = hallBuilder
+		}
+
+		@Instantiated public let hallBuilder: Instantiator<Hall>
+	}
+
+	@Instantiable
+	public final class Hall: Instantiable {
+		public init(ledgeBuilder: Instantiator<Ledge>) {
+			self.ledgeBuilder = ledgeBuilder
+		}
+
+		@Instantiated public let ledgeBuilder: Instantiator<Ledge>
+	}
+
+	@Instantiable
+	public final class Ledge: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated public let api: any Api
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class LiveApi: Instantiable, Api {
+		public init(tokens: any Tokens) {
+			self.tokens = tokens
+		}
+
+		@Instantiated public let tokens: any Tokens
+	}
+
+	// module: App package: shop
+	import Library
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Tokens.self])
+	public final class LiveTokens: Instantiable, Tokens {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
 	}
 
 	@Instantiable(isRoot: true)

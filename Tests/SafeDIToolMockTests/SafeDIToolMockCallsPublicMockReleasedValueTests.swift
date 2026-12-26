@@ -1304,6 +1304,22 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A type of another module’s public mock receives `leaf` as a `LazilyInstantiated`, beside the place or above it, and no type
+	/// declares the label. So no value is nearer to what fills the place, which reads `leaf` as a `Badge`, than the one a test
+	/// sets.
+	@Test(arguments: ["Header", "Panel"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFill_whenTypeOfPublicMockOnlyReceivesItsLabelInAnotherForm(receiver: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .typeOfPublicMockReceivesLabelFillReadsInAnotherForm(receiver: receiver),
+			order: order,
+			printed: #"""
+			Home.mock: nil
+			Home.mock, leaf set: SetBadge
+			"""#,
+		)
+	}
+
 	/// `Panel`, a type of another module’s public mock, is forwarded `leaf` as a `LazilyInstantiated`, and what fills the place
 	/// beneath it reads `leaf` as a `Leaf` only if available. `Panel` is nearer to the fill than the `Leaf` a test sets.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
@@ -2068,6 +2084,42 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			    houseBuilder(): House 3 owner=forwarded
 			      panelBuilder(): Panel 4 mark=forwarded
 			        lightingBuilder(): Lamp 5 owner=forwarded
+			"""#,
+		)
+	}
+
+	/// Each lamp comes from the `Sendable` builder, the only one `mock()` takes, though the called mock takes the lamp of its first
+	/// round from its plain builder too. With a required lamp, the code of SafeDI 2.4.6 takes the same builder and doesn’t compile,
+	/// since it hands the called mock no plain one.
+	@Test(arguments: [false, true], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilderAlone_whenCalledMockTakesOnePlaceFromBothItsBuilders(isRequired: Bool, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .calledMockTakesOnePlaceFromBothBuilders(isRequired: isRequired),
+			order: order,
+			printed: #"""
+			Window.mock: Window 1
+			  screen: Screen 2
+			    ownBuilder(): Screen 3
+			      ownBuilder(): Screen 4
+			        reader: Reader 5
+			          lamp: Lamp 6 title=sendable
+			      reader: Reader 7
+			        lamp: Lamp 8 title=sendable
+			        screenBuilder(): Screen 9
+			          reader: Reader 10
+			            lamp: Lamp 11 title=sendable
+			    reader: Reader 12
+			      lamp: Lamp 13 title=sendable
+			      screenBuilder(): Screen 14
+			        ownBuilder(): Screen 15
+			          reader: Reader 16
+			            lamp: Lamp 17 title=sendable
+			        reader: Reader 18
+			          lamp: Lamp 19 title=sendable
+			          screenBuilder(): Screen 20
+			            reader: Reader 21
+			              lamp: Lamp 22 title=sendable
 			"""#,
 		)
 	}

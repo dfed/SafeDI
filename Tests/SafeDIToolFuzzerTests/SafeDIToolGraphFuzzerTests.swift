@@ -2720,9 +2720,15 @@ struct SafeDIToolGraphFuzzerTests {
 
 		let failure = try #require(failures[runs.fixture.seed]?.first)
 		#expect(failure.kind == .seamBuildsOtherValuesThanInline, Comment(rawValue: failure.details))
-		// Seed 16's receiver beneath the spelling's seam gets `nil` where inline it gets the value its host forwards.
-		#expect(failure.valueDifferences.first == "probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > spellSeam > spellChild > \(perturbed.label):\n  feature:     \(perturbed.label): nil\n  known right: \(perturbed.label): <2> S16_SpellOuter.Item (seen, first at <1> S16_SpellHost > spelled)")
-		#expect(failure.valueDifferences.count == 1, "\(failure.valueDifferences)")
+		// Seed 16's receiver beneath the spelling's seam gets `nil` where inline it gets the value its host forwards: in each
+		// of the two hosts the root's builder is opened for, and in the host probed on its own.
+		let receiver = "spellSeam > spellChild > \(perturbed.label):"
+		#expect(failure.valueDifferences.map { $0.prefix { $0 != "\n" } } == [
+			"probe `S16_Root0()` at <1> S16_Root0 > spellHostBuilder > instantiate(sample) > \(receiver)",
+			"probe `S16_Root0()` at <1> S16_Root0 > spellHostBuilder > instantiate(sample) again > \(receiver)",
+			"probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > \(receiver)",
+		])
+		#expect(failure.valueDifferences.last == "probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > spellSeam > spellChild > \(perturbed.label):\n  feature:     \(perturbed.label): nil\n  known right: \(perturbed.label): <2> S16_SpellOuter.Item (seen, first at <1> S16_SpellHost > spelled)")
 		#expect(failure.details.hasPrefix(failure.valueDifferences.joined(separator: "\n") + "\n"))
 		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]).isEmpty)
 	}
@@ -6283,6 +6289,18 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(GraphFuzzerToolOutcome.difference(between: original, and: diagnostics(calledSeams: "`S116_HoleSeam` and `S116_HoleStager`", places: "\(deepPlace) and \(stagePlace)", remedies: serviceRemedy)) == "its diagnostics")
 	}
 
+	/// A value bound above the calls that present a merged finding’s places is told with other words before the called seams.
+	@Test(arguments: ["`HoleParent` builds above `HoleOuter`’s call of ", "`HoleParent`’s builder function takes as a parameter above `HoleOuter`’s call of "])
+	func difference_isNil_whenDiagnosticsListTheSameSeamsCalledBeneathAValueInAnotherOrder(boundAboveCall: String) {
+		func diagnostics(calledSeams: String) -> GraphFuzzerToolOutcome {
+			let reason = boundAboveCall.contains("parameter") ? ", because a cycle inside `HoleParent`’s tree passes it" : ""
+			return .rejected(diagnostics: "<fixture-directory>/App/HoleImpl.swift:13:3: error: `HoleImpl` receives `holeLogger: HoleLogger`, which \(boundAboveCall)\(calledSeams)\(reason), but `HoleOuter` passes the builders on from its own caller.")
+		}
+
+		#expect(GraphFuzzerToolOutcome.difference(between: diagnostics(calledSeams: "`HoleSeam` and `HoleStager`"), and: diagnostics(calledSeams: "`HoleStager` and `HoleSeam`")) == nil)
+		#expect(GraphFuzzerToolOutcome.difference(between: diagnostics(calledSeams: "`HoleSeam` and `HoleStager`"), and: diagnostics(calledSeams: "`HoleStager` and `HoleRelay`")) == "its diagnostics")
+	}
+
 	@Test
 	func difference_isNil_whenDiagnosticsListTheSameClausesOfAReenteringCallFindingInAnotherOrder() {
 		// Seam corpus seed 331's shape: one clause per declaration and call, and the declaring types, in name order, and a note
@@ -7879,12 +7897,18 @@ struct SafeDIToolGraphFuzzerTests {
 		errorMarkers: [GraphFuzzerOracle.guardedMockParameterErrorMarker],
 		errorGraphCounts: corpusErrorGraphCounts,
 		valueOracleCounts: corpusValueOracleCounts,
+		seedsTraversingPastTheBatchBudget: corpusSeedsTraversingPastTheBatchBudget,
 		seedsWithLoopsOfBuilders: corpusSeedsWithLoopsOfBuilders,
 	)
 
 	/// Seeds whose root's mock meets the instantiators of its loops of builders at every lap: described anew at each
-	/// meeting, 1677 spends 100,000 traversals in 407 s and 2675 grows past 8 GB.
-	static let corpusSeedsWithLoopsOfBuilders: Set<UInt64> = [1_677, 2_675]
+	/// meeting, 1677 spends 100,000 traversals in 407 s, 2675 grows past 8 GB, and 3048 and 3803 run past five minutes.
+	static let corpusSeedsWithLoopsOfBuilders: Set<UInt64> = [1_677, 2_675, 3_048, 3_803]
+
+	/// Seeds whose root's mock spends a batch's 10,000 traversals through its loops, on the feature's path and on the
+	/// known-right path alike, and whose values a graph's own 200,000 describe: within about a minute, and 4484's within
+	/// four on a busy four-core machine.
+	static let corpusSeedsTraversingPastTheBatchBudget: Set<UInt64> = [2_482, 4_025, 4_484, 4_738]
 
 	/// How many of the corpus's graphs the tool rejects with the error of a hand-written mock's parameter whose
 	/// dependency an inactive `#if` clause declares (`GraphFuzzerOracle.guardedMockParameterErrorMarker`): every graph
@@ -8016,6 +8040,7 @@ struct SafeDIToolGraphFuzzerTests {
 			GraphFuzzerBuilderSurface.wrapperBuilderCallKind,
 		],
 		seedsTraversingPastTheBatchBudget: seamCorpusSeedsTraversingPastTheBatchBudget,
+		seedsWithLoopsOfBuilders: seamCorpusSeedsWithLoopsOfBuilders,
 	)
 
 	/// The fewest graphs of each gating draw (`Corpus.flooredGatingDrawNames`) that the oracles after acceptance judge
@@ -8270,8 +8295,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// hole draws that re-enter one another (`HoleInner2`, `HoleDeep`, `HoleLoop`, `HoleSeam`), on its builds with the
 	/// hole, visible and inline alike; and seed 883, whose `S883_Root0()` spends a batch's traversals through `HoleBoth`,
 	/// `HolePing` and `HoleInner2` re-entering `HoleSeam`, with types shared under its hole, on both of its builds alike; and
-	/// seed 945, whose `S945_HoleOtherRoot()` spends a batch's traversals through `HoleOuter`, `HoleRelay` and `HoleImpl`
-	/// re-entering `HoleSeam`, whose place inside a plain fill `HoleNestScreen` holds, on both of its builds alike; and seed
+	/// seed 724, whose `S724_Root0()` traverses 10,062 through the loop of `T4` and `T5` beneath its
+	/// `SendableErasedInstantiator`, on both of its builds alike; and seed 931, whose `S931_Root0()` traverses 22,840 through
+	/// holes that re-enter `HoleSeam` beneath the `ErasedInstantiator` `holeServiceLater`, on both of its builds alike; and seed
 	/// 1311, whose `S1311_Root0()` spends even a graph's own traversals through `HoleRelay`, `HoleLoop`, `HolePing` and
 	/// `HoleDeep` re-entering `HoleSeam`, on both of its builds alike, as `seamKnownIssues` lists; the smoke batch's
 	/// seeds 277 and 1890, below the corpus's size (`seamSmokeSeedsTraversingPastTheBatchBudget`); and seeds 4429 and
@@ -8279,7 +8305,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// holes that re-enter `HoleSeam`, as seed 391 does, and which a graph's own traversals describe; and seeds 5043 and
 	/// 5609, past the corpus's size too, which spend even a graph's own traversals through holes that re-enter `HoleSeam`,
 	/// as seed 1311 does, in the comparator's probe alone: `generate` takes no longer on them than on another graph.
-	static let seamCorpusSeedsTraversingPastTheBatchBudget: Set<UInt64> = [277, 391, 883, 945, 1_311, 1_890, 4_429, 5_043, 5_059, 5_609]
+	static let seamCorpusSeedsTraversingPastTheBatchBudget: Set<UInt64> = [277, 391, 724, 883, 931, 1_311, 1_890, 4_429, 5_043, 5_059, 5_609]
+
+	/// The seam corpus's seeds whose loops of builders re-enter one another in so many orders that they are compared with
+	/// `DifferentialValueLimits.loopsOfBuildersFuzzerGraph`: seed 945, whose `S945_HoleOtherRoot()` spends even a graph's own
+	/// traversals through `HoleOuter`, `HoleRelay` and `HoleImpl` re-entering `HoleSeam`, whose place inside a plain fill
+	/// `HoleNestScreen` holds, on both of its builds alike; and seed 1677, whose `S1677_Root0()` traverses 66,403 through the
+	/// loop of `T2`, `T3` and `T4`, on both of its builds alike, which takes minutes, as its graph does in the base corpus.
+	static let seamCorpusSeedsWithLoopsOfBuilders: Set<UInt64> = [945, 1_677]
 
 	/// The seam smoke batch's seeds whose probes traverse more wrappers than a batch allows, compared on their own as
 	/// `seamCorpusSeedsTraversingPastTheBatchBudget`'s are: seed 1890, whose `S1890_HoleOtherRoot()` spends a batch's
@@ -8341,7 +8374,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x6C5926CF490D5CB1
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xB2C9C2B739F87C62
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -10338,7 +10371,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The seam corpus's seeds that show `seamLazyInstanceAtCallCreationOrderReason`, from the corpus of the seam line's
 	/// freeze head.
-	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_453]
+	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_011, 1_040, 1_453]
 
 	/// `issues` with the seam corpus's creation-order shapes added, each documenting only differences of creation order,
 	/// combined with its seeds' other shapes.

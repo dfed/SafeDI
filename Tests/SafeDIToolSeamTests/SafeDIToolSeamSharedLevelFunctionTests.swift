@@ -871,9 +871,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            let renamed: SendableInstantiator<Leaf>? = leaf // Declared as Reader.renamed
 		            return Reader(renamed: renamed)
 		        }
+		        let __safeDI_engineSendableBuilder_twin_Sendable = __safeDI_engineSendableBuilder.twin_Sendable
 		        @inline(never) @Sendable nonisolated func __safeDI_make_twin() -> SendableInstantiator<Leaf> {
 		            SendableInstantiator<Leaf> {
-		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin(), up_above: __safeDI_engineSendableBuilder.twin_Sendable)
+		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin(), up_above: __safeDI_engineSendableBuilder_twin_Sendable)
 		            }
 		        }
 		        let twin = __safeDI_make_twin()
@@ -903,9 +904,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            }
 		            return Mid(otherBuilder: otherBuilder)
 		        }
+		        let __safeDI_engineSendableBuilder_midBuilder_Sendable = __safeDI_engineSendableBuilder.midBuilder_Sendable
 		        let __safeDI_engineBuilder_midBuilder = __safeDI_engineBuilder.midBuilder(leaf, twin)
 		        let midBuilder = Instantiator<Mid> {
-		            __safeDI_midBuilder(up: __safeDI_engineBuilder_midBuilder, up_above: __safeDI_engineSendableBuilder.midBuilder_Sendable)
+		            __safeDI_midBuilder(up: __safeDI_engineBuilder_midBuilder, up_above: __safeDI_engineSendableBuilder_midBuilder_Sendable)
 		        }
 		        self.init(twin: twin, midBuilder: midBuilder)
 		    }
@@ -949,7 +951,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 231, names: 495), Cost(steps: 471, names: 955), Cost(steps: 951, names: 1_875), Cost(steps: 1_911, names: 3_715)])
+		#expect(costs == [Cost(steps: 235, names: 495), Cost(steps: 479, names: 955), Cost(steps: 967, names: 1_875), Cost(steps: 1_943, names: 3_715)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}

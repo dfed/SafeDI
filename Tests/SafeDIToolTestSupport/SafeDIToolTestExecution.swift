@@ -540,6 +540,16 @@ func generateUnderTestObservers(
 	checksEveryWorldReport: Bool = true,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
+	// A run whose steps a test counts settles library types and writes roots on four tasks on any machine: each task makes
+	// the facts of the library calls it reaches for itself, so three processors counted fewer facts than four. A test that
+	// sets the number of tasks or of processors keeps its own.
+	if GenerationWork.observer != nil, SeamSignatureObservation.width == nil, SeamSignatureObservation.processorCount == nil {
+		observers.append { generate in
+			try await SeamSignatureObservation.$width.withValue(4) {
+				try await generate()
+			}
+		}
+	}
 	// A call names its fills’ and dispatchers’ functions as its records alone would (`FillNamesChecks`).
 	observers.append { generate in
 		try await FillNamesChecks.checking(handingOn: FillNamesObservation.observer) {

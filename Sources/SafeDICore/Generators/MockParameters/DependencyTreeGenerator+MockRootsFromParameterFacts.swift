@@ -56,13 +56,17 @@ extension DependencyTreeGenerator {
 
 		// Each root's names, or its error, first, so that the receivers the public mocks' findings and plans name are listed
 		// once for all of them.
-		var namedRoots = [Result<NamedMockRoot, DependencyTreeGeneratorError>]()
+		// No result stands for a root that one of its fills refuses: what is wrong with the fills of all of them is one error,
+		// each part reported once (`fillErrors(_:compilesGeneratedMocks:)`).
+		var namedRoots = [Result<NamedMockRoot, DependencyTreeGeneratorError>?](repeating: nil, count: promotedMockRoots.count)
+		var recordedFillFindings = [FillFindingsFromFacts.Recorded]()
+		// The roots whose own worlds decline to judge their fills, which are judged together.
+		var positionsToJudgeTogether = [Int]()
 		var labelsOfReceivers = Set<String>()
-		for (position, root) in promotedMockRoots.enumerated() {
-			// Once the module's trees throw, nothing reads its mocks.
-			try Task.checkCancellation()
+		func nameRoot(at position: Int, mayHoldFillFindings: Bool) throws {
+			let root = promotedMockRoots[position]
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], closedWays: &closedWays, recordFacts: &recordFacts)
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: mayHoldFillFindings, closedWays: &closedWays, recordFacts: &recordFacts)
 				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
 				// forward is compared, as where a root is named from its own world.
 				if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: root.instantiable, places: root.promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
@@ -74,10 +78,28 @@ extension DependencyTreeGenerator {
 						labelsOfReceivers.formUnion(PublicMockParameterFacts.labelsATierOmits(of: publicMock.plan))
 					}
 				}
-				namedRoots.append(.success(named))
+				namedRoots[position] = .success(named)
+			} catch let refused as RefusedForFills {
+				if let recorded = refused.recorded {
+					recordedFillFindings.append(recorded)
+				} else {
+					positionsToJudgeTogether.append(position)
+				}
 			} catch let error as DependencyTreeGeneratorError {
-				namedRoots.append(.failure(error))
+				namedRoots[position] = .failure(error)
 			}
+		}
+		for position in promotedMockRoots.indices {
+			// Once the module's trees throw, nothing reads its mocks.
+			try Task.checkCancellation()
+			try nameRoot(at: position, mayHoldFillFindings: haveFillFindings[position])
+		}
+		let judgedTogether = fillJudgement(ofMockRoots: positionsToJudgeTogether.map { (instantiable: promotedMockRoots[$0].instantiable, scope: promotedMockRoots[$0].promoted.worldRoot) }, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &recordFacts)
+		if let recorded = judgedTogether.recorded {
+			recordedFillFindings.append(recorded)
+		}
+		for index in judgedTogether.positionsOfRootsWithoutFindings {
+			try nameRoot(at: positionsToJudgeTogether[index], mayHoldFillFindings: false)
 		}
 		let receivers = publicFacts?.receivers(ofLabels: labelsOfReceivers)
 
@@ -88,6 +110,7 @@ extension DependencyTreeGenerator {
 			foreignPublicMockTypesBuiltInline: foreignPublicMocks.isEmpty ? [] : Set(facts.graph.nodes.lazy.map(\.scope.instantiable.concreteInstantiable).filter { foreignPublicMocks[$0] != nil }),
 		)
 		for (position, (root, namedRoot)) in zip(promotedMockRoots, namedRoots).enumerated() {
+			guard let namedRoot else { continue }
 			let instantiable = root.instantiable
 			do {
 				let named = try namedRoot.get()
@@ -123,6 +146,7 @@ extension DependencyTreeGenerator {
 				roots.errors.append(error)
 			}
 		}
+		roots.errors += fillErrors(recordedFillFindings, compilesGeneratedMocks: compilesGeneratedMocks)
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
 		let rootsInTypeOrder = roots.roots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
 		return (roots: roots, bound: MockTypeBodies.BoundRoots(rootsInTypeOrder))
@@ -131,18 +155,24 @@ extension DependencyTreeGenerator {
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's
 	/// caller answers a fill's read depends on the route to the call. Asked only of a root the module's declarations find
 	/// something of (`MockParameterFacts.haveFillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`). A world
-	/// that declines to judge its fills leaves them to the declarations of this root alone, whose routes are all its own.
+	/// that declines to judge its fills leaves them to one world of every such root, since a finding there is one of a route
+	/// from at least one of them, and all of them are reported as one error.
 	private func validateFills(ofMockRoot promoted: PromotedMockRoot, closedWays: inout DependencyTreeGeneratorError.FillFinding.ClosedWays?, recordFacts: inout TypeFactsRecordFacts.ByRecord) throws {
 		let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
-		let recorded: FillFindingsFromFacts.Recorded? = switch FillFindingsFromFacts.report(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
-		case let .findings(recorded):
-			recorded
+		switch FillFindingsFromFacts.report(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
+		case let .findings(recorded?):
+			throw RefusedForFills(recorded: recorded.namingShortestWays(readFrom: &closedWays))
+		case .findings(nil):
+			break
 		case .declined:
-			MockParameterFacts(roots: [promoted.worldRoot], recordFacts: &recordFacts).fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)[0]
+			throw RefusedForFills(recorded: nil)
 		}
-		if let recorded {
-			try Self.validateFills(of: [.facts(recorded.namingShortestWays(readFrom: &closedWays))], callerModule: seams.currentModule)
-		}
+	}
+
+	/// What the fills of a mock root's calls cannot do, which every such root of the module reports together.
+	private struct RefusedForFills: Error {
+		/// The findings, or `nil` where the root's own world declines to judge its fills.
+		let recorded: FillFindingsFromFacts.Recorded?
 	}
 
 	/// A mock root named from the facts, and what a public mock's findings and plan are read from.

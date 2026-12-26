@@ -17,6 +17,7 @@ Sources/SafeDI/Decorators/Instantiated.swift: macro declarations only, which com
 Sources/SafeDI/Decorators/Received.swift: macro declarations only, which compile to no executable code
 Sources/SafeDI/Decorators/SafeDIConfiguration.swift: macro declarations only, which compile to no executable code
 Sources/SafeDICore/Errors/DiagnosticError.swift: a protocol declaration only, which compiles to no executable code
+Sources/SafeDICore/Generators/RowPair.swift: a generic struct of stored properties only, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/BuiltDeclaration.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/ConstructedType.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/CycleEdge.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records

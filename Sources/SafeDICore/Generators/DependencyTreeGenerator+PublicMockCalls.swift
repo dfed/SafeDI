@@ -428,11 +428,12 @@ extension DependencyTreeGenerator {
 	/// declared under its name (`publicMockCalls(in:)`), and a second form of a label that has a default is left to it.
 	/// - Parameter takesBuildersFromOwnEnums: Whether the leaf is in a public mock's tree, which hands each place it does not
 	///   fill up in a case of its own enums (`Scope.builderCallArguments`), so it receives no builder; an internal mock's
-	///   receives each builder that reaches a place the call does not fill, which the mock takes as a parameter.
+	///   receives each builder that the called mock reads a place from that the call does not fill, which the mock takes as a
+	///   parameter (`PublicMockCall.receivedBuilders`).
 	static func publicMockLeafInstantiable(of instantiable: Instantiable, calling publicMockCall: PublicMockCall, takesBuildersFromOwnEnums: Bool) -> Instantiable {
 		var dependencies = [Dependency]()
 		var labels = Set<String>()
-		let passedUpBuilderLabels = takesBuildersFromOwnEnums ? [] : Set(publicMockCall.passedUpBuilders.map(\.label))
+		let passedUpBuilderLabels = takesBuildersFromOwnEnums ? [] : Set(publicMockCall.receivedBuilders.map(\.label))
 		for parameter in publicMockCall.passedParameters where labels.insert(parameter.dependency.property.label).inserted {
 			// A builder the call fills is passed its fill or dispatcher, so the leaf
 			// receives nothing for it.

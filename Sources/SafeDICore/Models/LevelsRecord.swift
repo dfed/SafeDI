@@ -71,12 +71,13 @@ public struct LevelsRecord: Codable, Sendable {
 
 	/// A member of a level: a property that is a place, or that leads to one.
 	public struct Member: Codable, Sendable {
-		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?) {
+		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool) {
 			self.name = name
 			self.property = property
 			self.kind = kind
 			self.values = values
 			self.memberValuesTypeName = memberValuesTypeName
+			self.fillsPlaceNeverAskedForBefore = fillsPlaceNeverAskedForBefore
 		}
 
 		/// The member's name, spelled as Swift requires.
@@ -88,6 +89,8 @@ public struct LevelsRecord: Codable, Sendable {
 		public let values: SeamSignature.ScopeEnum.Values?
 		/// See `SeamSignature.ScopeEnum.Case.memberValuesTypeName`.
 		public let memberValuesTypeName: String?
+		/// See `SeamSignature.ScopeEnum.Case.fillsPlaceNeverAskedForBefore`.
+		public let fillsPlaceNeverAskedForBefore: Bool
 	}
 
 	/// What a member leads to. Each level is named by its key, never copied into the member.

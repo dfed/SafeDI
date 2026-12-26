@@ -3588,6 +3588,83 @@ extension MockLibraryTypesApplication {
 		},
 	)
 
+	/// The public mock of `Screen` builds `Panel`, which leaves its `need` open. `receiver`, the type `Header` that `Panel`
+	/// builds beside the place or `Panel` itself, receives a lazy `leaf` that nothing declares. `Provider`, which fills the
+	/// place, reads the label as a `Badge`.
+	static func typeOfPublicMockReceivesLabelFillReadsInAnotherForm(receiver: String) -> Self {
+		let isPanel = receiver == "Panel"
+		return Self(
+			modules: [
+				Module(name: "Feature", dependencies: [], types: """
+				public protocol Need: Sendable {}
+
+				public protocol Badge: Sendable {}
+
+				@Instantiable
+				public final class Leaf: Instantiable, @unchecked Sendable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Header: Instantiable, @unchecked Sendable {
+				    public init(\(isPanel ? "" : "leaf: LazilyInstantiated<Leaf>")) {
+				\(isPanel ? "" : "        self.leaf = leaf")
+				    }
+				\(isPanel ? "" : "    @Received public let leaf: LazilyInstantiated<Leaf>")
+				}
+
+				@Instantiable
+				public final class Panel: Instantiable, @unchecked Sendable {
+				    public init(need: (any Need)?, header: Header\(isPanel ? ", leaf: LazilyInstantiated<Leaf>" : "")) {
+				        self.need = need
+				        self.header = header
+				\(isPanel ? "        self.leaf = leaf" : "")
+				    }
+				    @Instantiated(onlyIfAvailable: true) public let need: (any Need)?
+				    @Instantiated public let header: Header
+				\(isPanel ? "    @Received public let leaf: LazilyInstantiated<Leaf>" : "")
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable, @unchecked Sendable {
+				    init(panel: Panel) {
+				        self.panel = panel
+				    }
+				    @Instantiated public let panel: Panel
+				}
+				"""),
+				Module(name: "App", dependencies: ["Feature"], types: #"""
+				import Feature
+
+				@Instantiable(generateMock: true)
+				public final class Home: Instantiable, @unchecked Sendable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+				    @Instantiated public let screen: Screen
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Need.self])
+				public final class Provider: Instantiable, Need, @unchecked Sendable {
+				    public init(leaf: (any Badge)?) {
+				        self.leaf = leaf
+				    }
+				    @Received(onlyIfAvailable: true) public let leaf: (any Badge)?
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			struct SetBadge: Badge {}
+			func printLeaf(of home: Home, named name: String) {
+			    let provider = home.screen.panel.need as! Provider
+			    print("\(name): \(provider.leaf.map { "\(type(of: $0))" } ?? "nil")")
+			}
+			printLeaf(of: Home.mock(), named: "Home.mock")
+			printLeaf(of: Home.mock(safeDIOverrides: .init(leaf_Badge: SetBadge())), named: "Home.mock, leaf set")
+			"""# },
+		)
+	}
+
 	/// The public mock of `Screen` opens `Panel`, which is forwarded a lazy `leaf` and leaves its `need` open. `Provider`
 	/// fills it in a module that doesn’t list the one that declares `Panel`. `Row` reads `leaf` as a `Leaf`, as `Shelf` does
 	/// outside `Screen`, and `Cell` as `Panel` is forwarded it.
@@ -4245,4 +4322,57 @@ extension MockLibraryTypesApplication {
 		describe("Fair.mock", Fair.mock(lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
 		"""# },
 	)
+
+	/// `Screen` and `Reader` build each other in two ways, one through a `Sendable` builder, so `Screen`’s mock can take the one
+	/// lamp of `Reader` from its plain builder and from its `Sendable` one. `Window`’s module can’t build a `Screen` itself.
+	/// - Parameter isRequired: Whether `Reader` needs its lamp, rather than taking it only if available.
+	static func calledMockTakesOnePlaceFromBothBuilders(isRequired: Bool) -> Self {
+		let lampType = isRequired ? "Lamp" : "Lamp?"
+		return Self(
+			modules: [
+				Module(name: "Feature", dependencies: [], types: #"""
+				public final class Lamp: Sendable {
+				    public init(title: String) {
+				        self.title = title
+				    }
+				    public let title: String
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Reader: Instantiable, @unchecked Sendable {
+				    init(lamp: \#(lampType), screenBuilder: Instantiator<Screen>) {
+				        self.lamp = lamp
+				        self.screenBuilder = screenBuilder
+				    }
+				    \#(isRequired ? "@Instantiated" : "@Instantiated(onlyIfAvailable: true)") public let lamp: \#(lampType)
+				    @Instantiated public let screenBuilder: Instantiator<Screen>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable, @unchecked Sendable {
+				    init(reader: Reader, ownBuilder: SendableInstantiator<Screen>) {
+				        self.reader = reader
+				        self.ownBuilder = ownBuilder
+				    }
+				    @Instantiated public let reader: Reader
+				    @Instantiated public let ownBuilder: SendableInstantiator<Screen>
+				}
+				"""#),
+				Module(name: "App", dependencies: ["Feature"], types: #"""
+				import Feature
+
+				@Instantiable(generateMock: true)
+				public final class Window: Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+				    @Instantiated public let screen: Screen
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			describe("Window.mock", Window.mock(\#(isRequired ? "lampSendableBuilder" : "lampOptionalSendableBuilder"): { Lamp(title: "sendable") }), rounds: 2)
+			"""# },
+		)
+	}
 }

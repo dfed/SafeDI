@@ -1713,8 +1713,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
 			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
+			        let __safeDI_serviceSendableBuilder_held_Sendable = __safeDI_serviceSendableBuilder.held_Sendable
 			        let held = SendableInstantiator<Inner> {
-			            __safeDI_held(up: __safeDI_serviceSendableBuilder.held_Sendable)
+			            __safeDI_held(up: __safeDI_serviceSendableBuilder_held_Sendable)
 			        }
 			        self.init(inner: inner, held: held)
 			    }

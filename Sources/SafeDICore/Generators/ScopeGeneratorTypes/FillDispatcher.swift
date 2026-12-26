@@ -531,7 +531,7 @@ struct FillDispatcher: Sendable {
 					// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
 					// place of a hole type of a call or none, so some site of every place case is filled on the routes it serves:
 					// the first in hole order, of the case's sites in their order.
-					let candidateSites = sites.filter { site in filledSites.contains(site) && rootKey.map { CalledBuilders.isSite(site, onRoutesOf: $0, holeBySite: holesBySite) } ?? true }
+					let candidateSites = sites.filter { site in filledSites.contains(site) && rootKey.map { calledBuilders.isSite(site, onRoutesOf: $0) } ?? true }
 					let filledSite = candidateSites.count < 2 ? candidateSites.first : candidateSites.min { holeIndex(of: $0) < holeIndex(of: $1) }
 					guard let site = filledSite, let hole = holesBySite[site] else { return nil }
 					let targetKey = ScopeGenerator.fillKey(of: hole)
@@ -613,6 +613,15 @@ struct FillDispatcher: Sendable {
 			}
 			var carriedDispatchers = [FillDispatcher]()
 			var declaredLevels = Set<CarriedLevel>()
+			// The function each carried level's key names, and the first dispatcher over each enum that returns its level's struct,
+			// each looked up once per level: a call has as many levels as places.
+			var functionNameByCarriedDispatcherKey = [String: String]()
+			let levelDispatcherIndexByKey = Dictionary(
+				dispatchers.indices.compactMap { index in
+					returnsLevelStruct(dispatchers[index]) ? dispatcherKeys[dispatchers[index].key].map { ($0, index) } : nil
+				},
+				uniquingKeysWith: { first, _ in first },
+			)
 			/// What a level's struct whose places lead to `fillLevelKeys` is generic over: the struct of the nearest fill's level,
 			/// over what the levels after it make of the built type.
 			func carriedReturnType(of fillLevelKeys: ArraySlice<SeamSignature.ScopeEnum.Key>, builtType: TypeDescription) -> TypeDescription? {
@@ -624,7 +633,7 @@ struct FillDispatcher: Sendable {
 			func parts(of level: CarriedLevel) -> (nearestFillLevelKey: SeamSignature.ScopeEnum.Key, ownFillLevelKey: SeamSignature.ScopeEnum.Key, fillLevelDispatcher: FillDispatcher, fillLevelEnum: SeamSignature.ScopeEnum, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
 				guard let nearestFillLevelKey = level.fillLevelKeys.first,
 				      let ownFillLevelKey = level.fillLevelKeys.last,
-				      let fillLevelDispatcher = dispatchers.first(where: { dispatcherKeys[$0.key] == ownFillLevelKey && returnsLevelStruct($0) }),
+				      let fillLevelDispatcher = levelDispatcherIndexByKey[ownFillLevelKey].map({ dispatchers[$0] }),
 				      let fillLevelEnum = enumsByKey[nearestFillLevelKey],
 				      let scopeEnum = enumsByKey[level.key],
 				      let returnType = carriedReturnType(of: level.fillLevelKeys[...], builtType: fillLevelDispatcher.returnType)
@@ -689,6 +698,7 @@ struct FillDispatcher: Sendable {
 					let qualifiesEnum = enumKeysByUnclaimedFunctionName[unclaimedName, default: []].count > 1
 					let functionNameStem = ScopeGenerator.functionName(toBuildPropertyNamed: unclaimedFunctionName(of: level, nearestFillLevelKey: nearestFillLevelKey, fillLevelEnum: fillLevelEnum, scopeEnum: scopeEnum, qualifiesEnum: qualifiesEnum).spelledAsIdentifier)
 					let functionName = names.claim(functionNameStem)
+					functionNameByCarriedDispatcherKey[key] = functionNameByCarriedDispatcherKey[key] ?? functionName
 					let index = carriedDispatchers.count
 					carriedDispatchers.append(FillDispatcher(
 						key: key,
@@ -725,7 +735,7 @@ struct FillDispatcher: Sendable {
 					carriedDispatchers[index].returnsBuilderStruct = true
 					fillLevelKeyByCarriedDispatcherKey[key] = ownFillLevelKey
 				}
-				return Case.Target(name: carriedDispatchers.first { $0.key == key }?.functionName ?? "", key: key, takesPassUp: false)
+				return Case.Target(name: functionNameByCarriedDispatcherKey[key] ?? "", key: key, takesPassUp: false)
 			}
 			for (index, caseIndex, level) in carriedFillCases {
 				guard let target = carriedTarget(level) else { continue }

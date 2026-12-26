@@ -121,8 +121,9 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		            }
 		            return A(logger: logger, tag: tag, detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(up: __safeDI_apiBuilder.aBuilder)
+		            __safeDI_aBuilder(up: __safeDI_apiBuilder_aBuilder)
 		        }
 		        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_B<any Api>) -> B {
 		            let logger = Logger()
@@ -2959,8 +2960,9 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		            }
 		            return Screen(id: id, service: service, next: next)
 		        }
+		        let __safeDI_serviceBuilder_screenBuilder = __safeDI_serviceBuilder.screenBuilder
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0, up: __safeDI_serviceBuilder.screenBuilder)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_serviceBuilder_screenBuilder)
 		        }
 		        let service: any Service = __safeDI_serviceBuilder.service(screenBuilder)
 		        self.init(screenBuilder: screenBuilder, service: service)

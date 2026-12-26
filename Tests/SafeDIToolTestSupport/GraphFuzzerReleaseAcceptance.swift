@@ -68,8 +68,8 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 /// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists, and the `cross-module-filled` and
 /// `cross-module-fills` corpora's number the graphs `GraphFuzzerCrossModuleMatrix.graphs(of:)` lists of its family, and the
 /// `cross-module-connect`, `cross-module-above`, `cross-module-openapp`, `cross-module-types`, `cross-module-manual`,
-/// `cross-module-closures`, `cross-module-reentry`, `cross-module-recv`, `cross-module-formmock` and
-/// `cross-module-landings` corpora's the apps
+/// `cross-module-closures`, `cross-module-reentry`, `cross-module-recv`, `cross-module-formmock`, `cross-module-landings`
+/// and `cross-module-former-tests` corpora's the apps
 /// `GraphFuzzerCrossModuleListedSet` lists of its set.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
@@ -89,6 +89,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case crossModuleReceived = "cross-module-recv"
 	case crossModuleFormMock = "cross-module-formmock"
 	case crossModuleLandings = "cross-module-landings"
+	case crossModuleFormerTests = "cross-module-former-tests"
 
 	/// The corpora that draw a graph for every seed.
 	static let drawnCorpora: [Self] = [.base, .baseLarge, .seam, .publicMock]
@@ -96,7 +97,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			[]
 		case .seam:
 			[.generateDependencyTree]
@@ -116,7 +117,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			nil
 		case .loopMatrix:
 			5
-		case .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			6
 		}
 	}
@@ -128,6 +129,21 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		traversalContextLength.map { hasSameGeneratedCode ? 2 : $0 }
 	}
 
+	/// The seeds whose apps hold a type that builds ten others, each of which builds it again. Each two calls lead to ten
+	/// times as many builders, so with five or six calls told apart the probe's text takes more memory than a machine has.
+	/// A comparison on their own tells `callsToldApartAroundHubs` apart.
+	var seedsOfHubs: Set<UInt64> {
+		switch self {
+		case .crossModuleFormerTests:
+			[177]
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			[]
+		}
+	}
+
+	/// The hub, one of its types and the hub again: a second round is told from the first, whichever type leads to it.
+	static let callsToldApartAroundHubs = 3
+
 	/// The limits of a last comparison, on its own, of a graph whose probe spends the isolated comparison's traversals too,
 	/// or `nil` where the first comparison tells no more calls apart. A listed set's first comparison tells six calls apart,
 	/// and seed 275 of `manual` spends its traversals with six and not with five. A seam's last comparison counts no
@@ -137,7 +153,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .base, .baseLarge:
 			.loopsOfBuildersFuzzerGraph
-		case .seam, .publicMock, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .seam, .publicMock, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			.isolatedFuzzerGraph.tellingContextsApart(byCalls: DifferentialValueLimits.loopsOfBuildersFuzzerGraph.traversalContextLength)
 		case .loopMatrix:
 			nil
@@ -149,7 +165,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .baseLarge:
 			true
-		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			false
 		}
 	}
@@ -163,22 +179,41 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: seed).fixture(seed: seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: seed).crossModuleFixture(seed: seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			try listedSource(forSeed: seed).fixture(seed: seed)
 		}
 	}
 
-	/// The probes of `fixture`'s generated files, a graph of the corpus.
+	/// The probes of `fixture`'s generated files, a graph of the corpus. A drawn corpus also calls each mock with a required
+	/// parameter, with samples (`GraphFuzzerFixture.requiredParameterMockProbes(generatedFiles:)`).
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func probes(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> [DifferentialValueProbe] {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
-			fixture.differentialValueProbes(generatedFiles: generatedFiles)
+			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).probes
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			try listedSource(forSeed: fixture.seed).source.probes(generatedFiles: generatedFiles, seed: fixture.seed)
+		}
+	}
+
+	/// Counts the entries of a release's generated files for `fixture` that no probe calls: a mock with a required parameter
+	/// of a type without a sample, or, in a listed corpus, any entry whose call nothing writes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func uncalledEntryCounter(of fixture: GraphFuzzerFixture) throws -> (_ generatedFiles: [String: String]) -> Int {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock:
+			return { fixture.requiredParameterMockProbes(generatedFiles: $0).mocksWithoutSamples.count }
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills:
+			return { _ in 0 }
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
+			let source = try listedSource(forSeed: fixture.seed).source
+			return { generatedFiles in
+				source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: fixture.seed).count
+			}
 		}
 	}
 
@@ -198,7 +233,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			try listedSource(forSeed: fixture.seed).source.forwardedPropertiesSamples(seed: fixture.seed)
 		}
 	}
@@ -206,7 +241,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The cross-module matrix family the corpus lists, or `nil` for a corpus of another kind.
 	var crossModuleFamily: GraphFuzzerCrossModuleMatrixFamily? {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			nil
 		case .crossModuleFilled:
 			.filled
@@ -225,7 +260,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .filled)
 		case .crossModuleFills:
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .fills)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			listedSet?.seedsTrappingThisTree ?? []
 		}
 	}
@@ -255,6 +290,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			.formMock
 		case .crossModuleLandings:
 			.landings
+		case .crossModuleFormerTests:
+			.formerTests
 		}
 	}
 
@@ -392,12 +429,15 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 	}
 }
 
-/// Why a probe of one release's generated code was not compared: the other release generated no such probe.
+/// Why a probe of one release's generated code was not compared: the other release generated no such probe, or nothing can
+/// be handed to the mock it would call.
 enum GraphFuzzerReleaseProbeSkip: String, CaseIterable, Comparable, Sendable {
 	/// Only this tree generates the probe, such as a mock whose parameters all gained defaults.
 	case onlyCurrentGenerates = "only-current"
 	/// Only the older release generates the probe.
 	case onlyOlderReleaseGenerates = "only-older-release"
+	/// A mock this tree generates requires a parameter of a type without a sample (`GraphFuzzerSampleValues`).
+	case requiresParameterWithoutSample = "no-sample"
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -531,11 +571,13 @@ enum GraphFuzzerReleaseAcceptance {
 	///     values compared, so that a wrong value is F rather than hidden behind E. The cross-module matrix's listed sets
 	///     compare them, as the test matrix does: the warning about a builder generated and never called comes with wrong
 	///     values in many of its apps.
+	///   - mocksWithoutSamples: How many mocks of this tree's generated files no probe can call.
 	///   - probes: The probes each release's generated files have (`GraphFuzzerFixture.differentialValueProbes`).
 	static func classify(
 		older: GraphFuzzerReleaseRun,
 		current: GraphFuzzerReleaseRun,
 		comparesValuesPastNewGeneratedWarnings: Bool = false,
+		mocksWithoutSamples: (_ generatedFiles: [String: String]) -> Int = { _ in 0 },
 		probes: (_ generatedFiles: [String: String]) throws -> [DifferentialValueProbe],
 	) rethrows -> GraphFuzzerReleaseClassification {
 		let olderGeneratedFiles: [String: String]
@@ -612,6 +654,8 @@ enum GraphFuzzerReleaseAcceptance {
 					currentProbeNames.subtracting(olderProbeNames).count
 				case .onlyOlderReleaseGenerates:
 					olderProbeNames.subtracting(currentProbeNames).count
+				case .requiresParameterWithoutSample:
+					mocksWithoutSamples(generatedFiles)
 				}
 				if count > 0 {
 					verdict.skippedProbeCounts[skip] = count
@@ -633,7 +677,9 @@ enum GraphFuzzerReleaseAcceptance {
 		var verdict = verdict
 		switch result {
 		case let .success(comparison):
-			if comparison.differences.isEmpty {
+			if comparison.differences.isEmpty, verdict.rootProbeCount + verdict.mockProbeCount == 0 {
+				verdict = valuesNotCompared(verdict, because: "Both releases build the graph, but no probe compares a value of it.")
+			} else if comparison.differences.isEmpty {
 				if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
 					verdict.verdictClass = .valuesAgree
 				}
@@ -778,7 +824,14 @@ enum GraphFuzzerReleaseAcceptance {
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let isListedAsTrapping = current.tool == .inProcess && trappingSeeds.contains(seed)
 					let currentRun = try await run(isListedAsTrapping ? .currentTreeInItsOwnProcess() : current, over: fixture, filesToDelete: &filesToDelete)
-					var classification = try classify(older: olderRun, current: currentRun, comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil) { try corpus.probes(of: fixture, generatedFiles: $0) }
+					let uncalledEntryCounter = try corpus.uncalledEntryCounter(of: fixture)
+					var classification = try classify(
+						older: olderRun,
+						current: currentRun,
+						comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil,
+						mocksWithoutSamples: uncalledEntryCounter,
+						probes: { try corpus.probes(of: fixture, generatedFiles: $0) },
+					)
 					if isListedAsTrapping, !currentRun.isTrapped {
 						classification.reportsAsListedTrapThatDoesNot()
 					}
@@ -813,16 +866,20 @@ enum GraphFuzzerReleaseAcceptance {
 		func hasSameGeneratedCode(_ graph: DifferentialValueGraph) -> Bool {
 			graph.feature.modules.map(\.generatedFiles) == graph.knownRight.modules.map(\.generatedFiles)
 		}
+		let hubNames = Set(classifications.filter { corpus.seedsOfHubs.contains($0.seed) }.compactMap(\.graph?.name))
 		for lastLimits in [nil] + (corpus.lastComparisonLimits.map { [$0] } ?? []) {
 			let graphsSpendingTraversals = graphs.filter { graph in
 				guard case let .failure(error) = comparisonByName[graph.name] else { return false }
 				// Where the corpus tells calls apart, a graph of the same generated code was compared with fewer calls already.
-				return error.spentTraversals && (lastLimits == nil || corpus.traversalContextLength == nil || !hasSameGeneratedCode(graph))
+				// A hub's graph was too.
+				return error.spentTraversals && (lastLimits == nil || corpus.traversalContextLength == nil || !(hasSameGeneratedCode(graph) || hubNames.contains(graph.name)))
 			}
 			guard !graphsSpendingTraversals.isEmpty else { break }
 			let isolatedComparisons = try await withThrowingTaskGroup(of: (name: String, result: Result<DifferentialValueComparison, DifferentialValueOracleError>?, filesToDelete: [URL]).self) { group in
 				for graph in graphsSpendingTraversals {
-					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode(graph)))
+					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: hubNames.contains(graph.name)
+						? GraphFuzzerReleaseAcceptanceCorpus.callsToldApartAroundHubs
+						: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode(graph)))
 					group.addTask {
 						var filesToDelete = [URL]()
 						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first

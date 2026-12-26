@@ -263,6 +263,10 @@ extension GraphFuzzerSpellingDraw {
 		/// The form `Subject` holds `item` in, and the form `Leaf` receives it in.
 		let subjectForm: Form
 		let leafForm: Form
+		/// How `Leaf` receives `item`: only if available where `Subject` receives so a value `Page` declares without an optional,
+		/// since a required receive of an optional that only such a value fulfills is no supported shape. A rename is a
+		/// declaration of its own, so what it makes optional a required receive may read.
+		var leafAttribute = "@Received"
 		/// Whether `item` wraps the property above of its own label, so that in a loop it wraps the round before’s.
 		var wrapsItsOwnLabel = false
 		var keepsItsLabel = false
@@ -379,6 +383,7 @@ extension GraphFuzzerSpellingDraw {
 					expectation: .pageSource(pageForm),
 					subjectForm: form,
 					leafForm: form,
+					leafAttribute: pageForm.isOptional ? "@Received" : attribute,
 				))
 			}
 			for (kind, name) in valueKinds {
@@ -600,7 +605,7 @@ extension GraphFuzzerSpellingDraw {
 		let subject = place == .fill
 			? Declaration("Subject", subjectMembers, macroArguments: "fulfillingAdditionalTypes: [Shelf.self]", conformances: "Instantiable, Shelf")
 			: Declaration("Subject", subjectMembers)
-		var body = [Declaration("Leaf", [Member(attribute: "@Received", label: "item", type: spelling.leafForm.type)]), subject]
+		var body = [Declaration("Leaf", [Member(attribute: spelling.leafAttribute, label: "item", type: spelling.leafForm.type)]), subject]
 		if place.isInLoop {
 			body.append(Declaration("Step", (stepDeclaresAgain ? spelling.pageMembers : []) + [builder("againBuilder", "Subject", sendable: sendable)]))
 		}

@@ -1595,7 +1595,7 @@ extension DependencyTreeGenerator {
 		var builderProperties = Set<Property>()
 		for var publicMockCall in publicMockCalls.values {
 			publicMockCall.filledHoles = filledHolesByCalledType[publicMockCall.type, default: []]
-			let passedUpLabels = Set(publicMockCall.passedUpBuilders.map(\.label))
+			let passedUpLabels = Set(publicMockCall.receivedBuilders.map(\.label))
 			for parameter in publicMockCall.passedParameters {
 				if let builder = parameter.builder, passedUpLabels.contains(builder.label) {
 					builderProperties.insert(parameter.dependency.property)

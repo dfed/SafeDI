@@ -2947,7 +2947,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorSayingFillIsPassedOn_whenFillMadeSendableByAnotherFillCapturesWrapper() async {
+	mutating func generate_throwsErrorNamingFill_whenFillMadeSendableByAnotherFillCapturesWrapper() async {
 		// `Top` takes `firstBuilder` `@Sendable`, so its fill is `@Sendable`. That fill passes the fill of `second` to `SubB`,
 		// whose tree has no `@Sendable` function, so the fill of `second` is `@Sendable` only because the first refers to it.
 		let feature = [
@@ -3565,7 +3565,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorSayingFillIsPassedOn_whenFillIsSendableBecauseCalledSeamBuildsSeamInSendableFunction() async {
+	mutating func generate_throwsErrorNamingFill_whenFillIsSendableBecauseCalledSeamBuildsSeamInSendableFunction() async {
 		// `Shell` builds `Inner` in a `SendableInstantiator`, and so takes `widgetBuilder` `@Sendable`. `Inner`'s own tree
 		// builds `widget` in plain code.
 		let app = [

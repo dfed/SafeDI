@@ -87,6 +87,21 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(handing: "DefaultUserService()"))
 	}
 
+	/// SafeDI follows the way to a place that nothing fills until it meets a type it can't see, so the work grows with the way.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsTheWayToAPlaceOnce_whenNothingFillsIt() async throws {
+		var steps = [Int]()
+		for typesOnTheWay in [10, 20, 40] {
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: UnlistedModule.ofOwner.modules(isListed: false, typesOnTheWay: typesOnTheWay), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			steps.append(work.recorded.filter { $0.step == .comparingLibraryLevels }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(steps == [24, 44, 84])
+	}
+
 	// MARK: Fixtures
 
 	/// Which module on the way to `userService` the app may leave out of its list.
@@ -96,8 +111,9 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		/// The one of the library type that holds the place, which the library type `Shell` builds.
 		case ofLibraryType
 
-		/// The modules of the app, whose list names the module where `isListed`.
-		fileprivate func modules(isListed: Bool) -> [ModuleFixture] {
+		/// The modules of the app, whose list names the module where `isListed`. With `typesOnTheWay`, the module of the place's
+		/// owner holds that many more types, each built by the one before, between the library type and the owner.
+		fileprivate func modules(isListed: Bool, typesOnTheWay: Int = 0) -> [ModuleFixture] {
 			let place = "@Instantiated(onlyIfAvailable: true) let userService: (any UserService)?"
 			let contracts = ModuleFixture(name: "Contracts", packageName: "Shop", swiftFileContent: ["public protocol UserService: AnyObject {}"])
 			let fill = "import Contracts\n\n" + seamFixtureType(named: "DefaultUserService", isFinalClass: true, declarations: [], conformances: ", UserService")
@@ -106,8 +122,10 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 			case .ofOwner:
 				[
 					contracts,
-					ModuleFixture(name: "Deep", packageName: "Shop", swiftFileContent: ["import Contracts\n\n" + seamFixtureType(named: "Profile", isFinalClass: true, declarations: [place])], dependencies: ["Contracts"]),
-					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profile: Profile"])], dependencies: ["Deep"]),
+					ModuleFixture(name: "Deep", packageName: "Shop", swiftFileContent: ["import Contracts\n\n" + seamFixtureType(named: "Profile", isFinalClass: true, declarations: [place])] + (0..<typesOnTheWay).map { index in
+						seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: [index + 1 < typesOnTheWay ? "@Instantiated let link\(index + 1): Link\(index + 1)" : "@Instantiated let profile: Profile"])
+					}, dependencies: ["Contracts"]),
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: [typesOnTheWay > 0 ? "@Instantiated let link0: Link0" : "@Instantiated let profile: Profile"])], dependencies: ["Deep"]),
 					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 						fill,
 						"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service"]),

@@ -1749,35 +1749,116 @@ public struct SeamSignature: Sendable {
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
 	public let holes: [Hole]
-	/// The sites of the places the builders reach without the level of a library type that fills a place and is filled itself:
-	/// those SafeDI 2.4.6 asked for. Such a level describes a library type, which `isLibraryType` tells, and what its own
-	/// fills lead to is the rest of what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
-	func sitesReachedBesideFulfillersLevels(isLibraryType: (TypeDescription) -> Bool) -> Set<Hole.Site> {
-		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-		var sites = Set<Hole.Site>()
-		var visitedKeys = Set<ScopeEnum.Key>()
-		var keysToVisit = builders.map(\.enumKey)
-		var visitedCases = 0
-		defer { GenerationWork.record(scopeEnums.count + visitedCases, by: .findingPlacesAskedForBefore) }
-		while let visitedKey = keysToVisit.popLast() {
-			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
-			let isFulfillersLevel = visitedKey.describedType.map(isLibraryType) ?? false
-			visitedCases += scopeEnum.cases.count
+	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
+	/// both sets.
+	struct SitesBefore {
+		/// Those that SafeDI 2.4.6 asked for: reached without the level of a library type that fills a place and is filled itself.
+		/// Such a level describes a library type and holds the fills of that type's own builders, while any other level holds
+		/// fills only of the library types its type calls, so the signature alone tells them apart: a module that reads it can
+		/// declare another type of the described type's name. What the own fills lead to is the rest of what the builders reach
+		/// (`Builder.leadsOnlyThroughFulfillersLevels`). Nor did SafeDI 2.4.6 ask for what a fill of a called library type’s place
+		/// leads to where it never asked for that place, since it gave the place `nil`.
+		let askedFor: Set<Hole.Site>
+		/// Those that such a level holds, where the code of SafeDI 2.4.6 passed `nil`: code that doesn’t compile for a required
+		/// place.
+		let passedNil: Set<Hole.Site>
+	}
+
+	/// The places SafeDI 2.4.6 asked for and those it passed `nil` for.
+	func sitesBefore() -> SitesBefore {
+		Self.sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
+	}
+
+	/// `sitesBefore()` of the signature whose builders and scope enums a call holds (`CalledBuilders`): one rule for the
+	/// driver, which leaves a refused fill out, and for the facts, which then ask the caller for nothing the fill reads
+	/// (`FillsOfCall.fillsOfPlacesNeverAskedFor()`).
+	static func sitesBefore(ofPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> SitesBefore {
+		let keysLeadingToPlaces = keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		func sitesReached(from keys: [ScopeEnum.Key]) -> Set<Hole.Site> {
+			var sites = Set<Hole.Site>()
+			var visitedKeys = Set<ScopeEnum.Key>()
+			var keysToVisit = keys
+			var visitedCases = 0
+			while let visitedKey = keysToVisit.popLast() {
+				guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
+				visitedCases += scopeEnum.cases.count
+				for enumCase in scopeEnum.cases {
+					switch enumCase.kind {
+					case let .place(placeSites):
+						sites.formUnion(placeSites)
+					case let .nested(innerKey, _, _),
+					     let .inner(innerKey, _, _):
+						keysToVisit.append(innerKey)
+					case let .fill(filledKey, _, innerKey, _, _):
+						// The enum of the place filled answers, or the case for one that no caller is handed.
+						if filledKey.seamType != visitedKey.describedType, enumsByKey[filledKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(filledKey) {
+							keysToVisit.append(innerKey)
+						}
+					}
+				}
+			}
+			GenerationWork.record(visitedKeys.count + visitedCases, by: .findingPlacesAskedForBefore)
+			return sites
+		}
+		let ownLevelKeys = enumsByKey.flatMap { key, scopeEnum in
+			scopeEnum.cases.compactMap { enumCase in
+				switch enumCase.kind {
+				case let .fill(filledKey, _, innerKey, _, _): filledKey.seamType == key.describedType ? innerKey : nil
+				case .place, .nested, .inner: nil
+				}
+			}
+		}
+		return SitesBefore(askedFor: sitesReached(from: builders.map(\.enumKey)), passedNil: sitesReached(from: ownLevelKeys))
+	}
+
+	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level
+	/// (`SitesBefore.askedFor`), and through the fill of another library type’s place only where the enum of
+	/// that place, which the case names, leads to one too: a case whose enum no caller is handed says so itself
+	/// (`ScopeEnum.Case.fillsPlaceNeverAskedForBefore`). Found from the enums that hold a place up, with each case read a
+	/// fixed number of times, so that a chain of fills inside fills costs no more than its cases.
+	static func keysLeadingToPlacesBesideFulfillersLevels(in enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<ScopeEnum.Key> {
+		// Each case that leads on, with the keys that have to lead to a place before its enum does through it.
+		var casesLeadingOn = [(key: ScopeEnum.Key, awaitedKeyCount: Int)]()
+		var casesAwaitingKey = [ScopeEnum.Key: [Int]]()
+		var keysLeadingToPlaces = Set<ScopeEnum.Key>()
+		var keysToVisit = [ScopeEnum.Key]()
+		func lead(_ key: ScopeEnum.Key, throughEvery awaitedKeys: [ScopeEnum.Key]) {
+			for awaitedKey in awaitedKeys {
+				casesAwaitingKey[awaitedKey, default: []].append(casesLeadingOn.count)
+			}
+			casesLeadingOn.append((key, awaitedKeys.count))
+		}
+		for (key, scopeEnum) in enumsByKey {
+			GenerationWork.record(scopeEnum.cases.count, by: .findingPlacesAskedForBefore)
 			for enumCase in scopeEnum.cases {
 				switch enumCase.kind {
-				case let .place(placeSites):
-					sites.formUnion(placeSites)
+				case .place:
+					if keysLeadingToPlaces.insert(key).inserted {
+						keysToVisit.append(key)
+					}
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _):
-					keysToVisit.append(innerKey)
-				case let .fill(_, _, innerKey, _, _):
-					if !isFulfillersLevel {
-						keysToVisit.append(innerKey)
+					lead(key, throughEvery: [innerKey])
+				case let .fill(filledKey, _, innerKey, _, _):
+					if filledKey.seamType == key.describedType {
+						break
+					} else if enumsByKey[filledKey] != nil {
+						lead(key, throughEvery: [filledKey, innerKey])
+					} else if !enumCase.fillsPlaceNeverAskedForBefore {
+						lead(key, throughEvery: [innerKey])
 					}
 				}
 			}
 		}
-		return sites
+		while let visitedKey = keysToVisit.popLast() {
+			for index in casesAwaitingKey[visitedKey] ?? [] {
+				casesLeadingOn[index].awaitedKeyCount -= 1
+				if casesLeadingOn[index].awaitedKeyCount == 0, keysLeadingToPlaces.insert(casesLeadingOn[index].key).inserted {
+					keysToVisit.append(casesLeadingOn[index].key)
+				}
+			}
+		}
+		return keysLeadingToPlaces
 	}
 
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
@@ -2014,11 +2095,12 @@ public struct SeamSignature: Sendable {
 			}
 
 			/// The case of each field as given, as a module info file stores it.
-			public init(storing name: String, kind: Kind, values: Values?, memberValuesTypeName: String?) {
+			public init(storing name: String, kind: Kind, values: Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool) {
 				self.name = name
 				self.kind = kind
 				self.values = values
 				self.memberValuesTypeName = memberValuesTypeName
+				self.fillsPlaceNeverAskedForBefore = fillsPlaceNeverAskedForBefore
 			}
 
 			/// The property is the module's own, so nothing encodes it.
@@ -2027,6 +2109,7 @@ public struct SeamSignature: Sendable {
 				case kind
 				case values
 				case memberValuesTypeName
+				case fillsPlaceNeverAskedForBefore
 			}
 
 			public enum Kind: Codable, Sendable {
@@ -2067,20 +2150,22 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// The instantiator of the seam's tree that holds the value of the place the case is; `nil` for any other case.
+			private var instantiatorHoldingPlace: Property? {
+				switch kind {
+				case let .place(sites): sites.first?.path.last.flatMap { $0.propertyType.isAnyInstantiator ? $0 : nil }
+				case .nested, .inner, .fill: nil
+				}
+			}
+
 			/// Whether the case is a place whose value an instantiator of the seam's tree holds.
 			var isHeldInInstantiator: Bool {
-				switch kind {
-				case let .place(sites): sites.first?.path.last?.propertyType.isAnyInstantiator == true
-				case .nested, .inner, .fill: false
-				}
+				instantiatorHoldingPlace != nil
 			}
 
 			/// Whether the instantiator that holds the place's value takes one of its own, which it forwards.
 			var isHandedValueByInstantiator: Bool {
-				switch kind {
-				case let .place(sites): sites.first?.path.last?.typeDescription.forwardedTypeOfWrapper != nil
-				case .nested, .inner, .fill: false
-				}
+				instantiatorHoldingPlace?.typeDescription.forwardedTypeOfWrapper != nil
 			}
 
 			public let name: String
@@ -2092,8 +2177,16 @@ public struct SeamSignature: Sendable {
 			/// case of a `@Sendable` enum that carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
 			public let memberValuesTypeName: String?
+			/// Whether a `fill` case fills a place that SafeDI 2.4.6 never asked for (`SitesBefore.askedFor`), said here only where
+			/// callers aren't handed the enum of that place, which says it otherwise: a `@Sendable` function inside the fill
+			/// leads on, so no level carries the enum's value.
+			public internal(set) var fillsPlaceNeverAskedForBefore = false
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property?
+			/// Whether the level the case holds goes to an actor, so that the member returns it as `sending`
+			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). Only the seam’s own module, which declares the member, reads it:
+			/// `false` in an enum read from a file.
+			var isLevelSentToActor = false
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {
@@ -2519,6 +2612,17 @@ public struct SeamSignature: Sendable {
 			public let cycleReentryLabels: Set<String>
 			public let reenteringCallLabels: Set<String>
 			public let reenteringPlaceFieldLabels: Set<String>
+			/// The same of each label whose facts another way to the place tells differently.
+			public let factsOfOtherWays: Set<FactsOfOtherWay>
+		}
+
+		/// Which declarations of `label` another way to a hole's place tells of.
+		public struct FactsOfOtherWay: Hashable, Sendable {
+			public let label: String
+			public let isUncarried: Bool
+			public let isReenteredByCycle: Bool
+			public let isReenteredByCall: Bool
+			public let isReenteringPlaceField: Bool
 		}
 
 		public let parameters: [Parameter]
@@ -2528,6 +2632,12 @@ public struct SeamSignature: Sendable {
 		public let tiers: [AccessLevel]
 		public let noTierParameters: [Parameter]
 		public let typesDeclaredEscaping: Set<TypeDescription>
+	}
+
+	/// Whether the seam's initializer takes no builder: its module's run read every type its tree builds, so a caller needs
+	/// nothing beneath the seam for it.
+	public var takesNoBuilder: Bool {
+		holes.isEmpty && builders.isEmpty
 	}
 
 	public var settledContent: SettledContent {
@@ -2550,7 +2660,24 @@ public struct SeamSignature: Sendable {
 		let callShape = callShapeOfAllButHoles
 		return SettledContent(
 			parameters: settledContent(of: parameters),
-			holes: holes.map { SettledContent.Hole(callShape: CallShape.Hole($0), uncarriedLabels: Set($0.uncarriedDeclarations.map(\.property.label)), cycleReentryLabels: Set($0.cycleReentryDeclarations.map(\.property.label)), reenteringCallLabels: Set($0.reenteringCallDeclarations.map(\.property.label)), reenteringPlaceFieldLabels: Set($0.reenteringPlaceFields.map(\.carried.field.property.label))) },
+			holes: holes.map { hole in
+				SettledContent.Hole(
+					callShape: CallShape.Hole(hole),
+					uncarriedLabels: Set(hole.uncarriedDeclarations.map(\.property.label)),
+					cycleReentryLabels: Set(hole.cycleReentryDeclarations.map(\.property.label)),
+					reenteringCallLabels: Set(hole.reenteringCallDeclarations.map(\.property.label)),
+					reenteringPlaceFieldLabels: Set(hole.reenteringPlaceFields.map(\.carried.field.property.label)),
+					factsOfOtherWays: Set(hole.factsOfOtherWays.map { facts in
+						SettledContent.FactsOfOtherWay(
+							label: facts.label,
+							isUncarried: !facts.uncarriedDeclarations.isEmpty,
+							isReenteredByCycle: !facts.cycleReentryDeclarations.isEmpty,
+							isReenteredByCall: !facts.reenteringCallDeclarations.isEmpty,
+							isReenteringPlaceField: !facts.reenteringPlaceFields.isEmpty,
+						)
+					}),
+				)
+			},
 			builders: callShape.builders,
 			scopeEnums: callShape.scopeEnums,
 			tiers: tiers,
@@ -2828,7 +2955,7 @@ struct CalledBuilders: Sendable {
 		self.enumsByKey = enumsByKey
 		innerScopeReaders = InnerScopeReaders(enumsByKey: enumsByKey, places: holes)
 		carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
-		let reach = SiteReach(holes: holes, scopeEnums: scopeEnums, holeBySite: holeBySite)
+		let reach = SiteReach(holes: holes, scopeEnums: scopeEnums)
 		self.reach = reach
 		// The builders of each hole type, in builder order, so each hole asks only its own type's.
 		var builderKeysByHoleType = [SeamSignature.HoleType: [SeamSignature.ScopeEnum.Key]]()
@@ -2899,13 +3026,13 @@ struct CalledBuilders: Sendable {
 	}
 
 	/// Whether the enum of `key` reaches a site of `sites`, of those on the routes of the root enum of `rootKey` where one
-	/// is given (`isSite(_:onRoutesOf:holeBySite:)`).
+	/// is given (`isSite(_:onRoutesOf:)`).
 	func reaches(anyOf sites: SiteNumbers, from key: SeamSignature.ScopeEnum.Key, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key?) -> Bool {
 		reach.reaches(anyOf: sites.bits, from: key, onRoutesOf: rootKey)
 	}
 
 	/// Whether every site the enum of `key` reaches is one of `sites`, of those on the routes of the root enum of `rootKey`
-	/// where one is given (`isSite(_:onRoutesOf:holeBySite:)`).
+	/// where one is given (`isSite(_:onRoutesOf:)`).
 	func reachesOnly(_ sites: SiteNumbers, from key: SeamSignature.ScopeEnum.Key, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key?) -> Bool {
 		reach.reachesOnly(sites.bits, from: key, onRoutesOf: rootKey)
 	}
@@ -2918,6 +3045,12 @@ struct CalledBuilders: Sendable {
 	/// hold.
 	func routesReachOnly(_ sites: SiteNumbers, by builder: SeamSignature.Builder) -> Bool {
 		reachesOnly(sites, from: builder.enumKey, onRoutesOf: builder.enumKey)
+	}
+
+	/// Whether every site `builder`'s routes reach, but for those of `sites`, is one the other family's builder of its seam
+	/// builds too: a place in a loop with a plain and a `@Sendable` way back.
+	func routesReachOnlySitesOfBothFamilies(besides sites: SiteNumbers, by builder: SeamSignature.Builder) -> Bool {
+		reach.reachesOnlySitesOfBothFamilies(besides: sites.bits, from: builder.enumKey)
 	}
 
 	/// `sites` as numbers of the call's sites, for asking what an enum reaches of them: built once for each set that is
@@ -2951,6 +3084,22 @@ struct CalledBuilders: Sendable {
 			words[number / 64] |= 1 << UInt64(number % 64)
 		}
 
+		/// Adds the numbers of `other`, a set over as many numbers as this one.
+		mutating func formUnion(_ other: SiteBits) {
+			for (index, word) in other.words.enumerated() {
+				words[index] |= word
+			}
+		}
+
+		/// The numbers of this set that `other`, a set of the same call's sites, doesn't hold.
+		func subtracting(_ other: SiteBits) -> SiteBits {
+			var difference = self
+			for index in words.indices {
+				difference.words[index] &= ~other.words[index]
+			}
+			return difference
+		}
+
 		func contains(_ number: Int) -> Bool {
 			words[number / 64] & (1 << UInt64(number % 64)) != 0
 		}
@@ -2961,7 +3110,7 @@ struct CalledBuilders: Sendable {
 	/// reaches is a set of bits rather than a set of sites, whose paths each insertion would hash. It is held for as long as
 	/// the call's leaf scope lives, which is the whole run: a number per site, and a bit per site for each enum and for
 	/// each seam and family whose builder builds places, so a call with `E` enums, `H` holes, `S` sites and `F` such seams
-	/// and families holds `S + H` numbers and `(E + F) × S` bits.
+	/// and families holds `S + H` numbers and `(E + 2F) × S` bits.
 	private let reach: SiteReach
 
 	/// The sites a call's enums reach, numbered.
@@ -2969,7 +3118,6 @@ struct CalledBuilders: Sendable {
 		init(
 			holes: [SeamSignature.Hole],
 			scopeEnums: [SeamSignature.ScopeEnum],
-			holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole],
 		) {
 			// Each site once, in the order the holes and then the enums' places name them.
 			var numberBySite = [SeamSignature.Hole.Site: Int]()
@@ -3014,38 +3162,53 @@ struct CalledBuilders: Sendable {
 			}
 			self.numberBySite = numberBySite
 			siteCount = sites.count
-			// Each enum's sites, as `SeamSignature.ScopeEnum.sitesReached(from:in:)` finds them, with an explicit stack: cases
-			// can recurse. Each enum is marked with the number of the enum whose walk reached it, so each is taken once per
-			// walk without a set.
-			var enumVisitedBy = [Int](repeating: -1, count: firstEnums.count)
-			var reachedBitsByKey = [SeamSignature.ScopeEnum.Key: SiteBits]()
-			for (start, scopeEnum) in firstEnums.enumerated() {
+			// Each enum's sites, as `SeamSignature.ScopeEnum.sitesReached(from:in:)` finds them. Enums that hold one another in a
+			// loop reach the same sites, and a loop is numbered after every loop it holds an enum of, so one pass in that order
+			// unites what is already found and walks down from no enum again. A union takes one word for every 64 sites, as each
+			// set of bits does.
+			let loopByEnum = ScopeGenerator.stronglyConnectedComponents(of: heldEnumNumbers.map(Set.init))
+			var enumsByLoop = [[Int]](repeating: [], count: (loopByEnum.max() ?? -1) + 1)
+			for (number, loop) in loopByEnum.enumerated() {
+				enumsByLoop[loop].append(number)
+			}
+			var reachedBitsByLoop = [SiteBits]()
+			reachedBitsByLoop.reserveCapacity(enumsByLoop.count)
+			var steps = 0
+			for (loop, enums) in enumsByLoop.enumerated() {
 				var reachedBits = SiteBits(count: sites.count)
-				enumVisitedBy[start] = start
-				var enumsToVisit = [start]
-				while let visited = enumsToVisit.popLast() {
-					for number in ownSiteNumbers[visited] {
-						reachedBits.insert(number)
+				for enumNumber in enums {
+					steps += 1 + ownSiteNumbers[enumNumber].count + heldEnumNumbers[enumNumber].count
+					for siteNumber in ownSiteNumbers[enumNumber] {
+						reachedBits.insert(siteNumber)
 					}
-					for held in heldEnumNumbers[visited] where enumVisitedBy[held] != start {
-						enumVisitedBy[held] = start
-						enumsToVisit.append(held)
+					for held in heldEnumNumbers[enumNumber] where loopByEnum[held] != loop {
+						reachedBits.formUnion(reachedBitsByLoop[loopByEnum[held]])
 					}
 				}
-				reachedBitsByKey[scopeEnum.key] = reachedBits
+				reachedBitsByLoop.append(reachedBits)
 			}
+			var reachedBitsByKey = [SeamSignature.ScopeEnum.Key: SiteBits]()
+			for (number, scopeEnum) in firstEnums.enumerated() {
+				reachedBitsByKey[scopeEnum.key] = reachedBitsByLoop[loopByEnum[number]]
+			}
+			GenerationWork.record(steps, by: .findingPlacesOfCalledLevels)
 			self.reachedBitsByKey = reachedBitsByKey
-			noSites = SiteBits(count: sites.count)
-			// The sites a root enum's routes leave out (`CalledBuilders.isSite(_:onRoutesOf:holeBySite:)`): each place of a seam's
-			// own that the other family's builder builds. Keyed by the seam and the family that builds the place, so the root key
-			// of any builder finds exactly its own, and a seam with no place of a family leaves out nothing.
-			var offRoutesBitsBySeamFamily = [SeamFamily: SiteBits]()
-			for (number, site) in sites.enumerated() {
-				if let hole = holeBySite[site], let enumPlace = hole.enumPlace {
-					offRoutesBitsBySeamFamily[SeamFamily(seamType: hole.scopeSeamType, isBuiltBySendableBuilder: enumPlace.isBuiltBySendableBuilder), default: SiteBits(count: sites.count)].insert(number)
+			let noSites = SiteBits(count: sites.count)
+			self.noSites = noSites
+			// The sites a root enum's routes leave out (`CalledBuilders.isSite(_:onRoutesOf:)`): each place of a seam's own that
+			// only the other family's builder builds. A loop with a plain and a `@Sendable` way back holds a hole of each family
+			// at one site, and each family's routes reach that site. Keyed by the seam and the family that builds the place, so
+			// the root key of any builder finds exactly its own, and a seam with no place of a family leaves out nothing.
+			var builtBitsBySeamFamily = [SeamFamily: SiteBits]()
+			for (index, hole) in holes.enumerated() {
+				if let enumPlace = hole.enumPlace {
+					builtBitsBySeamFamily[SeamFamily(seamType: hole.scopeSeamType, isBuiltBySendableBuilder: enumPlace.isBuiltBySendableBuilder), default: SiteBits(count: sites.count)].insert(siteNumberByHoleIndex[index])
 				}
 			}
-			self.offRoutesBitsBySeamFamily = offRoutesBitsBySeamFamily
+			offRoutesBitsBySeamFamily = Dictionary(uniqueKeysWithValues: builtBitsBySeamFamily.map { family, builtBits in
+				(family, builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites))
+			})
+			self.builtBitsBySeamFamily = builtBitsBySeamFamily
 		}
 
 		let siteCount: Int
@@ -3074,6 +3237,20 @@ struct CalledBuilders: Sendable {
 			return !reachedBits.words.indices.contains { reachedBits.words[$0] & ~offRoutesBits.words[$0] & ~sites.words[$0] != 0 }
 		}
 
+		/// Whether each site the routes of `rootKey`'s root enum reach is one of `sites` or one both families' builders build.
+		func reachesOnlySitesOfBothFamilies(besides sites: SiteBits, from rootKey: SeamSignature.ScopeEnum.Key) -> Bool {
+			let otherFamily = SeamFamily(seamType: rootKey.seamType, isBuiltBySendableBuilder: !rootKey.isSendable)
+			let reachedBits = reachedBits(from: rootKey)
+			let builtByOtherFamilyBits = builtBitsBySeamFamily[otherFamily] ?? noSites
+			return !reachedBits.words.indices.contains { reachedBits.words[$0] & ~builtByOtherFamilyBits.words[$0] & ~sites.words[$0] != 0 }
+		}
+
+		/// Whether a route from the root enum of `rootKey` reaches `site`: a site no hole or enum of the call holds is left out
+		/// by none.
+		func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key) -> Bool {
+			numberBySite[site].map { !offRoutesBits(of: rootKey).contains($0) } ?? true
+		}
+
 		/// The sites the enum of `key` reaches: none for a key of no enum of the call, as
 		/// `SeamSignature.ScopeEnum.sitesReached(from:in:)` finds none, so every question about it is answered as about an
 		/// enum that reaches nothing.
@@ -3092,6 +3269,11 @@ struct CalledBuilders: Sendable {
 		private struct SeamFamily: Hashable {
 			let seamType: TypeDescription
 			let isBuiltBySendableBuilder: Bool
+
+			/// The seam's other family.
+			var other: SeamFamily {
+				SeamFamily(seamType: seamType, isBuiltBySendableBuilder: !isBuiltBySendableBuilder)
+			}
 		}
 
 		private let numberBySite: [SeamSignature.Hole.Site: Int]
@@ -3100,6 +3282,10 @@ struct CalledBuilders: Sendable {
 		private let reachedBitsByKey: [SeamSignature.ScopeEnum.Key: SiteBits]
 		/// No site, as many words as any set of the call's sites.
 		private let noSites: SiteBits
+		/// The sites of a seam's own that each family's builder builds: a site in both stands in a loop with a plain and a
+		/// `@Sendable` way back.
+		private let builtBitsBySeamFamily: [SeamFamily: SiteBits]
+		/// The sites of a seam's own that each family's builder alone builds.
 		private let offRoutesBitsBySeamFamily: [SeamFamily: SiteBits]
 	}
 
@@ -3108,9 +3294,8 @@ struct CalledBuilders: Sendable {
 	let holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 
 	/// Whether a route from the root enum of `rootKey` reaches `site` (see `routesReachOnly(_:by:)`).
-	static func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Bool {
-		guard let hole = holeBySite[site], hole.scopeSeamType == rootKey.seamType, let enumPlace = hole.enumPlace else { return true }
-		return enumPlace.isBuiltBySendableBuilder == rootKey.isSendable
+	func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key) -> Bool {
+		reach.isSite(site, onRoutesOf: rootKey)
 	}
 }
 

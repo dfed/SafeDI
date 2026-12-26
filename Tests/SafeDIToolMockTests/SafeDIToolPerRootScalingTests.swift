@@ -76,6 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
+			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -105,6 +106,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
+			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
@@ -278,11 +280,14 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
+		.comparingListsOfLibraryLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.joiningFieldsOfACase: Unit(of: .tree, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.listingFilledFamiliesOfCalls: Unit(of: .world, asserting: .noInteraction),
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
+		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
@@ -298,10 +303,15 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlaceWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingTypesBeneathLibraryTypes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingPlacesOfCalledLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.buildingMockRootWorld: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingLabelsReceivedInCycles: Unit(of: .world, asserting: .noInteraction),
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
@@ -327,12 +337,14 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
-		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.judgingValuesTiersOmit: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.readingFillTrees: Unit(of: .tree, asserting: .noInteraction),
 		.mergingFillFindings: Unit(of: .tree, asserting: .noInteraction),
+		.printingFillFindingsToOrder: Unit(of: .tree, asserting: .noInteraction),
+		.printingLostValues: Unit(of: .tree, asserting: .noInteraction),
 		.findingDeclarationsHiddenByReenteringCalls: Unit(of: .tree, asserting: .noInteraction),
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
@@ -386,7 +398,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
-		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		// The functions that mocks share, the places of their loops and their configurations are the module's.
 		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingInlinePlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),

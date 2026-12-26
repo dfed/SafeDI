@@ -71,6 +71,8 @@ struct LibraryLevelFacts: Hashable {
 		let memoType: TypeDescription?
 		/// `TypeBody.Member.handedWrappers`.
 		let handedWrapper: TypeBody.HandedWrapper?
+		/// `TypeBody.Member.boundByPublicMockRoot`.
+		let isBoundByPublicMockRoot: Bool
 	}
 
 	/// The type the module fills a place with, and what the place says of it.

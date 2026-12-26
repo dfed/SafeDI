@@ -339,7 +339,7 @@ struct SafeDIToolLoopMatrixTests {
 			}
 		}
 		"""], seed: 7).map(\.expression) == [
-			"S7_Root(name: \"name\", count: (\"count\").count, leaves: [differentialValueSample(S7_Leaf(), named: \"leaves\")], pair: (first: differentialValueSample(S7_Leaf(), named: \"pair\"), \"pair\"))",
+			"S7_Root(name: \"name\", count: differentialValueNumber(named: \"count\"), leaves: [differentialValueSample(S7_Leaf(), named: \"leaves\")], pair: (first: differentialValueSample(S7_Leaf(), named: \"pair\"), \"pair\"))",
 		])
 	}
 
@@ -423,7 +423,6 @@ struct SafeDIToolLoopMatrixTests {
 	func forwardedPropertiesSamples_holdOneForTheTypeThatForwardsTheLabel_whenLabelIsForwarded() throws {
 		let source = try source(ofLine: "shape=two enter=instantiator form=forwarded declared=a reader=b")
 		#expect(source.forwardedPropertiesSamples(seed: 7).map { [$0.type, $0.expression] } == [
-			["Void", "()"],
 			["S7_A.ForwardedProperties", "differentialValueSample(S7_Leaf(), named: \"leaf\")"],
 		])
 	}

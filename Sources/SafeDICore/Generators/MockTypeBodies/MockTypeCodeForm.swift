@@ -41,6 +41,14 @@ struct MockTypeCodeForm: TypeCodeForm {
 		Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] } + types.inlinePlaces.flagNames)
 	}
 
+	/// A mock’s plain levels hold builders a test passes. Swift 6.2 takes what a level’s member returns for a value nothing else
+	/// holds, so an `actor` whose wrapper captured such a level could call the test’s builder while the test uses what the
+	/// builder captures. Inside the wrapper’s closure the read has Swift refuse the mock (“sending 'againBuilder' risks
+	/// causing data races”), as it refuses 2.4.6’s.
+	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
+		false
+	}
+
 	var bodies: [TypeBody] {
 		types.module.bodies
 	}

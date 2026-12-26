@@ -47,6 +47,9 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 			#expect(draws.count { $0.attic.edge == .sendableInstantiator && $0.attic.loftReceivesValue == loftReceivesValue } >= 5, "`Attic` built in a `@Sendable` function, a value above \(loftReceivesValue)")
 			#expect(draws.count { $0.attic.loftReceivesValue == loftReceivesValue } >= Self.floor, "a value above \(loftReceivesValue)")
 		}
+		for gateHoldsCloset in [false, true] {
+			#expect(draws.count { $0.lobby.buildsGateInTwoForms && $0.lobby.gateHoldsCloset == gateHoldsCloset } >= 5, "`Gate` built by a plain and a `@Sendable` function, holding `Closet` \(gateHoldsCloset)")
+		}
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -70,7 +73,7 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 		})
 		let graph = GraphFuzzerUnprovidedMockValueDraw.graph(of: draw)
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [graph]) { generatedCode in
-			generatedCode.replacingOccurrences(of: "= { outside_\(draw.typePrefix)Outside }", with: "= { outside }")
+			generatedCode.replacingOccurrences(of: "Outside { outside_\(draw.typePrefix)Outside }", with: "Outside { outside }")
 		}
 		let expected = [GraphFuzzerNilMockArgumentsOracle.Outcome.readsOtherValues(causeLine: "hall: reads String \"hall hall hall hall\" where the draw reads room room hall hall")]
 		#expect(outcomes == expected)

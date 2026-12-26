@@ -226,8 +226,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second()) })
 		        }
 		        @inline(never) func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values())
 		            let subBBuilder = Instantiator<SubB> {
-		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()))
+		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder)
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -1952,7 +1953,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture, readerFile: "DefaultGizmo.swift") { readerLocation, fixtures in
 			"""
-			\(readerLocation): error: `DefaultGizmo` receives `x: X?`, which `DefaultFirst` declares on the path from the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) to the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(readerLocation): error: `DefaultGizmo` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
@@ -2104,6 +2105,78 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `Relay` builds where it calls `SubB`, but `Relay` passes the builder for `SubB`’s `second: any Second` (`second` of `secondBuilder`) on from its own caller, which cannot hand it `Relay`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builder itself.
 			\(fixtures["Feature"]!["Relay.swift"]):8:5: note: `Relay` declares `x: X` here.
 			"""
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueBoundByPassingUpSeam_whenPlaceStandsInFillThatSeamInsideItPassesOn() async {
+		// `DefaultPlate` fills `Inner`’s `plate` where `Host` calls `Inner`, and holds `Outer`, which binds `x` and calls
+		// `Inner` again with the same builder. `Tray`’s `cover`, which `App` fills, stands in that fill, so what `Outer`
+		// binds on the way to it can’t reach `DefaultCover`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["DefaultCover.swift"]):9:5: error: `DefaultCover` receives `x: X?`, which `Outer` builds where it calls `Inner`, but `Outer` passes the builder for `Inner`’s `plate: any Plate` (`plate` of `plateBuilder`) on from its own caller, which cannot hand it `Outer`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `Inner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Plate` in module `Feature` or a module it lists among its SafeDI dependencies, so `Outer` fills the builder itself.
+			\(fixtures["Feature"]!["Outer.swift"]):8:5: note: `Outer` declares `x: X` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+						"public protocol Plate {}",
+						"public protocol Cover {}",
+						seamFixtureType(named: "X", declarations: []),
+						seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let plate: any Plate"]),
+						seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let x: X", "@Instantiated let inner: Inner"]),
+						seamFixtureType(named: "Tray", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let cover: any Cover"]),
+					]),
+					ModuleFixture(
+						name: "Middle",
+						packageName: "Shop",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Host", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
+							"""
+							import Feature
+
+							@Instantiable(fulfillingAdditionalTypes: [(any Plate).self])
+							public final class DefaultPlate: Instantiable, Plate {
+							    public init(outerBuilder: Instantiator<Outer>, tray: Tray) {
+							        self.outerBuilder = outerBuilder
+							        self.tray = tray
+							    }
+
+							    @Instantiated let outerBuilder: Instantiator<Outer>
+							    @Instantiated let tray: Tray
+							}
+							""",
+						],
+						dependencies: ["Feature"],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Shop",
+						swiftFileContent: [
+							"import Feature\nimport Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+							"""
+							import Feature
+
+							@Instantiable(fulfillingAdditionalTypes: [(any Cover).self])
+							public final class DefaultCover: Instantiable, Cover {
+							    public init(x: X?) {
+							        self.x = x
+							    }
+
+							    @Received(onlyIfAvailable: true) let x: X?
+							}
+							""",
+						],
+						dependencies: ["Feature", "Middle"],
+					),
+				],
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
 		}
 	}
 

@@ -29,6 +29,9 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
+/// - `isAccepted_accepts…`, `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`, `outcomes_judgeAtLeastTheFloor…`,
+///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: SafeDI accepts every seed of the floor, none has a known issue, and
+///   `outcomes_pass_inTheFloorsSeeds` judges them all, those that find the fault again too.
 /// - The fix's own graph: `SafeDIToolSeamFillFilledItselfTests` compile it and compare what it builds.
 struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	@Test

@@ -175,10 +175,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	@Test(arguments: ["200116", "200740"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryNestsFunctionsPerPathTextRewriteCannotMerge(seed: String, reversed: Bool) async throws {
+		let limits = seed == "200740" ? Self.limitsOfManyLoops : .loopsOfBuildersFuzzerGraph
 		let app = FrozenApp(seed: seed)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: limits, filesToDelete: &files)
 	}
 
 	@Test
@@ -186,7 +187,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	mutating func generate_buildsWhatOneModuleBuilds_whenFillInSendableBuilderReadsLibrarysValueInstantiatedPlainly() async throws {
 		// 101071 is refused with its properties in reverse, as one module too.
 		let app = FrozenApp(seed: "101071", from: libraryOwnTreeFrozenBlockers)
-		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, filesToDelete: &filesToDelete)
+		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: .loopsOfBuildersFuzzerGraph, filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -196,7 +197,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		// goes through a `Sendable` builder. The last release passes `nil` for that builder’s places and doesn’t compile. With
 		// its properties in reverse the app is refused, as the last release refuses it.
 		let app = FrozenApp(seed: "200786", from: libraryOwnTreeFrozenBlockers)
-		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, filesToDelete: &filesToDelete)
+		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: Self.limitsOfManyLoops, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Apps
@@ -354,10 +355,14 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		try await compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
 	}
 
+	/// The limits of an app whose many loops of builders each lead into the others: a probe that tells five calls apart, as
+	/// `loopsOfBuildersFuzzerGraph` does, walks it for minutes. Two calls still tell a loop's second round from its first.
+	static let limitsOfManyLoops = DifferentialValueLimits.loopsOfBuildersFuzzerGraph.tellingContextsApart(byCalls: 2)
+
 	/// Expects `probe`, or `splitProbe` in `modules`, to build the same values in `modules` as in `oneModule`, and to keep no
-	/// more of them alive.
+	/// more of them alive. An app whose loops of builders branch passes `limits` that end its probe.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, filesToDelete: inout [URL]) async throws {
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
 		guard compileVerificationIsEnabled else { return }
@@ -369,7 +374,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 			probes: [DifferentialValueProbe(name: probe, expression: splitProbe ?? probe, knownRightExpression: probe)],
 			judgesRetention: true,
 		)
-		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
+		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])
 		#expect(comparison.retentionDifferences == [])
 	}

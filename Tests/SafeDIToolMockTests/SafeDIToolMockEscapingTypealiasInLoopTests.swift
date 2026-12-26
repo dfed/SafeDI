@@ -557,8 +557,9 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            let section: Section = __safeDI_section(onRefresh: onRefresh, up: up.section(SafeDIMockScope_Engine.Feed_Scope.section_Values(onRefresh: onRefresh)), safeDIOverrides: safeDIOverrides.section)
 		            return Feed.__safeDI_init(onRefresh: onRefresh, section: section, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
 		        let feedBuilder = Instantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0, up: __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values()), safeDIOverrides: safeDIOverrides.feedBuilder)
+		            __safeDI_feedBuilder(onRefresh: $0, up: __safeDI_engineBuilder_feedBuilder, safeDIOverrides: safeDIOverrides.feedBuilder)
 		        }
 		        func __safeDI_searchBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Search_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Search_MockConfiguration) -> Search {
 		            let section: Section = __safeDI_section(onRefresh: onRefresh, up: up.section(SafeDIMockScope_Engine.Search_Scope.section_Values(onRefresh: onRefresh)), safeDIOverrides: safeDIOverrides.section)
@@ -1066,8 +1067,9 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(reload) } else { OptionalReader(reload: reload) }
 		        }
 		        func __safeDI_feedBuilder(up: SafeDIMockScope_Engine.Feed_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
+		            let up_cardBuilder = up.cardBuilder(SafeDIMockScope_Engine.Feed_Scope.cardBuilder_Values())
 		            let cardBuilder = Instantiator<Card> {
-		                __safeDI_cardBuilder(onRefresh: $0, up: up.cardBuilder(SafeDIMockScope_Engine.Feed_Scope.cardBuilder_Values()), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cardBuilder, nearestOfType: true))
+		                __safeDI_cardBuilder(onRefresh: $0, up: up_cardBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cardBuilder, nearestOfType: true))
 		            }
 		            let up_anyCardBuilder = up.anyCardBuilder(SafeDIMockScope_Engine.Feed_Scope.anyCardBuilder_Values(cardBuilder: cardBuilder))
 		            let anyCardBuilder = ErasedInstantiator<Refresh, AnyCard> {

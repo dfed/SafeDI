@@ -1459,6 +1459,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 				BinaryLayoutField("plainTypeDeclarations", \.plainTypeDeclarations),
 				BinaryLayoutField("seamSignatures", \.seamSignatures),
 				BinaryLayoutField("publicMockPlans", \.publicMockPlans),
+				BinaryLayoutField("typesOfCalledSeamsTakingABuilder", \.typesOfCalledSeamsTakingABuilder),
 				BinaryLayoutField("activeCompilationConditions", \.activeCompilationConditions),
 				BinaryLayoutField("view", \.view),
 			],
@@ -1484,6 +1485,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: fileWithoutView.plainTypeDeclarations,
 			seamSignatures: fileWithoutView.seamSignatures,
 			publicMockPlans: fileWithoutView.publicMockPlans,
+			typesOfCalledSeamsTakingABuilder: fileWithoutView.typesOfCalledSeamsTakingABuilder,
 			activeCompilationConditions: fileWithoutView.activeCompilationConditions,
 			view: reader.read(),
 			locationCountsByFilePath: fileWithoutView.locationCountsByFilePath,
@@ -1508,6 +1510,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 			plainTypeDeclarations: reader.read(),
 			seamSignatures: reader.read() as ModuleSeamSignatures,
 			publicMockPlans: reader.read() as ModulePublicMockPlans,
+			typesOfCalledSeamsTakingABuilder: reader.read(),
 			activeCompilationConditions: reader.read() as [String]?,
 			view: .empty,
 		)
@@ -1526,6 +1529,7 @@ extension ModuleInfoFile: BinarySchemaMember {
 	func write(to writer: inout BinaryWriter, writingSeamSignatures writeSeamSignatures: (inout BinaryWriter) -> Void) {
 		writeFieldsBeforeSeamSignatures(to: &writer)
 		writeSeamSignatures(&writer)
+		writer.write(typesOfCalledSeamsTakingABuilder)
 		writer.write(activeCompilationConditions)
 		writer.write(view)
 	}

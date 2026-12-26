@@ -89,8 +89,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
+		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [.findingPlacesOfCalledLevels])
 		#expect(work.map { $0[.readingInnerRoutes, default: 0] } == [556, 1_984, 7_432])
+		// Every library makes the calls of all those beneath it, and each call looks once at each level the called one holds.
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [160, 504, 1_768])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [87, 163, 411])
 		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
@@ -205,8 +207,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		#expect(work.map { $0[.findingMembersOfFillersLevels, default: 0] } == [10, 18, 34])
 		#expect(work.map { $0[.namingMembersOfLevels, default: 0] } == [32, 56, 104])
-		// Each place is handed the values of the places before it, so these grow with the pairs of the places of `Row`, and are
-		// held to the exact counts.
+		// Each place is handed the values of the places before it, and says of each value that is out of its reach that it is, so
+		// these grow with the pairs of the places of `Row`, and are held to the exact counts.
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
@@ -217,6 +219,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],
+			.listingLabelsOutOfReach: [24, 76, 276],
+			.joiningFieldsOfACase: [50, 180, 680],
 		])
 	}
 

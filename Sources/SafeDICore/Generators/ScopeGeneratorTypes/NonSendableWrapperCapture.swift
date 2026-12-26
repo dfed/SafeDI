@@ -42,10 +42,6 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	/// The seam whose builder for `sendableBuilder` a `@Sendable` fill fills, when that fill is what
 	/// captures the wrapper, or `nil` when a builder function does.
 	let capturingFillSeamType: TypeDescription?
-	/// Whether that fill is `@Sendable` only for where it is passed on: inside a `@Sendable` function that does
-	/// not enclose it, or to a seam that takes it `@Sendable`. No `@Sendable` function of `capturingFillSeamType`'s tree
-	/// holds the site then.
-	let capturingFillIsPassedOn: Bool
 	/// The wrapper property the builder function would capture.
 	let wrapperProperty: Property
 	/// The type that declares `wrapperProperty`, or `nil` when a mock root's tree receives it

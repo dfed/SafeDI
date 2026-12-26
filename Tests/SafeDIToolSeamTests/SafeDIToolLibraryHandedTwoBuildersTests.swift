@@ -81,6 +81,85 @@ struct SafeDIToolLibraryHandedTwoBuildersTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: EntriesIntoLoop.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_buildsPlaceWithSendableBuilderBehindSendableEntry_whenLoopIsAlsoEnteredPlainly(entries: EntriesIntoLoop, reversed: Bool) async throws {
+		func ordered(_ declarations: String...) -> [String] {
+			reversed ? declarations.reversed() : declarations
+		}
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+			"#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)",
+			"public protocol Shading: AnyObject {}",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated public let shade: any Shading"]),
+			seamFixtureType(named: "Room", isFinalClass: true, declarations: ordered("@Instantiated public let lampBuilder: Instantiator<Lamp>", "@Instantiated public let hallBuilder: SendableInstantiator<Hall>")),
+			seamFixtureType(named: "Hall", isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room>"]),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: reversed ? entries.declarations.reversed() : entries.declarations),
+		])]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		final class Shade: Shading {
+		    let name: String
+		    init(name: String) { self.name = name }
+		}
+
+		func shade(in room: Room) -> String {
+		    (room.lampBuilder.instantiate().shade as? Shade)?.name ?? "none"
+		}
+
+		func walk() {
+		    let house = House(shadingBuilder: { Shade(name: "plain") }, shadingSendableBuilder: { Shade(name: "sendable") })
+		    for room in [\(entries.rooms.joined(separator: ", "))] {
+		        print("\\(shade(in: room)), then \\(shade(in: room.hallBuilder.instantiate().roomBuilder.instantiate()))")
+		    }
+		}
+		walk()
+		""", filesToDelete: &filesToDelete)
+
+		if let printed {
+			#expect(printed == entries.printed)
+		}
+	}
+
+	/// How a library type enters a loop that a `SendableInstantiator` is part of, a room and a hall that open each other.
+	enum EntriesIntoLoop: CaseIterable {
+		case byValueAndSendableBuilder
+		case byValueAndEveryBuilder
+
+		var declarations: [String] {
+			switch self {
+			case .byValueAndSendableBuilder:
+				["@Instantiated public let entryRoom: Room", "@Instantiated public let entryHallBuilder: SendableInstantiator<Hall>"]
+			case .byValueAndEveryBuilder:
+				[
+					"@Instantiated public let entryRoom: Room",
+					"@Instantiated public let plainRoomBuilder: Instantiator<Room>",
+					"@Instantiated public let entryHallBuilder: SendableInstantiator<Hall>",
+					"@Instantiated public let sendableRoomBuilder: SendableInstantiator<Room>",
+				]
+			}
+		}
+
+		/// The room beyond each entry, as code beside a `house` reads it.
+		var rooms: [String] {
+			switch self {
+			case .byValueAndSendableBuilder:
+				["house.entryRoom", "house.entryHallBuilder.instantiate().roomBuilder.instantiate()"]
+			case .byValueAndEveryBuilder:
+				["house.entryRoom", "house.plainRoomBuilder.instantiate()", "house.entryHallBuilder.instantiate().roomBuilder.instantiate()", "house.sendableRoomBuilder.instantiate()"]
+			}
+		}
+
+		/// The builder that made each room’s shade, and that of the room beyond its hall.
+		var printed: String {
+			switch self {
+			case .byValueAndSendableBuilder:
+				"plain, then sendable\nsendable, then sendable\n"
+			case .byValueAndEveryBuilder:
+				"plain, then sendable\nplain, then sendable\nsendable, then sendable\nsendable, then sendable\n"
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

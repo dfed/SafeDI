@@ -129,7 +129,8 @@ enum SeamDeclarationGraph {
 		/// Whether the fill builds its type in a `@Sendable` function of its own: the fill's, the call's builder function, or
 		/// the type's own builder function (`fulfillerBuildsInSendableFunction`).
 		let inSendableFunction: Bool
-		/// Whether the type's own builder function is `@Sendable`: the place the fill fills is held in a `Sendable` wrapper.
+		/// Whether the type's own builder function is `@Sendable`: the place the fill fills is held in a `Sendable` wrapper, or a
+		/// call inside a `@Sendable` function closes a loop on it that does not call the seam again.
 		let fulfillerBuildsInSendableFunction: Bool
 		/// Whether the edge is a call's reuse of an enclosing call's fill, which it passes by name: the edge leads to the node of
 		/// the type that fill builds, which the enclosing call's own edge reads. The tree closes there by name, never by a

@@ -265,7 +265,7 @@ struct GraphFuzzerFixture: Equatable {
 			if declaration.contains("ForwardedProperties = Int\n") {
 				samples.append(DifferentialValueSample(type: "\(handedName).ForwardedProperties", expression: "7"))
 			} else if declaration.contains("ForwardedProperties = (holeHandedId: Int, holeHandedName: String)") {
-				samples.append(DifferentialValueSample(type: "\(handedName).ForwardedProperties", expression: "(holeHandedId: 7, holeHandedName: \"7\")"))
+				samples.append(DifferentialValueSample(type: "\(handedName).ForwardedProperties", expression: "(holeHandedId: differentialValueNumberedSample { (number: Int) -> Int in Int(1_000_000 + number) }, holeHandedName: differentialValueNumberedSample { (number: Int) -> String in \"sample \\(number)\" })"))
 			}
 		}
 		let tagScreenName = typeNamePrefix + "HoleScreen"
@@ -17327,7 +17327,7 @@ enum GraphFuzzerToolOutcome: Equatable {
 			("(?<= as )`[^`]*`(?:(?:, and |, | and )`[^`]*`)+(?=, which one value cannot carry together\\.)", backtickedItem),
 			("(?<=which one value cannot carry together\\. Receive )`[^`]*`(?:(?:, and |, | and )`[^`]*`)+(?= under different labels to fix\\.)", backtickedItem),
 			("(?<=builder for |builders for |takes for )\(place)(?:(?:, and |, | and )\(place))+", place),
-			("(?<= calls )`[^`]*`(?:\(separator)`[^`]*`)+(?=, but |, because )", backtickedItem),
+			("(?<= calls | call of )`[^`]*`(?:\(separator)`[^`]*`)+(?=, but |, because )", backtickedItem),
 			("(?<= on )`[^`]*`(?:\(separator)`[^`]*`)+(?=, so SafeDI hands )", backtickedItem),
 			("\(fulfillRemedy)(?:\(separator)\(fulfillRemedy))+", fulfillRemedy),
 			("(?<=, which )\(reenteringCallClause)(?:\(separator)\(reenteringCallClause))+(?=, but )", reenteringCallClause),

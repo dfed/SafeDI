@@ -196,6 +196,9 @@ struct TypeBody: Sendable {
 		/// The level the library's own root makes for the read, where nothing hands it one: all its places hold the level that
 		/// `answer` finds, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
+		/// The level the body makes around what the member returns: that of a call whose places are filled, all of which hold
+		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`).
+		var levelMadeAroundMember: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
@@ -238,7 +241,7 @@ struct TypeBody: Sendable {
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member = memberOfFillersLevel ?? member, made == nil, !isMadeInClosure, valuesOfFunction == 0 {
+			if let member = memberOfFillersLevel ?? member, made == nil, levelMadeAroundMember == nil, !isMadeInClosure, valuesOfFunction == 0 {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
@@ -411,6 +414,9 @@ struct TypeBody: Sendable {
 		var isReadOnlyBeneath = false
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
+		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
+		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
+		var isReadByClosureForActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -424,6 +430,9 @@ struct TypeBody: Sendable {
 	/// an app binds none.
 	struct RootBindings: Sendable {
 		var values = [Property]()
+		/// Whether a dependency that the root's type declares is the declaration of the equal one among `values`, as for what a
+		/// library's initializer takes. What a mock takes is no dependency its type is forwarded.
+		var declaresValuesByDependencies = false
 		/// Where each of `values` comes from, by its position.
 		var origins = [ValueOrigin]()
 		/// Those of `values` that the root takes for an item it otherwise builds, which what an item bound before that one
@@ -996,6 +1005,9 @@ struct TypeBody: Sendable {
 		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
 		/// the field's index: no type declares the wrapper.
 		let handedWrappers: [HandedWrapper?]
+		/// Whether a public mock's root binds each field before its tree, by the field's index: no type above the place need
+		/// declare the label then (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`).
+		let boundByPublicMockRoot: [Bool]
 		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
@@ -1046,11 +1058,26 @@ struct TypeBody: Sendable {
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
-			isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
+			if isRoot {
+				Self.dependencies(declaring: boundByRoot.values, among: boundByRoot.declaresValuesByDependencies ? dependencies : [])
+			} else {
+				dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
+			}
 		case .level, .placeBuilder:
 			[]
 		}
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
+	}
+
+	/// The dependency among `dependencies` that declares each of `values`, by its position, or -1 for a value that a library’s
+	/// initializer takes and its type declares nowhere.
+	private static func dependencies(declaring values: [Property], among dependencies: [Dependency]) -> [Int32] {
+		guard !values.isEmpty else { return [] }
+		var positionByProperty = [Property: Int32]()
+		for (position, dependency) in dependencies.enumerated() where !dependency.source.isReceived {
+			positionByProperty[dependency.property] = Int32(position)
+		}
+		return values.map { positionByProperty[$0] ?? -1 }
 	}
 
 	/// The type's scope, or, for a level of a library, that of the call which reaches the most levels among those that share
@@ -1097,7 +1124,8 @@ struct TypeBody: Sendable {
 	var mockConstruction: MockConstruction
 	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
 	let forwarded: [Property]
-	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
+	/// The dependency each of `forwarded` is, by its position in the type's declaration, or -1 for a root's value that
+	/// is none (`RootBindings.declaresValuesByDependencies`).
 	let forwardedDependencies: [Int32]
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
 	private let callsByForwarded: [Property: String]

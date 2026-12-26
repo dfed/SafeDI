@@ -49,6 +49,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		seamSignatures: ModuleSeamSignatures,
 		publicMockPlans: ModulePublicMockPlans = .empty,
+		typesOfCalledSeamsTakingABuilder: [TypeDescription] = [],
 		activeCompilationConditions: [String]? = nil,
 		view: ModuleInfoView,
 		locationCountsByFilePath: [String: Int] = [:],
@@ -67,6 +68,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		self.plainTypeDeclarations = plainTypeDeclarations
 		self.seamSignatures = seamSignatures
 		self.publicMockPlans = publicMockPlans
+		self.typesOfCalledSeamsTakingABuilder = typesOfCalledSeamsTakingABuilder
 		self.activeCompilationConditions = activeCompilationConditions
 		self.view = view
 		self.locationCountsByFilePath = locationCountsByFilePath
@@ -109,6 +111,8 @@ public struct ModuleInfoFile: Codable, Sendable {
 	/// The file of `module`, named `moduleName`, which a run that writes a module info file always knows.
 	/// - Parameter storesOwnEntryChecksum: Whether the file stores the checksum of its own entry, which a view that refers to
 	///   the module holds: written by a run whose view refers to modules, so that every file a reference can name has it.
+	/// - Parameter typesOfCalledSeamsTakingABuilder: See the property, which the file keeps only where it stores that checksum:
+	///   no other file has a reader that chooses between a module's file and its projection.
 	/// - Parameter publicMockPlans: The plan the run computed of each public mock the module declares, and whether the
 	///   run compiles the mocks it generates, which the plans depend on.
 	/// - Parameter evaluator: The conditions the run walked the module's files under, which a run that locates a diagnostic
@@ -118,6 +122,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		moduleName: String,
 		seamSignatures: [StoredSeamSignature],
 		publicMockPlans: [StoredPublicMockPlan] = [],
+		typesOfCalledSeamsTakingABuilder: [TypeDescription] = [],
 		compilesGeneratedMocks: Bool = false,
 		walkedUnder evaluator: ConditionalCompilationEvaluator? = nil,
 		view: ModuleInfoView,
@@ -137,6 +142,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			plainTypeDeclarations: module.plainTypeDeclarations,
 			seamSignatures: ModuleSeamSignatures(seamSignatures),
 			publicMockPlans: ModulePublicMockPlans(publicMockPlans, compilesGeneratedMocks: compilesGeneratedMocks),
+			typesOfCalledSeamsTakingABuilder: storesOwnEntryChecksum ? typesOfCalledSeamsTakingABuilder : [],
 			activeCompilationConditions: evaluator.map { $0.activeCompilationConditions.sorted() },
 			view: view,
 		)
@@ -178,6 +184,11 @@ public struct ModuleInfoFile: Codable, Sendable {
 	/// The plan of each public mock the module declares, sorted by mocked type, as the module's run computed it: a module
 	/// whose mocks call one reads it here rather than computing it again. Empty for a module that declares no public mock.
 	let publicMockPlans: ModulePublicMockPlans
+	/// The types by which the module's trees call seams of other modules whose signature takes a builder, sorted, where the
+	/// file stores `ownEntryChecksum`: a run above that reaches one through this module's seams needs the whole file of the
+	/// module that declares it, never its projection, and learns so before it opens either
+	/// (`ModulesBeneathSelection.reachesSeamBeneathThatTakesABuilder(ownModule:listedFiles:)`).
+	let typesOfCalledSeamsTakingABuilder: [TypeDescription]
 	/// The compilation conditions the module's run walked its files under, sorted, or `nil` where the file was not
 	/// written by a run of `generate`. A run that locates a diagnostic in one of the module's files walks it again under
 	/// these and the module's mock condition (`evaluatorOwnFilesWereWalkedWith`), so it finds the locations of the clauses
@@ -207,6 +218,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 		case plainTypeDeclarations
 		case seamSignatures
 		case publicMockPlans
+		case typesOfCalledSeamsTakingABuilder
 		case activeCompilationConditions
 		case view
 	}
@@ -294,6 +306,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			instantiableTypeNamesInAnyClause: instantiableTypeNamesInAnyClause,
 			plainTypeDeclarations: plainTypeDeclarations,
 			seamSignatures: .empty,
+			typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder,
 			activeCompilationConditions: activeCompilationConditions,
 			view: ModuleInfoView(
 				moduleGraph: view.moduleGraph,
@@ -632,6 +645,15 @@ struct UnresolvableModuleReferenceError: Error, CustomStringConvertible {
 	var description: String {
 		"SafeDI could not find the module info of module `\(moduleName)`, which \(referringFilePaths.map { "`\($0)`" }.joined(separator: " and ")) \(referringFilePaths.count == 1 ? "refers" : "refer") to: a view that refers to modules is read with the module info of every module beneath, which SafeDI’s Bazel rule passes with `--transitive-module-info-file-path`. Pass the module info of `\(moduleName)` that way, or build the modules without `--module-info-views-refer-to-modules`."
 	}
+}
+
+/// The files a run opens of other modules: their `.safedi` files, whole or for their first fields alone, and the indices
+/// (`ModuleDeclaredTypes`) and projections (`ModuleProjection`) beside them. A module above many others opens some of each
+/// one's, so a test counts them: a run that opens a file for nothing generates the same code. Handed to `observer`, which
+/// the tests set, never the tool.
+public enum ModuleInfoOpenObservation {
+	/// Called with the path of each such file each time a run opens it, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (String) -> Void>?
 }
 
 /// The blocks a module info file stores as encodings of their own, which a run decodes only when it needs one, and

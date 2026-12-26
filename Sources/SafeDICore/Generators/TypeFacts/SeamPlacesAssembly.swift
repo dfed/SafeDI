@@ -114,18 +114,18 @@ extension SeamPlacesDrafts {
 				self.opensSendableFunction = opensSendableFunction
 				self.pathSegment = pathSegment
 				// A list can hold hundreds of declarations, and the table hashes a key again whenever it grows. So a key is hashed
-				// once, by what tells the lists of one library apart, and `==` compares the rest.
+				// once, by what tells the lists of one library apart, and `==` compares the rest. The types are part of that: the
+				// fills of many places can hold the same labels, each declared by another type.
 				var hasher = Hasher()
 				hasher.combine(builtType)
 				for declaration in declarations {
-					hasher.combine(declaration.field.property.label)
+					hasher.combine(declaration.field.property)
+					hasher.combine(declaration.field.declaringType)
 					hasher.combine(declaration.isBoundBeforeNextProperty)
 					hasher.combine(declaration.builtAfter?.label)
 					hasher.combine(declaration.reason)
 				}
-				for property in pathSegment {
-					hasher.combine(property.label)
-				}
+				hasher.combine(pathSegment)
 				hashOfContents = hasher.finalize()
 			}
 
@@ -133,6 +133,15 @@ extension SeamPlacesDrafts {
 			let declarations: [SeamSignature.Places.Declaration]
 			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
 			let pathSegment: [Property]
+
+			static func == (lhs: Self, rhs: Self) -> Bool {
+				guard lhs.hashOfContents == rhs.hashOfContents else { return false }
+				GenerationWork.record(1 + lhs.declarations.count, by: .comparingListsOfLibraryLevels)
+				return lhs.builtType == rhs.builtType
+					&& lhs.declarations == rhs.declarations
+					&& lhs.opensSendableFunction == rhs.opensSendableFunction
+					&& lhs.pathSegment == rhs.pathSegment
+			}
 
 			func hash(into hasher: inout Hasher) {
 				hasher.combine(hashOfContents)
@@ -235,7 +244,7 @@ extension SeamPlacesDrafts {
 				return caseHolesByKey
 			}()
 			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
-			return (places.flatMap(\.waysToldAnew).map(\.hole), CalledBuilders.caseFields(of: places.flatMap(\.ways), labelsSomeInnerRouteLacksBySite: [:]).fields)
+			return (places.flatMap(\.waysToldAnew).map(\.hole), CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:]).fields)
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole

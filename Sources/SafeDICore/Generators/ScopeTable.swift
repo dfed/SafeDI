@@ -120,6 +120,10 @@ final class ScopeRecord: Sendable {
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
+	/// The labels no fill of a place that the call of a library type fills is handed on some way to it
+	/// (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`), by the place's site; a place of none is absent. A fill whose tree
+	/// reads one is an error. Found once, when the call's record is made.
+	let labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>]
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
 	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
 	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
@@ -158,11 +162,6 @@ final class ScopeRecord: Sendable {
 		let bound: [PropertyID]
 		/// See `ScopeGenerator.FillStructBindings.hiddenFromCaller`.
 		let hiddenFromCaller: [PropertyID]
-	}
-
-	/// Whether the scope calls a seam tier that omits a parameter, or one no tier takes.
-	var callsSeamTierOmittingParameter: Bool {
-		seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
 	}
 
 	/// See `Scope.calledBuilders`.
@@ -212,6 +211,7 @@ final class ScopeRecord: Sendable {
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
+		labelsNotHandedToFillBySite = [:]
 		publicMockCallFillStructBindingIDs = []
 		fillReceivedProperties = [:]
 		fillLabelsReadOnlyIfAvailable = [:]
@@ -289,7 +289,7 @@ final class ScopeRecord: Sendable {
 				labelsSomeInnerRouteLacksBySite[hole.site] = labels
 			}
 			if hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
@@ -298,6 +298,16 @@ final class ScopeRecord: Sendable {
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
+		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: Set<String>]()
+		if scope.publicMockCall == nil {
+			for hole in filledPlaces {
+				let labels = hole.labelsNoFillIsHandedOnSomeWay
+				if !labels.isEmpty {
+					labelsNotHandedToFillBySite[hole.site] = labels
+				}
+			}
+		}
+		self.labelsNotHandedToFillBySite = labelsNotHandedToFillBySite
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {
 			for hole in filledPlaces {
@@ -352,18 +362,13 @@ struct ScopeTable: Sendable {
 		var storage = Storage(records: [], idByKey: [:])
 		/// See `ScopeTable.overlaidRecords`.
 		var overlaidRecords = [Int: ScopeRecord]()
-		/// Whether a record put in `overlaidRecords` since the last freeze calls a seam tier that omits a parameter, or one no
-		/// tier takes (`ScopeTable.holdsSeamCallOmittingParameter`).
-		var overlaysSeamCallOmittingParameter = false
 		/// See `ScopeTable.count`.
 		var count = 0
 		/// See `ScopeTable.reachableKeys`.
 		var reachableKeys: Set<TypeDescription>?
 
-		/// Puts `records` over those the table holds at their positions, reading each once.
+		/// Puts `records` over those the table holds at their positions.
 		mutating func overlay(_ records: [Int: ScopeRecord]) {
-			GenerationWork.record(records.count, by: .findingSeamCallsOmittingParameters)
-			overlaysSeamCallOmittingParameter = overlaysSeamCallOmittingParameter || records.values.contains(where: \.callsSeamTierOmittingParameter)
 			overlaidRecords.merge(records) { _, record in record }
 		}
 	}
@@ -430,7 +435,6 @@ struct ScopeTable: Sendable {
 			self.records = records
 			self.idByKey = idByKey
 			self.moduleDeclarations = moduleDeclarations
-			holdsSeamCallOmittingParameter = records.contains(where: \.callsSeamTierOmittingParameter)
 		}
 
 		/// The records, in `ScopeID` order.
@@ -439,9 +443,6 @@ struct ScopeTable: Sendable {
 		let idByKey: [TypeDescription: ScopeID]
 		/// The module declaration IDs of what `records` declare, given at the freeze.
 		let moduleDeclarations: FrozenModuleDeclarations
-		/// Whether one of `records` calls a seam tier that omits a parameter, or one no tier takes: found once per freeze of
-		/// a map, in one pass over its records.
-		let holdsSeamCallOmittingParameter: Bool
 	}
 
 	fileprivate var storage: Storage {
@@ -452,15 +453,6 @@ struct ScopeTable: Sendable {
 	/// shared, as `storage` is, by every table made from it.
 	var moduleDeclarations: FrozenModuleDeclarations {
 		storage.moduleDeclarations
-	}
-
-	/// Whether a record of this table calls a seam tier that omits a parameter, or one no tier takes: the only table whose
-	/// roots' worlds `DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)` builds to judge them.
-	/// Every root asks, so the records are read when they come in, not here: the map's once, at its freeze, and those a
-	/// table made from it adds or puts in place of the map's once, as they are put there. A record another is put in place
-	/// of still counts, which can only build a world that finds nothing.
-	var holdsSeamCallOmittingParameter: Bool {
-		storage.holdsSeamCallOmittingParameter || box.contents.overlaysSeamCallOmittingParameter
 	}
 
 	/// The position of the record at `id` among the records of the map this table was frozen from, or -1 for a record that
@@ -563,7 +555,6 @@ struct FrozenScopeMap {
 		table = table.changing { contents in
 			contents.storage = ScopeTable.Storage(records: records, idByKey: idByKey, moduleDeclarations: moduleDeclarations)
 			contents.overlaidRecords = [:]
-			contents.overlaysSeamCallOmittingParameter = false
 			contents.interner = interner
 		}
 		scopeStorage = ScopeStorage(scopes: addedScopes, idByScope: addedIDByScope)

@@ -203,6 +203,7 @@ extension SeamSignature.Hole {
 			otherWays += furtherFactsByWay.map { ofFewestFacts.telling($0, labelsOfLists: labels) }
 		}
 		GenerationWork.record(otherWays.count + factsOfOtherWays.count, by: .findingSeamWays)
+		GenerationWork.record(otherWays.reduce(0) { $0 + $1.fields.count }, by: .holdingFieldsOfSeamWays)
 		return [first] + otherWays + waysFromOtherRoot.flatMap(\.ways)
 	}
 
@@ -294,6 +295,28 @@ extension SeamSignature.Hole {
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
+	}
+
+	/// The labels no fill of the place can be handed on some way to it: a declaration on that way binds the label, and the
+	/// place carries no field of it there. A fill whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A
+	/// value a public mock binds from its caller's argument is not one: the caller's own can be the same value.
+	var labelsNoFillIsHandedOnSomeWay: Set<String> {
+		var labels = Set<String>()
+		for declaration in uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
+			labels.insert(declaration.property.label)
+		}
+		for field in fields where !labels.isEmpty {
+			labels.remove(field.property.label)
+		}
+		for facts in factsOfOtherWays where facts.fields.isEmpty {
+			for declaration in facts.uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
+				labels.insert(declaration.property.label)
+			}
+		}
+		for way in waysFromOtherRoot {
+			labels.formUnion(way.labelsNoFillIsHandedOnSomeWay)
+		}
+		return labels
 	}
 
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):

@@ -338,6 +338,11 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		manyForwardedValues(ofFirstFill: 1, ofSecondFill: 9),
 		manyForwardedValues(ofFirstFill: 5, ofSecondFill: 5),
 		manyForwardedValues(ofFirstFill: 9, ofSecondFill: 1),
+		// Two calls present the innermost place, each beneath a fill that is forwarded the value it reads.
+		app("two-outer-libraries-forwarding", caller: ["@Instantiated public let outer: Outer", "@Instantiated public let other: Outer"], outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, "@Instantiated public let second: any Second"], live: [receivedValue], opened: """
+		let caller = Root().caller
+		return [caller.outer, caller.other].enumerated().map { index, outer in ((outer.first.instantiate(Value(index)) as! FirstFill).second as! SecondFill).place }
+		"""),
 		// The outer fill is also built where it fills no place.
 		app("fill-built-directly-too", caller: ["@Instantiated public let outer: Outer", "@Instantiated public let fill: FirstFill"], opened: """
 		let caller = Root().caller

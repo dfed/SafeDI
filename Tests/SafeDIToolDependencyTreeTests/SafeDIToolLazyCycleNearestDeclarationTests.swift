@@ -6738,6 +6738,32 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsUnpassableLabelError_whenTypeOnWayToTypeBuiltAgainReadsOtherFormOfLabel() async {
+		// `D` and `E` both build `F` again, each beneath an `x` of its own. `F`'s `R` reads the instance and `G`'s `Y` reads
+		// the wrapper, so the function that builds `F` would take both forms. One value cannot carry both, so the mock is refused.
+		let types = [
+			seamFixtureType(named: "P", isFinalClass: true, declarations: ["@Instantiated let gBuilder: Instantiator<G>"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			seamFixtureType(named: "G", isFinalClass: true, declarations: ["@Instantiated let y: Y", "@Instantiated let d: D"]),
+			seamFixtureType(named: "D", isFinalClass: true, declarations: ["@Instantiated let x: LazilyInstantiated<X>", "@Instantiated let fBuilder: Instantiator<F>"]),
+			seamFixtureType(named: "F", isFinalClass: true, declarations: ["@Instantiated let gBuilder: Instantiator<G>", "@Instantiated let r: R", "@Instantiated let e: E"]),
+			seamFixtureType(named: "E", isFinalClass: true, declarations: ["@Instantiated let x: LazilyInstantiated<X>", "@Instantiated let fBuilder: Instantiator<F>"]),
+			seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let x: LazilyInstantiated<X>?"]),
+			seamFixtureType(named: "R", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let x: X?"]),
+			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Y.swift"]):7:5: error: @Received property `x: LazilyInstantiated<X>?` is received in chain: F -> G -> Y. A dependency cycle builds `F` again beneath `E`, which declares `x: LazilyInstantiated<X>` with the same label, and SafeDI hands each `F` one value of `x`. `F` and the types it builds receive `x` as `x: LazilyInstantiated<X>?` and `x: X?`, which one value cannot carry together. Receive `x: LazilyInstantiated<X>?` and `x: X?` under different labels to fix.
+			\(fixtures["E.swift"]):8:5: note: `x: LazilyInstantiated<X>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsUnpassableLabelError_whenMockedTypesTreeBuiltAgainRequiresInstanceBesideOptionalWrapperOnlyIfAvailable() async {
 		// A mock's parameter `x: X` cannot carry the wrapper `C` would get from `S`. In production each reads its own
 		// parameter (`ReadsFromAboveShape.severalForms`).
@@ -6748,6 +6774,35 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolTest(swiftFileContent: Self.requiredInstanceBesideOptionalWrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsUnpassableLabelError_whenEachLapOfOuterCycleDeclaresLabelAgainOutsideTheInnerCycle() async {
+		// `Inner` is built again beneath `Step`, and builds `Outer` again, whose `Middle` declares `tag` above the next `Inner`.
+		// Only `OuterReader`, above that `Middle`, needs the instance, which `Root`'s mock takes for the first lap.
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["OuterReader.swift"]):7:5: error: @Received property `tag: Tag` is received in chain: Inner -> Outer -> OuterReader. A dependency cycle builds `Inner` again beneath `Step`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.
+			\(fixtures["Step.swift"]):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Root", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let outerReader: OuterReader", "@Instantiated let middleBuilder: Instantiator<Middle>"]),
+					seamFixtureType(named: "OuterReader", isFinalClass: true, declarations: ["@Received let tag: Tag"]),
+					seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+					seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let innerReader: InnerReader", "@Instantiated let stepBuilder: Instantiator<Step>"]),
+					seamFixtureType(named: "InnerReader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?"]),
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
 	}
 

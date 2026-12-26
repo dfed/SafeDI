@@ -4495,7 +4495,8 @@ public final class Probe: @unchecked Sendable {
     public init(_ type: String, _ fields: [Field] = []) {
         self.type = type
         self.fields = fields
-        id = Recorder.created(type)
+        let id = Recorder.created(type)
+        readID = { id }
         stand = Recorder.standIn
     }
 
@@ -4503,7 +4504,12 @@ public final class Probe: @unchecked Sendable {
         Recorder.instances[id].released = Recorder.step
     }
 
-    let id: Int
+    /// The number of this creation. A closure holds it, so that a comparison of values doesn’t print it.
+    private let readID: () -> Int
+    var id: Int {
+        readID()
+    }
+
     let type: String
     var fields: [Field]
     /// The place a stand-in was handed in at. Nil for an instance SafeDI’s code created.

@@ -300,8 +300,8 @@ public struct Generate: AsyncParsableCommand {
 		// other build reads the signatures. Warnings come from the inlined trees, which read no signature.
 		// A run that read a module's projection in place of its file, which holds only the declarations other modules can
 		// name, runs again reading the files where it needs more of such a module (`ModuleProjectionInsufficiency`), still
-		// reading the stored blocks, and, like a run that read a stored block, where it throws anything else, since an
-		// error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
+		// reading the stored blocks, and, like a run that read a stored block, where it or that second run throws anything
+		// else, since an error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
 		// goes on with the files itself, with all it parsed and read (`moduleInfoFilesIncludingThoseBeneath`).
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
@@ -315,7 +315,7 @@ public struct Generate: AsyncParsableCommand {
 				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
 				output.followsDiscardedRunThatReadProjections = true
 				return output
-			} catch where readStoredSeamSignatures {
+			} catch {
 				return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 			}
 		} catch where readStoredSeamSignatures || readModuleProjections {
@@ -458,7 +458,10 @@ public struct Generate: AsyncParsableCommand {
 			transitiveModuleInfoListPath: transitiveModuleInfoFilePath,
 			readsProjections: readsModuleProjections
 				&& moduleName != nil
-				&& !(parsed.module.moduleInfo.imports + parsed.module.moduleInfo.mockImports).contains { $0.accessLevel != nil },
+				&& !(parsed.module.moduleInfo.imports + parsed.module.moduleInfo.mockImports).contains { $0.accessLevel != nil }
+				// Every library above one that leaves a place open would open each projection beneath it and then each file, so a
+				// run that a listed file tells it needs the files opens no projection.
+				&& !ModulesBeneathSelection.reachesSeamBeneathThatTakesABuilder(ownModule: parsed.module.moduleInfo, listedFiles: listedModuleInfoFiles.map(\.file)),
 		)
 		let listedReferences = try await referenceResolver.resolvingReferences(in: listedModuleInfoFiles)
 		readModuleProjections = listedReferences.readsProjection
@@ -529,8 +532,8 @@ public struct Generate: AsyncParsableCommand {
 			)
 			readModuleProjections = readModuleProjections || references.readsProjection
 		} catch is ModuleProjectionInsufficiency {
-			// Every module of a chain of libraries whose first leaves a place open comes here, so only the references are
-			// resolved again: the module’s sources, the listed files and the heads of the files beneath stay as they were read.
+			// Only the references are resolved again: the module’s sources, the listed files and the heads of the files beneath
+			// stay as they were read.
 			// Whatever the run throws from here on is what a run that reads the files throws.
 			readModuleProjections = false
 			await referenceResolver.readFilesWhole()
@@ -795,6 +798,7 @@ public struct Generate: AsyncParsableCommand {
 		var writtenOutputs: [GenerateSkip.WrittenOutput]?
 		// The signatures of the seams the module generates, from that same call, which its module info carries.
 		var storedSeamSignatures = [StoredSeamSignature]()
+		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var storedPublicMockPlans = [StoredPublicMockPlan]()
 		if manifest != nil || combinedOutput != nil {
 			if !filesWithUnexpectedNodes.isEmpty {
@@ -1015,6 +1019,7 @@ public struct Generate: AsyncParsableCommand {
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
 				storedSeamSignatures = results.storedSeamSignatures
+				typesOfCalledSeamsTakingABuilder = results.typesOfCalledSeamsTakingABuilder
 				storedPublicMockPlans = mocksResult?.storedPublicMockPlans ?? []
 
 				// Build a map from source file path → the roots whose extension code it holds.
@@ -1281,7 +1286,7 @@ public struct Generate: AsyncParsableCommand {
 		// read; and only when its bytes change, so a dependent whose build compares modification times reruns only when
 		// what the file describes changed.
 		if let moduleInfoDestination {
-			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
+			let moduleInfoFile = ModuleInfoFile(module: module, moduleName: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder, compilesGeneratedMocks: evaluator.compilesGeneratedMocks, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: moduleInfoViewsReferToModules)
 			try moduleInfoFile.moduleInfoData.writeIfChanged(toPath: moduleInfoDestination.path)
 			if let moduleTypesOutput {
 				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
@@ -2709,6 +2714,7 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 	}
 
 	private static func contents(of url: URL) throws(UnreadableModuleInfoError) -> Data {
+		ModuleInfoOpenObservation.observer?(url.path)
 		do {
 			// safedi-source-rule: allow outsideRead — a module info file, before the module is assembled, which every run makes again, one the generate skip admits included; the generate skip admits no run given module info (`GenerateSkip.isAdmitted(by:manifest:)`).
 			return try Data(contentsOf: url)

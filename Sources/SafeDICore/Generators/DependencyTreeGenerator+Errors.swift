@@ -327,8 +327,7 @@ extension DependencyTreeGenerator {
 					.map(\.sourceDiagnostic)
 					.sorted(by: SourceDiagnostic.precedesInSourceOrder)
 			case let .fillFindings(fillFindings):
-				fillFindings
-					.sorted { $0.precedesInSourceOrder($1) }
+				FillFinding.inSourceOrder(fillFindings)
 					.flatMap(\.sourceDiagnostics)
 			case let .unfilledHoles(unfilledHoles):
 				unfilledHoles
@@ -631,8 +630,6 @@ extension DependencyTreeGenerator {
 			// the `@Sendable` builder function inside the seam's tree that reads it would built inline.
 			let capturingFunction = if let seamType = capture.capturingSeamType {
 				"`\(seamType.asSource)`’s generated initializer takes `\(capture.receivedProperty.label)` as a `@Sendable` closure, because a `@Sendable` function inside `\(seamType.asSource)`’s tree reads it, and that closure"
-			} else if capture.capturingFillIsPassedOn {
-				"The function SafeDI generates to fill the builder for `\(capture.sendableBuilder.asSource)` on `\(capture.sendableBuilderDeclaringType.asSource)` is passed to the initializer SafeDI generates for a type with `generateDependencyTree: true` from inside a `@Sendable` function, or to one that takes it `@Sendable`, so it is `@Sendable` too, and it"
 			} else if let fillSeamType = capture.capturingFillSeamType {
 				"`\(fillSeamType.asSource)`’s tree builds `\(capture.sendableBuilder.asSource)` on `\(capture.sendableBuilderDeclaringType.asSource)` inside a `@Sendable` function, so the function SafeDI generates to fill its builder is `@Sendable` too, and it"
 			} else {

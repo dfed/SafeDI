@@ -48,15 +48,14 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
+		// The loop that names a module's mock roots catches it, and what it holds is reported once for all of them.
+		"DependencyTreeGenerator.RefusedForFills": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/MockParameters/DependencyTreeGenerator+MockRootsFromParameterFacts.swift",
+			code: "catch let refused as RefusedForFills",
+		),
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,
-		// A seam whose places the facts do not read is refused for the reason they give
-		// (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
-		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
-			code: "throw Self.errorOfSeamNotReadFromFacts(reading.seam, rootedAt: reading.constructionScope, reason: error.reason, declaredTypeNames: declaredTypeNames)",
-		),
 		// The `@Instantiable` macro reports it as diagnostics. Generation builds a type only with an initializer that
 		// fulfills its dependencies, so generation never throws it.
 		"Initializer.GenerationError": ErrorReportingSite(

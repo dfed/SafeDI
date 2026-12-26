@@ -222,7 +222,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		        outside: Outside,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Plain {
-		        let __safeDI_outside = { outside }
+		        func __safeDI_outside() -> Outside { outside }
 		        func __safeDI_leaf(safeDIBuilder: ((Outside) -> Leaf)?) -> Leaf {
 		            let outside = __safeDI_outside()
 		            return if let safeDIBuilder { safeDIBuilder(outside) } else { Leaf(outside: outside) }
@@ -437,7 +437,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			        outside_Outside: Outside,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hall {
-			        let __safeDI_outside_Outside = { outside_Outside }
+			        func __safeDI_outside_Outside() -> Outside { outside_Outside }
 			        func __safeDI_room(safeDIOverrides: Room.SafeDIMockConfiguration) -> Room {
 			            let outside = __safeDI_outside_Outside()
 			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
@@ -537,7 +537,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			        outside_Outside: Outside,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hall {
-			        let __safeDI_outside_Outside = { outside_Outside }
+			        func __safeDI_outside_Outside() -> Outside { outside_Outside }
 			        func __safeDI_room(safeDIOverrides: Room.SafeDIMockConfiguration) -> Room {
 			            let outside = __safeDI_outside_Outside()
 			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
@@ -646,7 +646,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			        outside_Outside: Outside,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hall {
-			        let __safeDI_outside_Outside = { outside_Outside }
+			        func __safeDI_outside_Outside() -> Outside { outside_Outside }
 			        func __safeDI_room(safeDIOverrides: Room.SafeDIMockConfiguration) -> Room {
 			            let outside = __safeDI_outside_Outside()
 			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
@@ -777,7 +777,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			        outside: Outside,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hall {
-			        let __safeDI_outside = { outside }
+			        func __safeDI_outside() -> Outside { outside }
 			        func __safeDI_leaf(safeDIBuilder: ((Outside) -> Leaf)?) -> Leaf {
 			            let outside = __safeDI_outside()
 			            return if let safeDIBuilder { safeDIBuilder(outside) } else { Leaf(outside: outside) }

@@ -40,29 +40,51 @@ actor ScopeGenerator: Sendable {
 		var caseFields = CaseFields()
 		guard let firstPlace = places.first else { return caseFields }
 		let payloadLabels = Set((firstPlace.enumPlace?.values ?? []).map(\.property.label))
-		let fieldsByLabelByPlace = places.map { place in
-			Dictionary(place.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+		/// What the ways looked at so far hold of a label.
+		struct Held {
+			let first: SeamSignature.Hole.Field
+			/// The fields that levels hold.
+			var byLevels = [SeamSignature.Hole.Field]()
+			/// How many of the ways that tell of every label hold it from a level.
+			var wholeWaysCount = 0
 		}
 		var labels = [String]()
-		var seenLabels = Set<String>()
-		for place in places {
-			for field in place.fields where seenLabels.insert(field.property.label).inserted {
-				labels.append(field.property.label)
+		var heldByLabel = [String: Held]()
+		var wholeWaysCount = 0
+		var labelsSomeWayLacks = Set<String>()
+		for (way, labelsTold) in places.flatMap(\.waysToldAnew) {
+			GenerationWork.record(way.fields.count, by: .joiningFieldsOfACase)
+			var labelsHeldByLevels = Set<String>()
+			var labelsOfWay = Set<String>()
+			for field in way.fields where labelsOfWay.insert(field.property.label).inserted {
+				let label = field.property.label
+				if heldByLabel[label] == nil {
+					labels.append(label)
+				}
+				guard !field.isDeferredParameter else {
+					heldByLabel[label] = heldByLabel[label] ?? Held(first: field)
+					continue
+				}
+				labelsHeldByLevels.insert(label)
+				heldByLabel[label, default: Held(first: field)].byLevels.append(field)
+				if labelsTold == nil {
+					heldByLabel[label]?.wholeWaysCount += 1
+				}
+			}
+			if let labelsTold {
+				labelsSomeWayLacks.formUnion(labelsTold.subtracting(labelsHeldByLevels))
+			} else {
+				wholeWaysCount += 1
 			}
 		}
 		for label in labels {
-			let held = fieldsByLabelByPlace.compactMap { $0[label] }
-			guard !payloadLabels.contains(label) else {
-				caseFields.fields += held.prefix(1)
+			guard let held = heldByLabel[label] else { continue }
+			guard !payloadLabels.contains(label), let firstHeld = held.byLevels.first else {
+				caseFields.fields.append(held.first)
 				continue
 			}
-			let heldByLevels = held.filter { !$0.isDeferredParameter }
-			guard let firstHeld = heldByLevels.first else {
-				caseFields.fields += held.prefix(1)
-				continue
-			}
-			caseFields.fields.append(heldByLevels.first { $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == firstHeld.property.asUnwrappedProperty } ?? firstHeld)
-			if heldByLevels.count < places.count {
+			caseFields.fields.append(held.byLevels.first { $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == firstHeld.property.asUnwrappedProperty } ?? firstHeld)
+			if held.wholeWaysCount < wholeWaysCount || labelsSomeWayLacks.contains(label) {
 				caseFields.callerReadLabels.insert(label)
 			}
 		}
@@ -738,7 +760,12 @@ actor ScopeGenerator: Sendable {
 		let builtType = TypeDescription.simple(name: builtTypeName, generics: [])
 		var members = [(name: String, type: String, isLetChild: Bool)]()
 		for enumCase in scopeEnum.cases {
-			let returnType = LevelsWithoutScope.memberReturnType(of: enumCase, inSendableEnum: isSendable, built: builtType).asSource
+			let isLet = carrierName != nil && enumCase.isLetChildOfCarrier(inSendableEnum: isSendable)
+			let levelType = LevelsWithoutScope.memberReturnType(of: enumCase, inSendableEnum: isSendable, built: builtType)
+			// An actor keeps the level: `sending` has Swift check, where the caller writes the member, that the level holds
+			// nothing the caller still reaches and that isn’t `Sendable`. Swift 6.2.3 lets an actor take what a closure returns
+			// without it, with no diagnostic. The mocks’ levels don’t say so (`declaresLevelsWithoutScope`).
+			let returnType = (enumCase.isLevelSentToActor && !declaresLevelsWithoutScope && !isLet ? .attributed(levelType, specifiers: ["sending"], attributes: []) : levelType).asSource
 			if carrierName != nil {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.
@@ -748,7 +775,7 @@ actor ScopeGenerator: Sendable {
 				parameters += fields[(use?.extras ?? 0..<fields.count)].map { field in
 					(field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource
 				}
-				if enumCase.isLetChildOfCarrier(inSendableEnum: isSendable) {
+				if isLet {
 					// A level the member hands no value, outside every loop of levels: the carrier holds the child carrier itself,
 					// formed where this carrier is formed.
 					members.append((enumCase.name, returnType, true))

@@ -239,8 +239,11 @@ extension TypeFactsGraph {
 						childAtFirstDeclaration.node = firstNodeByType[TypeInTree(tree: graph.nodes[Int(child.node)].key.tree, type: builtTypes[Int(child.node)])] ?? child.node
 						return childAtFirstDeclaration
 					}
-					for (index, siblings) in SiblingOrder.siblingGraph(of: childrenAtFirstDeclaration, receives: siblingOrderReceives, facts: facts).dependencies.enumerated() {
-						dependencies[index].formUnion(siblings)
+					// Where every child stands at its type's first declaration already, the answer would be the one above.
+					if zip(children, childrenAtFirstDeclaration).contains(where: { $0.node != $1.node }) {
+						for (index, siblings) in SiblingOrder.siblingGraph(of: childrenAtFirstDeclaration, receives: siblingOrderReceives, facts: facts).dependencies.enumerated() {
+							dependencies[index].formUnion(siblings)
+						}
 					}
 				}
 				GenerationWork.record(children.count + dependencies.lazy.map(\.count).reduce(0, +), by: .orderingSiblings)

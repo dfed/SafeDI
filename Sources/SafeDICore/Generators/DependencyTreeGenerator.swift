@@ -336,6 +336,10 @@ public actor DependencyTreeGenerator {
 		/// modules that call the seams (`SeamResolution.ForeignSeam.storedSignature`); empty unless the request generates
 		/// dependency trees, so a module info written without them makes its callers compute the signatures.
 		public let storedSeamSignatures: [StoredSeamSignature]
+		/// The types by which this module's trees call seams of other modules whose signature takes a builder, sorted, which
+		/// its module info carries (`ModuleInfoFile.typesOfCalledSeamsTakingABuilder`); empty unless the request generates
+		/// dependency trees.
+		public let typesOfCalledSeamsTakingABuilder: [TypeDescription]
 	}
 
 	/// Generates what `request` asks for, building each layer of the work once, in order, and handing it down as a value:
@@ -382,6 +386,11 @@ public actor DependencyTreeGenerator {
 		} else {
 			[StoredSeamSignature]()
 		}
+		let typesOfCalledSeamsTakingABuilder = if request.generatesDependencyTrees, let trees {
+			trees.typesOfCalledSeamsTakingABuilder
+		} else {
+			[TypeDescription]()
+		}
 		let plans: [PlannedRoot]
 		let warnings: [SourceDiagnostic]
 		let drawnTree: String?
@@ -427,7 +436,7 @@ public actor DependencyTreeGenerator {
 		if let mockRequest = request.mocks {
 			mocks = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext)
 		}
-		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures)
+		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
 	}
 
 	/// The mocks `mockRequest` asks for.
@@ -625,10 +634,9 @@ public actor DependencyTreeGenerator {
 		/// laid out from, so no check reads a tree for them.
 		var sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 
-		/// What the root's world finds of the values the tiers its tree calls omit, read where the tree is built
-		/// (`TierOmissionsFromFacts`), in a run that checks them; `nil` where the run builds no tree of the root. For a root
-		/// laid out from its node records, only where its records say a seam call omits a value it provides.
-		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
+		/// The values the root's tree holds that the tiers it calls omit (`TypeBodies.valuesTiersOmit`), which the module reports
+		/// (`validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
+		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]
 		/// The labels the facts of the root's world find no one parameter of a function a lazy cycle closes on can pass
 		/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), which the module reports
 		/// (`validateCycleLabelsArePassable(_:)`), whatever the root's code is made from.
@@ -636,7 +644,7 @@ public actor DependencyTreeGenerator {
 		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
 		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission] = [], unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -646,15 +654,6 @@ public actor DependencyTreeGenerator {
 			self.seamTierOmissions = seamTierOmissions
 			self.unpassableCycleLabels = unpassableCycleLabels
 			self.dotGraph = dotGraph
-		}
-
-		/// Whether the tier omission check judges the root (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`):
-		/// a root built as a tree, or laid out from node records that found a seam call omitting a value its world holds.
-		var isJudgedForSeamTierOmissions: Bool {
-			switch built {
-			case let .nodeRecords(layout):
-				layout.seamCallOmitsProvidedValue
-			}
 		}
 	}
 
@@ -716,6 +715,8 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
+		/// See `GenerationResults.typesOfCalledSeamsTakingABuilder`.
+		let typesOfCalledSeamsTakingABuilder: [TypeDescription]
 		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing,
 		/// in the order of `roots`.
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
@@ -755,6 +756,7 @@ public actor DependencyTreeGenerator {
 		var validatedScopes = Set<Scope>()
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
+		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var receivedValueSupplies: ReceivedValueSupplies?
 		let rootScopeGenerators: [RootScopeInfo]
@@ -855,6 +857,7 @@ public actor DependencyTreeGenerator {
 				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, drawsTrees: drawsTrees, typeFacts: &typeFacts)
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
+				typesOfCalledSeamsTakingABuilder = self.typesOfCalledSeamsTakingABuilder(among: reachableTypeDescriptions, foreignSeamRoots: foreignSeamRoots)
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
@@ -873,7 +876,7 @@ public actor DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace)) {
 			throw error
 		}
-		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures)
+		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies
 		return dependencyTrees
@@ -887,12 +890,13 @@ public actor DependencyTreeGenerator {
 	///   - bodies: The module's bodies, whose roots are `rootsToWrite`, in their order.
 	///   - refused: The positions of the roots whose fills' findings the run reports in place of their code.
 	///   - dotGraph: The DOT graph of the root at a position, where the run draws it.
+	///   - valuesTiersOmit: The values that the tiers a root calls omit, by the root's position.
 	func rootTrees(
 		of rootsToWrite: [RootToWrite],
 		bodies: TypeBodies,
 		leavingOut refused: Set<Int> = [],
 		dotGraph: (Int) -> String?,
-		seamTierOmissions: (RootToWrite) -> [ScopeGenerator.SeamTierOmission]? = { _ in nil },
+		valuesTiersOmit: [Int: [ScopeGenerator.SeamTierOmission]] = [:],
 	) async throws -> [RootScopeInfo] {
 		// Made once for all the roots, which only name those they call.
 		let functionsDeclaredOnce = try Dictionary(
@@ -906,7 +910,7 @@ public actor DependencyTreeGenerator {
 				root: root,
 				body: bodies.roots[index],
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[root.typeDescription]?.sourceFilePath,
-				seamTierOmissions: seamTierOmissions(root),
+				seamTierOmissions: valuesTiersOmit[index] ?? [],
 				dotGraph: dotGraph(index),
 			))
 		}
@@ -928,7 +932,7 @@ public actor DependencyTreeGenerator {
 		}.flatMap(\.roots)
 	}
 
-	/// The code of the root of `job`, one of those `rootTrees(of:bodies:leavingOut:dotGraph:seamTierOmissions:)` writes.
+	/// The code of the root of `job`, one of those `rootTrees(of:bodies:leavingOut:dotGraph:valuesTiersOmit:)` writes.
 	/// - Parameters:
 	///   - functionsDeclaredOnce: The functions the module's file declares once for all its roots, by name.
 	///   - findsCaptures: Whether the root's `@Sendable` functions can capture a wrapper that is not `Sendable`.
@@ -963,7 +967,7 @@ public actor DependencyTreeGenerator {
 				typeDescription: root.typeDescription,
 				instantiable: scope.instantiable,
 				sourceFilePath: job.sourceFilePath,
-				built: .nodeRecords(NodeRecordsLayout(code: code, seamCallOmitsProvidedValue: job.seamTierOmissions != nil)),
+				built: .nodeRecords(NodeRecordsLayout(code: code)),
 				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
@@ -982,7 +986,7 @@ public actor DependencyTreeGenerator {
 		/// The position of the root's body in the module's bodies.
 		let body: Int
 		let sourceFilePath: String?
-		let seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
+		let seamTierOmissions: [ScopeGenerator.SeamTierOmission]
 		let dotGraph: String?
 	}
 
@@ -991,7 +995,7 @@ public actor DependencyTreeGenerator {
 		let roots: [RootScopeInfo]
 	}
 
-	/// A root `rootTrees(of:bodies:leavingOut:dotGraph:seamTierOmissions:)` writes.
+	/// A root `rootTrees(of:bodies:leavingOut:dotGraph:valuesTiersOmit:)` writes.
 	struct RootToWrite: Sendable {
 		let typeDescription: TypeDescription
 		let scope: ConstructionScope
