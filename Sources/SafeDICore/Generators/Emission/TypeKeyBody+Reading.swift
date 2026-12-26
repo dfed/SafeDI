@@ -43,8 +43,12 @@ extension TypeKeyLayout {
 		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int, callsFunctionStatement: Bool)]()
 		while let frame = frames.last {
 			guard frame.next < frame.records?.count ?? frame.children.count else {
+				childrenBeingRead[frame.body] = nil
 				frames.removeLast()
 				continue
+			}
+			if frame.next == 0 {
+				childrenBeingRead[frame.body] = ChildrenBeingRead(firstPosition: bodies[frame.body].statements.count, children: frame.children, records: frame.records)
 			}
 			frames[frames.count - 1].next += 1
 			let body = frame.body
@@ -731,7 +735,35 @@ extension TypeKeyLayout {
 			record.boundProperty
 		case let .alias(record),
 		     let .function(record, _):
-			record.property.label == label ? record.property : record.otherBindings.first { $0.label == label }
+			record.property(boundAs: label)
+		}
+	}
+
+	/// The property the statement at `index` of `body` declares under `label`. A look-up made while the walk reads `body`, or
+	/// a body beneath it, can find a declaration the walk has not reached (`declareChildren(_:ofBody:)` declares every one of
+	/// a body's at once): a member of a loop of builders reads what a member declared after it does. Its record answers then
+	/// as its statement will.
+	func property(declaredAt index: Int, inBody body: Int, label: String) -> Property? {
+		if index < bodies[body].statements.count {
+			property(of: bodies[body].statements[index], label: label)
+		} else {
+			childrenBeingRead[body]?.record(at: index)?.property(boundAs: label)
+		}
+	}
+
+	/// The children of a body the walk is reading, each of which becomes one statement of the body.
+	struct ChildrenBeingRead: Sendable {
+		/// The position of the first child's statement: the root's body holds the declarations in scope before it first.
+		let firstPosition: Int
+		let children: [GeneratedCode]
+		/// The children's records, where the walk holds them.
+		let records: [PlaceRecord]?
+
+		/// The record of the child whose statement is at `position`, `nil` for a child that records nothing, whose layout the
+		/// walk refuses.
+		func record(at position: Int) -> PlaceRecord? {
+			let child = position - firstPosition
+			return records.map { $0[child] } ?? TypeKeyLayout.record(of: children[child])
 		}
 	}
 
