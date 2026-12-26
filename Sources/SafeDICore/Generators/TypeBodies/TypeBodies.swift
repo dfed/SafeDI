@@ -943,10 +943,9 @@ struct TypeBodies: Sendable {
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
 				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
 				body.items.append(item)
-				// A mock calls one function for a type of a loop from outside the loop and around it, so what that function calls
-				// counts by its type. The mocked type's own body builds the first round alone.
+				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike.
 				let isInLoopWithSendableWay = declarations.forMockGeneration
-					? !body.isRoot && waysToPlaces?.isInLoopWithSendableWay(typeBuiltBy: declaration, making: child.declaration) == true
+					? waysToPlaces?.isInLoopWithSendableWay(child.declaration) == true
 					: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay, isInLoop: waysToPlaces?.isInLoop(typeBuiltBy: declaration, making: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
