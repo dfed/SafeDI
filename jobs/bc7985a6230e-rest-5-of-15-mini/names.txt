@@ -1,0 +1,10 @@
+IdentifierSpellingTests
+InitializerTests
+PluginScannerScanTests
+ReadTests
+SafeDIToolDeferredHopCycleTests
+SafeDIToolLazyCycleNearestDeclarationTests
+SafeDIToolReadsFromAboveValueTests
+ScopeTableSizeTests
+TuistScriptTests
+UnorderedEquatingCollectionTests
