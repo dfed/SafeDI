@@ -164,7 +164,7 @@ public struct QueryNeeds: AsyncParsableCommand {
 			var mock: (kind: TypeReport.Mock.Kind, queryIndex: Int)?
 			if let mockKind {
 				mock = (mockKind, mockQueries.count)
-				mockQueries.append(DependencyTreeGenerator.RequirementsQuery(typeName: typeName, generatesMock: generatesMock, mockEmittingModule: mockEmittingModule))
+				mockQueries.append(DependencyTreeGenerator.RequirementsQuery(typeName: typeName, reportsMock: true, generatesMock: generatesMock, mockEmittingModule: mockEmittingModule))
 			}
 			typeEntries.append(QueriedType(
 				typeName: typeName,
@@ -180,7 +180,7 @@ public struct QueryNeeds: AsyncParsableCommand {
 		// mock view’s can. The mock view’s results are read first, type by type, so that a missing name is reported from
 		// the full map.
 		let productionQueries = typeEntries.map {
-			DependencyTreeGenerator.RequirementsQuery(typeName: $0.typeName, generatesMock: $0.generatesMock, mockEmittingModule: nil)
+			DependencyTreeGenerator.RequirementsQuery(typeName: $0.typeName, reportsMock: false, generatesMock: $0.generatesMock, mockEmittingModule: nil)
 		}
 		let mockResults = await mockGenerator.requirements(of: mockQueries)
 		let productionResults = await productionGenerator.requirements(of: productionQueries)

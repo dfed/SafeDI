@@ -64,15 +64,13 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 				BinaryLayoutField("noTierParameters", \.noTierParameters),
 				BinaryLayoutField("tiers", \.tiers),
 				BinaryLayoutField("guardTypeName", \.guardTypeName),
-				BinaryLayoutField("holes", \.holes),
-				BinaryLayoutField("builders", \.builders),
-				BinaryLayoutField("scopeEnums", \.scopeEnums),
-				BinaryLayoutField("places", \.places),
-				BinaryLayoutField("caseIndexByHole", \.caseIndexByHole),
+				BinaryLayoutField("levelsRecord", \.levelsRecord),
 				BinaryLayoutField("receivers", \.receivers),
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
 			],
-			unwrittenProperties: [],
+			// The record holds the builders, the levels and, by the level each is a member of, the places. A module that calls the
+			// mock works these out from it.
+			unwrittenProperties: ["holes", "builders", "scopeEnums", "recordInFile"],
 		)
 	}
 
@@ -83,11 +81,7 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 			noTierParameters: reader.read(),
 			tiers: reader.read(),
 			guardTypeName: reader.read(),
-			holes: reader.read(),
-			builders: reader.read(),
-			scopeEnums: reader.read(),
-			places: reader.read(),
-			caseIndexByHole: reader.read(),
+			levelsRecord: reader.read(),
 			receivers: reader.read(),
 			typesDeclaredEscaping: reader.read(),
 		)
@@ -99,11 +93,7 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 		writer.write(noTierParameters)
 		writer.write(tiers)
 		writer.write(guardTypeName)
-		writer.write(holes)
-		writer.write(builders)
-		writer.write(scopeEnums)
-		writer.write(places)
-		writer.write(caseIndexByHole)
+		writer.write(levelsRecord)
 		writer.write(receivers)
 		writer.write(typesDeclaredEscaping)
 	}
