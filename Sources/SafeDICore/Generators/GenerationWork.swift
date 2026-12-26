@@ -687,6 +687,9 @@ public struct GenerationWork: Sendable {
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
 		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.
+		/// And, for a library type's own tree, the ways that its code led to a
+		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
+		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
 		case findingPlacesAskedForBefore
 		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
 		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each
