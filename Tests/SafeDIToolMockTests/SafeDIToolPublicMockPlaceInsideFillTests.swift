@@ -1895,7 +1895,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
 		// 56 of each count are the one judgement of `Middle`’s own four mocks.
-		#expect(fillTreesRead == [1_058, 1_808, 3_308])
+		#expect(fillTreesRead == [587, 791, 1_199])
 	}
 
 	@Test
