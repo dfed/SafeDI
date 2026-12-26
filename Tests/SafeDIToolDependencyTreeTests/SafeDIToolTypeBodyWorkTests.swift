@@ -190,6 +190,26 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheChildren_whenChildrenOfAnActorThatTakeABuilderAndBuildActorsDouble() async throws {
+		// Each child takes the loop’s builder and builds an actor that doesn’t: whether that one takes it is asked once per child.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { childCount in
+			let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Screen>"]
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"] + loop),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				Self.actor(named: "Screen", declarations: (0..<childCount).map { "@Instantiated let child\($0): Child\($0)" }),
+			] + (0..<childCount).flatMap { child in
+				[
+					seamFixtureType(named: "Child\(child)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>", "@Instantiated let clock\(child): Clock\(child)"]),
+					Self.actor(named: "Clock\(child)", declarations: []),
+				]
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
 		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
 		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.
@@ -268,6 +288,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value: Value"])
 			}
 		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generateMock_growsWithTheLoop_whenEachMemberRequiresLabelInAnotherFormThanItsReaders() async throws {
+		let work = try await work(ofSizes: [10, 20, 40]) { size in
+			[
+				"@Instantiable(generateMock: true)\n" + seamFixtureType(named: "Root", isFinalClass: true, declarations: ["@Instantiated let member0Builder: Instantiator<Member0>"]).drop { $0 != "\n" }.dropFirst(),
+				seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Received let token: Instantiator<Token>", "@Instantiated let reader: Reader", "@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>"])
+			}
+		}
+		let steps = [10, 20, 40].map { work[$0][.answeringReadsFromAbove] }
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	@Test

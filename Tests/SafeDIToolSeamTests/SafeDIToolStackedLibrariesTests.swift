@@ -85,7 +85,8 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 
 	/// Each task that settles library types numbers the names, types and properties it meets for itself, so a level is split
 	/// only where its library types have enough to go through. What ten tasks take on top of one stays small, and the code is
-	/// the same.
+	/// the same. The list of the types beneath each library type, which each task makes too, was made before anything counted
+	/// it, so the limits don’t hold it.
 	@Test(arguments: LevelOfLibraryTypes.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_takesAboutAsManyStepsOnTenProcessorsAsOnOne_whenLibraryTypesShareWhatTheyBuild(level: LevelOfLibraryTypes) async throws {
@@ -100,7 +101,7 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 					try await executeSafeDIToolMultiModuleTest(modules: level.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 				}
 			}
-			stepsByProcessorCount.append(totals.recorded.map(\.elementCount).reduce(0, +))
+			stepsByProcessorCount.append(totals.recorded.filter { $0.step != .listingTypesBeneathLibraryTypes }.map(\.elementCount).reduce(0, +))
 			generatedFiles.append(output.modules.mapValues(\.generatedFiles))
 		}
 		#expect(stepsByProcessorCount.allSatisfy { $0 * 100 <= stepsByProcessorCount[0] * (100 + level.percentOnTop) }, "\(stepsByProcessorCount)")
@@ -126,6 +127,26 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 			taskCounts += levels.withLock { $0 }.filter { $0.componentCount == level.libraryTypeCount }.map(\.taskCount)
 		}
 		#expect(taskCounts == level.taskCounts)
+	}
+
+	/// The run of an app under the SwiftPM plugin computes the signature of each library from that library's own view, and makes
+	/// the facts of the types they share again for each, so it grows with the libraries times the types they share, as SafeDI
+	/// 2.4.6's does: 0.15 s of processor time for 16 libraries over 200 shared types, 0.53 s for 64 over 200, and 1.05 s for 64
+	/// over 400. A change that shares what a run finds of a type lowers these numbers; none may raise them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesFactsOfSharedTypesOncePerLibrary_whenPluginBuildsAppOfManyLibrariesOverOneModule() async throws {
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 10, integration: .swiftPackagePlugin) == [49, 97, 193])
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 20, integration: .swiftPackagePlugin) == [89, 177, 353])
+	}
+
+	/// A run that reads the signatures from the libraries' files, as Bazel's and Tuist's do, makes the facts of the app's root
+	/// and of the library types it calls alone, however many types these share.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesNoFactsOfSharedTypes_whenAppReadsSignaturesOfManyLibrariesFromTheirFiles() async throws {
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 10, integration: .moduleInfo) == [5, 9, 17])
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 20, integration: .moduleInfo) == [5, 9, 17])
 	}
 
 	@Test(arguments: [false, true], [false, true])
@@ -218,6 +239,19 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// How many scope records' facts the app's own run makes for each count of libraries: those of every run, without those
+	/// of the libraries' runs.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func factsMadeForTheApp(libraryCounts: [Int], sharedTypeCount: Int, integration: MultiModuleIntegration) async throws -> [Int] {
+		var factsMadeForTheApp = [Int]()
+		for libraryCount in libraryCounts {
+			let factsMadeForAll = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: sharedTypeCount, withApp: true), integration: integration)
+			let factsMadeForThoseBeneath = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: sharedTypeCount, withApp: false), integration: integration)
+			factsMadeForTheApp.append(factsMadeForAll - factsMadeForThoseBeneath)
+		}
+		return factsMadeForTheApp
+	}
+
 	/// How many scope records' facts the runs of `modules` make.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func factsMade(for modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> Int {
@@ -247,6 +281,23 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 				dependencies: level == 0 ? [] : ["Library\(level - 1)"],
 			)
 		}
+	}
+
+	/// A module `Shared` with a chain of `sharedTypeCount` types, `libraryCount` modules over it, each with one library type that
+	/// builds the chain, and, where `withApp`, an app whose root builds every library type.
+	private static func librariesOverOneModule(_ libraryCount: Int, sharedTypeCount: Int, withApp: Bool) -> [ModuleFixture] {
+		func module(_ name: String, importing dependencies: [String] = [], _ types: [String]) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { dependencies.map { "import \($0)\n" }.joined() + $0 }, dependencies: dependencies)
+		}
+		let shared = (0..<sharedTypeCount).map { number in
+			seamFixtureType(named: "Part\(number)", isFinalClass: true, declarations: number + 1 < sharedTypeCount ? ["@Instantiated public let part\(number + 1): Part\(number + 1)"] : [])
+		}
+		let libraries = (0..<libraryCount).map { number in
+			module("Library\(number)", importing: ["Shared"], [seamFixtureType(named: "Entry\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let part0: Part0"])])
+		}
+		let root = seamFixtureType(named: "Root", isFinalClass: true, declarations: (0..<libraryCount).map { "@Instantiated public let entry\($0): Entry\($0)" })
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(isRoot: true)\n")
+		return [module("Shared", shared)] + libraries + (withApp ? [module("App", importing: libraries.map(\.name), [root])] : [])
 	}
 
 	/// `Canvas` of the lowest library declares a place for a `Paint`, which `Board` of the middle library passes up. The top

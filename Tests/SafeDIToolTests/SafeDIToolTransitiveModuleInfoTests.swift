@@ -1077,12 +1077,11 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		        clockBuilder __safeDI_clockBuilder: FeedScreen.SafeDIMockScope_Clock.__safeDI_Builder<Clock>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FeedScreen {
-		        let __safeDI_clockBuilder_innerScreen = __safeDI_clockBuilder.innerScreen(SafeDIMockScope_Clock.innerScreen_Values())
-		        func __safeDI_innerScreen(safeDIOverrides: ((Clock) -> InnerScreen)?) -> InnerScreen {
-		            let clock: Clock = __safeDI_clockBuilder_innerScreen.clock(SafeDIMockScope_Clock.InnerScreen_Scope.clock_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
+		        func __safeDI_innerScreen(up: SafeDIMockScope_Clock.InnerScreen_Scope.__safeDI_Builder<Clock>, safeDIBuilder: ((Clock) -> InnerScreen)?) -> InnerScreen {
+		            let clock: Clock = up.clock(SafeDIMockScope_Clock.InnerScreen_Scope.clock_Values())
+		            return if let safeDIBuilder { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
 		        }
-		        let innerScreen: InnerScreen = __safeDI_innerScreen(safeDIOverrides: safeDIOverrides.innerScreen)
+		        let innerScreen: InnerScreen = __safeDI_innerScreen(up: __safeDI_clockBuilder.innerScreen(SafeDIMockScope_Clock.innerScreen_Values()), safeDIBuilder: safeDIOverrides.innerScreen)
 		        return FeedScreen(innerScreen: innerScreen)
 		    }
 		}
@@ -2857,7 +2856,7 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let thing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
+			        let thing: AnyThing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
 			        return Screen(thing: thing)
 			    }
 			}

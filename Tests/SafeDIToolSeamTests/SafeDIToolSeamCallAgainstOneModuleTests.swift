@@ -121,6 +121,24 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: loopsBackIntoPlacesOwnerEnteredTwice(sidebarReadsBadge: false), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheBuilderBackIntoTheLoop_whenLibraryAlsoEntersLoopAtThePlacesOwner(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopsBackIntoPlacesOwnerEnteredTwice(sidebarReadsBadge: true), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheBuilderThePlace_whenTypeFurtherAroundLoopReadsIt(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopEnteredUnderAnotherLabelThanItsOwn, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheForwardedValue_whenLoopWithTwoWaysRoundIsEnteredUnderAnotherLabel(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: loopsEnteredAtTwoTypes(called: .byRoots), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheValueBesideThePlace_whenLibraryEntersLoopAtTwoTypes(app: LibraryApp, reversed: Bool) async throws {
@@ -640,6 +658,66 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			}
 		}
 	}()
+
+	/// `Page`, which fills a place of a lower library’s `Frame`, declares a place, `badge`, beside a builder of `Frame`, which leads
+	/// back to `Page` alone. `Shelf` enters the loop at `Page`, and at `Frame` as well, in either order. `Sidebar` fills `Frame`’s
+	/// other place and builds `Frame` again. The app’s type at `badge` receives the builder where it can: not where `Sidebar`
+	/// reads `badge`, which is then built first wherever `Shelf` enters the loop, and not where `Shelf` enters it at `Page` alone,
+	/// which keeps the two as declared.
+	private static func loopsBackIntoPlacesOwnerEnteredTwice(sidebarReadsBadge: Bool) -> [LibraryApp] {
+		let badge = "@Instantiated(onlyIfAvailable: true) let badge: (any Badge)?"
+		let frameBuilder = "@Instantiated let frameBuilder: Instantiator<Frame>"
+		let pageBuilder = "@Instantiated let pageBuilder: Instantiator<Page>"
+		let readsBadge = "@Received(onlyIfAvailable: true) let badge: (any Badge)?"
+		let readsBuilder = "@Received(onlyIfAvailable: true) let frameBuilder: Instantiator<Frame>?"
+		let entries = [[pageBuilder], [pageBuilder, frameBuilder], [frameBuilder, pageBuilder], [pageBuilder, "@Instantiated let frame: LazilyInstantiated<Frame>"]]
+		return entries.flatMap { entries in
+			(sidebarReadsBadge || entries.count == 1 ? [[], [readsBadge]] : [[], [readsBadge], [readsBuilder], [readsBadge, readsBuilder]]).map { reads in
+				LibraryApp(
+					name: "\(entries.joined(separator: ", ")); \(reads.joined(separator: ", "))",
+					protocols: ["Badge", "Content", "Panel"],
+					lowerLibrary: [
+						LibraryAppType("Frame", .seam, [
+							"@Instantiated(fulfilledByType: \"Sidebar\") let panelBuilder: ErasedInstantiator<(), any Panel>",
+							"@Instantiated(fulfilledByType: \"Page\") let contentBuilder: ErasedInstantiator<(), any Content>",
+						]),
+					],
+					library: [
+						LibraryAppType("Shelf", .seam, entries),
+						LibraryAppType("Page", .conforming("Content"), [badge, frameBuilder]),
+						LibraryAppType("Sidebar", .conforming("Panel"), (sidebarReadsBadge ? [readsBadge] : []) + [frameBuilder]),
+					],
+					app: [
+						LibraryAppType("LiveBadge", .fulfilling("Badge"), reads),
+						LibraryAppType("Root", .root, ["@Instantiated let shelf: Shelf"]),
+					],
+				)
+			}
+		}
+	}
+
+	/// `Shelf` enters a loop at `Page` under a label of its own, and `Panel`, which holds the place, and `Sidebar` each build
+	/// `Page` again under another. So no loop closes on `Panel` where `Sidebar` opened its `Page`, though `Panel`’s function is
+	/// `@Sendable` and takes `name` on every way.
+	private static let loopEnteredUnderAnotherLabelThanItsOwn = ["@Received let name: String", "@Received(onlyIfAvailable: true) let name: String?"].map { read in
+		LibraryApp(
+			name: read,
+			protocols: ["Badge"],
+			library: [
+				LibraryAppType("Shelf", .seam, ["@Instantiated let firstPageBuilder: SendableInstantiator<Page>"]),
+				LibraryAppType("Page", .plain, ["@Forwarded let name: String", "@Instantiated let panel: Panel", "@Instantiated let sidebar: Sidebar"]),
+				LibraryAppType("Panel", .plain, ["@Received let name: String", "@Instantiated let pageBuilder: SendableInstantiator<Page>", "@Instantiated let badge: any Badge"]),
+				LibraryAppType("Sidebar", .plain, ["@Instantiated let pageBuilder: SendableInstantiator<Page>"]),
+			],
+			app: [
+				LibraryAppType("LiveBadge", .fulfilling("Badge"), [read]),
+				LibraryAppType("Root", .root, ["@Instantiated let shelf: Shelf"]),
+			],
+			probes: ["", ".panel.pageBuilder.instantiate(\"second\")", ".sidebar.pageBuilder.instantiate(\"second\")", ".sidebar.pageBuilder.instantiate(\"second\").panel.pageBuilder.instantiate(\"third\")"].map { way in
+				"Root().shelf.firstPageBuilder.instantiate(\"first\")\(way)"
+			},
+		)
+	}
 
 	/// `Screen` is opened with a value of its own each time: by `Root`, through `Home`, and again by the type that fills its
 	/// place, in either way's rounds.

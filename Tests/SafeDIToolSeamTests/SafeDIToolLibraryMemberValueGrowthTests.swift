@@ -93,8 +93,10 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		}
 		// Each of the last middle library's levels reads all the values its place is handed, so these grow with the pairs of
 		// the libraries beneath, and are held to the exact counts.
-		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [.joiningFieldsOfACase])
+		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [.findingPlacesOfCalledLevels, .joiningFieldsOfACase])
 		#expect(work.map { $0[.joiningFieldsOfACase, default: 0] } == [39, 111, 351])
+		// Every library makes the calls of all those beneath it, and each call looks once at each level the called one holds.
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [228, 692, 2_388])
 		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
 		}

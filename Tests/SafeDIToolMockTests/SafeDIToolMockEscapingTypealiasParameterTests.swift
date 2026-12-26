@@ -133,11 +133,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_screenBuilder(onTap: @escaping OnTap) -> Screen {
-		            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
+		        func __safeDI_screenBuilder(onTap: @escaping OnTap, safeDIBuilder: ((@escaping OnTap) -> Screen)?) -> Screen {
+		            if let safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(onTap: $0)
+		            __safeDI_screenBuilder(onTap: $0, safeDIBuilder: safeDIOverrides.screenBuilder)
 		        }
 		        return Root(screenBuilder: screenBuilder)
 		    }
@@ -329,12 +329,12 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_parentBuilder(count: Int, onTap: @escaping OnTap, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
+		        func __safeDI_parentBuilder(onTap: @escaping OnTap, count: Int, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
 		            let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onTap, count, screen) } else { Parent(onTap: onTap, count: count, screen: screen) }
 		        }
 		        let parentBuilder = Instantiator<Parent> {
-		            __safeDI_parentBuilder(count: $0.count, onTap: $0.onTap, safeDIOverrides: safeDIOverrides.parentBuilder)
+		            __safeDI_parentBuilder(onTap: $0.onTap, count: $0.count, safeDIOverrides: safeDIOverrides.parentBuilder)
 		        }
 		        return Root(parentBuilder: parentBuilder)
 		    }
@@ -525,12 +525,14 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_onTap = onTap
-		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		        @Sendable nonisolated func __safeDI_screenBuilder(safeDIBuilder: ((@escaping OnTap) -> Screen)?) -> Screen {
 		            let onTap = __safeDI_onTap()
-		            return if let safeDIBuilder = __safeDI_screenBuilder__safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
+		            return if let safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		        }
-		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        let screenBuilder = SendableInstantiator<Screen> {
+		            __safeDI_screenBuilder(safeDIBuilder: __safeDI_screenBuilder__overrides)
+		        }
 		        return Root(screenBuilder: screenBuilder)
 		    }
 		}
@@ -1153,8 +1155,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1199,8 +1204,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1275,8 +1283,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1333,8 +1344,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1405,8 +1419,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1451,8 +1468,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1519,11 +1539,13 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Inner"))
-				        func __safeDI_innerBuilder() -> Inner {
-				            Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.innerBuilder)
+				        func __safeDI_innerBuilder(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Inner"))
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
 				        }
-				        let innerBuilder = Instantiator<Inner>(__safeDI_innerBuilder)
+				        let innerBuilder = Instantiator<Inner> {
+				            __safeDI_innerBuilder(safeDIOverrides: safeDIOverrides.innerBuilder)
+				        }
 				        return Middle(innerBuilder: innerBuilder)
 				    }
 				}
@@ -1568,11 +1590,13 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Inner"))
-				        func __safeDI_innerBuilder() -> Inner {
-				            Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.innerBuilder)
+				        func __safeDI_innerBuilder(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Inner"))
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
 				        }
-				        let innerBuilder = Instantiator<Inner>(__safeDI_innerBuilder)
+				        let innerBuilder = Instantiator<Inner> {
+				            __safeDI_innerBuilder(safeDIOverrides: safeDIOverrides.innerBuilder)
+				        }
 				        return Middle(innerBuilder: innerBuilder)
 				    }
 				}
@@ -1639,8 +1663,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping Space.OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_9E97244FDF6BDF5D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_9E97244FDF6BDF5D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1685,8 +1712,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping Space.OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Middle {
-				        _ = Inner.__safeDI_Inner_mock_9E97244FDF6BDF5D.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-				        let inner = Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.inner)
+				        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+				            _ = Inner.__safeDI_Inner_mock_9E97244FDF6BDF5D.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
+				            return Inner.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 				        return Middle(inner: inner)
 				    }
 				}
@@ -1769,8 +1799,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Outer {
-				        _ = Middle.__safeDI_Middle_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Mid", typeName: "Middle"))
-				        let middle = Middle.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.middle)
+				        func __safeDI_middle(safeDIOverrides: Middle.SafeDIOverrides) -> Middle {
+				            _ = Middle.__safeDI_Middle_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Mid", typeName: "Middle"))
+				            return Middle.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 				        return Outer(middle: middle)
 				    }
 				}
@@ -1818,8 +1851,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 				        onTap: @escaping OnTap,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Outer {
-				        _ = Middle.__safeDI_Middle_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Mid", typeName: "Middle"))
-				        let middle = Middle.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides.middle)
+				        func __safeDI_middle(safeDIOverrides: Middle.SafeDIOverrides) -> Middle {
+				            _ = Middle.__safeDI_Middle_mock_DE28F65876F78D79.self // \(Self.guardComment(under: integration, moduleName: "Mid", typeName: "Middle"))
+				            return Middle.__safeDI_mock(onTap: onTap, safeDIOverrides: safeDIOverrides)
+				        }
+				        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 				        return Outer(middle: middle)
 				    }
 				}

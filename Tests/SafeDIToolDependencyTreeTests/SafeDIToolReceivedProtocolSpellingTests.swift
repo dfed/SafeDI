@@ -450,11 +450,11 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let item: any Readable = if let safeDIBuilder = safeDIOverrides.item { safeDIBuilder() } else { Book() }
-		        func __safeDI_subject() -> Subject {
-		            let item: AnyReadable = AnyReadable(item) // Declared as Subject.item
-		            return if let safeDIBuilder = safeDIOverrides.subject { safeDIBuilder(item) } else { Subject(item: item) }
+		        func __safeDI_subject(item_above: any Readable, safeDIBuilder: ((AnyReadable) -> Subject)?) -> Subject {
+		            let item: AnyReadable = AnyReadable(item_above) // Declared as Subject.item
+		            return if let safeDIBuilder { safeDIBuilder(item) } else { Subject(item: item) }
 		        }
-		        let subject: Subject = __safeDI_subject()
+		        let subject: Subject = __safeDI_subject(item_above: item, safeDIBuilder: safeDIOverrides.subject)
 		        return Root(item: item, subject: subject)
 		    }
 		}
