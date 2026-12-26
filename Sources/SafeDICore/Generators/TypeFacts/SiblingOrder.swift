@@ -138,10 +138,13 @@ struct PublicMockCallReceiveRows: Sendable {
 	let required: BitRows
 	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
 	let passedByCalls: BitRows
-	/// What each node's subtree passes, of the same, from a call built inside a `@Sendable` function: a mock binds no
-	/// override of such a value, which the function could not capture
+	/// What each node's subtree, the fills of its calls included, passes, of the same, from a call built inside a `@Sendable`
+	/// function: a mock binds no override of such a value, which the function could not capture
 	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
 	let passedInsideSendableFunctions: BitRows
+	/// What each node's subtree receives of what the functions of a loop hand on to such a call
+	/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops`), or `nil` where no loop does: a mock does bind an override of it.
+	let handedOnInLoops: BitRows?
 
 	/// What only the calls in the subtree of `node` receive, by the world's property ID.
 	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
@@ -159,11 +162,10 @@ struct PublicMockCallReceiveRows: Sendable {
 		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
 	}
 
-	/// Of what some call in the subtree of `node` passes (`passedByCalls`), what a call built inside a `@Sendable`
-	/// function passes, by the world's property ID.
-	func passedInsideSendableFunctions(inRow node: Int, passedByCalls: Set<Int32>) -> Set<Int32> {
-		guard !passedByCalls.isEmpty else { return [] }
-		return passedByCalls.intersection(passedInsideSendableFunctions.columns(inRow: node))
+	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`
+	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID.
+	func passedInsideSendableFunctions(inRow node: Int, where isPassedByCall: (Int32) -> Bool) -> [Int32] {
+		passedInsideSendableFunctions.columns(inRow: node).filter { isPassedByCall($0) && handedOnInLoops?.contains($0, inRow: node) != true }
 	}
 }
 
@@ -186,6 +188,13 @@ struct TypeFactsReceives: Sendable {
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
 	var publicMockCallRows: PublicMockCallReceiveRows?
+	/// At a mock root's level, what the root receives only at places that a declaration of the label in another form or a
+	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
+	var offeredUnread = [Int32]()
+	/// Those of `offeredUnread` for whose label the mock binds a builder that a loop stands beside
+	/// (`offersUnreadBesideLoop(ofLabelOf:isOnLoop:mockReachesLoop:)`), and all of them where the mock’s tree calls another
+	/// module’s public mock that takes a builder, or takes builders for its own places.
+	var offeredUnreadBesideLoop = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
@@ -222,8 +231,8 @@ enum SiblingOrder {
 		let property: Int32
 		/// The instance the child's declaration offers by value (`declaredLazilyInstantiatedInstanceProperty`), or -1.
 		let instance: Int32
-		/// The child's node, whose union facts it reads.
-		let node: Int32
+		/// The row of the child's union facts: its node, or its place among the children where only their rows were read.
+		var node: Int32
 		let isAlias: Bool
 		let isErasedAlias: Bool
 		/// For an alias received only if available, the world's ID of its fulfilling property, or -1.
@@ -235,11 +244,13 @@ enum SiblingOrder {
 		}
 
 		/// The child that the edge to `target` of `graph` builds, from the world's columns.
-		init(of target: Int, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], start: Start) {
+		///
+		/// - Parameter row: The row of its union facts; its node where `nil`.
+		init(of target: Int, atRow row: Int32? = nil, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], start: Start) {
 			let key = graph.nodes[target].key
 			property = nodeProperties[target]
 			instance = childProperties[target].instance
-			node = Int32(target)
+			node = row ?? Int32(target)
 			isAlias = key.leaf == .alias
 			isErasedAlias = key.leaf == .alias && key.erasedToConcreteExistential
 			onlyIfAvailableAliasFulfilling = childProperties[target].aliasFulfilling
@@ -251,8 +262,8 @@ enum SiblingOrder {
 	enum Start: Int, Comparable, CaseIterable {
 		/// In the order declared, before every child that leads to a place.
 		case withSiblings
-		/// After those: a child whose tree meets a place only past the type that declares the child, built again for the same
-		/// property, further around a cycle, and only through a fill of another library's place.
+		/// After those: a child whose tree meets a place only past the type that declares the child, built again further
+		/// around a cycle, and only through a fill of another library's place.
 		case afterSiblings
 		/// Last: a child that holds a place or leads to one.
 		case last
@@ -280,7 +291,8 @@ enum SiblingOrder {
 		var readOutsideTheirLoop = Set<Int>()
 	}
 
-	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Result {
+	/// - Parameter waits: By a child's property, the siblings it waits on besides those its own tree reads, by theirs.
+	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts, waits: [Int32: Set<Int32>] = [:]) -> Result {
 		var result = Result()
 		let graph = siblingGraph(of: children, receives: receives, facts: facts)
 		let found = loops(of: children, graph: graph, facts: facts)
@@ -313,6 +325,18 @@ enum SiblingOrder {
 			membersByUnit[unitByIndex[index], default: []].append(index)
 		}
 		var dependencies = graph.dependencies
+		if !waits.isEmpty {
+			let indexByProperty = Dictionary(graph.siblings.lazy.map { ($0.property, $0.index) }, uniquingKeysWith: { first, _ in first })
+			for index in children.indices {
+				guard let properties = waits[children[index].property] else { continue }
+				let siblings = properties.compactMap { indexByProperty[$0] }.filter { $0 != index && !dependencies[index].contains($0) }.sorted()
+				GenerationWork.record(1 + properties.count, by: .orderingSiblings)
+				// Two siblings that wait on each other, each at another declaration of the type, keep the order that the first finds.
+				for sibling in siblings where !reaches(index, from: sibling, dependencies) {
+					dependencies[index].insert(sibling)
+				}
+			}
+		}
 		if !membersByUnit.isEmpty {
 			var unitDependencies = children.indices.map { _ in Set<Int>() }
 			for index in children.indices {

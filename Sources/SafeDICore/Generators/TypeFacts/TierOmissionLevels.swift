@@ -34,7 +34,7 @@ struct TierOmissionLevels {
 	init(world: TypeFactsGraph, assembly: SeamPlacesLevelAssembly, workStep: GenerationWork.Step) {
 		self.world = world
 		self.assembly = assembly
-		places = SeamSignature.Places(levels: assembly.levels, cases: [], declarationLists: assembly.declarationLists)
+		places = SeamSignature.Places(levels: assembly.levels, declarationLists: assembly.declarationLists)
 		var children = [[Int]](repeating: [], count: places.levels.count)
 		for (index, level) in places.levels.enumerated() {
 			for parent in level.parents {

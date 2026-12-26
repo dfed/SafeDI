@@ -61,6 +61,17 @@ extension TypeFactsGraph {
 		}
 	}
 
+	/// The groups of declarations (`TypeFactsCycleFacts.cycleGroups`) that may hold such a label, by the rule of
+	/// `mayHoldUnpassableCycleLabel`: a group joins a cycle the tree closes through twins, so no twin is asked about. Read
+	/// where the graph joins the worlds of several roots, each of which reaches only some of the groups.
+	///
+	/// Linear in the declarations of the groups, their received rows and the members their loops make again.
+	func groupsThatMayHoldUnpassableCycleLabels(in cycleFacts: TypeFactsCycleFacts) -> Set<Int32> {
+		groups(of: cycleDeclarations(groupedBy: { cycleFacts.cycleGroups[$0] >= 0 ? cycleFacts.cycleGroups[$0] : nil })) { formsByLabel in
+			formsByLabel.values.contains { $0.count > 1 && !Self.passesEveryReceive(of: $0) }
+		}
+	}
+
 	/// Whether some function a cycle of the world closes on can take a parameter: one whose body receives from above a label
 	/// that a declaration between the function and a call that closes on it declares, so that the call passes another value
 	/// than the function's first caller does. The function, the declaration between and the caller are of one group
@@ -111,7 +122,14 @@ extension TypeFactsGraph {
 	/// Whether `isSought` holds for what one of `declaring`'s declarations receives from above of the labels its group
 	/// declares, in which forms.
 	private func holds(_ declaring: (members: [(index: Int, group: Int32)], labelsByGroup: [Int32: Set<String>]), receiving isSought: ([String: Set<Property>]) -> Bool) -> Bool {
-		for member in declaring.members {
+		!groups(of: declaring, stoppingAtFirst: true, receiving: isSought).isEmpty
+	}
+
+	/// The groups of `declaring` one of whose declarations receives from above of the labels its group declares, in forms
+	/// `isSought` holds for.
+	private func groups(of declaring: (members: [(index: Int, group: Int32)], labelsByGroup: [Int32: Set<String>]), stoppingAtFirst: Bool = false, receiving isSought: ([String: Set<Property>]) -> Bool) -> Set<Int32> {
+		var groups = Set<Int32>()
+		for member in declaring.members where !groups.contains(member.group) {
 			let declaredLabels = declaring.labelsByGroup[member.group, default: []]
 			// What the subtree receives with the receives inside fills counted: a fill's receive is the function's body's too.
 			var receivedForms = Set(receives.receivedIncludingFills(inRow: member.index))
@@ -123,9 +141,13 @@ extension TypeFactsGraph {
 			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {
 				formsByLabel[propertyTable[Int(property)].label, default: []].insert(propertyTable[Int(property)])
 			}
-			guard !isSought(formsByLabel) else { return true }
+			guard isSought(formsByLabel) else { continue }
+			groups.insert(member.group)
+			if stoppingAtFirst {
+				break
+			}
 		}
-		return false
+		return groups
 	}
 
 	/// Whether some label the world's declarations receive, gathered over every declaration, is received in forms one
