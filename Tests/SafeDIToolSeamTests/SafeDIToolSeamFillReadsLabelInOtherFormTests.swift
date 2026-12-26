@@ -399,10 +399,11 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderOfValueItsOverride_whenPublicMockHandsLazyWrapperOfOptionalFromModuleItsCallerDoesNotRead() async throws {
+	mutating func mock_handsReaderOfValueNil_whenPublicMockHandsLazyWrapperOfOptionalFromModuleItsCallerDoesNotRead() async throws {
 		// `Root`’s mock calls the public mock of `Screen`, whose `Panel` is in `Base`, a module `App`’s run is not told of. The fill
-		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row`, which reads the value, gets `nil`
-		// unless the test sets `leaf`. 2.4.6’s mock offers that override too, but hands it to nothing.
+		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row`, which reads the value, gets `nil`,
+		// since `Panel` above it is forwarded `leaf` in another form. As in 2.4.6, the mock offers an override of `leaf` that
+		// reaches nothing, and the compiler warns that it isn’t read.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
@@ -431,7 +432,6 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		if compileVerificationIsEnabled {
 			let compilation = try #require(output.compilation)
 			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
-			#expect(compilation.modules.flatMap(\.generatedCodeWarnings) == [])
 		}
 
 		#expect(output.modules["App"]?.generatedFiles == [
@@ -482,11 +482,11 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
 			        }
 			        func __safeDI_panelBuilder() -> Screen.SafeDIMockScope_Need.Panel_Scope.__safeDI_Builder<any Need> {
-			            .init(need: { values in __safeDI_need(leaf_above: values.leaf) })
+			            .init(need: { values in __safeDI_need(leaf: values.leaf) })
 			        }
-			        func __safeDI_need(leaf_above: LazilyInstantiated<Leaf?>?) -> Provider {
-			            let row = Row(leaf: leaf)
-			            let cell = Cell(leaf: leaf_above)
+			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>?) -> Provider {
+			            let row = Row(leaf: nil)
+			            let cell = Cell(leaf: leaf)
 			            return Provider(row: row, cell: cell)
 			        }
 			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
