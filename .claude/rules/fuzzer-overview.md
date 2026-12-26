@@ -19,7 +19,7 @@ paths:
   - one from the one-type probe of `results_reportIntegrationsDiffer…`;
   - nine from the two tests that hand `GraphFuzzerOracle.valueFailures` a seam build passing `nil` and one that does not compile;
   - eight from the four tests that hand the base corpus's value oracle a generated mock edited to build a second instance, to pass `nil`, to ignore an override, or to apply one to one of two receivers;
-  - two that compile the SafeDI runtime and the describer once, shared with the comparator's tests (generation tests’ are apart).
+  - two that compile runtime and describer once, shared with the comparator's tests (generation tests’ are apart).
 
   These add their own on top of the fifty:
 
@@ -36,7 +36,7 @@ paths:
   - the `mockOnly` fake draw's (`SafeDIToolGraphFuzzerMockOnlyFakeDrawTests`: its floor's 120 seeds as one batch, 35 s, and two small batches);
   - the kept type of a loop’s name draw’s (its four re-finding seeds, twice each, 14 s);
   - the loop owner again draw's (`SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests`: its floor's 50 seeds as one batch, its two re-finding batches, its three firing checks' compiles, a no-probe batch, and three comparisons with 2.4.5: each fix's smallest graph, and seed 0's probe);
-  - the loop mates draw's (`SafeDIToolGraphFuzzerLoopMatesDrawTests`: its floor's 27 seeds as one batch, about 41 s, its re-finding batch, three firing checks' compiles, a no-probe batch, and its fix graph against 2.4.5). The chain draw's: the same on its 39 seeds at one lap and seeds 2 and 3 at two, about 50 s, and 27, 122 and 2624 at three, 50 s more;
+  - the loop mates draw's (`SafeDIToolGraphFuzzerLoopMatesDrawTests`: its floor's 27 seeds as one batch, about 41 s, its re-finding batch, three firing checks' compiles, a no-probe batch, and its fix graph against 2.4.5). The chain draw's: the same on its 39 seeds at one lap and seeds 2 and 3 at two, about 50 s, and 27, 122 and 2624 at three;
   - the spelling draw's (`SafeDIToolGraphFuzzerSpellingDrawTests`: its selection’s refusals, uncompiled, 115 s, and 459 accepted apps, a batch a family, 125 s);
   - the mock builder isolation draw's (its floor's 60 seeds as one batch, 24 s, and two small batches);
   - the passed place (60 seeds), invented name (200) and builder for an actor (160) draws’, `…PlaceOverSeveralWaysDraw` (60), `…PlaceBeneathLoopDraw` (54), `…LoopBuilderReadByFillDraw` (48), `…FillFilledItselfDraw` (60) and nine newer ones (60 to 80), a batch each.
