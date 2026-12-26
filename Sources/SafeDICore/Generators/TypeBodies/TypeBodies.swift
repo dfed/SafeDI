@@ -1677,6 +1677,24 @@ struct TypeBodies: Sendable {
 					}
 					use?.isMadeInClosure = level.isReturnedByClosure
 				}
+				if use == nil, !bodies[index].isRoot, item.property.propertyType.isSendable || level.isReturnedByClosure, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let typeOfLibrary = bodies[index].library, let library = libraries[typeOfLibrary] {
+					// The type is handed the `Sendable` level of a type that it builds itself, which a `@Sendable` function captures and
+					// whose members lead around the loop to the level.
+					for call in bodies[index].calls where use == nil {
+						lookUps += 1
+						guard case .type = bodies[Int(call.body)].kind else { continue }
+						let builtKey = SeamSignature.ScopeEnum.Key(seamType: typeOfLibrary, holeType: level.keys[level.keys.count - 1].holeType, isSendable: true, describedType: bodies[Int(call.body)].scope.instantiable.concreteInstantiable)
+						guard library.enumsByKey[builtKey] != nil else { continue }
+						let ways = waysThroughFillsByLevel[builtKey] ?? library.waysThroughFills(from: builtKey)
+						waysThroughFillsByLevel[builtKey] = ways
+						if let way = ways.way(to: level, in: library) {
+							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builtKey]), of: typeOfLibrary), way: way, spot: made.spot)
+							use?.isMadeInClosure = level.isReturnedByClosure
+						} else if level.keys.count > 1, let way = ways.way(to: TypeBody.Level(keys: [level.keys[level.keys.count - 1]]), in: library) {
+							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builtKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
+						}
+					}
+				}
 				if use == nil, !bodies[index].isRoot, let library = bodies[index].library, item.property.propertyType.isSendable, !level.isReturnedByClosure, level.forwarded.isEmpty, !level.keys[level.keys.count - 1].isSendable {
 					// The type hands on the plain level it is handed, which its `@Sendable` function can't capture, so the function
 					// calls a closure that returns the level.
@@ -1716,9 +1734,14 @@ struct TypeBodies: Sendable {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
 				guard var held = kept else { break }
+				if held.contains(key), !key.isSendable {
+					// A fill that calls its library again would ask for one level more in each round, so no level holds itself. The
+					// place's closure captures the level that the function is handed, which holds what the next round needs of it.
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)
+					break
+				}
 				// A level of the `Sendable` family holds a plain one only where the library hands on such a level, and none holds
-				// itself: a fill that calls its library again would ask for one level more in each round. Elsewhere the function
-				// reads what it needs of a plain level from a closure.
+				// itself. Elsewhere the function reads what it needs of a plain level from a closure.
 				let levelsHeldInSendable = unsettled[index].isHandedToLibraryCall ? libraries[library]?.levelsReturned : libraries[library]?.levelsHolding
 				if held.contains(key) || key.isSendable && !held.isEmpty && levelsHeldInSendable?.contains([key] + held) != true {
 					held = []

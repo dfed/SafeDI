@@ -163,12 +163,13 @@ struct TypeBody: Sendable {
 		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
-		/// root finds what a loop needs beneath the loop's first types (`Library.wayFromHandedLevel(_:to:for:sharing:)`).
+		/// root finds what a loop needs beneath the loop's first types (`Library.wayFromHandedLevel(_:to:for:sharing:)`), and where
+		/// a type reads the level of one that it builds. With `levelMadeAround`, they lead to what the made level holds.
 		var way = [LevelStep]()
 		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
-		/// The level the library's own root makes for the read, where nothing hands it one: all its places hold the level that
-		/// `answer` finds, or nothing where that is `nothing`. The read is then of the made level.
+		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
+		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
@@ -516,8 +517,14 @@ struct TypeBody: Sendable {
 				for (position, enumCase) in (scopeEnum?.cases ?? []).enumerated() {
 					steps += 1
 					let levelsHeld = enumCase.levelsHeld
-					let levelsReached = levelsHeld + levels.dropFirst()
-					guard !levelsHeld.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
+					// What a place of a called library holds is the level that the library's fill is called with.
+					let isPlace = if case .place = enumCase.kind {
+						true
+					} else {
+						false
+					}
+					let levelsReached = isPlace || !levelsHeld.isEmpty ? levelsHeld + levels.dropFirst() : []
+					guard !levelsReached.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
 					ways.append(levelsReached, reachedFrom: next, position: position)
 				}
 				next += 1
