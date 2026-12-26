@@ -2037,7 +2037,26 @@ A hand-written call of a seam’s initializer creates every argument at the call
 
 A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads.
 
-A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A place that another seam in its tree leaves open doesn’t count: a property that leads only to such places keeps its declared order. In a type that is part of a dependency cycle, a property that leads back into the cycle is built before a place of a hole beside it, though its tree holds that place again further around the cycle. The two keep their declared order only where the seam itself is outside the cycle and enters it at no other type than theirs. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
+A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A place that another seam in its tree leaves open doesn’t count: a property that leads only to such places keeps its declared order. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
+
+In a dependency cycle, the order also depends on where the seam enters the cycle. Say a page shows a badge that the app provides, and a screen that opens a page again:
+
+```swift
+@Instantiable
+final class Page: Instantiable {
+    init(badge: any Badge, screen: Screen) {
+        self.badge = badge
+        self.screen = screen
+    }
+    @Instantiated let badge: any Badge // A hole: only the app has a type that fulfills it.
+    @Instantiated let screen: Screen // Holds an `Instantiator<Page>`, which closes the cycle.
+}
+```
+
+Declared like this, `badge` is built first in some seams and `screen` in others. Where the order matters, settle it:
+
+- To build `screen` first, declare it before `badge`.
+- To build `badge` first, have `Screen` receive it, even only if available. SafeDI then builds `badge` first in whichever order `Page` declares the two.
 
 ### Generated imports
 
