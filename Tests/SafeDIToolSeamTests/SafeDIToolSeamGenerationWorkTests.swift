@@ -651,7 +651,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			let modules = areCallsInsideFill ? Self.fillsBesideReenteringFill(hiddenLabelCount: 4, placeCount: 4, places: .ofLibraryTypeCalledByPages(count: count)) : Self.pagesCallingLibraryType(pageCount: count, placeCount: 4)
 			try await kept.append(Self.work(in: .keepingHiddenValuesOfPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(kept == (areCallsInsideFill ? [116, 180, 308, 564] : [60, 92, 156, 284]))
+		#expect(kept == (areCallsInsideFill ? [92, 124, 188, 316] : [60, 92, 156, 284]))
 	}
 
 	@Test
