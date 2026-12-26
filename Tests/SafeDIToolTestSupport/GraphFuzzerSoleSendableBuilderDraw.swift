@@ -27,12 +27,10 @@ import Testing
 /// so the first `Hall` may stand outside every `@Sendable` function and each later one stands in one. One to three `Wing`s of
 /// `House` lead back to it beside `Hall`.
 ///
-/// The probes walk three rounds of the loop and read the name of each round's lamp. The code that builds a
-/// round decides which builder fills it: plain code builds the first, and reads the plain builder, or the `Sendable` one
-/// where the test passes that alone. A `@Sendable` function builds every later one, and can call the `Sendable` builder
-/// alone. A running app whose types fill both places gives the same. SafeDI 2.4.6's mock reads the plain builder in no
-/// round of any of these graphs, and in a graph with a `Room` neither does the current one, whichever order the types
-/// declare their properties in: there a mock keeps what 2.4.6's hands its tests.
+/// The probes walk three rounds of the loop and read the name of each round's lamp. The `Sendable` builder fills every
+/// round and the plain one none, whichever order the types declare their properties in: a mock keeps what SafeDI 2.4.6's
+/// hands its tests. A running app whose types fill both places reads the plain builder in the first round, which plain code
+/// builds. Making a mock do so is item 132 of the list of work after SafeDI 2.4.7, which changes what these probes expect.
 ///
 /// Every type's name starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
@@ -148,8 +146,7 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 					"let lamp\(round): String = (hall\(round)\(draw.hasRoom ? ".room" : "").lamp as? \(prefix)PassedLamp)?.name ?? \"nil\"",
 				]
 			} + ["return [\(rounds.map { "lamp\($0)" }.joined(separator: ", "))].joined(separator: \" \")"]
-			let isPlainRead = !draw.hasRoom
-			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: rounds.map { ($0 == 0 && isPlainRead ? plain ?? sendable : sendable) ?? "nil" }.joined(separator: " "))
+			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: rounds.map { _ in sendable ?? "nil" }.joined(separator: " "))
 		}
 		return [
 			probe("neither"),

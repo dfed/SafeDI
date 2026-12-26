@@ -1893,11 +1893,13 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// The mocked type makes the lazy value that enters the loop in the first round, so the plain builder of `mock()` builds what
-	/// the value holds, in either property order. Every later round gets the `Sendable` builder’s.
+	/// The mocked type makes the lazy value that enters the loop. The plain builder of `mock()` fills the mocked type’s own place
+	/// alone, and the `Sendable` one what the lazy value holds and every later round, as with SafeDI 2.4.6. A running app of
+	/// these types reads the plain one in what the lazy value holds; making a mock do so is item 132 of the list of work after
+	/// SafeDI 2.4.7.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_readsPlainBuilderInFirstRoundAlone_whenLazyValueEntersLoopWithSendableWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_readsPlainBuilderAtItsOwnPlaceAlone_whenLazyValueEntersLoopWithSendableWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .publicMockEntersLoopWithSendableWayAtLazyValue,
 			order: order,
@@ -1911,7 +1913,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			    stationBuilder(): Station 7
 			      lamp: Lamp 8 title=sendable
 			  gate(): Gate 9
-			    lamp: Lamp 10 title=plain
+			    lamp: Lamp 10 title=sendable
 			    stationBuilder(): Station 11
 			      lamp: Lamp 12 title=sendable
 			  lamp: Lamp 13 title=plain
