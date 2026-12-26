@@ -162,7 +162,8 @@ struct RootCode {
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
-			let handed = source(of: use.answer, given: [.exists], in: function).expression
+			// A level that comes in as a closure is read by a call, `up()`, whose parentheses are no part of a name.
+			let handed = source(of: use.answer, given: [.exists], in: function).expression.prefix { $0 != "(" }
 			let name = InventedName(.level, of: "\(handed)_\(scopeEnum.cases[position].name)").free { taken.contains($0) || namesAround.contains($0) }
 			taken.insert(name)
 			return name
