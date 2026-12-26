@@ -281,6 +281,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
 	}
 
+	/// A loop entered lazily and by value under one label, and once more under another. What leads to a place around such a loop
+	/// is looked for in a walk of its own, which takes the same work for each further type of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_bindsTypeBodiesInWorkThatGrowsWithTheLoop_whenLoopIsEnteredLazilyAndByValue() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.loopEnteredLazilyAndByValue(size: size)]))
+		}
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [0, 0, 0])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.bindingTypeBodies))
+	}
+
 	/// The same loop without a fill: no property is built before the places beside it, so nothing is looked for.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -552,6 +566,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
 			}, dependencies: ["Base"]),
 		]
+	}
+
+	/// A library type, `House`, that enters a loop of `Door` and `size` rooms lazily, through its `Hall` and as its own
+	/// `sideDoor`. Each room holds the door by value and declares a place, and builds the next room; the door builds the first.
+	private static func loopEnteredLazilyAndByValue(size: Int) -> ModuleFixture {
+		module([
+			placeProtocol("Badge"),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let sideDoor: LazilyInstantiated<Door>"]),
+			finalClass("Hall", ["@Instantiated let door: LazilyInstantiated<Door>"]),
+			finalClass("Door", ["@Instantiated let room0Builder: Instantiator<Room0>"]),
+		] + (0..<size).map { index in
+			finalClass("Room\(index)", ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"] + (index + 1 < size ? ["@Instantiated let room\(index + 1)Builder: Instantiator<Room\(index + 1)>"] : []))
+		})
 	}
 
 	/// `loopOfPages` in one module, whose last page builds the first.
