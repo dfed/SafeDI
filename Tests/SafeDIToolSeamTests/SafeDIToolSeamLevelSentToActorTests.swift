@@ -99,12 +99,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Screen+SafeDI.swift"] ?? "")")
 	}
 
-	/// The level of the next `Profile` takes the user of this one, a value SafeDI can’t tell is `Sendable`, so the function
-	/// hands the initializer what a closure returns, which Swift 6.2 lets an actor take. It refuses a plain parameter
-	/// (“sending 'up' risks causing data races”).
+	/// The next `Profile` is forwarded a user of its own, so the level that leads to its badge takes none, and the caller can
+	/// give it away.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsActorWhatClosureReads_whenLibraryThatIsActorForwardsValueAndBuildsItselfAgain() async throws {
+	mutating func generate_declaresLevelSending_whenLibraryThatIsActorForwardsValueAndBuildsItselfAgain() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(
@@ -130,9 +129,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
 		        public let badge: (User, Instantiator<Profile>) -> __safeDI_Built
-		        public let friendBuilder: (User) -> Profile.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let friendBuilder: () -> Profile.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(badge: @escaping (User, Instantiator<Profile>) -> __safeDI_Built, friendBuilder: @escaping (User) -> Profile.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(badge: @escaping (User, Instantiator<Profile>) -> __safeDI_Built, friendBuilder: @escaping () -> Profile.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.badge = badge
 		            self.friendBuilder = friendBuilder
 		        }
@@ -141,13 +140,12 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user user: User, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_friendBuilder(user: User, up: @escaping () -> __safeDI_BadgeCarrier<any Badge>) -> Profile {
-		            _ = Profile.__safeDI_Profile_7E6B4B110EF1F200.self
-		            return Profile(__safeDI_user: user, __safeDI_badgeBuilder: up())
+		        @inline(never) func __safeDI_friendBuilder(user: User, up: sending __safeDI_BadgeCarrier<any Badge>) -> Profile {
+		            _ = Profile.__safeDI_Profile_4CE9A2A477326263.self
+		            return Profile(__safeDI_user: user, __safeDI_badgeBuilder: up)
 		        }
-		        let __safeDI_badgeBuilder_friendBuilder = __safeDI_badgeBuilder.friendBuilder(user)
 		        let friendBuilder = Instantiator<Profile> {
-		            __safeDI_friendBuilder(user: $0, up: { __safeDI_badgeBuilder_friendBuilder })
+		            __safeDI_friendBuilder(user: $0, up: __safeDI_badgeBuilder.friendBuilder())
 		        }
 		        let badge: any Badge = __safeDI_badgeBuilder.badge(user, friendBuilder)
 		        self.init(user: user, badge: badge, friendBuilder: friendBuilder)
@@ -155,7 +153,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 
 		extension Profile {
-		    public enum __safeDI_Profile_7E6B4B110EF1F200 {}
+		    public enum __safeDI_Profile_4CE9A2A477326263 {}
 		}
 		""", "Unexpected output \(output.modules["Social"]?.generatedFiles["Profile+SafeDI.swift"] ?? "")")
 	}
@@ -230,7 +228,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        @inline(never) func __safeDI_contentBuilder(up: Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<any Badge>>) -> Frame.__safeDI_ContentCarrier<any Content> {
 		            .init(content: { __safeDI_content(up: { up.content() }) })
 		        }
-		        @inline(never) func __safeDI_content(up: @escaping () -> Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_content(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_2585083715806EE8.self
 		            return Sheet(__safeDI_user: user, __safeDI_badgeBuilder: up())
 		        }
@@ -239,9 +237,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            return Frame(__safeDI_contentBuilder: __safeDI_contentBuilder(up: up))
 		        }
 		        let frame: Frame = __safeDI_frame(up: __safeDI_badgeBuilder.frame_contentBuilder(SafeDIScope_Badge.frame_contentBuilder_Values(user: user)))
-		        let __safeDI_badgeBuilder_sheetBuilder = __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user))
 		        let sheetBuilder = Instantiator<Sheet> {
-		            __safeDI_content(up: { __safeDI_badgeBuilder_sheetBuilder })
+		            __safeDI_content(up: { __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user)) })
 		        }
 		        self.init(user: user, frame: frame, sheetBuilder: sheetBuilder)
 		    }
@@ -305,8 +302,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
-	/// A `Profile`’s builder outlives it here, and holds nothing of its round: the level it hands the next `Profile` is read when
-	/// the first one is built, not when the builder is called.
+	/// A `Profile`’s builder outlives it here, and holds nothing of its round: the level it hands the next `Profile` takes no
+	/// user, since that one is forwarded its own.
 	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_releasesTheUser_whenBuilderOfLibraryThatIsActorOutlivesIt(builder: String, reversed: Bool) async throws {
@@ -432,6 +429,198 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 						return [inFrame.user === user, inFrame.note === note, ofPage.user === user, ofPage.note === note]
 					}
 				}
+			}()
+			""",
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
+	/// `Page` holds a `Sheet` itself, or a lazy one, and `Frame` builds the `Sheet` that fills its place. SafeDI can’t see that
+	/// `User` is `Sendable`, so the level that leads to the badge is read where the actor’s initializer takes it.
+	@Test(arguments: ["Sheet", "LazilyInstantiated<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheUserOfItsPage_whenPageHoldsActorThatFillsPlaceOfLibraryToo(sheet: String, reversed: Bool) async throws {
+		let app = LibraryOwnTreeApp(
+			name: "actor-held-by-library",
+			text: """
+			// module: Frames package: Shop
+			public protocol Content {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(contentBuilder: SendableErasedInstantiator<(), any Content>) { self.contentBuilder = contentBuilder }
+				@Instantiated(fulfilledByType: "Content") public let contentBuilder: SendableErasedInstantiator<(), any Content>
+			}
+			// module: Social package: Shop
+			import Frames
+			public protocol Badge: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(user: User, frame: Frame, sheet: \(sheet)) { self.user = user; self.frame = frame; self.sheet = sheet }
+				@Forwarded public let user: User
+				@Instantiated public let frame: Frame
+				@Instantiated public let sheet: \(sheet)
+			}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+			public actor Sheet: Instantiable, Content {
+				public init(user: User, badge: any Badge) { self.user = user; self.badge = badge }
+				@Received nonisolated public let user: User
+				@Instantiated nonisolated public let badge: any Badge
+			}
+			// module: App package: Shop
+			import Frames
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				let users = [User(), User()]
+				let pages = users.map { root.pageBuilder.instantiate($0) }
+				return zip(pages, users).flatMap { page, user in
+					let inFrame = (page.frame.contentBuilder.instantiate() as! Sheet).badge as! Pin
+					let ofPage = page.sheet\(sheet == "Sheet" ? "" : ".instance").badge as! Pin
+					return [inFrame.user === user, ofPage.user === user]
+				}
+			}()
+			""",
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
+	/// `Pin`, which the app puts on each `Sheet`, reads the ledger of the page, a value that isn’t `Sendable`, so actors would
+	/// share it. Swift refuses the library’s code, as it refuses the same types in one module: the closure that reads the level
+	/// hides from it neither the ledger nor that the page keeps it.
+	@Test(arguments: LedgerOfPage.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorsWouldShareValueThatIsNotSendable(ledger: LedgerOfPage, reversed: Bool) async throws {
+		let app = Self.appWhosePageForwardsLedger(ledger)
+		for (modules, moduleName) in [(app.modules(reversed: reversed), "Pages"), (app.oneModule(reversed: reversed), "App")] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+			guard compileVerificationIsEnabled else { continue }
+			let failure = try #require(output.compilation?.failure)
+			#expect(failure.moduleName == moduleName)
+			#expect(["risks causing data races", "isolated value cannot be sent"].contains { failure.standardError.contains($0) }, "Unexpected compiler output \(failure.standardError)")
+		}
+	}
+
+	/// The function that builds the actor takes a closure whose result is `sending`, and the caller reads the level inside it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsLevelInsideClosure_whenActorTakesLevelHandedValueOfPage() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWhosePageForwardsLedger(LedgerOfPage(type: "Ledger", sheet: "Instantiator<Sheet>")).modules(reversed: false),
+			integration: .swiftPackagePlugin,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Pages"]?.generatedFiles["Pages+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Sheets)
+		import Sheets
+		#endif
+
+		extension Page {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
+		        public let sheet: (Ledger) -> Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+
+		        public init(sheet: @escaping (Ledger) -> Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		            self.sheet = sheet
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_ledger ledger: Ledger, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		            _ = Sheet.__safeDI_Sheet_C3D0BB439F1FDE58.self // If this line does not compile, add the SafeDI plugin to the target that declares Sheet.
+		            return Sheet(__safeDI_badgeBuilder: up())
+		        }
+		        let sheet = Instantiator<Sheet> {
+		            __safeDI_sheet(up: { __safeDI_badgeBuilder.sheet(ledger) })
+		        }
+		        self.init(ledger: ledger, sheet: sheet)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_84192E4FFBBB808F {}
+		}
+		""", "Unexpected output \(output.modules["Pages"]?.generatedFiles["Pages+SafeDI.swift"] ?? "")")
+	}
+
+	/// A name can hold `$0`, which is the parameter of the closure around only where it stands alone.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachBadgeTheUser_whenNameOfTheActorsBuilderHoldsDollarZero(reversed: Bool) async throws {
+		let app = LibraryOwnTreeApp(
+			name: "actor-whose-builder-holds-dollar-zero",
+			text: """
+			// module: Sheets package: Shop
+			public protocol Badge: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated nonisolated public let badge: any Badge
+			}
+			// module: Pages package: Shop
+			import Sheets
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(user: User, sheet$0Builder: Instantiator<Sheet>) { self.user = user; self.sheet$0Builder = sheet$0Builder }
+				@Forwarded public let user: User
+				@Instantiated public let sheet$0Builder: Instantiator<Sheet>
+			}
+			// module: App package: Shop
+			import Pages
+			import Sheets
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let (root, user) = (Root(), User())
+				return (root.pageBuilder.instantiate(user).sheet$0Builder.instantiate().badge as! Pin).user === user
 			}()
 			""",
 		)
@@ -1259,6 +1448,71 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    public enum __safeDI_Page_\(digest) {}
 		}
 		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Page+SafeDI.swift"] ?? "")", sourceLocation: sourceLocation)
+	}
+
+	/// A library whose `Page` forwards a ledger and builds a `Sheet`, an actor of another library, and an app whose `Pin` puts
+	/// the ledger into each sheet.
+	private static func appWhosePageForwardsLedger(_ ledger: LedgerOfPage) -> LibraryOwnTreeApp {
+		let parameter = "\(ledger.type.contains("->") ? "@escaping " : "")\(ledger.type)"
+		return LibraryOwnTreeApp(
+			name: "actors-that-share-a-ledger",
+			text: """
+			// module: Sheets package: Shop
+			public protocol Badge {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			// module: Pages package: Shop
+			import Sheets
+			public final class Ledger {
+				public init() {}
+				public var entries = 0
+			}
+			public struct Book {
+				public init() {}
+				public let ledger = Ledger()
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(ledger: \(parameter), sheet: \(ledger.sheet)) { self.ledger = ledger; self.sheet = sheet }
+				@Forwarded public let ledger: \(ledger.type)
+				@Instantiated public let sheet: \(ledger.sheet)
+			}
+			// module: App package: Shop
+			import Pages
+			import Sheets
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(ledger: \(parameter)) { self.ledger = ledger }
+				@Received public let ledger: \(ledger.type)
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+	}
+
+	/// What the `Page` of `appWhosePageForwardsLedger(_:)` forwards, none of it `Sendable`, and how it holds its `Sheet`.
+	struct LedgerOfPage: CustomTestStringConvertible {
+		let type: String
+		let sheet: String
+
+		static let all = ["Ledger", "Book", "() -> Void"].flatMap { type in
+			["Instantiator<Sheet>", "Sheet", "LazilyInstantiated<Sheet>"].map { LedgerOfPage(type: type, sheet: $0) }
+		}
+
+		var testDescription: String {
+			"\(type) beside \(sheet)"
+		}
 	}
 
 	private static func harborWithActorThatRenamesSignal(onlyIfAvailable: Bool) -> [ModuleFixture] {

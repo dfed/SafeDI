@@ -56,6 +56,11 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				#expect(actors.contains { $0.place == place && $0.isBuiltByPage == isBuiltByPage }, "\(place) \(isBuiltByPage)")
 			}
 		}
+		for isHeldByPage in [false, true] {
+			for isInPlace in [false, true] {
+				#expect(actors.contains { $0.isBuiltByPage && $0.isHeldByPage == isHeldByPage && ($0.place != nil) == isInPlace }, "held by Page \(isHeldByPage), in a place \(isInPlace)")
+			}
+		}
 		for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
 			for forwardsNote in [false, true] {
 				#expect(actors.contains { $0.again == again && $0.forwardsNote == forwardsNote }, "\(String(describing: again)) \(forwardsNote)")
