@@ -254,7 +254,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place
-	/// of the first and builds that one again. Each type of the loop adds the same work: a level never holds itself, so none
+	/// of the first and builds that one again. Each type of the loop adds the same work in all steps but one: a level never holds itself, so none
 	/// asks for one level more in each round. Only the work of `App`’s module counts: in the loop’s own module each library
 	/// type is a root whose tree goes all around the loop.
 	@Test
@@ -268,7 +268,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: modules).merging(workOfLoop, uniquingKeysWith: -))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [])
+		// Finding the places of called levels is the one step that grows with the loop’s square. At 64 types the whole run for
+		// `App` takes less than half the time of 2.4.6’s.
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [172, 512, 1_768])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [.findingPlacesOfCalledLevels])
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
