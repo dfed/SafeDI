@@ -97,10 +97,11 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 
 	/// One app of the loop.
 	struct Loop: Sendable, CustomTestStringConvertible {
-		/// The type that `House` builds, at which the loop begins.
+		/// The types that `House` builds, at which the loop begins.
 		enum Entry: String {
 			case room
 			case passage
+			case roomAndPassage = "room and passage"
 		}
 
 		/// The type besides `House` that makes a `Lamp`.
@@ -121,6 +122,9 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .passage, makerOfLamp: .nobody, isWindowRequired: false),
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: false),
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: true),
+			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false),
+			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: true),
+			Loop(entry: .roomAndPassage, makerOfLamp: .nobody, isWindowRequired: false, cellars: 2),
 		]
 		/// The loops in which the level holds the lamp of the round before.
 		static let makingLampAnew = [
@@ -128,6 +132,8 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .room, makerOfLamp: .cellar, isWindowRequired: false),
 			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: false),
 			Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: false),
+			Loop(entry: .roomAndPassage, makerOfLamp: .cellar, isWindowRequired: false),
+			Loop(entry: .roomAndPassage, makerOfLamp: .door, isWindowRequired: false),
 		]
 
 		let entry: Entry
@@ -146,7 +152,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			let room = numberOfCellars == 0 ? "" : ".cellar0"
 			return """
 			{
-				var room = Root().house.\(entry == .room ? "room" : "passage\(room).room")
+				var room = Root().house.\(entry == .passage ? "passage\(room).room" : "room")
 				var lamps = [Lamp]()
 				var numbers = [Int?]()
 				for _ in 0..<4 {
@@ -181,7 +187,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			public protocol Window: AnyObject { \((0..<lamps).map { "var lamp\($0): Lamp { get }" }.joined(separator: "; ")) }
 			\(Self.type("Passage", conformances: ", Hall", fulfilling: "Hall", made(by: .passage) + [numberOfCellars == 0 ? "@Instantiated public let room: Room" : "@Instantiated public let cellar0: Cellar0"]))
 			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: Instantiator<Door>", window]))
-			\(Self.type("House", isLibraryType: true, lampDeclarations + ["@Instantiated public let \(entry.rawValue): \(entry == .room ? "Room" : "Passage")"]))
+			\(Self.type("House", isLibraryType: true, lampDeclarations + (entry == .passage ? [] : ["@Instantiated public let room: Room"]) + (entry == .room ? [] : ["@Instantiated public let passage: Passage"])))
 			\(cellars.joined(separator: "\n"))
 			// module: App package: Shop
 			import Doors

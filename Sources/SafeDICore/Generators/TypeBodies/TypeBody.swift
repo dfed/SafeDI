@@ -168,7 +168,7 @@ struct TypeBody: Sendable {
 		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
 		/// The level the library's own root makes for the read, where nothing hands it one: all its places hold the level that
-		/// `answer` finds, or nothing where that is `nothing`. The read is then of the made level.
+		/// `answer` finds, or what `made` makes of it, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
