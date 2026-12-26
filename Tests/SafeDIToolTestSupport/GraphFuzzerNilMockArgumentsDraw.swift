@@ -66,6 +66,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerNilMockArgumentsOracle`).
+///
+/// Cost: the ordinary suite judges 100 seeds (`SafeDIToolGraphFuzzerNilMockArgumentsDrawTests`), with its other tests
+/// about 60 s of processor time in a debug build.
 enum GraphFuzzerNilMockArgumentsDraw {
 	/// "NilMockA" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4E696C4D6F636B41

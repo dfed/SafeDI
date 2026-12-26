@@ -46,6 +46,9 @@
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests`), with its other
+/// tests about 75 s of processor time in a debug build.
 enum GraphFuzzerPlaceNothingCanFillDraw {
 	/// "NoFillPl" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4E6F46696C6C506C

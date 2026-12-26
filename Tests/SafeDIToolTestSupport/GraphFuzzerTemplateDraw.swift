@@ -80,6 +80,10 @@ import Testing
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerTemplateOracle`): what each `Leaf` reads follows from the draw alone, as 2.4.5 reads it: the `service`
 /// `Root` built.
+///
+/// Cost: the ordinary suite judges 100 seeds (`SafeDIToolGraphFuzzerTemplateDrawTests`), with its other tests about
+/// 50 s of processor time in a debug build.
+// TEMPLATE: Measure your suite, and write its seeds and cost in the line above.
 // TEMPLATE: Describe your shape here, what each probe reads by the draw in the terms of 2.4.5's output, and each cell of
 // your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out. Argue each of these
 // axes in a line, or draw it: declaration order; a type reached under two parents; the type's own property versus the

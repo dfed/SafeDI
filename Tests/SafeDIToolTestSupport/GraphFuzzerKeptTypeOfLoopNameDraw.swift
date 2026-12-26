@@ -39,6 +39,9 @@ import Testing
 ///   name by design.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it.
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerKeptTypeOfLoopNameDrawTests`), with its other tests
+/// about 65 s of processor time in a debug build.
 enum GraphFuzzerKeptTypeOfLoopNameDraw {
 	/// "KeptLoop" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4B6570744C6F6F70

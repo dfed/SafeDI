@@ -142,6 +142,9 @@
 /// template's oracle (`GraphFuzzerTemplateOracle`), given this draw's graphs and probes, which
 /// `GraphFuzzerLoopOwnerAgainDraw.probePaths(root:propertiesByType:stepsByLabel:receivedStepsByLabel:declaredLabels:lapLimit:maximumProbeCount:)`
 /// derives: each instance sees the declarations of the scope it is built in, as 2.4.5 builds it.
+///
+/// Cost: the ordinary suite judges 27 seeds (`SafeDIToolGraphFuzzerLoopMatesDrawTests`), with its other tests about
+/// 100 s of processor time in a debug build.
 enum GraphFuzzerLoopMatesDraw {
 	/// "LoopMate" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F704D617465

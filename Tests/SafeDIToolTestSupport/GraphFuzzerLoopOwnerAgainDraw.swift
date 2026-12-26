@@ -105,6 +105,9 @@ import Foundation
 /// taken where it is built (`probePaths(root:propertiesByType:lapLimit:maximumProbeCount:)`): from `Root()`, along every
 /// path that goes round the loop at most once more, each receiver holds the object of its label's nearest declaration above
 /// the scope it is built in, as 2.4.5 reads it.
+///
+/// Cost: the ordinary suite judges 50 seeds (`SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests`), with its other tests
+/// about 60 s of processor time in a debug build.
 enum GraphFuzzerLoopOwnerAgainDraw {
 	/// "LoopOwnA" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F704F776E41
