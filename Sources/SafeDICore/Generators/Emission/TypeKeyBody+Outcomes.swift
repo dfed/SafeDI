@@ -345,7 +345,7 @@ extension TypeKeyLayout {
 							sendableCaptures.append((declaringClass, name, label))
 						}
 					}
-				} else if !readsInstancesThroughTakenWrappers, membersByClass[owner].contains(where: { valueReads[$0].contains(label) }), type(of: declaration, label: label)?.unwrapped.propertyType == .lazilyInstantiated {
+				} else if membersByClass[owner].contains(where: { valueReads[$0].contains(label) }), type(of: declaration, label: label)?.unwrapped.propertyType == .lazilyInstantiated {
 					for site in callSitesByClass[owner] {
 						sitesVisited += 1
 						capturesLazyDeclarationInSendableCall = capturesLazyDeclarationInSendableCall || isSendableCall(statements(ofClass: site.owner)[site.index])
@@ -404,10 +404,9 @@ extension TypeKeyLayout {
 					// A rename's fulfilling label, like each label a text place reads, is filed under the class whose
 					// declaration its look-up finds: a rename in a function nested in another class's reads that class's
 					// parameter.
-					var labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
-					var renameLabel: String?
+					let labelsRead = record.listedReads.filter { $0.source != .nil }.map(\.label)
 					if let label = record.fulfillingProperty?.label {
-						if !readsInstancesThroughTakenWrappers, case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
+						if case let .read(declaringClass, _) = typeLookUp(label, inClass: owner, before: index), declaringClass == owner {
 							// A mock's rename of its own class's parameter reads the type its calls' declarations share, or its cycle
 							// parameter's, as the mock's path key binds it. A deliberate gap beside production and seams, where the class
 							// takes the wrapper and the rename reads its instance: taking the wrapper here refuses mocks 2.4.5 and the line
@@ -417,16 +416,13 @@ extension TypeKeyLayout {
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
 								labelsTypedAsDeclared[owner].insert(label)
 							}
-						} else if !readsInstancesThroughTakenWrappers {
+						} else {
 							// A mock's rename of a parameter of another class, as in a function nested in that class's, is filed
 							// under its own class as the line files it, so that class takes the wrapper its calls hold and the rename
 							// reads it as the mock's path key binds it: the same gap.
 							if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
 								cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
 							}
-						} else {
-							labelsRead.insert(label, at: 0)
-							renameLabel = label
 						}
 					}
 					for label in labelsRead {
@@ -437,9 +433,6 @@ extension TypeKeyLayout {
 								cycleParameterTypesReadAsText[declaringClass][label] = cycleParameter.typeDescription
 							} else if !bodies[member].cycleParameterLabels.contains(label) {
 								labelsTypedAsDeclared[declaringClass].insert(label)
-								// A rename reads the instance through the wrapper its class takes (`renameReads`), so what the class's
-								// calls pass it is not climbed for a label only a rename reads: the calls hand on the wrapper.
-								guard label != renameLabel || record.listedReads.contains(where: { $0.label == label && $0.source != .nil }) else { continue }
 								// What the class's calls pass it is, up the calls that hand it on, a cycle parameter of a class that
 								// encloses one, which the text reads in the type the path key's function takes it in too.
 								var passingClasses = [declaringClass]

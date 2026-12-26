@@ -328,11 +328,4 @@ struct FillReferencesMemo: Sendable {
 			referencesByCall[key] = references
 		}
 	}
-
-	/// Adds what `other`, a memo of walks made apart, holds of keys this one does not.
-	mutating func add(_ other: FillReferencesMemo) {
-		referencesByCall.merge(other.referencesByCall, uniquingKeysWith: { kept, _ in kept })
-		reenteringCalls = reenteringCalls ?? other.reenteringCalls
-		routes = routes ?? other.routes
-	}
 }

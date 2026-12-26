@@ -159,22 +159,6 @@ enum FillFindingFacts {
 		}
 	}
 
-	/// The first type, in declaration order, beneath `fill` that receives `property`, which some type there receives.
-	private static func firstReceiver(of property: Property, beneath fill: DeclarationID, in world: TypeFactsGraph) -> Instantiable {
-		var pending = [fill]
-		var visited: Set = [fill]
-		var receivers = [DeclarationID]()
-		while let declaration = pending.popLast() {
-			if world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.property == property && $0.source.isReceived }) {
-				receivers.append(declaration)
-			}
-			for child in world.edges(from: declaration) where visited.insert(child).inserted {
-				pending.append(child)
-			}
-		}
-		return world.scope(of: receivers.min() ?? fill).instantiable
-	}
-
 	/// Whether `property`, which a type in a fill's tree receives, is `hole`'s own property or its instance, as
 	/// `validateFills` asks (`findingsOfFill`).
 	private static func isOwnProperty(_ property: Property, of hole: SeamSignature.Hole) -> Bool {

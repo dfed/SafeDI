@@ -376,7 +376,6 @@ struct TypeFactsGraph: Sendable {
 		var readTable: TypeFactsSharedValues<Read>
 		let readIDs: [Int32]
 		var labelTexts: TypeFactsSharedValues<String>
-		var labelIDs: [Int32]
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
 		let fillKeyTexts: [String]
 		var propertyTable: TypeFactsSharedValues<Property>
@@ -608,7 +607,6 @@ struct TypeFactsGraph: Sendable {
 			let published = PublishedIDs(&ids)
 			propertyTable = published.propertyTable
 			typeIDs = published.typeIDs
-			labelIDs = published.labelIDs
 			labelIDsByText = published.labelIDsByText
 			let valuesHashed = ids.valuesHashed
 			let worldIDsGiven = ids.propertiesGiven.count + ids.typesGiven.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
@@ -1366,14 +1364,12 @@ struct TypeFactsGraph: Sendable {
 		init(_ ids: inout TypeFactsWorldIDs) {
 			propertyTable = ids.publishedProperties()
 			typeIDs = ids.typesGiven
-			labelIDs = ids.labelsGiven
 			let labelValues = ids.labelValues
 			labelIDsByText = GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 		}
 
 		let propertyTable: TypeFactsSharedValues<Property>
 		let typeIDs: [Int32]
-		let labelIDs: [Int32]
 		let labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
 	}
 
@@ -2951,12 +2947,6 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.labelTexts
 	}
 
-	/// Each label the world gave an ID, in the order it first gave each: `labelTexts` holds those of every world of its
-	/// module before it too.
-	var labelIDs: [Int32] {
-		storage.fields.labelIDs
-	}
-
 	/// Each label's ID by its text, built once with the graph, so a lookup by a declaration's label costs no pass over
 	/// the module's labels. It lives as long as the graph.
 	var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText> {
@@ -4267,13 +4257,9 @@ struct FillsOfCall {
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
 	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
-		let (labelsByEdge, handedMemoByLabelByEdge) = structBindingLabels(receivedByFillTarget: receivedByFillTarget)
-		return (labelsByEdge.mapValues(\.bindings), handedMemoByLabelByEdge)
-	}
-
-	/// The fields and labels of `structBindings(receivedByFillTarget:)`'s bindings, by the edge's position
-	/// (`ScopeGenerator.FillStructBindingLabels`), for a world that numbers each form as it reads it.
+	///
+	/// The bindings are given as fields and labels (`ScopeGenerator.FillStructBindingLabels`), for a world that numbers each
+	/// form as it reads it.
 	func structBindingLabels(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (labelsByEdge: [Int32: ScopeGenerator.FillStructBindingLabels], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()

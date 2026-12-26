@@ -58,12 +58,10 @@ enum TypeKeyBody {
 	///   loop member that makes a mate again at the top of its function, before its own declaration of a label the mate's
 	///   function reads, then calls that function where it captures the value the path key's does, which no argument named
 	///   in the member's function could pass, and a function two root builders share, whose loop member reads a label its
-	///   caller forwards beside a mate's own of the same name. A mock's layout and a production root's set it.
+	///   caller forwards beside a mate's own of the same name. A mock's layout sets it.
 	/// - Parameter functionNamesCallsReferTo: The functions declared around the body that a call in it may refer to by name,
 	///   the fills and level functions of a call whose fill the body is, from which a function the layout declares is named
 	///   apart by the type it builds (`TypeKeyLayout.functionNamesCallsReferTo`).
-	/// - Parameter readsInstancesThroughTakenWrappers: Whether the body is a production root's or a seam's own tree's
-	///   (`TypeKeyLayout.readsInstancesThroughTakenWrappers`).
 	static func statements(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property] = [],
@@ -80,10 +78,8 @@ enum TypeKeyBody {
 		functionsDeclaredOutside: Set<String> = [],
 		functionNamesCallsReferTo: Set<String> = [],
 		reenteredCalls: [String: AliasPlaceRecord] = [:],
-		readsInstancesThroughTakenWrappers: Bool = false,
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
-		layout.readsInstancesThroughTakenWrappers = readsInstancesThroughTakenWrappers
 		layout.functionNamesCallsReferTo = functionNamesCallsReferTo
 		layout.reenteredCalls = reenteredCalls
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
@@ -119,7 +115,7 @@ enum TypeKeyBody {
 		return text(lhs) == text(rhs)
 	}
 
-	/// The statements of a root's body laid out from the per-type plan of its cycles, or `nil` where the root keeps the path
+	/// The statements of a root's body laid out from the per-type plan of its cycles, or the stage of the layout that kept the path
 	/// key's body: `rootBody`'s places, and the body of each variant a call place calls, each built once. A call place of a
 	/// cyclic member is a closing record whose target is its variant's index (`ClosingPlaceRecord.targetVariant`), whether or not the
 	/// path key would build the member there, and passes every label the variant's body reads from above as a cycle
@@ -128,16 +124,8 @@ enum TypeKeyBody {
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, readsInstancesThroughTakenWrappers: Bool = false) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, readsInstancesThroughTakenWrappers: readsInstancesThroughTakenWrappers) else { return nil }
-		return statements
-	}
-
-	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
-	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, readsInstancesThroughTakenWrappers: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
-		layout.readsInstancesThroughTakenWrappers = readsInstancesThroughTakenWrappers
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
@@ -447,11 +435,6 @@ struct TypeKeyLayout {
 	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
 	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
 	var hidesDeclarationsAboveLaterOnes = false
-	/// Whether the layout is a production root's (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`) or a
-	/// seam's own tree's (`DependencyTreeGenerator.laidOutSeamRootCode(of:seamRoot:nodeRecords:)`), not a mock's or a
-	/// filled call's: it decides the deliberate gap of a mock's layout, how a rename of a class's own parameter is typed
-	/// (`computeParameterTypes()`).
-	var readsInstancesThroughTakenWrappers = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()

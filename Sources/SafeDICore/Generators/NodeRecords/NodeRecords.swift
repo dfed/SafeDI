@@ -1226,7 +1226,7 @@ struct NodeRecords: Sendable {
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
 		// Whether a variant's place is held by two bodies whose trees close the cycle on different places above it. Today's
 		// tree builds it once for each, closing on what is above it; the records keep one place per variant and lay the
-		// root out from the per-type plan instead (`TypeKeyBody.statements(ofRootBody:variants:)`), in which every call of
+		// root out from the per-type plan instead (`TypeKeyBody.layOut(_:variants:outerDeclarations:namesInScope:hoisting:)`), in which every call of
 		// a member of a cycle calls its variant's one function, declared in the root's body, so a call that closes on a
 		// place above and one that builds it again are one call.
 		var isBuiltTwoWays = false

@@ -101,42 +101,9 @@ public struct TreeForcerReport: Sendable {
 struct NodeRecordsLayout: Sendable {
 	/// The extension that declares the root's generated initializer.
 	let code: GeneratedCode
-	/// The root's body as node records make it, which a test compares with the tree's: empty where no test observes node
-	/// records, since nothing else reads it, and every root's layout lives until every root is planned.
-	let rootBody: [GeneratedCode]
-	/// How many records node records made.
-	let recordCount: Int
-	/// Whether the root is laid out from the per-type plan of its cycles (`NodeRecords.cycleVariants`), whose call places
-	/// stand where the tree builds a place or closes on one, so that only the code compares with the tree's.
-	let isLaidOutFromCyclePlan: Bool
-	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
-	/// captures reads.
-	let functionParametersByVariant: [[Property]]
-
-	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
-	/// engine cannot lay them out.
-	init(of instantiable: Instantiable, nodeRecords: NodeRecords) throws {
-		guard let code = try DependencyTreeGenerator.laidOutRootCode(of: instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) else {
-			throw NodeRecordRefusal.notLaidOut
-		}
-		self.init(code: code, nodeRecords: nodeRecords)
-	}
-
-	/// The layout `code` writes, of a root whose records are `nodeRecords`.
-	init(code: GeneratedCode, nodeRecords: NodeRecords) {
-		self.code = code
-		rootBody = NodeRecordsObservation.observer == nil ? [] : nodeRecords.rootBody
-		recordCount = nodeRecords.recordCount
-		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
-		functionParametersByVariant = nodeRecords.functionParametersByVariant
-	}
 
 	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`).
 	init(code: GeneratedCode) {
 		self.code = code
-		rootBody = []
-		recordCount = 0
-		isLaidOutFromCyclePlan = false
-		functionParametersByVariant = []
 	}
 }
