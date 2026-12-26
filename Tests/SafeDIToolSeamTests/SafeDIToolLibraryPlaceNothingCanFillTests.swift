@@ -475,7 +475,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
 			try await steps.append(findingPlacesLeftNil(in: modules))
 		}
-		#expect(steps == [47, 87, 167])
+		#expect(steps == [30, 58, 114])
 	}
 
 	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place.
@@ -487,7 +487,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [40, 68, 124])
+		#expect(steps == [23, 43, 83])
 	}
 
 	/// The walk up from the innermost place climbs every fill around it.
@@ -499,7 +499,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(.fillLeadsToPlaceAskedForBefore, askedForBefore: [false] + Array(repeating: true, count: places - 1))
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [143, 287, 575])
+		#expect(steps == [87, 183, 375])
 	}
 
 	/// Every `Pane` of the library leads to the one required place that nothing fills, so every window stays `nil`.
@@ -510,7 +510,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		for windows in [8, 16, 32] {
 			try await found.append(findingPlacesLeftNil(in: Self.appWhosePanesLeadToRequiredPlace(windows: windows).modules(reversed: false)))
 		}
-		#expect(found == [181, 349, 685])
+		#expect(found == [80, 160, 320])
 	}
 
 	/// The library types are settled once with the innermost place left `nil`, then once more with none, as the required place

@@ -84,9 +84,9 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 			switch (draw.answer, outcome) {
 			case let (.reportsThePlace, .rejected(causeLine)):
 				#expect(causeLine.contains("and only that module’s code can read it there"), "Seed \(draw.seed) is refused with another error: \(causeLine)")
-			case (.handsEveryRoundItsWindow, .passed), (.handsTheFirstRoundItsWindow, .passed):
+			case (.handsEveryRoundItsWindow, .passed):
 				break
-			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _), (.handsTheFirstRoundItsWindow, _):
+			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _):
 				Issue.record("Seed \(draw.seed) should be \(draw.answer): \(outcome)")
 			}
 		}
