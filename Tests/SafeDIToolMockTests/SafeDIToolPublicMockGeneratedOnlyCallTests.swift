@@ -146,14 +146,18 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			        session: LazilyInstantiated<Session>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 			        }
-			        let session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session) }
-			        func __safeDI_detailBuilder() -> Detail {
-			            if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(session) } else { Detail(session: session) }
+			        let session = if let session { session } else { LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        } }
+			        func __safeDI_detailBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Detail)?) -> Detail {
+			            if let safeDIBuilder { safeDIBuilder(session) } else { Detail(session: session) }
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
+			        }
 			        return Screen(detailBuilder: detailBuilder)
 			    }
 			}
@@ -209,12 +213,17 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_5183E61012439F1A.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        }
+			        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_5183E61012439F1A.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 			        return Root(session: session, screen: screen)
 			    }
 			}
@@ -371,8 +380,8 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			        session: Session? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        let analytics = if let analytics { analytics } else if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-			        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+			        let analytics = if let analytics { analytics } else { if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() } }
+			        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() } }
 			        return Service(analytics: analytics, session: session)
 			    }
 			}
@@ -436,8 +445,11 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			    ) -> Root {
 			        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 			        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-			        _ = Service.__safeDI_Service_mock_6735768CCCA710F9.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let service = Service.__safeDI_mock(analytics: analytics, session: session, safeDIOverrides: safeDIOverrides.service)
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+			            _ = Service.__safeDI_Service_mock_6735768CCCA710F9.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Service.__safeDI_mock(analytics: analytics, session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Root(analytics: analytics, session: session, service: service)
 			    }
 			}
@@ -490,8 +502,11 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> OtherRoot {
 			        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-			        _ = Service.__safeDI_Service_mock_6735768CCCA710F9.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let service = Service.__safeDI_mock(analytics: analytics, safeDIOverrides: safeDIOverrides.service)
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+			            _ = Service.__safeDI_Service_mock_6735768CCCA710F9.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Service.__safeDI_mock(analytics: analytics, safeDIOverrides: safeDIOverrides)
+			        }
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return OtherRoot(analytics: analytics, service: service)
 			    }
 			}

@@ -103,30 +103,27 @@ struct SafeDIToolCallingMockVoidForwardingBuilderTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_holeBuilder_ = holeBuilder
 		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        func __safeDI_holeBuilder(safeDIOverrides: ((Session) -> Hole)?) -> Hole {
-		            if let __safeDI_holeBuilder_, safeDIOverrides == nil { __safeDI_holeBuilder_(()) } else if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Hole.instantiate(session: session) }
+		        func __safeDI_holeBuilder(safeDIBuilder: ((Session) -> Hole)?) -> Hole {
+		            if let safeDIBuilder { safeDIBuilder(session) } else { Hole.instantiate(session: session) }
 		        }
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let holeBuilder: Instantiator<Hole> = Instantiator<Hole> {
-		                __safeDI_holeBuilder(safeDIOverrides: safeDIOverrides.holeBuilder)
-		            }
+		            let holeBuilder: Instantiator<Hole> = if let __safeDI_holeBuilder_, safeDIOverrides.holeBuilder == nil { Instantiator<Hole>(__safeDI_holeBuilder_) } else { Instantiator<Hole> {
+		                __safeDI_holeBuilder(safeDIBuilder: safeDIOverrides.holeBuilder)
+		            } }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, holeBuilder) } else { Panel.customMock(session: session, holeBuilder: holeBuilder) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        func __safeDI_panelTwin() -> PanelTwin {
-		            func __safeDI_holeBuilder_PanelTwin_holeBuilder(session: Session) -> Instantiator<Hole>.Builder {
-		                func __safeDI_holeBuilder() -> Hole {
-		                    Hole.instantiate(session: session)
-		                }
-		                return { _ in __safeDI_holeBuilder() }
-		            }
-		            func __safeDI_holeBuilder_PanelTwin() -> PanelTwin.SafeDIMockScope_Hole.__safeDI_Builder<Hole> {
-		                .init(holeBuilder: { values in __safeDI_holeBuilder_PanelTwin_holeBuilder(session: values.session) })
-		            }
-		            _ = PanelTwin.__safeDI_PanelTwin_mock_983FAC1E36046D44.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return PanelTwin.__safeDI_mock(holeBuilder: __safeDI_holeBuilder_.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeBuilder_PanelTwin(), session: session, safeDIOverrides: safeDIOverrides.panelTwin)
+		        func __safeDI_holeBuilder_3() -> PanelTwin.SafeDIMockScope_Hole.__safeDI_Builder<Hole> {
+		            .init(holeBuilder: { values in { [values_session = values.session] _ in __safeDI_holeBuilder_4(session: values_session) } })
 		        }
-		        let panelTwin: PanelTwin = __safeDI_panelTwin()
+		        func __safeDI_holeBuilder_4(session: Session) -> Hole {
+		            Hole.instantiate(session: session)
+		        }
+		        func __safeDI_panelTwin(safeDIOverrides: PanelTwin.SafeDIOverrides) -> PanelTwin {
+		            _ = PanelTwin.__safeDI_PanelTwin_mock_983FAC1E36046D44.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return PanelTwin.__safeDI_mock(holeBuilder: __safeDI_holeBuilder_.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeBuilder_3(), session: session, safeDIOverrides: safeDIOverrides)
+		        }
+		        let panelTwin: PanelTwin = __safeDI_panelTwin(safeDIOverrides: safeDIOverrides.panelTwin)
 		        return Screen(session: session, panel: panel, panelTwin: panelTwin)
 		    }
 		}

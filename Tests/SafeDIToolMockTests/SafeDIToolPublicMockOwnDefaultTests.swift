@@ -239,8 +239,11 @@ struct SafeDIToolPublicMockOwnDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Shelf {
-			        _ = Banner.__safeDI_Banner_mock_0B93BE1CE3B20378.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let banner = Banner.__safeDI_mock(safeDIOverrides: safeDIOverrides.banner)
+			        func __safeDI_banner(safeDIOverrides: Banner.SafeDIOverrides) -> Banner {
+			            _ = Banner.__safeDI_Banner_mock_0B93BE1CE3B20378.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Banner.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        let banner: Banner = __safeDI_banner(safeDIOverrides: safeDIOverrides.banner)
 			        return Shelf(banner: banner)
 			    }
 			}
