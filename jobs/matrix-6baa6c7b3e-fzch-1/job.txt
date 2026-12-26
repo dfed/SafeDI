@@ -1,0 +1,5 @@
+kind matrix
+set fzch
+texts 3
+limit 5400
+asked 2026-12-26T11:16:57Z
