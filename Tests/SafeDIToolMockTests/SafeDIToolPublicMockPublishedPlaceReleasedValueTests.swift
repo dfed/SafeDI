@@ -944,6 +944,63 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The tour builds its crew again only if available, and its bulb’s place is told that crew. The mock’s own crew once was asked for
+	/// instead, which isn’t there yet while the mock builds it, so the code handed a `nil` that Swift refuses.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEveryRound_whenTypeOfItsLoopBuildsReceivedValueAgainOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBeneathValueBuiltAgainOnlyIfAvailable,
+			order: order,
+			printed: #"""
+			Stage.mock, bulbs 5 and 6: Stage 1
+			  crew: Crew 2
+			    tourBuilder(): Tour 3
+			      hands: Crew 4
+			        tourBuilder(): Tour 5
+			          hands: Crew 6
+			            tourBuilder(): Tour 7
+			              hands: Crew 8
+			              stage: Stage 9
+			                crew: Crew 8 again
+			                spotlight: Spotlight 10
+			                  bulb: Bulb 11 watts=6
+			          stage: Stage 12
+			            crew: Crew 6 again
+			            crewBuilder(): Crew 13
+			            spotlight: Spotlight 14
+			              bulb: Bulb 15 watts=6
+			      stage: Stage 16
+			        crew: Crew 4 again
+			        crewBuilder(): Crew 17
+			          tourBuilder(): Tour 18
+			            hands: Crew 19
+			            stage: Stage 20
+			              crew: Crew 19 again
+			              spotlight: Spotlight 21
+			                bulb: Bulb 22 watts=6
+			        spotlight: Spotlight 23
+			          bulb: Bulb 24 watts=6
+			  crewBuilder(): Crew 25
+			    tourBuilder(): Tour 26
+			      hands: Crew 27
+			        tourBuilder(): Tour 28
+			          hands: Crew 29
+			          stage: Stage 30
+			            crew: Crew 29 again
+			            spotlight: Spotlight 31
+			              bulb: Bulb 32 watts=6
+			      stage: Stage 33
+			        crew: Crew 27 again
+			        crewBuilder(): Crew 34
+			        spotlight: Spotlight 35
+			          bulb: Bulb 36 watts=6
+			  spotlight: Spotlight 37
+			    bulb: Bulb 38 watts=5
+			"""#,
+		)
+	}
+
 	/// The mocked type stands in its loop itself, which a plain way and a thread-safe one lead around. The plain builder fills
 	/// the mocked type’s own place alone, and the thread-safe one every other, as with SafeDI 2.4.6. A running app of these
 	/// types reads the plain one for the first child too; making a mock do so is item 132 of the list of work after SafeDI

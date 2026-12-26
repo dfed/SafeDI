@@ -966,8 +966,10 @@ struct TypeBodies: Sendable {
 			case .none:
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, library: self.library(body.library, handing: child.declaration), pending: &pending)
 				var item = TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop)
-				// A place is handed what the mock builds for the types beneath it as the value it always is.
-				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
+				// A place is handed what the mock builds for the types beneath it as the value it always is, and what a type builds
+				// again for itself, only if available, alike: a level's field names the value's type, not the type's own property.
+				let isBuiltOnlyIfAvailable = declarations.forMockGeneration && property.propertyType.isConstant && labeled.map { instantiable.dependencies[Int($0)].isInstantiatedOnlyIfAvailable } ?? false
+				item.isNeverNil = body.library != nil && (bindsForTypesBeneath && labeled == nil || isBuiltOnlyIfAvailable)
 				body.items.append(item)
 				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike. In a
 				// library type's initializer a plain way reads the plain builder (`SeamDeclarationGraph`'s edges for the plain copy

@@ -276,8 +276,8 @@ struct TypeBody: Sendable {
 		let loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
 		var nextInLoop: Int32 = -1
-		/// Whether the item is a value a mock builds for the types beneath it, one of which hands it to a place: `property`
-		/// may be optional, as a type receives it, and the value never is.
+		/// Whether the item is a value a mock builds for the types beneath it, one of which hands it to a place, or one a type
+		/// builds for itself only if available: `property` may be optional, as the type declares it, and the value never is.
 		var isNeverNil = false
 
 		/// The property as the body binds it.
