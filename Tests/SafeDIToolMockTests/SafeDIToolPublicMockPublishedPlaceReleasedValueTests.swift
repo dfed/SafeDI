@@ -445,8 +445,8 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	}
 
 	/// A child of the mocked type holds a place of both builders, in a loop the mocked type itself isn't in. Where the caller
-	/// hands in no plain builder, the thread-safe one builds the place outside the loop's thread-safe functions too. 2.4.6
-	/// does so only with the properties declared in this order, and only from the loop's second round on.
+	/// hands in no plain builder, the thread-safe one builds the place outside the loop's thread-safe functions too, from
+	/// the loop's second round on. The child's own place reads the plain builder alone.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenPlaceOfBothIsBeneathChildOfMockedType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
@@ -455,7 +455,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			order: order,
 			printed: #"""
 			Estate.mock, gnome in a thread-safe builder: Estate 1
-			  garden: Garden 2
+			  garden: Garden 2 gnome=nil
 			    bench: Bench 3 seats=2
 			      annexBuilder(): Garden 4
 			        bench: Bench 5 seats=2
@@ -499,7 +499,57 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			          gnome: Statue 43 height=2
 			        gnome: Statue 44 height=2
 			      gnome: Statue 45 height=2
-			    gnome: Statue 46 height=2
+			"""#,
+		)
+	}
+
+	/// The mocked type holds a place of its own beside a loop whose types are built inside and outside a thread-safe
+	/// function. A test that sets only the thread-safe builder fills the places the loop builds from that function on, while
+	/// the mocked type's own place and the loop's first one read the plain builder, which the test left out.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesPlacesOutsideThreadSafeFunctionUnfilled_whenCallerHandsOnlyThreadSafeBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlacesOfMockedTypeAndOfChildInThreadSafeLoop,
+			order: order,
+			printed: #"""
+			Estate.mock, statue 1 in a plain builder: Estate 1 acres=5
+			  garden: Garden 2 beds=4
+			    gnome: Statue 3 height=1
+			    shedBuilder(): Shed 4 shelves=3
+			      gardenBuilder(): Garden 5 beds=4 gnome=nil
+			        shedBuilder(): Shed 6 shelves=3
+			  mascot: Statue 7 height=1
+			  shed: Shed 8 shelves=3
+			    gardenBuilder(): Garden 9 beds=4 gnome=nil
+			      shedBuilder(): Shed 10 shelves=3
+			        gardenBuilder(): Garden 11 beds=4 gnome=nil
+			Estate.mock, statue 2 in a thread-safe builder: Estate 1 acres=5 mascot=nil
+			  garden: Garden 2 beds=4 gnome=nil
+			    shedBuilder(): Shed 3 shelves=3
+			      gardenBuilder(): Garden 4 beds=4
+			        gnome: Statue 5 height=2
+			        shedBuilder(): Shed 6 shelves=3
+			  shed: Shed 7 shelves=3
+			    gardenBuilder(): Garden 8 beds=4
+			      gnome: Statue 9 height=2
+			      shedBuilder(): Shed 10 shelves=3
+			        gardenBuilder(): Garden 11 beds=4
+			          gnome: Statue 12 height=2
+			Estate.mock, statue 1 in a plain builder, 2 in a thread-safe one: Estate 1 acres=5
+			  garden: Garden 2 beds=4
+			    gnome: Statue 3 height=1
+			    shedBuilder(): Shed 4 shelves=3
+			      gardenBuilder(): Garden 5 beds=4
+			        gnome: Statue 6 height=2
+			        shedBuilder(): Shed 7 shelves=3
+			  mascot: Statue 8 height=1
+			  shed: Shed 9 shelves=3
+			    gardenBuilder(): Garden 10 beds=4
+			      gnome: Statue 11 height=2
+			      shedBuilder(): Shed 12 shelves=3
+			        gardenBuilder(): Garden 13 beds=4
+			          gnome: Statue 14 height=2
 			"""#,
 		)
 	}

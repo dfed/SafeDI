@@ -458,17 +458,19 @@ struct PublicMockPlan: Sendable {
 		parameters.filter { $0.access >= tier }.map { $0.atTier(tier) }
 	}
 
-	/// The names of the `Sendable` builders among a tier's `parameters` that step in for a plain one, by the plain builder's
-	/// key: each builds the plain one's places where a test hands `mock()` no plain builder, so that it returns `nil`.
+	/// What the function only generated code calls is handed for a plain builder a test may leave out, by the plain builder's
+	/// key, where the `Sendable` builder of the same places among a tier's `parameters` steps in for it, and the local
+	/// functions those values call, indented by `indent`.
 	///
 	/// A loop can build a type of the mock's tree again beneath a `@Sendable` function, and then both builders can lead by
 	/// the same child of that type to places outside such a function. The child reads the plain builder where no `@Sendable`
 	/// function stands above it, as the app's code does. SafeDI 2.4.6 could read the `Sendable` one there, depending on the
-	/// order of the type's properties, so a test may have set only that one. A place such a type builds itself reads the
-	/// plain builder in 2.4.6 too, so it alone lets no builder step in.
+	/// order of the type's properties, so a test may have set only that one. So beneath such a child, and nowhere else, the
+	/// `Sendable` builder builds a place for which the plain one returns `nil`. A place such a type or the mocked type builds
+	/// itself reads the plain builder alone, in 2.4.6 too.
 	///
 	/// The work grows with the parameters and with the members of the enums the mock declares.
-	func sendableBuildersSteppingIn(among parameters: [PublicMockParameter]) -> [SeamSignature.ScopeEnum.Key: String] {
+	func sendableBuildersSteppingIn(among parameters: [PublicMockParameter], indent: String) -> (levels: [SeamSignature.ScopeEnum.Key: String], functions: [String]) {
 		var parametersByHoleType = [SeamSignature.HoleType: (plain: PublicMockParameter?, sendable: PublicMockParameter?)]()
 		for parameter in parameters where parameter.defaultKind == .nilBuilder {
 			guard let key = parameter.builder?.enumKey else { continue }
@@ -479,27 +481,110 @@ struct PublicMockPlan: Sendable {
 			}
 		}
 		let enumByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-		// The plain builders whose family shares such a child with the `Sendable` one, each by the key of its root enum.
-		var plainKeysSharingChild = Set<SeamSignature.ScopeEnum.Key>()
+		// The children a level of the plain family shares with the `Sendable` level of the same type, by the plain level's key.
+		var sharedChildren = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		for sendableEnum in scopeEnums where sendableEnum.key.isSendable {
 			let key = sendableEnum.key
 			let plainKey = SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: false, describedType: key.describedType)
-			guard let plainEnum = enumByKey[plainKey],
-			      !plainEnum.membersLeadingToPlainEnum.isDisjoint(with: sendableEnum.membersLeadingToPlainEnum)
+			guard let plainEnum = enumByKey[plainKey] else { continue }
+			let shared = plainEnum.membersLeadingToPlainEnum.intersection(sendableEnum.membersLeadingToPlainEnum)
+			if !shared.isEmpty {
+				sharedChildren[plainKey] = shared
+			}
+		}
+		guard !sharedChildren.isEmpty else { return ([:], []) }
+		let enumsByHoleType = Dictionary(grouping: scopeEnums, by: \.key.holeType)
+		let calledRootsTakingValue = ScopeGenerator.LevelsWithoutScope.calledRootsTakingValue(amongEnumsOf: scopeEnums, filledBy: scopeEnums)
+		var levels = [SeamSignature.ScopeEnum.Key: String]()
+		var functions = [String]()
+		// In the order of the parameters, which the functions are declared in.
+		for parameter in parameters {
+			guard let plainKey = parameter.builder?.enumKey,
+			      !plainKey.isSendable,
+			      let builders = parametersByHoleType[plainKey.holeType],
+			      builders.plain?.name == parameter.name,
+			      let sendable = builders.sendable
 			else { continue }
-			plainKeysSharingChild.insert(SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: false))
+			// The levels reached from the plain root without passing a shared child, in the order a walk first reaches them.
+			var reachedKeys = [SeamSignature.ScopeEnum.Key]()
+			var visitedKeys: Set = [plainKey]
+			var keysToVisit = [plainKey]
+			var holdersByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+			while let key = keysToVisit.popLast() {
+				reachedKeys.append(key)
+				let heldKeys = enumByKey[key]?.plainEnumsHeld(outside: sharedChildren[key, default: []]) ?? []
+				for heldKey in heldKeys {
+					holdersByKey[heldKey, default: []].append(key)
+				}
+				keysToVisit += heldKeys.reversed().filter { visitedKeys.insert($0).inserted }
+			}
+			// The levels among them with a shared child at or beneath them, whose members read different builders.
+			var splitKeys = Set(reachedKeys.filter { sharedChildren[$0] != nil })
+			var keysToFollow = Array(splitKeys)
+			while let key = keysToFollow.popLast() {
+				keysToFollow += holdersByKey[key, default: []].filter { splitKeys.insert($0).inserted }
+			}
+			guard splitKeys.contains(plainKey) else { continue }
+			var levelForms = LevelBuilderForms(enumsOfHoleType: enumsByHoleType[plainKey.holeType, default: []])
+			func functionName(of scopeEnum: SeamSignature.ScopeEnum) -> String {
+				ReservedName.levelWithoutScopeFunctionName(ofEnum: scopeEnum.type)
+			}
+			/// The arguments of `scopeEnum`'s level, each member reading `builder`, a level beneath it spelled by `building`.
+			func arguments(of scopeEnum: SeamSignature.ScopeEnum, builder: String, building: (SeamSignature.ScopeEnum.Key, String) -> String) -> [String] {
+				ScopeGenerator.LevelsWithoutScope.memberArgumentsWithoutScope(
+					of: scopeEnum,
+					levelForms: &levelForms,
+					calledRootsTakingValue: calledRootsTakingValue,
+					carrierValues: SeamCarrierValues(),
+					builder: builder,
+					building: building,
+					buildingCalledRoot: { _, takesValue, fillLevel in ".init(\(ReservedName.noScopeArgumentLabel): { \(takesValue ? "_ in " : "")\(fillLevel) })" },
+				)
+			}
+			for key in reachedKeys where splitKeys.contains(key) {
+				guard let scopeEnum = enumByKey[key] else { continue }
+				let shared = sharedChildren[key, default: []]
+				let plainArguments = arguments(of: scopeEnum, builder: parameter.name) { heldKey, builder in
+					if splitKeys.contains(heldKey), let heldEnum = enumByKey[heldKey] {
+						"\(functionName(of: heldEnum))()"
+					} else {
+						".init(\(ReservedName.noScopeArgumentLabel): \(builder))"
+					}
+				}
+				let steppingInArguments = arguments(of: scopeEnum, builder: "{ \(parameter.name)() ?? \(sendable.name)() }") { _, builder in
+					".init(\(ReservedName.noScopeArgumentLabel): \(builder))"
+				}
+				let level = ".init(\(zip(scopeEnum.cases, zip(plainArguments, steppingInArguments)).map { shared.contains($0.name) ? $1.1 : $1.0 }.joined(separator: ", ")))"
+				if key == plainKey {
+					levels[key] = level
+				}
+				if holdersByKey[key] != nil {
+					let levelType = ReservedName.levelType(ofEnum: scopeEnum.type, built: plainKey.holeType.builtType)
+					functions.append("""
+					\(indent)nonisolated func \(functionName(of: scopeEnum))() -> \(levelType.asSource) {
+					\(indent)\(ScopeGenerator.standardIndent)\(level)
+					\(indent)}
+					""")
+				}
+			}
 		}
-		return parametersByHoleType.values.reduce(into: [:]) { names, builders in
-			guard let plainKey = builders.plain?.builder?.enumKey,
-			      let sendable = builders.sendable,
-			      plainKeysSharingChild.contains(plainKey)
-			else { return }
-			names[plainKey] = sendable.name
-		}
+		return (levels, functions)
 	}
 }
 
 extension SeamSignature.ScopeEnum {
+	/// The enums of the plain family that the cases not named in `names` hold, in case order.
+	fileprivate func plainEnumsHeld(outside names: Set<String>) -> [Key] {
+		cases.filter { !names.contains($0.name) }.compactMap { enumCase in
+			switch enumCase.kind {
+			case .place:
+				nil
+			case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _):
+				key.isSendable ? nil : key
+			}
+		}
+	}
+
 	/// The names of the members that lead to an enum of the plain family.
 	fileprivate var membersLeadingToPlainEnum: Set<String> {
 		cases.reduce(into: []) { members, enumCase in
@@ -1028,16 +1113,12 @@ extension ScopeGenerator {
 					"\(member): \(parameter.access >= tier ? "\(parameter.name) != nil" : "false")"
 				}
 			}
-			let sendableBuildersSteppingIn = plan.sendableBuildersSteppingIn(among: parameters)
+			let steppingIn = plan.sendableBuildersSteppingIn(among: parameters, indent: bodyIndent)
 			let arguments = parameters.map { parameter in
 				let value = if parameter.name == ReservedName.mockOverridesParameterName, !leftOutOverrides.isEmpty {
 					"\(parameter.name).\(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutOverrides.joined(separator: ", ")))"
 				} else if parameter.builder?.takesBuilderStruct == true {
-					if let sendable = parameter.builder.flatMap({ sendableBuildersSteppingIn[$0.enumKey] }) {
-						".init(\(ReservedName.noScopeArgumentLabel): { \(parameter.name)() ?? \(sendable)() })"
-					} else {
-						".init(\(ReservedName.noScopeArgumentLabel): \(parameter.name))"
-					}
+					parameter.builder.flatMap { steppingIn.levels[$0.enumKey] } ?? ".init(\(ReservedName.noScopeArgumentLabel): \(parameter.name))"
 				} else if let joinedBuilder = parameter.joinedBuilder, let required = parameters.first(where: { $0.builder?.enumKey == joinedBuilder }) {
 					required.name
 				} else {
@@ -1045,7 +1126,8 @@ extension ScopeGenerator {
 				}
 				return "\(parameter.name.spelledAsArgumentLabel): \(value)"
 			}
-			lines.append("\(bodyIndent)\(typeName).\(ReservedName.publicMockFunctionName)(\(arguments.joined(separator: ", ")))")
+			lines.append(contentsOf: steppingIn.functions)
+			lines.append("\(bodyIndent)\(steppingIn.functions.isEmpty ? "" : "return ")\(typeName).\(ReservedName.publicMockFunctionName)(\(arguments.joined(separator: ", ")))")
 			lines.append("\(indent)}")
 			lines.append("")
 			lines.append("\(indent)/// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.")
