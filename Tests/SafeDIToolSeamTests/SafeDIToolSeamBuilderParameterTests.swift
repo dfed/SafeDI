@@ -4064,15 +4064,17 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            _ = A.__safeDI_A_1453CD5C5CD07798.self
 		            return A(__safeDI_userServiceBuilder: up)
 		        }
+		        let __safeDI_userServiceBuilder_aBuilder = __safeDI_userServiceBuilder.aBuilder
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(up: __safeDI_userServiceBuilder.aBuilder)
+		            __safeDI_aBuilder(up: __safeDI_userServiceBuilder_aBuilder)
 		        }
 		        @inline(never) func __safeDI_bBuilder(up: B.__safeDI_UserServiceCarrier<any UserService>) -> B {
 		            _ = B.__safeDI_B_64BCD8B737AA0C47.self
 		            return B(__safeDI_userServiceBuilder: up)
 		        }
+		        let __safeDI_userServiceBuilder_bBuilder = __safeDI_userServiceBuilder.bBuilder
 		        let bBuilder = Instantiator<B> {
-		            __safeDI_bBuilder(up: __safeDI_userServiceBuilder.bBuilder)
+		            __safeDI_bBuilder(up: __safeDI_userServiceBuilder_bBuilder)
 		        }
 		        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 		    }
