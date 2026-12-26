@@ -18,20 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// A seam's whole place graph assembled from its facts drafts. Every run builds it for a seam whose tree holds a place or
-// passes a builder up, for `holes(of:)` to read its fields by case. The per-case additions the facts do not give yet (the called copies, the declarations replaced on paths
-// to calls, the re-entering declarations) are then carried over from the walk's case each assembled case matches.
+// A seam's place graph assembled from its facts drafts, which every run builds for a seam or a public mock whose tree holds a
+// place or passes a builder up, for `ownHolesFromFacts(of:assembledPlaces:…)` to read each place's fields from.
 
-/// A seam's place graph assembled from its facts drafts, without the per-case additions the walk's cases carry.
+/// A seam's place graph assembled from its facts drafts.
 struct SeamAssembledPlaces {
-	/// The levels, the declaration lists and the cases.
+	/// The levels and the declaration lists.
 	let places: SeamSignature.Places
-	/// The variant each case's owner level is drafted at, by case index.
-	let ownerVariantOfCase: [VariantID]
 	/// The drafts the graph is assembled from, which place a site of the seam's tree (`ownerLevel(ofRoute:)`).
 	let drafts: SeamPlacesDrafts
-	/// Each own case's index by its sites' owner declaration, hole edge and family.
-	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
@@ -95,91 +90,13 @@ extension SeamPlacesDrafts {
 	/// - Parameter solvedCycleParameters: The cycle parameters of the drafts' world, where the caller solved them already.
 	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil) -> SeamAssembledPlaces {
 		let assembly = assembledLevels(parameters: parameters, access: access, cycleParameters: solvedCycleParameters ?? SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true))
-		let caseAssembly = assembly.cases(of: self, access: access)
-		var fold = SeamPlacesCaseAssembly.PlacesInTreeFold(drafts: self, cases: caseAssembly)
-		// Each child's places in its tree, the union over the levels that share its list.
-		struct ListedDeclaration: Hashable {
-			let list: Int
-			let declaration: Int
-		}
-		var placesByListed = TableByKey<ListedDeclaration, UnionOfDistinct<Int>>()
-		// Each declaration's edges by the property they build, indexed once per declaration: a search of the edges for each
-		// listed declaration of each level is levels times lists times edges, cubic in a seam's holes.
-		var edgesByDeclaration = [DeclarationID: SeamPlacesEdgesByProperty]()
-		for (level, draft) in zip(assembly.levels, assembly.draftedLevels) where level.key.builtType != nil {
-			let declaration = world.declaration(of: draft.variant)
-			let edges: SeamPlacesEdgesByProperty
-			if let indexed = edgesByDeclaration[declaration] {
-				edges = indexed
-			} else {
-				edges = SeamPlacesEdgesByProperty(targets: world.edges(from: declaration), in: world)
-				edgesByDeclaration[declaration] = edges
-			}
-			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families[Int(draft.variant)].contains($0.0) }.map(\.1)
-			// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
-			let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == tree.rootVariant
-			for (index, listed) in assembly.declarationLists[level.declarationList].enumerated() where listed.buildability != nil {
-				guard let edge = edges.firstEdge(building: listed.field.property, orItsUnwrappedForm: bindsAtPublicMockRoot) else { continue }
-				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge))
-				let found = (familyFlags.isEmpty ? [false] : familyFlags).flatMap { fold.cases(beneath: edgeLevel, isSendable: $0) }
-				placesByListed[ListedDeclaration(list: level.declarationList, declaration: index), default: UnionOfDistinct()].add(found)
-			}
-		}
-		// A fill's entry level lists no declaration with a tree of its own, so its list is kept as it is, not copied.
-		let lists = assembly.declarationLists.enumerated().map { listIndex, list -> [SeamSignature.Places.Declaration] in
-			guard list.contains(where: { $0.buildability != nil }) else { return list }
-			return list.enumerated().map { index, declaration in
-				guard let buildability = declaration.buildability else { return declaration }
-				return declaration.withBuildability(SeamSignature.Places.Buildability(
-					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,
-					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)]?.elements ?? [],
-				))
-			}
-		}
 		return SeamAssembledPlaces(
-			places: SeamSignature.Places(levels: assembly.levels, cases: caseAssembly.cases, declarationLists: lists),
-			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
+			places: SeamSignature.Places(levels: assembly.levels, declarationLists: assembly.declarationLists),
 			drafts: self,
-			ownCaseByKey: caseAssembly.ownCaseByKey,
-			fillKeyByEdge: Dictionary(tree.fills.ids.map { world.fills[Int($0)] }.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
+			fillKeyByEdge: Dictionary(tree.fills.map { world.fills[Int($0)] }.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
 			variantCycleParameters: assembly.variantCycleParameters,
 		)
 	}
-}
-
-/// A declaration's edges that build a property, the first of each by the property and by its unwrapped form, as offsets into
-/// the declaration's edges. A fill builds no property of its own and is left out.
-struct SeamPlacesEdgesByProperty {
-	private var edgeByProperty = [Property: Int]()
-	private var edgeByUnwrappedProperty = [Property: Int]()
-
-	init(targets: ArraySlice<Int32>, in world: TypeFactsGraph) {
-		for (offset, target) in targets.enumerated() {
-			let node = world.graph.nodes[Int(target)]
-			guard !node.key.isFill, let property = node.property else { continue }
-			if edgeByProperty[property] == nil {
-				edgeByProperty[property] = offset
-			}
-			if edgeByUnwrappedProperty[property.asUnwrappedProperty] == nil {
-				edgeByUnwrappedProperty[property.asUnwrappedProperty] = offset
-			}
-		}
-	}
-
-	/// The first edge that builds `property`, or, with `orItsUnwrappedForm`, the first whose property unwrapped is `property`.
-	func firstEdge(building property: Property, orItsUnwrappedForm: Bool) -> Int? {
-		guard orItsUnwrappedForm, let unwrapped = edgeByUnwrappedProperty[property] else {
-			return edgeByProperty[property]
-		}
-		return min(edgeByProperty[property] ?? unwrapped, unwrapped)
-	}
-}
-
-/// A step of a route down a seam's tree, from a scope to one it builds: the property of an edge its body builds, or the key
-/// of a fill its call passes (`ScopeGenerator.fillKey(of:)`).
-enum SeamPlacesRouteStep: Hashable {
-	case property(Property)
-	case fill(key: String)
 }
