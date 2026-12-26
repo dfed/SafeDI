@@ -185,17 +185,9 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
-	/// The hole of the fill `position` fills before the last of `holeArguments`, read without copying the others. `nil` where
-	/// there are not as many fills.
+	/// The hole of the fill `position` fills before the last of `holeArguments`. `nil` where there are not as many fills.
 	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
-		record.holeArguments.indices.reversed().lazy.filter { index in
-			switch record.holeArguments[index] {
-			case .fill:
-				true
-			case .passUp:
-				false
-			}
-		}.dropFirst(position).first.map(hole(ofArgumentAt:))
+		record.filledPlaces.dropLast(position).last
 	}
 
 	let table: ScopeTable

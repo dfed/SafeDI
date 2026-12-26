@@ -111,6 +111,9 @@ final class ScopeRecord: Sendable {
 	let receivesOfOwnLabel: Set<Property>
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
+	/// The place of each fill of `holeArguments`, in their order. Listed once, when the record is made, so that a walk reads
+	/// the place of one fill without going through the call's others.
+	let filledPlaces: [SeamSignature.Hole]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
 	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
 	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
@@ -211,6 +214,7 @@ final class ScopeRecord: Sendable {
 		self.instantiatedTypeIDs = instantiatedTypeIDs
 		receivesOfOwnLabel = Self.receivesOfOwnLabel(among: propertiesToGenerate)
 		holeArguments = []
+		filledPlaces = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
 		publicMockCallFillStructBindingIDs = []
@@ -285,6 +289,7 @@ final class ScopeRecord: Sendable {
 		for case let .fill(hole, _, _) in holeArguments {
 			filledPlaces.append(hole)
 		}
+		self.filledPlaces = filledPlaces
 		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
 		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
