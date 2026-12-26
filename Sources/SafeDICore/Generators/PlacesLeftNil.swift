@@ -26,124 +26,45 @@
 /// leads through a place it gave `nil`, so the nearest such place on each way stays `nil`. Where another way leads there, the
 /// fill is still judged, and reported.
 ///
-/// Where SafeDI 2.4.6 gave a required place `nil`, its code didn’t compile. An error there stays one: no place on a way to it
-/// is left `nil`, which would hide it. Nor is a place inside the fill of such a required one, on one way to it at least: no app
-/// that SafeDI 2.4.6 built has it, so nothing speaks for a `nil` that only a comment in generated code tells of.
+/// No place is left `nil` in a module with a required place beneath a fulfiller’s own level, one that a library type passes up
+/// from the level of another that fills a place and is filled itself, nor in a module that calls a library type of a module like
+/// that. It doesn’t matter where the required place stands: beside, beneath or around the one that is an error, or filled by a
+/// library between (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can
+/// rely on a `nil` there, since the required place could never be given one.
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
 enum PlacesLeftNil {
-	/// What SafeDI 2.4.6 wrote at a place, where that decides what an error beneath it does.
-	enum Place {
-		/// `nil`, for a place built only if available that it never asked for.
-		case leftNil
-		/// `nil` for a required place, this one or one whose fill leads to it, on one way to it at least: code that doesn’t
-		/// compile.
-		case leftNilThoughRequired
-
-		/// `nil` for a place that SafeDI 2.4.6 asked for, and for a required one that it never saw, because the fill around it
-		/// belongs to a place that it gave `nil`.
-		init?(_ hole: SeamSignature.Hole, sites: SeamSignature.SitesBefore) {
-			if sites.insideRequiredPassedNil.contains(hole.site) {
-				self = .leftNilThoughRequired
-			} else if hole.builtType.isOptional {
-				guard !sites.askedFor.contains(hole.site) else { return nil }
-				self = .leftNil
-			} else {
-				guard sites.passedNil.contains(hole.site) else { return nil }
-				self = .leftNilThoughRequired
-			}
-		}
-	}
-
 	/// The steps that fill the places left `nil`, each once with the refused step it stays `nil` for: the first of `refused`
 	/// that a walk up from it meets the place from.
 	/// - Parameters:
 	///   - refused: The steps to the fills that are errors, in the order they are reported.
 	///   - stepsInto: The steps that build a node, in a fixed order.
 	///   - source: The node a step leads from.
-	///   - place: The place a step fills, where SafeDI 2.4.6 left it `nil`; `nil` for any other step.
+	///   - canStayNil: Whether a step fills a place that can stay `nil` (`SeamSignature.SitesBefore.canStayNil(_:)`).
 	static func steps(
 		for refused: [Int],
 		stepsInto: (_ node: Int) -> [Int],
 		source: (_ step: Int) -> Int,
-		place: (_ step: Int) -> Place?,
+		canStayNil: (_ step: Int) -> Bool,
 	) -> [(step: Int, refused: Int)] {
-		/// Visits each step on a way up to one of `pending` once, and goes on above those that `goesOn` says it for.
-		func walkUp(from pending: [Int], visitedSteps: inout Set<Int>, visitedNodes: inout Set<Int>, goesOn: (_ step: Int) -> Bool) {
-			var pending = pending
+		var stepsLeftNil = [(step: Int, refused: Int)]()
+		var visitedSteps = Set<Int>()
+		var visitedNodes = Set<Int>()
+		for refusedStep in refused {
+			// Each step on a way up is visited once, and none above a place that stays `nil`.
+			var pending = [refusedStep]
 			while let step = pending.popLast() {
 				guard visitedSteps.insert(step).inserted else { continue }
-				if goesOn(step), visitedNodes.insert(source(step)).inserted {
+				if canStayNil(step) {
+					stepsLeftNil.append((step, refusedStep))
+				} else if visitedNodes.insert(source(step)).inserted {
 					pending += stepsInto(source(step))
 				}
 			}
 		}
-		var stepsLeftNil = [(step: Int, refused: Int)]()
-		var stepsOfErrorsThatStay = [Int]()
-		var visitedSteps = Set<Int>()
-		var visitedNodes = Set<Int>()
-		for refusedStep in refused {
-			walkUp(from: [refusedStep], visitedSteps: &visitedSteps, visitedNodes: &visitedNodes) { step in
-				switch place(step) {
-				case .leftNil:
-					stepsLeftNil.append((step, refusedStep))
-					return false
-				case .leftNilThoughRequired:
-					stepsOfErrorsThatStay.append(step)
-					return false
-				case nil:
-					return true
-				}
-			}
-		}
-		stepsOfErrorsThatStay += stepsInsideRequiredPlacesLeftNil(among: stepsLeftNil.map(\.step), stepsInto: stepsInto, source: source, place: place)
-		var stepsToErrorsThatStay = Set<Int>()
-		var nodesAboveErrorsThatStay = Set<Int>()
-		walkUp(from: stepsOfErrorsThatStay, visitedSteps: &stepsToErrorsThatStay, visitedNodes: &nodesAboveErrorsThatStay) { _ in true }
-		GenerationWork.record(visitedSteps.count + stepsToErrorsThatStay.count, by: .findingPlacesLeftNil)
-		return stepsLeftNil.filter { !stepsToErrorsThatStay.contains($0.step) }
-	}
-
-	/// Those of `steps` that some way leads to through the fill of a required place that SafeDI 2.4.6 gave `nil`. Work: each
-	/// step above `steps` once on the way up, and once on the way back down where one of them is such a fill.
-	private static func stepsInsideRequiredPlacesLeftNil(
-		among steps: [Int],
-		stepsInto: (_ node: Int) -> [Int],
-		source: (_ step: Int) -> Int,
-		place: (_ step: Int) -> Place?,
-	) -> [Int] {
-		var stepsByNode = [Int: [Int]]()
-		// The node each step above leads to: a step builds one node.
-		var nodeByStep = [Int: Int]()
-		var nodesInsideRequiredPlaces = Set<Int>()
-		var pendingNodesInside = [Int]()
-		var visitedSteps = Set<Int>()
-		var pending = steps
-		while let step = pending.popLast() {
-			guard visitedSteps.insert(step).inserted else { continue }
-			let node = source(step)
-			if stepsByNode[node] == nil {
-				for stepAbove in stepsInto(node) {
-					nodeByStep[stepAbove] = node
-					pending.append(stepAbove)
-					if place(stepAbove) == .leftNilThoughRequired, nodesInsideRequiredPlaces.insert(node).inserted {
-						pendingNodesInside.append(node)
-					}
-				}
-			}
-			stepsByNode[node, default: []].append(step)
-		}
 		GenerationWork.record(visitedSteps.count, by: .findingPlacesLeftNil)
-		while let node = pendingNodesInside.popLast() {
-			for step in stepsByNode[node, default: []] {
-				GenerationWork.record(1, by: .findingPlacesLeftNil)
-				if let nodeBeneath = nodeByStep[step], nodesInsideRequiredPlaces.insert(nodeBeneath).inserted {
-					pendingNodesInside.append(nodeBeneath)
-				}
-			}
-		}
-		return steps.filter { nodesInsideRequiredPlaces.contains(source($0)) }
+		return stepsLeftNil
 	}
 }
 
@@ -183,18 +104,18 @@ struct WaysThroughScopes {
 		return steps.count - 1
 	}
 
-	/// The steps that fill the places left `nil` because of `refused`, as `PlacesLeftNil.steps(for:stepsInto:source:place:)`
+	/// The steps that fill the places left `nil` because of `refused`, as `PlacesLeftNil.steps(for:stepsInto:source:canStayNil:)`
 	/// finds them. `seamRoots` holds the signature of each type called.
 	func stepsLeftNil(for refused: [Int], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [(step: Int, refused: Int)] {
 		// What SafeDI 2.4.6 wrote at the places of each type called, found once.
 		var sitesBeforeByCalledType = [TypeDescription: SeamSignature.SitesBefore]()
-		return PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, place: { step in
+		return PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, canStayNil: { step in
 			guard let (calledType, hole) = steps[step].place,
 			      let signature = (seamRoots[calledType] ?? nil)?.signature
-			else { return nil }
+			else { return false }
 			let sites = sitesBeforeByCalledType[calledType] ?? signature.sitesBefore()
 			sitesBeforeByCalledType[calledType] = sites
-			return PlacesLeftNil.Place(hole, sites: sites)
+			return sites.canStayNil(hole)
 		})
 	}
 }

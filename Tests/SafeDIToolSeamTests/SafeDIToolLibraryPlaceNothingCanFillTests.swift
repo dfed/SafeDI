@@ -305,8 +305,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
-	/// The same, where the app fills the inner place itself: the signature of the library type it calls tells it that the place
-	/// is inside such a fill.
+	/// The same, where the app fills the inner place itself: the signature of the library type it calls tells it that SafeDI 2.4.6
+	/// never compiled that type’s module.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillFinding_whenAppFillsPlaceInsideFillOfRequiredPlaceNeverAskedForBefore(reversed: Bool) async {
@@ -462,7 +462,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [76, 148, 292])
+		#expect(steps == [82, 154, 298])
 	}
 
 	/// Each place is compared with the labels that its fill can't be handed, and what the one type that fills them all reads is
@@ -475,7 +475,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
 			try await steps.append(findingPlacesLeftNil(in: modules))
 		}
-		#expect(steps == [57, 105, 201])
+		#expect(steps == [47, 87, 167])
 	}
 
 	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place.
@@ -487,7 +487,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [48, 84, 156])
+		#expect(steps == [40, 68, 124])
 	}
 
 	/// The walk up from the innermost place climbs every fill around it.
@@ -499,7 +499,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(.fillLeadsToPlaceAskedForBefore, askedForBefore: [false] + Array(repeating: true, count: places - 1))
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [148, 292, 580])
+		#expect(steps == [143, 287, 575])
 	}
 
 	/// Every `Pane` of the library leads to the one required place that nothing fills, so every window stays `nil`.
@@ -510,10 +510,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		for windows in [8, 16, 32] {
 			try await found.append(findingPlacesLeftNil(in: Self.appWhosePanesLeadToRequiredPlace(windows: windows).modules(reversed: false)))
 		}
-		#expect(found == [205, 397, 781])
+		#expect(found == [181, 349, 685])
 	}
 
-	/// The walk up from the innermost place climbs every fill between it and the required place around them all, and back down.
+	/// The library types are settled once with the innermost place left `nil`, then once more with none, as the required place
+	/// around them all asks for.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPlacesLeftNilInProportionToFills_whenRequiredPlaceNeverAskedForBeforeIsAroundThemAll() async throws {
@@ -524,7 +525,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
 			}
 		}
-		#expect(steps == [768, 1_632, 3_360])
+		#expect(steps == [126, 270, 558])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -617,9 +618,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesReasonStandingInFill_whenLibraryTypeOfPlaceLeftNilReceivesLabelInAnotherForm(reversed: Bool) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, roomReceivesTag: true).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
-			"// `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.",
-		])
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == Self.appWhoseRoomReceivesTag(
+			comment: "// `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.",
+			reversed: reversed,
+		))
 	}
 
 	/// Without the hidden `Lamp` the two forms of `tag` are the reason, and the comment names each type that receives one.
@@ -627,9 +629,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesBothFormsOfLabel_whenPlaceIsLeftNilOnlyBecauseLibraryTypeReceivesAnotherForm(reversed: Bool) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, roomReceivesTag: true, paneReceivesLamp: false).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
-			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `tag` as `tag: LazilyInstantiated<Tag>?` on `Room` and `tag: Tag?` on `Pane`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `tag` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let tag: LazilyInstantiated<Tag>`.",
-		])
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == Self.appWhoseRoomReceivesTag(
+			comment: "// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `tag` as `tag: LazilyInstantiated<Tag>?` on `Room` and `tag: Tag?` on `Pane`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `tag` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let tag: LazilyInstantiated<Tag>`.",
+			reversed: reversed,
+		))
 	}
 
 	/// `Street` calls `Room` itself too, where SafeDI 2.4.6 asked for the place, beside a `Lamp` and a `Bulb` of its own. The
@@ -1150,6 +1153,58 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	private static func windowIsBuilt(lampMadeBy maker: MakerOfLamp, street: String = "Root().street") -> String {
 		let house = "(\(street).block.houseBuilder.instantiate(\(maker == .forwarded ? "Lamp()" : "")) as! House)"
 		return "(\(house).den\(maker == .forwarded ? "Builder.instantiate()" : "") as! Room).window != nil"
+	}
+
+	/// The app’s generated file where its `Root` builds a `Tag` and its `Street`, and the `Window` stays `nil` for the reason that
+	/// `comment` gives.
+	private static func appWhoseRoomReceivesTag(comment: String, reversed: Bool) -> String {
+		"""
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Houses)
+		import Houses
+		#endif
+		#if canImport(Plans)
+		import Plans
+		#endif
+		#if canImport(Rooms)
+		import Rooms
+		#endif
+		#if canImport(Streets)
+		import Streets
+		#endif
+
+		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
+		    .init(houseBuilder: { { _ in __safeDI_placeBuilder() } })
+		}
+
+		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> House.__safeDI_DenCarrier<__safeDI_Built> {
+		    .init(den: { values_lamp in __safeDI_placeBuilder() })
+		}
+
+		extension Root {
+		    public convenience init() {
+		\(reversed ? "" : "        let tag = Tag()\n")        func __safeDI_windowOptionalBuilder() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?> {
+		            .init(block_house_HomeBuilder: { values in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
+		        }
+		        func __safeDI_block_house_HomeBuilder() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<(any Window)?> {
+		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
+		        }
+		        func __safeDI_houseBuilder_denBuilder() -> Room.__safeDI_WindowOptionalCarrier<(any Window)?> {
+		            \(comment)
+		            .init(window: { values_tag in nil })
+		        }
+		        func __safeDI_street() -> Street {
+		            _ = Street.__safeDI_Street_2CDB8A2359CC66CE.self // If this line does not compile, compile the code SafeDI generates for module Streets into Streets: under Bazel, add Streets’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Street(__safeDI_tag: nil, __safeDI_windowOptionalBuilder: __safeDI_windowOptionalBuilder())
+		        }
+		        let street: Street = __safeDI_street()
+		\(reversed ? "        let tag = Tag()\n" : "")        self.init(tag: tag, street: street)
+		    }
+		}
+		"""
 	}
 
 	/// The comments of `output`’s app that say why a place is `nil`.

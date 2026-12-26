@@ -1593,20 +1593,23 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] }).map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: onlyFirstOfEachCase ? FillTreeReads.SourceSpan(of: $0.reads) : nil) }
+			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] })
+			guard onlyFirstOfEachCase else {
+				for (entry, tree, reads) in judgedLabels {
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+				}
+				continue
+			}
 			var firstSpanWithFinding: FillTreeReads.SourceSpan?
 			// The first finding that stands at a library type's declaration, wherever in the fill its label is received, with what
 			// this case's fill receives. It is the reason only where none stands in the fill.
 			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
 			var receivesOfCase = SeamTreeReceives()
-			for (entry, tree, reads, span) in onlyFirstOfEachCase ? judgedLabels.sorted(by: { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }) : judgedLabels {
+			let labelsInSourceOrder = judgedLabels.map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: FillTreeReads.SourceSpan(of: $0.reads)) }.sorted { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }
+			for (entry, tree, reads, span) in labelsInSourceOrder {
 				// A finding in the fill stands where a type receives its label, so none of the labels left stands before the one found.
-				if let firstSpanWithFinding, let span, firstSpanWithFinding.ends(before: span) {
+				if let firstSpanWithFinding, firstSpanWithFinding.ends(before: span) {
 					break
-				}
-				guard onlyFirstOfEachCase else {
-					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
-					continue
 				}
 				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
 				let findingsInFill = findingsOfLabel.filter(\.standsInFill)
@@ -3464,17 +3467,22 @@ extension DependencyTreeGenerator {
 		struct SourceSpan {
 			init(of reads: [Read]) {
 				var locations = [Dependency.DeclarationLocation?]()
+				var label = ""
 				for case let .receive(receive) in reads {
+					label = receive.property.label
 					locations.append(receive.declarationLocation)
 					// A finding of a receive that a call passes on can stand at the call.
 					locations += receive.passingCall.map { [$0.declarationLocation] } ?? []
 				}
 				first = locations.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
 				last = locations.max(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+				self.label = label
 			}
 
-			static func startsBefore(_ lhs: SourceSpan?, _ rhs: SourceSpan?) -> Bool {
-				Dependency.DeclarationLocation.precedesInSourceOrder(lhs?.first, rhs?.first)
+			/// Orders two labels that one position declares, such as a call’s that passes on both, by name.
+			static func startsBefore(_ lhs: SourceSpan, _ rhs: SourceSpan) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(lhs.first, rhs.first)
+					|| (!Dependency.DeclarationLocation.precedesInSourceOrder(rhs.first, lhs.first) && lhs.label < rhs.label)
 			}
 
 			func ends(before other: SourceSpan) -> Bool {
@@ -3483,6 +3491,7 @@ extension DependencyTreeGenerator {
 
 			private let first: Dependency.DeclarationLocation?
 			private let last: Dependency.DeclarationLocation?
+			private let label: String
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.
