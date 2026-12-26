@@ -3464,12 +3464,14 @@ struct TypeFactsGraph: Sendable {
 	/// entered where its tree reaches a hole, unless a call above every route to it takes the same fill beneath one of its
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
-	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first; in a mock's world, only where the way there goes through a fill. A fact of the
-	/// parent's type in one tree, so every declaration of it there starts its children in one order. The graph's trees share no
-	/// node, and what one says of a type says nothing of another's; where the graph holds the trees of several roots as one, a
-	/// declaration of the type that leads to no hole is another root's, and takes nothing of it.
-	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], forMockGeneration: Bool) -> [Int: SiblingOrder.Start] {
+	/// left. Of the children that hold one, those that reach it only through the parent, built again further around a cycle,
+	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). So do, in a mock too, those
+	/// that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant the
+	/// property stands for: a hole may read what they build. A fact of the parent's type in one tree, so every declaration of
+	/// it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
+	/// another's; where the graph holds the trees of several roots as one, a declaration of the type that leads to no hole is
+	/// another root's, and takes nothing of it.
+	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
 		let isReentered = graph.isReentered
@@ -3509,8 +3511,9 @@ struct TypeFactsGraph: Sendable {
 			TypeInTree(tree: nodes[node].key.tree, type: builtTypes[node])
 		}
 		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
-		// closes at the other.
-		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: typeInTree(builtBy:))
+		// closes at the other. In a mock that calls another module's public mock, a type the call takes in a fill is one node with
+		// the same type built for that property outside the call, so that a cycle entered outside the call closes inside its fill.
+		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, joinsEveryBuild: forMockGeneration && edgeIsFill.contains(true), builtType: typeInTree(builtBy:))
 		var successorsByValue = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
@@ -3521,38 +3524,41 @@ struct TypeFactsGraph: Sendable {
 		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var leftPredecessorsOutsideFills = leftPredecessors
+		// The edges that close a cycle on every build only with the lazily instantiated property told apart from its constant.
+		var predecessorsClosingApart = leftPredecessors
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
+		var isClosingApart = isLeft
 		for source in nodes.indices where dominators[source] >= 0 {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
 				let target = Int(graph.edgeTargets[edge])
-				guard !dominatorTree.dominates(target, source), !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTree.dominates(target, source) else {
+					isClosingApart[edge] = true
+					predecessorsClosingApart[target].append(source)
+					continue
+				}
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
-				if forMockGeneration, !edgeIsFill[edge] {
+				if !edgeIsFill[edge] {
 					leftPredecessorsOutsideFills[target].append(source)
 				}
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
+		let reachesHoleClosingApart = isClosingApart.contains(true) ? reachingHoles(along: zip(leftPredecessors, predecessorsClosingApart).map { $0 + $1 }) : reachesHoleAlongLeftEdges
 		// By the parent's type and the child's property, the latest start that some declaration's edge asks for.
 		struct TypeProperty: Hashable {
 			let type: TypeInTree
 			let property: Int32
 		}
-		// Only a cycle leads from a type back to that type, so without one no property is built before the places beside it.
-		let hasCycle = nodes.indices.contains { source in
-			dominators[source] >= 0 && graph.edgeIndices(from: source).contains { edge in
-				isInGraph(edge) ? !isLeft[edge] : isReentered(edge)
-			}
+		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(roots: graph.rootNodes, sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
+			nodes[node].key.leaf == .hole ? nil : .init(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
 		}
-		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: forMockGeneration ? leftPredecessorsOutsideFills : nil) { node in
-			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
-		} : nil
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
+			for edge in graph.edgeIndices(from: source) where (isLeft[edge] || isClosingApart[edge]) && reachesHoleClosingApart[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = buildsOnEveryWay?.everyWay(from: target, passes: source) == true ? .afterSiblings : .last
+				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleAlongLeftEdges[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}
@@ -3568,15 +3574,16 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// For each node, the first that builds the same type for the same property, where a lazily instantiated property is the
-	/// constant it stands for (`Property.asValidatedForDependencyCycles`): a scope closes a cycle on either.
-	static func declarationsByValue<BuiltType: Hashable>(nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], builtType: (Int) -> BuiltType) -> [Int] {
+	/// constant it stands for (`Property.asValidatedForDependencyCycles`): a scope closes a cycle on either. Every other
+	/// property stays a node for each of its declarations unless `joinsEveryBuild`.
+	static func declarationsByValue<BuiltType: Hashable>(nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], joinsEveryBuild: Bool = false, builtType: (Int) -> BuiltType) -> [Int] {
 		var declarationsByValue = Array(nodeProperties.indices)
 		let instances = Set(childProperties.lazy.map(\.instance).filter { $0 >= 0 })
-		guard !instances.isEmpty else { return declarationsByValue }
+		guard joinsEveryBuild || !instances.isEmpty else { return declarationsByValue }
 		var firstByTypeByProperty = [Int32: [BuiltType: Int]]()
 		for node in nodeProperties.indices {
 			let property = childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node]
-			guard instances.contains(property) else { continue }
+			guard joinsEveryBuild || instances.contains(property) else { continue }
 			let type = builtType(node)
 			let first = firstByTypeByProperty[property]?[type] ?? node
 			firstByTypeByProperty[property, default: [:]][type] = first

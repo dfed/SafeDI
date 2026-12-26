@@ -409,7 +409,8 @@ public struct GenerationWork: Sendable {
 		case promotingMockRoot
 		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
 		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
-		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
+		/// sibling, and, for a library's type that a place or a way to one stands in, each child and each sibling it waits on at
+		/// each of the type's declarations. Testing every sibling for each child made the order quadratic in a scope's children.
 		case orderingSiblings
 		/// Collecting what a scope's child receives from above it in the walk of received properties
 		/// (`UnfinishedReceivedPropertiesWalk.record(_:)`): each property the child receives, looked up in the scope's
