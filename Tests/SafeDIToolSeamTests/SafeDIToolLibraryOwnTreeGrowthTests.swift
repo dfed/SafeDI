@@ -249,6 +249,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: roomCounts).contains(.walkingTreeForBuilders))
 	}
 
+	/// `Room` holds a builder of each library type, and `Brick`, which fills the place of every one, reads them all. So each
+	/// call makes every label again, and what `Brick`’s level carries is worked out by reading each label of each call once,
+	/// never by comparing it with the labels read before it: twice the square of `count`, and a share that grows evenly.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachLabelOfEachCallOnce_whenOneTypeFillsThePlacesOfCallsThatMakeManyLabelsAgain() async throws {
+		var walked = [Int]()
+		for count in [4, 8, 16] {
+			try await walked.append(countedWork(of: Self.roomOfBuilders(count: count))[.walkingTreeForBuilders, default: 0])
+		}
+		#expect(walked == [222, 486, 1_206])
+	}
+
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place
 	/// of the first and builds that one again. Each type of the loop adds the same work: a level never holds itself, so none
 	/// asks for one level more in each round. Only the work of `App`’s module counts: in the loop’s own module each library
@@ -460,6 +473,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				brick.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall.self])"),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let room\($0): Room\($0)" }),
 			] + rooms).map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
+		]
+	}
+
+	/// `count` library types with a place each, and a `Room` with a builder of each of them. One type fills all the places,
+	/// reads all the builders and leaves a place of its own to the app.
+	private static func roomOfBuilders(count: Int) -> [ModuleFixture] {
+		let brick = finalClass("Brick", (0..<count).map { "@Received(onlyIfAvailable: true) let hall\($0)Builder: Instantiator<Hall\($0)>?" } + ["@Instantiated let paint: any Paint"], conformances: ", Wall")
+		return [
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: [placeProtocol("Wall"), placeProtocol("Paint")] + (0..<count).map { seamFixtureType(named: "Hall\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let wall: any Wall"]) }),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: [
+				brick.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall.self])"),
+				finalClass("Room", (0..<count).map { "@Instantiated let hall\($0)Builder: Instantiator<Hall\($0)>" }),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
+			].map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
 		]
 	}
 
