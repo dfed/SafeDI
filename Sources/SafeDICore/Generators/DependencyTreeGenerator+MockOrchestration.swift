@@ -436,12 +436,12 @@ extension DependencyTreeGenerator {
 					if foldsCaptures, promoted.instantiable.generateMock != .public, case let captures = Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], worldAnswers: nil, worldBuiltWhole: worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), callPlaces: &worldAnswersFold.callPlaces), !captures.isEmpty {
 						throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(Set(captures)))
 					}
-					if refusal == .treeCheck {
+					guard refusal != .treeCheck else {
 						rootsToJudgeTogether.append((instantiable: instantiable, scope: promoted.worldRoot))
-					} else {
-						// A mock root its world does not name, which the place tree named before it was deleted.
-						throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+						continue
 					}
+					// A mock root its world does not name, which the place tree named before it was deleted.
+					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
 				}
 			} catch let error as DependencyTreeGeneratorError {
 				mockRootErrors.append(error)

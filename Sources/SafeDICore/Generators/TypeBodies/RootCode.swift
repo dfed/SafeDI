@@ -911,7 +911,7 @@ struct RootCode {
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
 		case .unavailable:
-			return "let \(property.asSource) = nil"
+			return "let \(property.asSource) = \(value(at: spot, in: function))"
 		case .place:
 			let isSpelledByConstruction = !property.propertyType.isConstant && property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction
 			return "let \(isSpelledByConstruction ? property.label : property.asSource) = \(value(at: spot, in: function))"

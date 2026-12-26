@@ -809,10 +809,9 @@ extension TypeFactsGraph {
 										let parameters = entryIndicesByPlace[entered.place] ?? entryIndices(of: entered.parameters, takenBy: declaration)
 										entryIndicesByPlace[entered.place] = parameters
 										entryDeclarations = parameters
-									} else if countsParametersOfEveryPlace {
-										entryDeclarations = entryIndicesOfEveryPlace(ofDeclaration: declaration)
 									} else {
-										return .closesCycle
+										guard countsParametersOfEveryPlace else { return .closesCycle }
+										entryDeclarations = entryIndicesOfEveryPlace(ofDeclaration: declaration)
 									}
 								}
 							}
