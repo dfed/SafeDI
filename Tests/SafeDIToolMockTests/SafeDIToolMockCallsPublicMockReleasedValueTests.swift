@@ -1304,6 +1304,21 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Panel`, a type of another module’s public mock, is forwarded `leaf` as a `LazilyInstantiated`, and what fills the place
+	/// beneath it reads `leaf` as a `Leaf` only if available. `Panel` is nearer to the fill than the `Leaf` a test sets.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToFill_whenLibraryTypeAboveIsForwardedItsLabelInAnotherForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .libraryTypeIsForwardedLabelFillReadsInAnotherForm,
+			order: order,
+			printed: #"""
+			Home.mock: shelf nil, row nil, cell forwarded
+			Home.mock, leaf set: shelf set, row nil, cell forwarded
+			"""#,
+		)
+	}
+
 	/// `Home` receives `brand` as a `String`, and what fills the place of the public mock it calls reads `brand` as a `Brand`
 	/// only if available: the `Brand` a test sets arrives there, and `Cellar` hands on its own.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

@@ -3588,6 +3588,103 @@ extension MockLibraryTypesApplication {
 		},
 	)
 
+	/// The public mock of `Screen` opens `Panel`, which is forwarded a lazy `leaf` and leaves its `need` open. `Provider`
+	/// fills it in a module that doesn’t list the one that declares `Panel`. `Row` reads `leaf` as a `Leaf`, as `Shelf` does
+	/// outside `Screen`, and `Cell` as `Panel` is forwarded it.
+	static let libraryTypeIsForwardedLabelFillReadsInAnotherForm = Self(
+		modules: [
+			Module(name: "Base", dependencies: [], types: #"""
+			public protocol Need: Sendable {}
+
+			@Instantiable
+			public final class Leaf: Instantiable, @unchecked Sendable {
+			    public init(name: String = "own") {
+			        self.name = name
+			    }
+			    public let name: String
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable, @unchecked Sendable {
+			    public init(leaf: LazilyInstantiated<Leaf?>, need: any Need) {
+			        self.leaf = leaf
+			        self.need = need
+			    }
+			    @Forwarded public let leaf: LazilyInstantiated<Leaf?>
+			    @Instantiated public let need: any Need
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Base"], types: #"""
+			import Base
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    init(panelBuilder: Instantiator<Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+			    @Instantiated public let panelBuilder: Instantiator<Panel>
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feature"], types: #"""
+			import Base
+			import Feature
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(screen: Screen, shelf: Shelf) {
+			        self.screen = screen
+			        self.shelf = shelf
+			    }
+			    @Instantiated public let screen: Screen
+			    @Instantiated public let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init(leaf: Leaf?) {
+			        self.leaf = leaf
+			    }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Need.self])
+			public final class Provider: Instantiable, Need, @unchecked Sendable {
+			    public init(row: Row, cell: Cell) {
+			        self.row = row
+			        self.cell = cell
+			    }
+			    @Instantiated public let row: Row
+			    @Instantiated public let cell: Cell
+			}
+
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+			    public init(leaf: Leaf?) {
+			        self.leaf = leaf
+			    }
+			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
+			}
+
+			@Instantiable
+			public final class Cell: Instantiable, @unchecked Sendable {
+			    public init(leaf: LazilyInstantiated<Leaf?>?) {
+			        self.leaf = leaf
+			    }
+			    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf?>?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func printLeaves(of home: Home, named name: String) {
+		    let panel = home.screen.panelBuilder.instantiate(LazilyInstantiated { Leaf(name: "forwarded") })
+		    let provider = panel.need as! Provider
+		    print("\(name): shelf \(home.shelf.leaf?.name ?? "nil"), row \(provider.row.leaf?.name ?? "nil"), cell \(provider.cell.leaf?.instance?.name ?? "nil")")
+		}
+		printLeaves(of: Home.mock(), named: "Home.mock")
+		printLeaves(of: Home.mock(safeDIOverrides: .init(leaf: Leaf(name: "set"))), named: "Home.mock, leaf set")
+		"""# },
+	)
+
 	/// `Shelf`, `Book` and `Page` form a cycle around the open place of `Book`, whose lazy `shelf` leads back into it, and a
 	/// child of `Book` that leads to no place stands beside both.
 	static let publicMockBuildsPlaceBesideLazyValueThatLeadsBack = Self(

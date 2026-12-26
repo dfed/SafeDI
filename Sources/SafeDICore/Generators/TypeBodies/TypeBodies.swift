@@ -1867,7 +1867,12 @@ struct TypeBodies: Sendable {
 				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
 					(TypeBody.Answer.nothing, ReadForm())
 				} else {
-					Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index])
+					switch Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index]) {
+					case (nil, _) where forMockGeneration && !isRequired && Self.isHidden(values[Int(value)], at: spot, inLevel: bodies[index]):
+						(TypeBody.Answer.nothing, ReadForm())
+					case let found:
+						found
+					}
 				}
 			}
 			if let answer {
@@ -2779,6 +2784,21 @@ struct TypeBodies: Sendable {
 			}
 		}
 		return (nil, [])
+	}
+
+	/// Whether a type of the library between the call and the place that the member `spot` of a level's body fills forwards or
+	/// builds the label of `value` in another form, for a read that no field of the member gives the value. That declaration is
+	/// nearer to the fill than every one of the library's caller, so a mock hands a read made only if available `nil`, as an
+	/// app does, also where the caller's module can't see the library's type. A wrapper the library makes around a value it is
+	/// handed is no declaration.
+	private static func isHidden(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> Bool {
+		guard body.members.indices.contains(Int(spot)) else { return false }
+		let member = body.members[Int(spot)]
+		return member.fields.indices.contains { field in
+			member.fields[field].label == value.property.label
+				&& member.handedWrappers[field] == nil
+				&& form(of: value, givenBy: member.fields[field]) == nil
+		}
 	}
 
 	/// Whether a fill that reads the label of `field`, which a place in `level` holds, reads the declaration itself, not the
