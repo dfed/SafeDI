@@ -1044,6 +1044,15 @@ extension DependencyTreeGenerator {
 					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
 				}
 				propertiesByType[type] = properties
+				// A called library type has no level here, so the types that fill its places carry what its builder function binds.
+				for fill in child.children.filter({ $0.fillHole != nil && $0.fillEmitsCode }).flatMap(\.children) {
+					guard fill.fillHole == nil, fill.holeSite == nil, let fillType = fill.builtInstantiable else { continue }
+					for property in properties where !fillType.dependencies.contains(where: { $0.property.label == property.label && $0.source == .forwarded })
+						&& !propertiesByType[fillType.concreteInstantiable, default: []].contains(where: { $0.label == property.label })
+					{
+						propertiesByType[fillType.concreteInstantiable, default: []].append(property)
+					}
+				}
 			}
 		}
 		return propertiesByType
