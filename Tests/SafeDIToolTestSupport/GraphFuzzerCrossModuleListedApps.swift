@@ -610,7 +610,7 @@ struct GraphFuzzerCrossModuleListedApp {
 	private var declaredNames: [String] {
 		var names = [GraphFuzzerLoopMatrixSource.creationCounterName, GraphFuzzerLoopMatrixSource.structureIdentityName] + instantiableTypes.map(\.name) + standInNames + nestedStructures.map(\.name)
 		for (_, text) in texts {
-			names += Self.matches(of: #"(?m)^(?:public |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)
+			names += Self.matches(of: #"(?m)^(?:public |package |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)
 		}
 		var seen = Set<String>()
 		return names.filter { seen.insert($0).inserted }

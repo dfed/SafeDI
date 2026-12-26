@@ -532,6 +532,44 @@ struct SafeDIToolCrossModuleMatrixTests {
 		#expect(typesWithoutOneMark == [])
 	}
 
+	/// The probes read the generated entries of the types that carry the seed’s prefix, so a type without it has a `mock()`
+	/// no probe calls.
+	@Test
+	func fixture_givesEachDeclaredTypeTheSeedsPrefix_whenAppSetsOverrides() throws {
+		var typeCount = 0
+		var typesWithoutPrefix = [String]()
+		for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
+			let prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
+			for content in try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed).fixture(seed: seed).swiftFileContent {
+				let names = Parser.parse(source: content).statements.compactMap { statement -> String? in
+					guard case let .decl(declaration) = statement.item, declaration.asProtocol((any DeclGroupSyntax).self) != nil else { return nil }
+					return declaration.asProtocol((any NamedDeclSyntax).self)?.name.text
+				}
+				typeCount += names.count
+				typesWithoutPrefix += names.filter { !$0.hasPrefix(prefix) }.map { "\(seed) \($0)" }
+			}
+		}
+		#expect(typeCount > 6_000)
+		#expect(typesWithoutPrefix == [])
+	}
+
+	/// A structure's sample is told apart by its identity, so it may hold a builder nothing calls.
+	@Test
+	func formerTestsProbes_passAnObject_whenAnOverrideIsAnOptionalBuilderOfAStructureThatHoldsABuilder() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 420).source
+		let generatedFiles = ["Root.swift": """
+		extension S420_A {
+			struct SafeDIOverrides {
+				init(bBuilder: Instantiator<S420_B>? = nil) {}
+			}
+
+			static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> S420_A {}
+		}
+		"""]
+		let probe = source.probes(generatedFiles: generatedFiles, seed: 420).first { $0.name == "S420_A.mock(safeDIOverrides: bBuilder)" }
+		#expect(probe?.expression == "S420_A.mock(safeDIOverrides: .init(bBuilder: Instantiator { differentialValueSample(S420_B(aBuilder: Instantiator { differentialValueUnreachableSample() }), named: \"bBuilder\") }))")
+	}
+
 	@Test
 	func formerTestsSource_namesEntriesAndParametersNoProbeReaches_whenNoSampleStandsForAType() throws {
 		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 444).source

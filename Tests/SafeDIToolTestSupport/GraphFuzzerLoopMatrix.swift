@@ -1964,7 +1964,8 @@ extension GraphFuzzerLoopMatrixSource {
 					arguments.append("\(property.label): \(value)")
 				}
 				built = "\(typeNamePrefix)\(name)(\(arguments.joined(separator: ", ")))"
-				guard naming == nil || !structureNames.contains(name) || !built.contains(Self.unreachableSample) else { return nil }
+				// Each structure of a set with overrides has an identity, by which the describer names the sample and opens nothing it holds.
+				guard naming == nil || passesOverrides || !structureNames.contains(name) || !built.contains(Self.unreachableSample) else { return nil }
 			} else if supportingTypeNames.contains(name), name.hasPrefix("Any") {
 				guard let value = expression(ofTypeNamed: typeNamePrefix + name.dropFirst("Any".count), genericArguments: nil, naming: nil, visiting: visiting) else { return nil }
 				built = "\(typeNamePrefix)\(name)(\(value))"
@@ -1974,6 +1975,8 @@ extension GraphFuzzerLoopMatrixSource {
 				built = value
 			} else if passesOverrides, name == "Bool" {
 				return "true"
+			} else if passesOverrides, name == "Float" {
+				return naming.map { "Float(differentialValueNumber(named: \($0)))" } ?? "0"
 			} else {
 				return nil
 			}
