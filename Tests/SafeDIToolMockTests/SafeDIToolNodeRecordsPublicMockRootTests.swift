@@ -140,7 +140,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_writesTheMockTheModuleWritesForItAlone_whenManyPublicMocksShareATypeOfEightyDependencies() async throws {
 		// The module's facts go from values held by ID to pages of them once they cover more than 64 types.
@@ -161,7 +161,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(together.mockFiles == alone)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsConfiguredNodeWithItsConstructionFunctionAndPromotedChildFromMocksValue_whenPublicMockBuildsTypeWithChildren() async throws {
 		// `Child` has a configuration of its own, so its function takes it as its overrides and builds `Child` with its
