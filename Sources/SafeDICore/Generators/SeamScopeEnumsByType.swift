@@ -1410,6 +1410,12 @@ extension DependencyTreeGenerator {
 	) -> [SeamSignature.Hole.Field] {
 		guard let instantiable = build.builtInstantiable else { return [] }
 		var fields = [SeamSignature.Hole.Field]()
+		// What the mocked type builds or is forwarded is its own declaration. A mock's root binds everything else for the types of
+		// its tree that receive it.
+		let labelsNotReceivedBySeam = isSeamRoot && bindsReceivesAgain ? Set(seam.dependencies.filter { !$0.source.isReceived }.map(\.property.label)) : nil
+		func isBoundByPublicMockRoot(_ property: Property) -> Bool {
+			labelsNotReceivedBySeam.map { !$0.contains(property.label) } ?? false
+		}
 		func field(of property: Property) -> SeamSignature.Hole.Field {
 			let access = proof.access(ofParameterTyped: property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, instantiable.moduleName]))
 			return SeamSignature.Hole.Field(
@@ -1418,6 +1424,7 @@ extension DependencyTreeGenerator {
 				accessCause: access.cause,
 				declaringType: instantiable.concreteInstantiable,
 				declarationLocation: instantiable.dependencies.first { $0.property == property }?.declarationLocation,
+				isBoundByPublicMockRoot: isBoundByPublicMockRoot(property),
 			)
 		}
 		if isSeamRoot {
@@ -1434,6 +1441,7 @@ extension DependencyTreeGenerator {
 					declarationLocation: declarationLocation,
 					isReceivedOnlyIfAvailable: parameter.isOnlyIfAvailable,
 					deferral: parameter.deferral,
+					isBoundByPublicMockRoot: isBoundByPublicMockRoot(parameter.property),
 					// The memo a route hands a fill of a place inside a fill of this seam's place is this parameter's
 					// (`DependencyTreeGenerator.findingsOfFill`), as `fields(of:)` records it. A public mock's root level binds a receive
 					// again where its nearest declaration does not provide its form, so its parameters say nothing about the forms a

@@ -1304,6 +1304,22 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A type of another module’s public mock receives `leaf` as a `LazilyInstantiated`, beside the place or above it, and no type
+	/// declares the label. So no value is nearer to what fills the place, which reads `leaf` as a `Badge`, than the one a test
+	/// sets.
+	@Test(arguments: ["Header", "Panel"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFill_whenTypeOfPublicMockOnlyReceivesItsLabelInAnotherForm(receiver: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .typeOfPublicMockReceivesLabelFillReadsInAnotherForm(receiver: receiver),
+			order: order,
+			printed: #"""
+			Home.mock: nil
+			Home.mock, leaf set: SetBadge
+			"""#,
+		)
+	}
+
 	/// `Panel`, a type of another module’s public mock, is forwarded `leaf` as a `LazilyInstantiated`, and what fills the place
 	/// beneath it reads `leaf` as a `Leaf` only if available. `Panel` is nearer to the fill than the `Leaf` a test sets.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

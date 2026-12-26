@@ -1179,6 +1179,7 @@ struct TypeBodies: Sendable {
 					field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
 				},
 				handedWrappers: caseFacts.fields.map(\.handedWrapper),
+				boundByPublicMockRoot: caseFacts.fields.map(\.isBoundByPublicMockRoot),
 				labelsPassingWrappers: caseFacts.labelsPassingWrappers,
 				place: place,
 			)
@@ -1369,7 +1370,7 @@ struct TypeBodies: Sendable {
 					isHeldInInstantiator: enumCase.isHeldInInstantiator,
 					carrierUse: calledBuilders.carrierUse(ofEnum: scopeEnum, fields: fields),
 					fields: fields.map { field in
-						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType))
+						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
 					},
 					labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers),
 					loopParameters: valuesLoopsTake,
@@ -2902,7 +2903,8 @@ struct TypeBodies: Sendable {
 	/// `isHidden` says whether a type of the library between the call and the place the member fills forwards or builds the
 	/// label in another form, where no field gives the value. That declaration is nearer to the fill than every one of the
 	/// library's caller, so a mock hands a read made only if available `nil`, as an app does, also where the caller's module
-	/// can't see the library's type. A wrapper the library makes around a value it is handed is no declaration.
+	/// can't see the library's type. A wrapper the library makes around a value it is handed is no declaration, and nor is what
+	/// a public mock binds before its tree because some type of it receives the label, perhaps only one beside the place.
 	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> (TypeBody.Answer?, ReadForm, isHidden: Bool) {
 		guard body.members.indices.contains(Int(spot)) else { return (nil, [], isHidden: false) }
 		let member = body.members[Int(spot)]
@@ -2925,7 +2927,7 @@ struct TypeBodies: Sendable {
 					return (.field(member: spot, field: Int32(field)), form, isHidden: false)
 				}
 			} else {
-				isHidden = isHidden || member.handedWrappers[field] == nil
+				isHidden = isHidden || member.handedWrappers[field] == nil && !member.boundByPublicMockRoot[field]
 			}
 		}
 		return (nil, [], isHidden: isHidden)
