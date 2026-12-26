@@ -229,9 +229,8 @@ extension DependencyTreeGenerator {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
 				waysBySite[ownSite].append(way)
-				continue
+				guard placedSite.namesPlace else { continue }
 			}
-			ownSiteByPlacedSite.append(ownSites.count)
 			// The owner is the type the last scope on the site's path builds, or the seam where the seam declares the hole itself.
 			let owner: Instantiable
 			if let ownerType = contents.typesToOwner.last?.type {
@@ -246,7 +245,7 @@ extension DependencyTreeGenerator {
 				guard candidate.property == property, case .instantiated(_, true) = candidate.source else { return false }
 				return true
 			}
-			ownSites.append(OwnSite(
+			let ownSite = OwnSite(
 				owner: owner,
 				dependency: dependency,
 				property: property,
@@ -255,8 +254,14 @@ extension DependencyTreeGenerator {
 				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
-			))
-			waysBySite.append([way])
+			)
+			if let firstSite = placedSite.firstSite {
+				ownSites[ownSiteByPlacedSite[firstSite]] = ownSite
+			} else {
+				ownSiteByPlacedSite.append(ownSites.count)
+				ownSites.append(ownSite)
+				waysBySite.append([way])
+			}
 		}
 		GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces)
 		var workInOrder = 0
