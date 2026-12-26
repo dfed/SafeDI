@@ -29,6 +29,8 @@
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
+/// - no type that reads the value from above only if available gets a nearer declaration’s in one place and another’s
+///   elsewhere (`RowsAnsweredApart`);
 /// - a mocked type built again in a `@Sendable` function builds no type that builds another in a function, as a configured
 ///   or a wrapped one is;
 /// - the mock doesn’t build an actor beside a type whose `Sendable` configuration holds a value for a parameter;
@@ -80,6 +82,69 @@ struct MockUnprovidedValues: Sendable {
 		}
 	}
 
+	/// What the types that a mock builds receive from above, by the rows of their bodies, and which of it one call answers with
+	/// what a type around it declares and nothing provides, and another otherwise.
+	private struct RowsAnsweredApart {
+		/// The work grows with the reads of `bodies`, which one root writes, and what their calls hand.
+		init(of bodies: Set<Int>, in module: TypeBodies) {
+			var steps = 0
+			for index in bodies {
+				steps += module.bodies[index].reads.count + module.bodies[index].calls.reduce(0) { $0 + $1.answers.count }
+				add(index, in: module)
+			}
+			GenerationWork.record(steps, by: .settlingReadsOfMock)
+		}
+
+		/// Whether a type reads such a row only if available, itself or through the types that hand the row on. The work grows
+		/// with the rows added.
+		func containsOneReadOnlyIfAvailable() -> Bool {
+			!rowsHanded(answeredByDeclaration).intersection(rowsHanded(answeredOtherwise)).isDisjoint(with: readOnlyIfAvailable)
+		}
+
+		private mutating func add(_ index: Int, in module: TypeBodies) {
+			let body = module.bodies[index]
+			for read in body.reads where !read.isRequired && !read.isUnprovided {
+				if case let .row(row) = read.answer {
+					readOnlyIfAvailable.insert(RowOfBody(body: index, row: Int(row)))
+				}
+			}
+			for call in body.calls {
+				for (row, answer) in call.answers.enumerated() where !module.isUnprovided(module.bodies[Int(call.body)].rows[row]) {
+					let called = RowOfBody(body: Int(call.body), row: row)
+					switch answer {
+					case let .row(above) where !module.isUnprovided(body.rows[Int(above)]):
+						rowsBeneath[RowOfBody(body: index, row: Int(above)), default: []].append(called)
+					case .row:
+						answeredByDeclaration.insert(called)
+					case let .item(item), let .made(item):
+						if !body.isRoot, TypeBodies.isUnprovided(body.items[Int(item)]) {
+							answeredByDeclaration.insert(called)
+						} else {
+							answeredOtherwise.insert(called)
+						}
+					case .field, .forwarded, .handed, .level, .nothing, .notBoundYet:
+						answeredOtherwise.insert(called)
+					}
+				}
+			}
+		}
+
+		/// `rows` and every row that their bodies hand them on as.
+		private func rowsHanded(_ rows: Set<RowOfBody>) -> Set<RowOfBody> {
+			var visited = rows
+			var pending = Array(rows)
+			while let row = pending.popLast() {
+				pending += rowsBeneath[row, default: []].filter { visited.insert($0).inserted }
+			}
+			return visited
+		}
+
+		private var readOnlyIfAvailable = Set<RowOfBody>()
+		private var answeredByDeclaration = Set<RowOfBody>()
+		private var answeredOtherwise = Set<RowOfBody>()
+		private var rowsBeneath = [RowOfBody: [RowOfBody]]()
+	}
+
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
 	/// override of what is received only if available.
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write, where the walk ends.
@@ -116,7 +181,8 @@ struct MockUnprovidedValues: Sendable {
 			}
 		}
 		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfMock)
-		guard !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
+		// Only a `@Sendable` function is asked what it is handed.
+		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }), !RowsAnsweredApart(of: visitedBodies, in: module).containsOneReadOnlyIfAvailable() else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
 			(formsByRecord[record]?.propertyCount ?? 0) + (record == rootRecord ? 1 : 0)

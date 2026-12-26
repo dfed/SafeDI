@@ -90,9 +90,10 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: Self.shapeOfLoopWhoseTypeTheMockedTypeBuilds)
 	}
 
+	/// The override reaches the `Item` that the mocked type builds, and none that a builder of the loop makes, as in 2.4.6.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTypeWithOverrideOutsideSendableBuilderOnly_whenMockedTypeBuildsTypeOfLoopItself(reversed: Bool) async throws {
+	mutating func mock_buildsTypeWithOverrideInFirstRoundOnly_whenMockedTypeBuildsTypeOfLoopItself(reversed: Bool) async throws {
 		let content = Self.shapeOfLoopWhoseTypeTheMockedTypeBuilds.swiftFileContent(reversed: reversed) + ["public struct Given: Q { public init() {} }"]
 		let fixtureFiles = Dictionary(uniqueKeysWithValues: content.enumerated().map { ("File\($0.offset).swift", $0.element) })
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -110,7 +111,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		probe first round
 		Bool true
 		probe second round
-		Bool true
+		Bool false
 		probe in the `Sendable` builder
 		Bool false
 

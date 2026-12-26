@@ -122,6 +122,28 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type of the chain builds the next, a value only if available, which nothing provides, and a type in a
+	/// thread-safe builder: each mock asks whether that builder is handed its override. A mock has functions for every type
+	/// further down the chain, so what the mocks write grows with the square of its length, and the work no faster than that.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsInWorkThatGrowsWithWhatTheMocksWrite_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideUnprovidedValue() async throws {
+		var steps = [Int]()
+		for length in [10, 20, 30, 40] {
+			let chain = (0..<length).map { link in
+				Self.type(
+					"Link\(link)",
+					(link + 1 < length ? ["@Instantiated next: Link\(link + 1)"] : []) + ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated leafBuilder: SendableInstantiator<Leaf>"],
+					hasMock: true,
+				)
+			}
+			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + [Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])])]).work[.settlingReadsOfMock, default: 0])
+		}
+		#expect(steps[0] > 0)
+		// The square of the length, and no higher power, has equal second differences.
+		#expect(steps[3] - 2 * steps[2] + steps[1] == steps[2] - 2 * steps[1] + steps[0], "\(steps)")
+	}
+
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
 	/// loops its functions are in.
 	@Test
@@ -278,8 +300,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// Each vault builds a lamp only if available, which nothing builds, reads one past it, and builds the next vault, so each
-	/// function is asked whether its callers hand both alike. They don’t where `Screen`’s mock also takes a lamp for `Need`,
-	/// which only the outermost call shows, so the answer goes down the chain.
+	/// function would be handed two lamps. `Screen`’s mock also takes a lamp for `Need` in one of the two modules.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeCannotBuildTheValueReadPastIt(takesLamp: Bool) async throws {
@@ -325,6 +346,31 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		let steps = costs.map { $0.work[.answeringReadsFromAbove, default: 0] }
 		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// Whether a loop’s thread-safe functions get what nothing provides is found once for the loop, however long it is.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsInWorkThatGrowsWithTheTypes_whenEachTypeOfLoopReadsValueNothingProvides() async throws {
+		var costs = [Cost]()
+		for doorCount in [10, 20, 40] {
+			let types = [
+				Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"]),
+				Self.type("Screen", ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated door100: Door100"], hasMock: true),
+			] + (100..<100 + doorCount).map { door in
+				Self.type("Door\(door)", [
+					"@Received(onlyIfAvailable:true) lamp: Int?",
+					"@Instantiated leafBuilder: SendableInstantiator<Leaf>",
+					door + 1 < 100 + doorCount ? "@Instantiated door\(door + 1): Door\(door + 1)" : "@Instantiated screenBuilder: Instantiator<Screen>",
+				])
+			}
+			try await costs.append(cost(ofFiles: ["Doors.swift": Self.file(types)]))
+		}
+		for step in [GenerationWork.Step.answeringReadsFromAbove, .settlingReadsOfMock] {
+			let steps = costs.map { $0.work[step, default: 0] }
+			#expect(steps[0] > 0)
+			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(step): \(steps)")
+		}
 	}
 
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
