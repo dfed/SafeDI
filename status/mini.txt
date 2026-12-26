@@ -1,1 +1,1 @@
-running 0: 0 parts, 0 macbuilds, 0 values; fuzzer suite 60e5127aff4e; load 29/50/65 on 18 cores
+running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite 60e5127aff4e; shared build 445dd4962dd060d51fa555f17a0af7374bf315e3-release; load 19/43/61 on 18 cores
