@@ -72,5 +72,5 @@ struct SafeDIToolGraphFuzzerLibraryCycleEntriesDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor judges.
-	private static let floorSeedCount: UInt64 = 45
+	private static let floorSeedCount: UInt64 = 49
 }

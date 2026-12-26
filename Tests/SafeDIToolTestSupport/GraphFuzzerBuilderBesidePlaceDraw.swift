@@ -53,6 +53,10 @@ enum GraphFuzzerBuilderBesidePlaceDraw {
 	/// "KeepLess" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4B6565704C657373
 
+	/// From this seed on, every graph has a type that fills a place and holds a `Sendable` builder, which few seeds before draw,
+	/// of each type a builder makes in turn.
+	static let firstSeedOfSendableFills = 40
+
 	/// What holds the builder beside the place.
 	enum Holder: CaseIterable, Equatable {
 		case libraryType
@@ -88,9 +92,14 @@ enum GraphFuzzerBuilderBesidePlaceDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
-		let holder = random.element(of: Holder.allCases)
-		let built = random.element(of: Built.allCases)
-		let wrapper = random.percentChance(50) ? Wrapper.instantiator : random.element(of: [.sendableInstantiator, .sendableInstantiatorOfSendableTypes])
+		var holder = random.element(of: Holder.allCases)
+		var built = random.element(of: Built.allCases)
+		var wrapper = random.percentChance(50) ? Wrapper.instantiator : random.element(of: [.sendableInstantiator, .sendableInstantiatorOfSendableTypes])
+		if let index = Int(exactly: seed)?.advanced(by: -firstSeedOfSendableFills), index >= 0 {
+			holder = .fillOfAnotherLibrary
+			wrapper = index.isMultiple(of: 2) ? .sendableInstantiator : .sendableInstantiatorOfSendableTypes
+			built = Built.allCases[index / 2 % Built.allCases.count]
+		}
 		return Draw(
 			seed: seed,
 			holder: holder,
