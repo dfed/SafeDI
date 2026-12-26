@@ -1069,6 +1069,7 @@ struct RootCode {
 		let parameter = "$0"
 		guard value.contains(parameter) else { return "{ \(value) }" }
 		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { value.contains($0) }
+		// safedi-source-rule: allow stringScan — runs once for each level that a call hands an actor, over that one argument.
 		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(value.replacingOccurrences(of: parameter, with: name)) }"
 	}
 
