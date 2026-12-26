@@ -599,7 +599,7 @@ struct SeamSiteWays {
 				}
 			}
 			guard places.variantCycleParameters != nil else { return forms }
-			for closedOn in places.scopesClosedOn(along: route, endingAt: variant, memo: &reentryMemo) where closedOn.frame == route.count {
+			for closedOn in places.scopesClosedOn(along: route, endingAt: variant, handingOnPlacesOf: .any, memo: &reentryMemo) where closedOn.frame == route.count {
 				for between in closedOn.declarationsBetween where forms[between.property.label, default: Form()].reentry == Form.none {
 					forms[between.property.label, default: Form()].reentry = reentries.number(of: Reentry(closedOnType: closedOn.builtType, closedOnDeclaringDeclaration: closedOn.declaringDeclaration, property: between.property, declaringType: between.declaringType, declarationLocation: between.declarationLocation, parameterTakingType: between.parameterTakingType, reenteringType: between.reenteringType))
 					forms[between.property.label]?.isInFunctionBeneathReentry = false
