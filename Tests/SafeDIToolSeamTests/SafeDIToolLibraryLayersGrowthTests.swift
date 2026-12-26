@@ -149,7 +149,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// The library's run finds what a loop hands on once for the ways and the places together, and reads the loop's calls once
 		// for each loop that is left when screens built above are taken out, never for each order of them. These counts are twice
 		// the tool's, since a test's run looks at each library a second time to confirm what the tool skips.
-		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [762, 2_572, 7_442])
+		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [426, 1_422, 4_070])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}
@@ -164,7 +164,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for screens in [6, 9, 12, 15] {
 			try await work.append(countedWork(of: [libraryOfScreens(screens) { [($0 + 1) % screens, ($0 + 2) % screens] }]))
 		}
-		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [398, 888, 1_574, 2_460])
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 544, 938, 1_444])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
 	}
 
@@ -178,7 +178,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for screens in [6, 7, 8, 9] {
 			try await work.append(countedWork(of: [libraryOfScreens(screens) { _ in Array(0..<screens) }]))
 		}
-		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [7_442, 18_468, 40_402, 80_012])
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [4_070, 9_998, 21_682, 42_626])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [502, 1_126, 2_228, 4_010])
 	}
 
