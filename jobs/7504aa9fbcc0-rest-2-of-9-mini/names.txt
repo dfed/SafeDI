@@ -1,4 +1,0 @@
-SafeDIToolDeepGraphTests
-SafeDIToolNamespaceNestedTypeTests
-SafeDIToolTransitiveModuleInfoTests
-SourceRuleTests
