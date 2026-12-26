@@ -1100,7 +1100,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// `Sheet`, an actor, holds `places` open places of one type, each a lazy value that takes the level `Sheet` is handed, and
-	/// `callers` types build it from a level that takes their user, beside the place of `Frame`, which holds a builder of it.
+	/// `callers` types build it from a level that takes a user of their own, beside the place of `Frame`, which holds a builder of
+	/// it. No part of that level can be given away, so `Sheet`’s function reads it with a closure.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_addsAsMuchForMoreCallers_howeverManyPlacesOfAnActorTakeTheLevel() async throws {
@@ -1124,13 +1125,13 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 							packageName: "shop",
 							swiftFileContent: [
 								"public protocol Badge {}",
-								"public struct User: Sendable {}",
-								"import Frames\n" + seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: ["@Forwarded public let user: User", "@Instantiated public let frame: Frame"] + (0..<callers).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+								seamFixtureType(named: "User", isFinalClass: true, declarations: []),
+								"import Frames\n" + seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let user: User", "@Instantiated public let frame: Frame"] + (0..<callers).map { "@Instantiated public let panel\($0): Panel\($0)" }),
 								"import Frames\n" + Self.actor(named: "Sheet", declarations: ["@Received public let user: User"] + (0..<places).map { "@Instantiated public let badge\($0): LazilyInstantiated<any Badge>" })
 									.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Content).self])\n")
 									.replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Content"),
 							] + (0..<callers).map { caller in
-								seamFixtureType(named: "Panel\(caller)", isFinalClass: true, declarations: ["@Instantiated public let sheetBuilder: Instantiator<Sheet>"])
+								seamFixtureType(named: "Panel\(caller)", isFinalClass: true, declarations: ["@Instantiated public let user: User", "@Instantiated public let sheetBuilder: Instantiator<Sheet>"])
 							},
 							dependencies: ["Frames"],
 						),
