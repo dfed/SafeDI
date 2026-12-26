@@ -330,7 +330,7 @@ extension TypeBodies {
 	}
 
 	/// The rows among `rowsLeftOut`, and among those of `rowsHidden` that they are handed to, that a type further in reads
-	/// through though it is none of `rowsHidden`: by body, in the rows’ order.
+	/// through though it is none of `rowsHidden`, or that what fills an open place reads: by body, in the rows’ order.
 	///
 	/// The work grows with what the bodies' calls hand, in a module that leaves out such a row.
 	func rowsReadBeneath(_ rowsLeftOut: [RowOfBody], rowsHidden: Set<RowOfBody>) -> [Int: [Int]] {
@@ -340,6 +340,13 @@ extension TypeBodies {
 		var isReadThrough = Set<RowOfBody>()
 		var pending = [RowOfBody]()
 		for index in bodies.indices {
+			for read in readsForPlaces(of: bodies[index]) {
+				guard case let .row(above) = bodies[index].reads[Int(read)].answer else { continue }
+				let row = RowOfBody(body: index, row: Int(above))
+				if rowsHidden.contains(row), isReadThrough.insert(row).inserted {
+					pending.append(row)
+				}
+			}
 			for call in bodies[index].calls {
 				steps += call.answers.count
 				for (row, answer) in call.answers.enumerated() {
@@ -405,14 +412,28 @@ extension TypeBodies {
 	struct OptionalRow {
 		/// The row's place among the rows of its body.
 		let row: Int
-		/// Whether what the body needs hides the row: whether the body’s type reads the value itself, and it or a type beneath
-		/// it needs the label in another form. What a type beside a reader needs hides nothing from the reader, unless a loop
+		/// Whether what the body needs hides the row: whether the body’s type reads the value itself, not only for what
+		/// fills its open places, and it or a type beneath it needs the label in another form. What a type beside a reader needs hides nothing from the reader, unless a loop
 		/// leads from the reader to that type.
 		let isHidden: Bool
 		/// Whether the body’s type or any type beneath it needs the label in another form, whichever type reads the value.
 		let isHiddenByAnyType: Bool
 		/// Whether the body’s type receives the value itself under its own label, and not only a type beneath it or a rename.
 		let isReceivedByType: Bool
+	}
+
+	/// The reads of `body` that only what fills an open place of its type takes, by their index. Such a filler stands beneath
+	/// the type, so what a type beside it needs hides nothing from it. What the type itself needs hides the label from all it
+	/// builds, the places included.
+	///
+	/// The work grows with what the body hands its places and, where it has one, with the type's dependencies.
+	func readsForPlaces(of body: TypeBody) -> Set<Int32> {
+		let fields = Set(body.levelUses.lazy.flatMap(\.fields))
+		GenerationWork.record(body.levelUses.count + fields.count, by: .answeringReadsFromAbove)
+		guard !fields.isEmpty else { return [] }
+		let neededByType = neededFromAbove(by: body)
+		GenerationWork.record(body.scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
+		return fields.filter { !Self.isHidden(values[Int(body.reads[Int($0)].value)], by: neededByType) }
 	}
 
 	/// The rows of `body` that a caller may leave without a value.
@@ -429,7 +450,8 @@ extension TypeBodies {
 			grouping: body.rows.lazy.filter { $0.isRequired && $0.readers.contains(.receiving) && labels.contains(values[Int($0.value)].property.label) }.map { values[Int($0.value)] },
 			by: \.property.label,
 		)
-		let readByType = Set(body.reads.map(\.value))
+		let readsForPlaces = readsForPlaces(of: body)
+		let readByType = Set(body.reads.indices.lazy.filter { !readsForPlaces.contains(Int32($0)) }.map { body.reads[$0].value })
 		let receivedByType: Set<Int32> = if case .type = body.kind {
 			Set(body.reads.lazy.filter { read in
 				let dependencies = body.scope.instantiable.dependencies
