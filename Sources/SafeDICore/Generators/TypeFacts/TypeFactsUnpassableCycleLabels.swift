@@ -131,10 +131,39 @@ struct TypeFactsCycleFunctionParameters {
 			words[firstWords[Int(declaration)] + bit / 64] |= 1 << UInt64(bit % 64)
 		}
 
-		/// Whether any of `declarations` can close on the cycle identity of `member`, all of one group.
-		func containsCycle(of member: Int32, ofAny declarations: [Int32]) -> Bool {
-			let bit = bits[Int(member)]
-			return declarations.contains { words[firstWords[Int($0)] + bit / 64] & (1 << UInt64(bit % 64)) != 0 }
+		/// Whether `declaration`, of a group, can close on its own cycle identity.
+		func containsOwnCycle(of declaration: Int32) -> Bool {
+			let bit = bits[Int(declaration)]
+			return words[firstWords[Int(declaration)] + bit / 64] & (1 << UInt64(bit % 64)) != 0
+		}
+
+		/// The identities that any of some declarations of one group can close on.
+		struct UnionOfOneGroup {
+			init(of declaration: Int32, in closableCycles: ClosableCycles) {
+				self.closableCycles = closableCycles
+				words = Array(closableCycles.words(of: declaration))
+			}
+
+			/// Whether one of the declarations can close on the cycle identity of `member`, of their group.
+			func containsCycle(of member: Int32) -> Bool {
+				let bit = closableCycles.bits[Int(member)]
+				return words[bit / 64] & (1 << UInt64(bit % 64)) != 0
+			}
+
+			/// Adds what `declaration`, of the group, can close on.
+			mutating func formUnion(_ declaration: Int32) {
+				for (index, word) in closableCycles.words(of: declaration).enumerated() {
+					words[index] |= word
+				}
+			}
+
+			private let closableCycles: ClosableCycles
+			private var words: [UInt64]
+		}
+
+		private func words(of declaration: Int32) -> ArraySlice<UInt64> {
+			let next = Int(declaration) + 1
+			return words[firstWords[Int(declaration)]..<(next < firstWords.count ? firstWords[next] : words.count)]
 		}
 
 		/// A cycle identity among those of one group. Two groups can hold one identity, which compares by class: twins that
@@ -339,7 +368,7 @@ extension TypeFactsGraph {
 			guard visitedPlaces.insert(place).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if cycleGroups[Int(declaration)] >= 0, closableCycles.containsCycle(of: declaration, ofAny: [declaration]) {
+			if cycleGroups[Int(declaration)] >= 0, closableCycles.containsOwnCycle(of: declaration) {
 				places.append(place)
 			}
 			visitFrames.append((declaration, edges(from: declaration)))
@@ -610,12 +639,12 @@ extension TypeFactsGraph {
 		let group = cycleGroups[Int(declaration)]
 		guard group >= 0 else { return [] }
 		// The declaration, then each kept member whose own closable identities count too.
-		var closing = [declaration]
+		var closing = TypeFactsCycleFunctionParameters.ClosableCycles.UnionOfOneGroup(of: declaration, in: closableCycles)
 		var kept = [Int32]()
 		for member in path.reversed() where cycleGroups[Int(member)] == group {
-			if closableCycles.containsCycle(of: member, ofAny: closing) {
+			if closing.containsCycle(of: member) {
 				kept.append(member)
-				closing.append(member)
+				closing.formUnion(member)
 			} else if graph.nodes[Int(member)].key.isFill {
 				kept.append(member)
 			}
