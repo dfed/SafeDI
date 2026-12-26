@@ -468,6 +468,42 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Peek`, whose initializer has a default value, is built in `Hall`’s thread-safe function and in `Mid`’s. `Other` is
+	/// mocked too, so the mocks share `Mid`’s function: two calls build `Peek` beneath `Screen`, although only one stands in
+	/// `Screen`’s own functions.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToThreadSafeBuildersType_whenFunctionMocksShareBuildsTypeOfAnotherThreadSafeFunction(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "holder", "Holder"),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				]),
+				FixtureType("Holder", properties: [("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>")]),
+				FixtureType("Hall", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "mid", "Mid"),
+				]),
+				FixtureType("Mid", properties: [("@Instantiated", "peek", "Peek")]),
+				FixtureType("Peek", properties: [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")], hasDefaultValue: true),
+				FixtureType("Leaf", properties: [("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+			],
+			besides: FixtureType("Other", properties: [("@Instantiated", "holder", "Holder")]).source(isMocked: true, reversesProperties: false),
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = screen.holder.hallBuilder.instantiate(Lamp("own"))
+			print([screen.vault.lamp, screen.vault.mid.peek.lamp, screen.leafBuilder.instantiate().lamp, hall.peek.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set", "own"]"#,
+		)
+	}
+
 	// MARK: Private
 
 	/// A root of an app that builds `Screen` and says that the erased `Lamp` is made of a `Bulb`.
@@ -495,20 +531,23 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 
 	/// One type of a fixture: its name and its properties, each its macro, label and type.
 	private struct FixtureType {
-		init(_ name: String, properties: [(macro: String, label: String, type: String)]) {
+		init(_ name: String, properties: [(macro: String, label: String, type: String)], hasDefaultValue: Bool = false) {
 			self.name = name
 			self.properties = properties
+			self.hasDefaultValue = hasDefaultValue
 		}
 
 		let name: String
 		let properties: [(macro: String, label: String, type: String)]
+		/// Whether the initializer takes one more parameter, with a default value, so that a mock configures it.
+		let hasDefaultValue: Bool
 
 		func source(isMocked: Bool, reversesProperties: Bool) -> String {
 			let properties = reversesProperties ? properties.reversed() : properties
 			return """
 			@Instantiable\(isMocked ? "(generateMock: true)" : "")
 			public final class \(name): Instantiable, @unchecked Sendable {
-			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			    public init(\((properties.map { "\($0.label): \($0.type)" } + (hasDefaultValue ? ["size: Int = 1"] : [])).joined(separator: ", "))) {
 			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
 			    }
 			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
