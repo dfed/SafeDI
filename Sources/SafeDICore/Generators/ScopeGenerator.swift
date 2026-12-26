@@ -2292,13 +2292,11 @@ extension Instantiable {
 
 	fileprivate func generateArgumentList(
 		unavailableProperties: Set<Property>? = nil,
-		lazilyInstantiatedInstanceProperties: Set<Property> = [],
 	) throws -> String {
 		try initializer?
 			.createInitializerArgumentList(
 				given: dependencies,
 				unavailableProperties: unavailableProperties,
-				lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 			) ?? Self.incorrectlyConfiguredComment
 	}
 }

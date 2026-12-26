@@ -89,8 +89,6 @@ extension DependencyTreeGenerator {
 			MockRootPromotionObservation.comparesChecks?(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
 		}
 		if let comparesRecords = MockRootPromotionObservation.comparesRecords {
-			// No step finds anything yet, so none throws.
-			try PromotionCheckSteps.stubbed.run(on: plan)
 			if MockRootPromotionObservation.comparesChecks != nil {
 				// Each outcome is read in place: a closure that captures the root's `Scope` cannot be handed on.
 				let declarations: String
