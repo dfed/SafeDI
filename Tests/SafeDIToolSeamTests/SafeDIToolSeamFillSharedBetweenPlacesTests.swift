@@ -411,8 +411,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	mutating func generate_drawsEveryPlaceAmongFillsThatHoldPlaces_whenFillOfCaseReachedAlongTwoPathsHoldsPlaceOfItsOwn(caseOfTwoPlacesIsFirst: Bool) async throws {
 		// `MidSeam` calls `Home`, which reaches `Panel`'s place through `First` and through `Second`: one case with two
 		// places. Its fill holds a place of its own, `leaf`, as the fill of `Home`'s own place does, so both start after
-		// the fills that hold none, `Home`'s own place, the nearest, first. The second place of the case is drawn where its
-		// own fill would be, after the first.
+		// the fills that hold none, in the order of the call's arguments, `agent` before `broker`. The second place of the
+		// case is drawn where its own fill would be: after the first and before `broker`'s where the case is `agent`,
+		// and last where the case is `broker`.
 		let placeOfPanel = caseOfTwoPlacesIsFirst ? "agent: any Agent" : "broker: any Broker"
 		let placeOfHome = caseOfTwoPlacesIsFirst ? "broker: any Broker" : "agent: any Agent"
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -440,16 +441,17 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 			writesDOTTrees: true,
 			filesToDelete: &filesToDelete,
 		)
+		let placeDrawnTwice = caseOfTwoPlacesIsFirst ? "agent: any Agent" : "broker: any Broker"
 		#expect(output.modules["App"]?.dotTree == """
 		graph SafeDI {
 		    ranksep=2
 		    MidSeam -- "home: Home"
-		    "home: Home" -- "\(placeOfHome)"
-		    "home: Home" -- "\(placeOfPanel)"
-		    "home: Home" -- "\(placeOfPanel)"
-		    "\(placeOfHome)" -- "leaf: any Leaf"
-		    "\(placeOfPanel)" -- "leaf: any Leaf"
-		    "\(placeOfPanel)" -- "leaf: any Leaf"
+		    "home: Home" -- "agent: any Agent"
+		    "home: Home" -- "\(placeDrawnTwice)"
+		    "home: Home" -- "broker: any Broker"
+		    "agent: any Agent" -- "leaf: any Leaf"
+		    "\(placeDrawnTwice)" -- "leaf: any Leaf"
+		    "broker: any Broker" -- "leaf: any Leaf"
 		}
 		""")
 	}
