@@ -126,24 +126,17 @@ struct WaysToPlaces {
 		}
 		let waysAlongPlaces = declarations.map { declaration in ways[declaration].compactMap { way in indexByDeclaration[way.target].map { (target: $0, isFill: way.property == nil) } } }
 		let targets = waysAlongPlaces.map { $0.map(\.target) }
-		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets), root: 0)
-		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
-		// one closes at the other.
+		// A lazily instantiated property and the constant it stands for count as one declaration: a loop entered as one closes
+		// at the other. Told apart, a way back into the loop that only the constant takes would seem to close it on every build.
 		let firstByValue = Dictionary(declarations.enumerated().map { (declarationsByValue[$1], $0) }, uniquingKeysWith: { first, _ in first })
 		let byValue = declarations.map { firstByValue[declarationsByValue[$0], default: 0] }
-		// Where no two declarations are one by value, both ways of telling them apart give the same dominators.
-		let dominatorTreeByValue: DominatorTree
-		if byValue.elementsEqual(declarations.indices) {
-			dominatorTreeByValue = dominatorTree
-		} else {
-			var targetsByValue = [[Int]](repeating: [], count: declarations.count)
-			for (source, targets) in targets.enumerated() {
-				targetsByValue[byValue[source]] += targets.map { byValue[$0] }
-			}
-			dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue), root: 0)
+		var targetsByValue = [[Int]](repeating: [], count: declarations.count)
+		for (source, targets) in targets.enumerated() {
+			targetsByValue[byValue[source]] += targets.map { byValue[$0] }
 		}
+		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue), root: 0)
 		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
-			dominatorTree.dominates(dominator, declaration) || dominatorTreeByValue.dominates(byValue[dominator], byValue[declaration])
+			dominatorTree.dominates(byValue[dominator], byValue[declaration])
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
 		var sourcesOutsideFills = sources

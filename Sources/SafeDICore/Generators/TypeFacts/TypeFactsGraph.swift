@@ -3528,10 +3528,6 @@ struct TypeFactsGraph: Sendable {
 		func isInGraph(_ edge: Int) -> Bool {
 			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
-		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
-		// One node above the roots, last, which leads to each: a node none but itself dominates is beneath it.
-		let aboveRoots = nodes.count
-		let dominatorTree = DominatorTree(immediateDominators: dominators.enumerated().map { $1 == $0 ? aboveRoots : $1 } + [aboveRoots], root: aboveRoots)
 		/// A type as one tree builds it.
 		struct TypeInTree: Hashable {
 			let tree: Int32
@@ -3540,8 +3536,8 @@ struct TypeFactsGraph: Sendable {
 		func typeInTree(builtBy node: Int) -> TypeInTree {
 			TypeInTree(tree: nodes[node].key.tree, type: builtTypes[node])
 		}
-		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
-		// closes at the other.
+		// A lazily instantiated property and the constant it stands for count as one node: a cycle entered as one closes at the
+		// other. Told apart, a way back into the cycle that only the constant takes would seem to close it on every build.
 		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: typeInTree(builtBy:))
 		var successorsByValue = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
@@ -3549,15 +3545,17 @@ struct TypeFactsGraph: Sendable {
 				successorsByValue[declarationsByValue[source]].append(declarationsByValue[Int(graph.edgeTargets[edge])])
 			}
 		}
+		// One node above the roots, last, which leads to each: a node none but itself dominates is beneath it.
+		let aboveRoots = nodes.count
 		successorsByValue.append(graph.rootNodes.map { declarationsByValue[$0] })
-		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
+		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var leftPredecessorsOutsideFills = leftPredecessors
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
-		for source in nodes.indices where dominators[source] >= 0 {
+		for source in nodes.indices where dominatorTree.reaches(declarationsByValue[source]) {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
 				let target = Int(graph.edgeTargets[edge])
-				guard !dominatorTree.dominates(target, source), !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTree.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
 				if !edgeIsFill[edge] {

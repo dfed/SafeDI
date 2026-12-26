@@ -37,6 +37,11 @@ struct DominatorTree {
 		return above.enter >= 0 && above.enter <= beneath.enter && beneath.leave <= above.leave
 	}
 
+	/// Whether a way leads from the root to `node`.
+	func reaches(_ node: Int) -> Bool {
+		intervals[node].enter >= 0
+	}
+
 	/// The entry and leave numbers of each node, (-1, -1) for one no way leads to.
 	private let intervals: [(enter: Int, leave: Int)]
 }
