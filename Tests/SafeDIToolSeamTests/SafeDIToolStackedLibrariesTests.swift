@@ -187,7 +187,7 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 			switch self {
 			case .fewTypesEach, .fewTypesEachPassingThePlaceUp: stepCount * 3 / 100
 			case .manyTypesEach: stepCount * 6 / 100
-			case .fewOverOneTree: 8379
+			case .fewOverOneTree: 8_379
 			}
 		}
 
