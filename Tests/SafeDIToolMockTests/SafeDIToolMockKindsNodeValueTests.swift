@@ -68,10 +68,10 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.screenBuilder.instantiate().p.g.x === root.f2.x }()"),
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x === root.f1.x }()"),
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x == nil }()"),
-		],
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f2.screenBuilder.instantiate().p.g.x === root.f2.x }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x === root.f1.x }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f1.screenBuilder.instantiate().p.g.x == nil }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -111,9 +111,9 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("{ let root = Root.mock(config_ConfigA: GivenConfigA(), config_ConfigB: GivenConfigB()); return root.p2.screenBuilder.instantiate().panel.model.config === root.p2.config }()"),
-			DifferentialValueProbe("{ let given = GivenConfigA(); return Root.mock(config_ConfigA: given, config_ConfigB: GivenConfigB()).p1.screenBuilder.instantiate().panel.model.config === given }()"),
-		],
+				DifferentialValueProbe("{ let root = Root.mock(config_ConfigA: GivenConfigA(), config_ConfigB: GivenConfigB()); return root.p2.screenBuilder.instantiate().panel.model.config === root.p2.config }()"),
+				DifferentialValueProbe("{ let given = GivenConfigA(); return Root.mock(config_ConfigA: given, config_ConfigB: GivenConfigB()).p1.screenBuilder.instantiate().panel.model.config === given }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -141,9 +141,9 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("{ let leaf = Leaf(); return Root.mock(safeDIOverrides: .init(b: .init(leafBuilder: { leaf }))).b.leafBuilder.instantiate() === leaf }()"),
-			DifferentialValueProbe("Root.mock().b"),
-		],
+				DifferentialValueProbe("{ let leaf = Leaf(); return Root.mock(safeDIOverrides: .init(b: .init(leafBuilder: { leaf }))).b.leafBuilder.instantiate() === leaf }()"),
+				DifferentialValueProbe("Root.mock().b"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -179,9 +179,9 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("Root.mock().detail.next.instantiate().next.instantiate().value"),
-			DifferentialValueProbe("Root.mock(safeDIOverrides: .init(x: .init(next: .init(value: 7)))).x.next.instantiate().value"),
-		],
+				DifferentialValueProbe("Root.mock().detail.next.instantiate().next.instantiate().value"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(x: .init(next: .init(value: 7)))).x.next.instantiate().value"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -214,11 +214,11 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x === root.f1.x }()"),
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x === root.f2.x }()"),
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()"),
-			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()"),
-		],
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x === root.f1.x }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x === root.f2.x }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -249,10 +249,10 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("Root.mock().holder.source.leaf.token == nil"),
-			DifferentialValueProbe("{ let token = Token(); return Root.mock(safeDIOverrides: .init(token_Token: token)).source.leaf.token === token }()"),
-			DifferentialValueProbe("{ let token = Token(); return Root.mock(safeDIOverrides: .init(token_Token: token)).holder.source.leaf.token == nil }()"),
-		],
+				DifferentialValueProbe("Root.mock().holder.source.leaf.token == nil"),
+				DifferentialValueProbe("{ let token = Token(); return Root.mock(safeDIOverrides: .init(token_Token: token)).source.leaf.token === token }()"),
+				DifferentialValueProbe("{ let token = Token(); return Root.mock(safeDIOverrides: .init(token_Token: token)).holder.source.leaf.token == nil }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -283,10 +283,10 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("Screen.mock().detail.value == nil"),
-			DifferentialValueProbe("Screen.mock().feed.detail.value == nil"),
-			DifferentialValueProbe("Screen.mock().feed.nextBuilder.instantiate().feedBuilder.instantiate().detail.value == nil"),
-		],
+				DifferentialValueProbe("Screen.mock().detail.value == nil"),
+				DifferentialValueProbe("Screen.mock().feed.detail.value == nil"),
+				DifferentialValueProbe("Screen.mock().feed.nextBuilder.instantiate().feedBuilder.instantiate().detail.value == nil"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}

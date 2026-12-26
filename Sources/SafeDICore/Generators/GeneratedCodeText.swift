@@ -75,5 +75,4 @@ enum GeneratedCodeText {
 		ranges.append(lineStart..<bytes.endIndex)
 		return ranges
 	}
-
 }

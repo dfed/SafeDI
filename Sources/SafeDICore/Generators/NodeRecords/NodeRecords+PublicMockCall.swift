@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 extension NodeRecords {
-
 	/// The parameter types of the closure that overrides a call of a public mock, handed what the call passes the function
 	/// that takes `arguments`, joined as the closure's type spells them.
 	static func publicMockCallOverrideClosureParameterTypes(of arguments: [Initializer.Argument], typesDeclaredEscaping: Set<TypeDescription>) -> String {
@@ -29,6 +28,4 @@ extension NodeRecords {
 				.asSource
 		}.joined(separator: ", ")
 	}
-
 }
-

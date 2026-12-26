@@ -67,7 +67,6 @@
 ///
 /// It refuses a root it cannot answer exactly (`Refusal`).
 enum MockTreeNamesFromWorld {
-
 	/// The children a declaration's type builds, in generation order: those that build a type, each property once, and
 	/// those instantiated only if available that nothing fulfills, which bind `nil`.
 	private struct Children {
@@ -169,11 +168,9 @@ enum MockTreeNamesFromWorld {
 		}
 		return dominators
 	}
-
 }
 
 extension MockTreeNamesFromWorld {
-
 	/// Of `unread`, the values of the tree of `instantiable`'s mock that nothing reads (`TypeFactsReceives.offeredUnread`),
 	/// those `mock()` doesn’t offer. 2.4.6 offers such a value, so a test may set it, in a public mock; where the mock itself
 	/// builds two or more values under the label; where the value is read lazily while a `Sendable` builder has the label; and
@@ -262,6 +259,4 @@ extension MockTreeNamesFromWorld {
 		}
 		return nil
 	}
-
 }
-

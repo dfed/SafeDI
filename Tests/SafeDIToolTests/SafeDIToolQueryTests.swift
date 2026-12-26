@@ -4689,12 +4689,12 @@ struct SafeDIToolQueryTests: ~Copyable {
 		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
 		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-	workLog.observer.function(work)
-	recordFactsCount.observer.function(work)
-	storesCount.observer.function(work)
-}) {
-	try await body()
-}
+			workLog.observer.function(work)
+			recordFactsCount.observer.function(work)
+			storesCount.observer.function(work)
+		}) {
+			try await body()
+		}
 		fallbackContinuation.finish()
 		var fallbacks = [String]()
 		return (workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)

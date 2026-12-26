@@ -216,4 +216,3 @@ private struct FillPathEntries {
 	/// The edge of the last fill whose walk reached each node, so that one column serves every fill's walk.
 	private var visitedByFill: [Int]
 }
-

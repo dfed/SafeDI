@@ -60,5 +60,4 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }

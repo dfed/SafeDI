@@ -76,10 +76,10 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 			"""),
 			ofMocksIn: Self.shelfFixture,
 			probes: [
-			DifferentialValueProbe(name: "Shelf.mock()", expression: "Shelf.mock().hubBuilder.instantiate()"),
-			DifferentialValueProbe(name: "Shelf.mock() with Tag overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(tag: { Tag(name: \"overridden\") }))).hubBuilder.instantiate()"),
-			DifferentialValueProbe(name: "Shelf.mock() with Label's default overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(label: .init(count: { 9 })))).hubBuilder.instantiate()"),
-		],
+				DifferentialValueProbe(name: "Shelf.mock()", expression: "Shelf.mock().hubBuilder.instantiate()"),
+				DifferentialValueProbe(name: "Shelf.mock() with Tag overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(tag: { Tag(name: \"overridden\") }))).hubBuilder.instantiate()"),
+				DifferentialValueProbe(name: "Shelf.mock() with Label's default overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(label: .init(count: { 9 })))).hubBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -212,9 +212,9 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 			"""),
 			ofMocksIn: Self.memberOnCycleFixture,
 			probes: [
-			DifferentialValueProbe(name: "Member.mock()", expression: "Member.mock()"),
-			DifferentialValueProbe(name: "Member.mock() with Leaf's default overridden", expression: "Member.mock(safeDIOverrides: .init(leafBuilder: .init(stamp: Stamp(mark: \"overridden\"))))"),
-		],
+				DifferentialValueProbe(name: "Member.mock()", expression: "Member.mock()"),
+				DifferentialValueProbe(name: "Member.mock() with Leaf's default overridden", expression: "Member.mock(safeDIOverrides: .init(leafBuilder: .init(stamp: Stamp(mark: \"overridden\"))))"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}

@@ -989,8 +989,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func layOutWrapperPair(first: String, second: String) async throws -> TestOutput {
 		let fixtureFiles = ["Fixture.swift": Self.wrapperPairFixture(first: first, second: second)]
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		return output
+		return try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 	}
 
 	/// `Root` builds `Shared` through `first` and then `second`, each a wrapper of `Shared`, and a loop of builders.

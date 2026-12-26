@@ -1967,10 +1967,10 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await executeSafeDIToolMultiModuleTest(
-	modules: Self.fillModules(isReleaseConfiguration: true),
-	integration: .moduleInfo,
-	filesToDelete: &filesMade,
-)
+			modules: Self.fillModules(isReleaseConfiguration: true),
+			integration: .moduleInfo,
+			filesToDelete: &filesMade,
+		)
 		let generatedFiles = output.modules["App"]?.generatedFiles
 		#expect(generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)

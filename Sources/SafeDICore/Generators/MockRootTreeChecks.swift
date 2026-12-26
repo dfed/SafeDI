@@ -215,4 +215,3 @@ struct MockRootTreeChecks: Sendable {
 	/// only where they or a fill can hold one; elsewhere wherever the module's fold does not clear the question.
 	let asksWorldForCycleLabels: Bool
 }
-

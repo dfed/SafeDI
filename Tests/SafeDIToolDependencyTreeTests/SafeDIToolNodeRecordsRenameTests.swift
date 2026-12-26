@@ -47,33 +47,33 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		// `Reader` renames `value`, which `Root` holds as a `LazilyInstantiated<Value>`, as that wrapper type, so the rename
 		// reads the wrapper, never its instance.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public final class Root: Instantiable {
-	    public init(value: LazilyInstantiated<Value>, reader: Reader) {
-	        self.value = value
-	        self.reader = reader
-	    }
-	    @Instantiated let value: LazilyInstantiated<Value>
-	    @Instantiated let reader: Reader
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Reader: Instantiable {
-	    public init(renamed: LazilyInstantiated<Value>) {
-	        self.renamed = renamed
-	    }
-	    @Received(fulfilledByDependencyNamed: "value", ofType: LazilyInstantiated<Value>.self) let renamed: LazilyInstantiated<Value>
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Value: Instantiable {
-	    public init() {}
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(value: LazilyInstantiated<Value>, reader: Reader) {
+			        self.value = value
+			        self.reader = reader
+			    }
+			    @Instantiated let value: LazilyInstantiated<Value>
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(renamed: LazilyInstantiated<Value>) {
+			        self.renamed = renamed
+			    }
+			    @Received(fulfilledByDependencyNamed: "value", ofType: LazilyInstantiated<Value>.self) let renamed: LazilyInstantiated<Value>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -97,33 +97,33 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeRenamesRequiredProperty() async throws {
 		// `Profile` receives `user` as `account`, which its sibling `user` provides.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(user: User, profile: Profile) {
-	        self.user = user
-	        self.profile = profile
-	    }
-	    @Instantiated let user: User
-	    @Instantiated let profile: Profile
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Profile: Instantiable {
-	    public init(account: User) {
-	        self.account = account
-	    }
-	    @Received(fulfilledByDependencyNamed: "user", ofType: User.self) let account: User
-	}
-	""",
-	"""
-	@Instantiable
-	public final class User: Instantiable {
-	    public init() {}
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(user: User, profile: Profile) {
+			        self.user = user
+			        self.profile = profile
+			    }
+			    @Instantiated let user: User
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(account: User) {
+			        self.account = account
+			    }
+			    @Received(fulfilledByDependencyNamed: "user", ofType: User.self) let account: User
+			}
+			""",
+			"""
+			@Instantiable
+			public final class User: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -144,28 +144,28 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameOnlyIfAvailableFindsNothing() async throws {
 		// Nothing above `Profile` declares `theme`, so its rename `style` is `nil`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(profile: Profile) {
-	        self.profile = profile
-	    }
-	    @Instantiated let profile: Profile
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Profile: Instantiable {
-	    public init(style: Theme?) {
-	        self.style = style
-	    }
-	    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
-	}
-	""",
-	"""
-	public struct Theme {}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(profile: Profile) {
+			        self.profile = profile
+			    }
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(style: Theme?) {
+			        self.style = style
+			    }
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
+			}
+			""",
+			"""
+			public struct Theme {}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -185,39 +185,39 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameOnlyIfAvailableReadsForwardedOptional() async throws {
 		// `Profile` renames `theme` only if available, which `Screen` forwards optional, so the rename reads an optional.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(screenBuilder: Instantiator<Screen>) {
-	        self.screenBuilder = screenBuilder
-	    }
-	    @Instantiated let screenBuilder: Instantiator<Screen>
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Screen: Instantiable {
-	    public init(theme: Theme?, profile: Profile) {
-	        self.theme = theme
-	        self.profile = profile
-	    }
-	    @Forwarded let theme: Theme?
-	    @Instantiated let profile: Profile
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Profile: Instantiable {
-	    public init(style: Theme?) {
-	        self.style = style
-	    }
-	    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
-	}
-	""",
-	"""
-	public struct Theme {}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(theme: Theme?, profile: Profile) {
+			        self.theme = theme
+			        self.profile = profile
+			    }
+			    @Forwarded let theme: Theme?
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(style: Theme?) {
+			        self.style = style
+			    }
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
+			}
+			""",
+			"""
+			public struct Theme {}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -310,33 +310,33 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		// `Detail` receives `tokenBuilder` as `authTokenBuilder` only if available, and builds no `tokenBuilder` of its own:
 		// a rename no loop of builders can hold, bound from its fulfilling property as a rename of a value is.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(tokenBuilder: Instantiator<Token>, detail: Detail) {
-	        self.tokenBuilder = tokenBuilder
-	        self.detail = detail
-	    }
-	    @Instantiated let tokenBuilder: Instantiator<Token>
-	    @Instantiated let detail: Detail
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Detail: Instantiable {
-	    public init(authTokenBuilder: Instantiator<Token>?) {
-	        self.authTokenBuilder = authTokenBuilder
-	    }
-	    @Received(fulfilledByDependencyNamed: "tokenBuilder", ofType: Instantiator<Token>.self, onlyIfAvailable: true) let authTokenBuilder: Instantiator<Token>?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Token: Instantiable {
-	    public init() {}
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(tokenBuilder: Instantiator<Token>, detail: Detail) {
+			        self.tokenBuilder = tokenBuilder
+			        self.detail = detail
+			    }
+			    @Instantiated let tokenBuilder: Instantiator<Token>
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(authTokenBuilder: Instantiator<Token>?) {
+			        self.authTokenBuilder = authTokenBuilder
+			    }
+			    @Received(fulfilledByDependencyNamed: "tokenBuilder", ofType: Instantiator<Token>.self, onlyIfAvailable: true) let authTokenBuilder: Instantiator<Token>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -2060,8 +2060,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	) async throws -> Output {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await body(&filesMade)
-		return output
+		return try await body(&filesMade)
 	}
 
 	/// The fixture of `generate_laysOutSeamsOwnRootAsTheTreeWritesIt_whenTwoPathsHandARenamesLabelOneAsAnOptionalDeferredParametersInstance`.
@@ -2116,5 +2115,4 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			sourceLocation: sourceLocation,
 		)
 	}
-
 }

@@ -324,7 +324,7 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutWrapperWhateverOrderItsTermsJoinIn_whenWrappersTypeReceivesValueOnlyIfAvailable(joinsTermsInReverse: Bool) async throws {
+	mutating func mock_laysOutWrapperWhateverOrderItsTermsJoinIn_whenWrappersTypeReceivesValueOnlyIfAvailable(joinsTermsInReverse _: Bool) async throws {
 		// Two terms claim `session`: production's `lazy`, and the override, which passes the receive only if available what
 		// the mock's walk passes it. Production's chain takes the first and refuses the node; a mock root's world joins both,
 		// in either order.
@@ -954,11 +954,10 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
 	private static func layingOutMockRoots<Output>(filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> Output {
+	                                               _ body: (inout [URL]) async throws -> Output) async throws -> Output
+	{
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await body(&filesMade)
-		return output
+		return try await body(&filesMade)
 	}
 }

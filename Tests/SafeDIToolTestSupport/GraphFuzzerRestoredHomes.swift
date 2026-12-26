@@ -313,7 +313,6 @@ enum GraphFuzzerRestoredHomes {
 		case unexpected
 	}
 
-
 	/// `text`, a file whose `mock()`s record no claims, without the homes it declares, and with each home a `mock()` reaches
 	/// declared in that `mock()` as a local function, named `__safeDI_` and the last field its first call reads, whose
 	/// calls call it. The homes' own local functions stand beside it. `text` itself where a `mock()` calls a home `declared`

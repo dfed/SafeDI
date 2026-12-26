@@ -59,7 +59,6 @@ struct SafeDIToolNodeRecordsSeamPlaceBuilderTests: ~Copyable {
 		let end = try #require(generatedFile.range(of: "\n    }\n", range: start.upperBound..<generatedFile.endIndex))
 		return String(generatedFile[start.lowerBound..<end.upperBound])
 	}
-
 }
 
 /// A seam `Service` that generates its own mock and holds places of `UserService`, with what its laid out mock is.

@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 extension Array {
 	/// `count` copies of `value`, as `Array(repeating:count:)` makes them. In Swift 6.2 that initializer allocates its
 	/// buffer in a standard library function that is not specialized for the element type, which looks the buffer's type

@@ -4206,7 +4206,6 @@ struct TypeFactsWalk {
 	private(set) var carrierEdges: [Int: SiblingOrder.Start]?
 }
 
-
 /// The dispatchers of each node of a world that passes fills (`TypeFactsGraph.callDispatchers(ofCall:)`): one entry per
 /// such call, which shares its array with the record's store, so a world holds one reference per call.
 struct TypeFactsCallDispatchers: Sendable {

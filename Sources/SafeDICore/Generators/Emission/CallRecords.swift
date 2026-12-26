@@ -35,4 +35,3 @@ struct CallGuard: Hashable, Sendable {
 		"_ = \(calledType.asSource).\(guardTypeName).self\(comment.lineEnd(for: calledType))"
 	}
 }
-

@@ -330,4 +330,3 @@ struct MockWorldsTable: Sendable {
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]
 }
-

@@ -1902,7 +1902,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Clients"]),
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
-
 	}
 
 	@Test

@@ -42,4 +42,3 @@ struct PublicMockRootNames: Sendable {
 		configurationTypeNameByType[type].map { .simple(name: $0) }
 	}
 }
-

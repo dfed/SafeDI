@@ -31,5 +31,4 @@ struct TypeFactsInlinePlaceBuilderReads: Sendable {
 	/// builder, and `false` where it sees one, so they read none, as beneath no public mock. Either way it declares the label,
 	/// and hides it from above.
 	let answersByBinder: [DeclarationID: [String: Bool]]
-
 }

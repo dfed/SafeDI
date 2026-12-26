@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 extension NodeRecords {
-
 	/// The function that builds a node of `instantiable` built by `construction` in a mock, as
 	/// `mockConstructionFunction(of:in:)` finds it.
 	static func mockConstructionFunction(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> Initializer? {
@@ -34,5 +33,4 @@ extension NodeRecords {
 			handWrittenDefaults.contains { $0.isDefault(forParameterLabeled: argument.label, ofType: argument.typeDescription.strippingEscaping) }
 		}
 	}
-
 }

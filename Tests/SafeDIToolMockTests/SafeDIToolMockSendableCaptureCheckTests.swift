@@ -547,5 +547,4 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }

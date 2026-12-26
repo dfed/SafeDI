@@ -471,7 +471,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	/// The node records reports of the root named `root` in `modules`, and the files `Feature` generates.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func reports(ofRoot root: String, in modules: [ModuleFixture]) async throws -> [String: String] {
+	private mutating func reports(ofRoot _: String, in modules: [ModuleFixture]) async throws -> [String: String] {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		return output.modules["Feature"]?.generatedFiles ?? [:]
 	}

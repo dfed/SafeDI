@@ -653,7 +653,6 @@ extension SeamSignature.ScopeEnum {
 }
 
 extension ScopeGenerator {
-
 	/// The families the calls of a public mock's world fill, `names` its tree's names as its world answers them
 	/// (`MockTreeNamesFromWorld`), with the names the narrowest tier's body declares beside its parameters, apart from
 	/// which its optional builders are named, as `publicMockOptionalBuilders` reads them from a tree's nodes: the builder
@@ -1836,5 +1835,4 @@ struct PublicMockPlanCalls: Sendable {
 	init() {
 		calls = []
 	}
-
 }

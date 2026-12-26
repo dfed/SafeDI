@@ -2373,7 +2373,6 @@ extension SeamSignature.Hole.Field {
 			property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)
 		}
 	}
-
 }
 
 extension SeamCall {

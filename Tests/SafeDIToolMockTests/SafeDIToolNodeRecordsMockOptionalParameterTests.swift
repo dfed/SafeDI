@@ -376,5 +376,4 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	    public init() {}
 	}
 	"""
-
 }

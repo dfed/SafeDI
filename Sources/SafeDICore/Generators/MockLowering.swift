@@ -38,7 +38,7 @@ public enum MockLowering {
 		/// scopes reads them again; `nil` for every other root.
 		let fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements: String? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements _: String? = nil) {
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows

@@ -44,7 +44,7 @@ struct SafeDIToolMissingGeneratedCodeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenInitializerOfRootIsLost() async throws {
+	mutating func generate_throwsError_whenInitializerOfRootIsLost() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"\(fixtures["Root.swift"]):1:1: error: \(Self.missing("generated initializer", of: "Root"))"
 		}) {
@@ -56,7 +56,7 @@ struct SafeDIToolMissingGeneratedCodeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenInitializerOfLibraryTypeIsLost() async throws {
+	mutating func generate_throwsError_whenInitializerOfLibraryTypeIsLost() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"\(fixtures["Screen.swift"]):1:1: error: \(Self.missing("generated initializer", of: "Screen"))"
 		}) {
@@ -68,7 +68,7 @@ struct SafeDIToolMissingGeneratedCodeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenMockIsLost() async throws {
+	mutating func generate_throwsError_whenMockIsLost() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"\(fixtures["Screen.swift"]):1:1: error: \(Self.missing("generated `mock()`", of: "Screen"))"
 		}) {
@@ -80,7 +80,7 @@ struct SafeDIToolMissingGeneratedCodeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenMockTheConfigurationListsIsLost() async throws {
+	mutating func generate_throwsError_whenMockTheConfigurationListsIsLost() async {
 		await assertThrowsError(diagnostics: { fixtures in
 			"\(fixtures["Screen.swift"]):1:1: error: \(Self.missing("generated `mock()`", of: "Screen"))"
 		}) {
@@ -92,7 +92,7 @@ struct SafeDIToolMissingGeneratedCodeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsEveryLostInitializerInSourceOrder_whenManyAreLost() async throws {
+	mutating func generate_reportsEveryLostInitializerInSourceOrder_whenManyAreLost() async {
 		// Twenty roots whose names sort otherwise than they are declared.
 		let names = (0..<20).map { "Root\(($0 * 7) % 20)" }
 		let roots = names.map { Self.type($0, attribute: "@Instantiable(isRoot: true)") }.joined(separator: "\n\n")

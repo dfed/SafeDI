@@ -334,10 +334,10 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func generate(of swiftFileContent: String) async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [swiftFileContent],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+			swiftFileContent: [swiftFileContent],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		generatedFiles = output.generatedFiles ?? [:]
 	}
 }

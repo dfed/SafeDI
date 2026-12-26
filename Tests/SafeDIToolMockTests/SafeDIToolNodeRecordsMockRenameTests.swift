@@ -576,5 +576,4 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		}
 		""",
 	]
-
 }

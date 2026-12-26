@@ -201,5 +201,4 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }

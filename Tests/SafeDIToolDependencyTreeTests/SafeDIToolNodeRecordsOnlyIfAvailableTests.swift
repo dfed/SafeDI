@@ -48,51 +48,51 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// is, built before it; `Banner` receives `screen` only if available, but `Screen` requires `banner`, so
 		// `Banner` is built first and passed `nil`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(session: Session, banner: Banner, screen: Screen) {
-	        self.session = session
-	        self.banner = banner
-	        self.screen = screen
-	    }
-	    @Instantiated let session: Session
-	    @Instantiated let banner: Banner
-	    @Instantiated let screen: Screen
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Banner: Instantiable {
-	    public init(screen: Screen?) {
-	        self.screen = screen
-	    }
-	    @Received(onlyIfAvailable: true) let screen: Screen?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Screen: Instantiable {
-	    public init(banner: Banner, session: Session?, theme: Theme?) {
-	        self.banner = banner
-	        self.session = session
-	        self.theme = theme
-	    }
-	    @Received let banner: Banner
-	    @Received(onlyIfAvailable: true) let session: Session?
-	    @Received(onlyIfAvailable: true) let theme: Theme?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Session: Instantiable {
-	    public init() {}
-	}
-	""",
-	"""
-	public struct Theme {}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(session: Session, banner: Banner, screen: Screen) {
+			        self.session = session
+			        self.banner = banner
+			        self.screen = screen
+			    }
+			    @Instantiated let session: Session
+			    @Instantiated let banner: Banner
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Banner: Instantiable {
+			    public init(screen: Screen?) {
+			        self.screen = screen
+			    }
+			    @Received(onlyIfAvailable: true) let screen: Screen?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(banner: Banner, session: Session?, theme: Theme?) {
+			        self.banner = banner
+			        self.session = session
+			        self.theme = theme
+			    }
+			    @Received let banner: Banner
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Received(onlyIfAvailable: true) let theme: Theme?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			public struct Theme {}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -113,36 +113,36 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// `Session` requires `reader`, so the root builds `reader` before the wrapper of `session`: the call of `Reader` is
 		// handed no declaration of the label it receives only if available, which its record passes `nil`, as the tree does.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(reader: Reader, session: LazilyInstantiated<Session>) {
-	        self.reader = reader
-	        self.session = session
-	    }
-	    @Instantiated let reader: Reader
-	    @Instantiated let session: LazilyInstantiated<Session>
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Reader: Instantiable {
-	    public init(session: Session?) {
-	        self.session = session
-	    }
-	    @Received(onlyIfAvailable: true) let session: Session?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Session: Instantiable {
-	    public init(reader: Reader) {
-	        self.reader = reader
-	    }
-	    @Received let reader: Reader
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
+			        self.reader = reader
+			        self.session = session
+			    }
+			    @Instantiated let reader: Reader
+			    @Instantiated let session: LazilyInstantiated<Session>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+			    @Received let reader: Reader
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -166,58 +166,58 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// variant under rule 1, whose read is the value. Its place is inline at both calls, so the call inside `first`
 		// writes `nil`, as the tree writes it.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(first: First, session: Session, second: Second) {
-	        self.first = first
-	        self.session = session
-	        self.second = second
-	    }
-	    @Instantiated let first: First
-	    @Instantiated let session: Session
-	    @Instantiated let second: Second
-	}
-	""",
-	"""
-	@Instantiable
-	public final class First: Instantiable {
-	    public init(badge: Badge) {
-	        self.badge = badge
-	    }
-	    @Instantiated let badge: Badge
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Second: Instantiable {
-	    public init(session: Session, badge: Badge) {
-	        self.session = session
-	        self.badge = badge
-	    }
-	    @Received let session: Session
-	    @Instantiated let badge: Badge
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Badge: Instantiable {
-	    public init(session: Session?) {
-	        self.session = session
-	    }
-	    @Received(onlyIfAvailable: true) let session: Session?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Session: Instantiable {
-	    public init(first: First) {
-	        self.first = first
-	    }
-	    @Received let first: First
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(first: First, session: Session, second: Second) {
+			        self.first = first
+			        self.session = session
+			        self.second = second
+			    }
+			    @Instantiated let first: First
+			    @Instantiated let session: Session
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(badge: Badge) {
+			        self.badge = badge
+			    }
+			    @Instantiated let badge: Badge
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(session: Session, badge: Badge) {
+			        self.session = session
+			        self.badge = badge
+			    }
+			    @Received let session: Session
+			    @Instantiated let badge: Badge
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+			    @Received let first: First
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -244,25 +244,25 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// `Editor` receives `editorBuilder`, the `Instantiator` being built around it: a loop of one, whose function begins by
 		// making `editorBuilder` again, so its read only if available reads that.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public struct Root: Instantiable {
-	    public init(editorBuilder: Instantiator<Editor>) {
-	        self.editorBuilder = editorBuilder
-	    }
-	    @Instantiated let editorBuilder: Instantiator<Editor>
-	}
-	""",
-	"""
-	@Instantiable
-	public struct Editor: Instantiable {
-	    public init(editorBuilder: Instantiator<Editor>?) {
-	        self.editorBuilder = editorBuilder
-	    }
-	    @Received(onlyIfAvailable: true) let editorBuilder: Instantiator<Editor>?
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(editorBuilder: Instantiator<Editor>) {
+			        self.editorBuilder = editorBuilder
+			    }
+			    @Instantiated let editorBuilder: Instantiator<Editor>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Editor: Instantiable {
+			    public init(editorBuilder: Instantiator<Editor>?) {
+			        self.editorBuilder = editorBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let editorBuilder: Instantiator<Editor>?
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -289,10 +289,10 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// `A` receives `bBuilder` only if available and `B` receives `aBuilder`: `A`'s function begins by making `bBuilder`
 		// again, which its construction reads, though the root builds `bBuilder` after `aBuilder`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
-	seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?"]),
-	seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?"]),
+			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -329,11 +329,11 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// `t3`, which requires `t4Builder`. No loop makes `t2Builder` again, so `T4` is passed `nil`, while its receive of
 		// `t4Builder` reads the rebinding at its own top.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t3: T3", "@Instantiated let t2Builder: Instantiator<T2>", "@Instantiated let t4Builder: Instantiator<T4>"]),
-	seamFixtureType(named: "T2", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t3: T3?"]),
-	seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Received let t4Builder: Instantiator<T4>"]),
-	seamFixtureType(named: "T4", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t4Builder: Instantiator<T4>?", "@Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t3: T3", "@Instantiated let t2Builder: Instantiator<T2>", "@Instantiated let t4Builder: Instantiator<T4>"]),
+			seamFixtureType(named: "T2", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t3: T3?"]),
+			seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Received let t4Builder: Instantiator<T4>"]),
+			seamFixtureType(named: "T4", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t4Builder: Instantiator<T4>?", "@Received(onlyIfAvailable: true) let t2Builder: Instantiator<T2>?"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -366,55 +366,55 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// function. Its rename only if available of `screenBuilderAlias` sees `Row`'s rename inside `Row` and nothing at the
 		// root, so the root's place binds it to `nil` and `Row`'s binds it from the rename, as 2.4.6 writes them.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public final class Root: Instantiable {
-	    public init(detailBuilder: Instantiator<Detail>, screenBuilder: Instantiator<Screen>) {
-	        self.detailBuilder = detailBuilder
-	        self.screenBuilder = screenBuilder
-	    }
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(detailBuilder: Instantiator<Detail>, screenBuilder: Instantiator<Screen>) {
+			        self.detailBuilder = detailBuilder
+			        self.screenBuilder = screenBuilder
+			    }
 
-	    @Instantiated let detailBuilder: Instantiator<Detail>
-	    @Instantiated let screenBuilder: Instantiator<Screen>
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Screen: Instantiable {
-	    public init(rowBuilder: Instantiator<Row>, detailBuilderAlias: Instantiator<Detail>) {
-	        self.rowBuilder = rowBuilder
-	        self.detailBuilderAlias = detailBuilderAlias
-	    }
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(rowBuilder: Instantiator<Row>, detailBuilderAlias: Instantiator<Detail>) {
+			        self.rowBuilder = rowBuilder
+			        self.detailBuilderAlias = detailBuilderAlias
+			    }
 
-	    @Instantiated let rowBuilder: Instantiator<Row>
-	    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self) let detailBuilderAlias: Instantiator<Detail>
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Row: Instantiable {
-	    public init(detailBuilder: Instantiator<Detail>, screenBuilderAlias: Instantiator<Screen>?) {
-	        self.detailBuilder = detailBuilder
-	        self.screenBuilderAlias = screenBuilderAlias
-	    }
+			    @Instantiated let rowBuilder: Instantiator<Row>
+			    @Received(fulfilledByDependencyNamed: "detailBuilder", ofType: Instantiator<Detail>.self) let detailBuilderAlias: Instantiator<Detail>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(detailBuilder: Instantiator<Detail>, screenBuilderAlias: Instantiator<Screen>?) {
+			        self.detailBuilder = detailBuilder
+			        self.screenBuilderAlias = screenBuilderAlias
+			    }
 
-	    @Instantiated let detailBuilder: Instantiator<Detail>
-	    @Received(fulfilledByDependencyNamed: "screenBuilder", ofType: Instantiator<Screen>.self, onlyIfAvailable: true) let screenBuilderAlias: Instantiator<Screen>?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Detail: Instantiable {
-	    public init(screenBuilder: Instantiator<Screen>?, screenBuilderAliasAlias: Instantiator<Screen>?) {
-	        self.screenBuilder = screenBuilder
-	        self.screenBuilderAliasAlias = screenBuilderAliasAlias
-	    }
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    @Received(fulfilledByDependencyNamed: "screenBuilder", ofType: Instantiator<Screen>.self, onlyIfAvailable: true) let screenBuilderAlias: Instantiator<Screen>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>?, screenBuilderAliasAlias: Instantiator<Screen>?) {
+			        self.screenBuilder = screenBuilder
+			        self.screenBuilderAliasAlias = screenBuilderAliasAlias
+			    }
 
-	    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
-	    @Received(fulfilledByDependencyNamed: "screenBuilderAlias", ofType: Instantiator<Screen>?.self, onlyIfAvailable: true) let screenBuilderAliasAlias: Instantiator<Screen>?
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+			    @Received(fulfilledByDependencyNamed: "screenBuilderAlias", ofType: Instantiator<Screen>?.self, onlyIfAvailable: true) let screenBuilderAliasAlias: Instantiator<Screen>?
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -461,71 +461,71 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		// receive does not read, so that place passes `nil`; inside `Middle` it is a `Token`, which that place passes, as
 		// 2.4.6 writes them.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	"""
-	@Instantiable(isRoot: true)
-	public final class Root: Instantiable {
-	    public init(token: Instantiator<Token>, source: Source, middle: Middle) {
-	        self.token = token
-	        self.source = source
-	        self.middle = middle
-	    }
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(token: Instantiator<Token>, source: Source, middle: Middle) {
+			        self.token = token
+			        self.source = source
+			        self.middle = middle
+			    }
 
-	    @Instantiated let token: Instantiator<Token>
-	    @Instantiated let source: Source
-	    @Instantiated let middle: Middle
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Source: Instantiable {
-	    public init(token: Instantiator<Token>, leaf: Leaf) {
-	        self.token = token
-	        self.leaf = leaf
-	    }
+			    @Instantiated let token: Instantiator<Token>
+			    @Instantiated let source: Source
+			    @Instantiated let middle: Middle
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(token: Instantiator<Token>, leaf: Leaf) {
+			        self.token = token
+			        self.leaf = leaf
+			    }
 
-	    @Received let token: Instantiator<Token>
-	    @Instantiated let leaf: Leaf
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Middle: Instantiable {
-	    public init(token: Token, other: Other) {
-	        self.token = token
-	        self.other = other
-	    }
+			    @Received let token: Instantiator<Token>
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(token: Token, other: Other) {
+			        self.token = token
+			        self.other = other
+			    }
 
-	    @Instantiated let token: Token
-	    @Instantiated let other: Other
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Other: Instantiable {
-	    public init(leaf: Leaf) {
-	        self.leaf = leaf
-	    }
+			    @Instantiated let token: Token
+			    @Instantiated let other: Other
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
 
-	    @Instantiated let leaf: Leaf
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Leaf: Instantiable {
-	    public init(token: Token?) {
-	        self.token = token
-	    }
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
 
-	    @Received(onlyIfAvailable: true) let token: Token?
-	}
-	""",
-	"""
-	@Instantiable
-	public final class Token: Instantiable {
-	    public init() {}
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -2198,5 +2198,4 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }
