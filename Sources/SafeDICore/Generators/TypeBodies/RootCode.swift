@@ -667,7 +667,7 @@ struct RootCode {
 		let (linesBefore, value) = form.returning(construction(of: function.body, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}, fromFunctionOfBody: function.body)
-		let isOnlyStatement = linesBefore.isEmpty && body.items.isEmpty && !body.rows.indices.contains { reads.rows[function.firstRow + $0].isMade }
+		let isOnlyStatement = linesBefore.isEmpty && body.items.indices.allSatisfy { isStoodInFor($0, of: body, in: index) } && !body.rows.indices.contains { reads.rows[function.firstRow + $0].isMade }
 		return linesBefore + [(isOnlyStatement ? value : "return \(value)") + Self.comment(onConstructionOf: body)]
 	}
 
