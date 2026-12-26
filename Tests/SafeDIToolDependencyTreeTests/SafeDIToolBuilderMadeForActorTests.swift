@@ -2220,11 +2220,11 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> ErasedInstantiator<(), AnyService>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending ErasedInstantiator<(), AnyService>) -> Screen {
 		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
 		            return Screen(cache: cache)
 		        }
-		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> ErasedInstantiator<(), AnyService>) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> sending ErasedInstantiator<(), AnyService>) -> Cache {
 		            _ = Cache.__safeDI_Cache_2FE3EEEFF009C244.self\(integration.seamCallComment(type: "Cache", declaringModule: "Library"))
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            return Cache(__safeDI_serviceBuilder: serviceBuilder)
@@ -2237,7 +2237,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -2252,7 +2252,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -2394,11 +2394,11 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> ErasedInstantiator<(), AnyService>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending ErasedInstantiator<(), AnyService>) -> Screen {
 		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
 		            return Screen(cache: cache)
 		        }
-		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> ErasedInstantiator<(), AnyService>) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> sending ErasedInstantiator<(), AnyService>) -> Cache {
 		            _ = Cache.__safeDI_Cache_814B490FFC2E0CD0.self\(integration.seamCallComment(type: "Cache", declaringModule: "Library"))
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            return Cache(__safeDI_reader_ReadingBuilder: __safeDI_reader_ReadingBuilder(serviceBuilder: serviceBuilder))
@@ -2414,7 +2414,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -2429,7 +2429,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
