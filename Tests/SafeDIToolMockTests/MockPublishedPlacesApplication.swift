@@ -675,6 +675,59 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A mocked type builds itself again by a thread-safe builder, and through a child by plain ones. It and the child hold a
+	/// place each.
+	static let publishedPlaceInPlainAndThreadSafeWayAroundMockedType = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Booth: Instantiable {
+			    public init(badge: Badge, deskBuilder: Instantiator<Desk>, twinBuilder: SendableInstantiator<Booth>) {
+			        self.badge = badge
+			        self.deskBuilder = deskBuilder
+			        self.twinBuilder = twinBuilder
+			    }
+			    @Instantiated public let badge: Badge
+			    @Instantiated public let deskBuilder: Instantiator<Desk>
+			    @Instantiated public let twinBuilder: SendableInstantiator<Booth>
+			}
+
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(badge: Badge, boothBuilder: Instantiator<Booth>) {
+			        self.badge = badge
+			        self.boothBuilder = boothBuilder
+			    }
+			    @Instantiated public let badge: Badge
+			    @Instantiated public let boothBuilder: Instantiator<Booth>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let mock = Booth.mock(badgeBuilder: { Badge(name: "plain") }, badgeSendableBuilder: { Badge(name: "thread-safe") })
+		var names = [String]()
+		var booth = mock
+		for _ in 0..<3 {
+		    let desk = booth.deskBuilder.instantiate()
+		    names += [booth.badge.name, desk.badge.name]
+		    booth = desk.boothBuilder.instantiate()
+		}
+		print("desks:", names.joined(separator: " "))
+		names = []
+		booth = mock
+		for _ in 0..<4 {
+		    names.append(booth.badge.name)
+		    booth = booth.twinBuilder.instantiate()
+		}
+		print("twins:", names.joined(separator: " "))
+		"""# },
+	)
+
 	/// As `publishedPlaceInPlainLoopBesideThreadSafeBuilder`, with a type between the mocked type and the loop, so that what
 	/// the place of the loop's type is handed beneath that type is a value of the type's own.
 	static let publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder = Self(
