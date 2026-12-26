@@ -70,8 +70,9 @@ struct SafeDIToolCrossModuleMatrixTests {
 		#expect(rejected == [])
 	}
 
-	/// A class without a stamp hides from the comparator that a lazy value of it was built early.
-	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases)
+	/// A class without a stamp hides from the comparator that a lazy value of it was built early. In the former tests' apps
+	/// a class without the attribute has a stamp too, which `fixtureText_givesEachTypeOneMark_whenAppSetsOverrides` counts.
+	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases.filter { $0 != .formerTests })
 	func fixtureText_givesEachInstantiableClassOneStamp_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet) throws {
 		var classesByText = [String: [FixtureClass]]()
 		var classesWithoutOneStamp = [String]()
@@ -253,7 +254,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 699)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)
@@ -458,6 +459,113 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func formerTestsProbes_passAValueToEachPlaceOverridesOffer_whenMockTakesOverrides() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 444).source
+		#expect(source.probes(generatedFiles: ["Root.swift": """
+		extension S444_Root {
+			struct SafeDIOverrides {
+				init(
+					aBuilder: S444_A.SafeDIMockConfiguration = .init(),
+					bBuilder: (@Sendable (SendableInstantiator<S444_A>?) -> S444_B)? = nil,
+					count: Int = 3
+				) {}
+			}
+
+			static func mock(
+				safeDIOverrides: SafeDIOverrides = .init()
+			) -> S444_Root {}
+		}
+
+		extension S444_A {
+			nonisolated struct SafeDIMockConfiguration: Sendable {
+				init(
+					_ safeDIBuilder: (@Sendable (SendableInstantiator<S444_A>, SendableInstantiator<S444_B>?) -> S444_A)? = nil
+				) {}
+			}
+		}
+		"""], seed: 444) == [
+			DifferentialValueProbe("S444_Root.mock()"),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: aBuilder.safeDIBuilder)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(aBuilder: .init({ differentialValueSample(S444_A(aBuilder: $0, bBuilder: $1), named: \"aBuilder.safeDIBuilder\", showingWhatItHolds: true) })))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: bBuilder)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(bBuilder: { differentialValueSample(S444_B(aBuilder: $0), named: \"bBuilder\", showingWhatItHolds: true) }))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: count)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(count: differentialValueNumber(named: \"count\")))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: every place)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(aBuilder: .init({ differentialValueSample(S444_A(aBuilder: $0, bBuilder: $1), named: \"aBuilder.safeDIBuilder\", showingWhatItHolds: true) }), bBuilder: { differentialValueSample(S444_B(aBuilder: $0), named: \"bBuilder\", showingWhatItHolds: true) }, count: differentialValueNumber(named: \"count\")))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: every innermost place)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(bBuilder: { differentialValueSample(S444_B(aBuilder: $0), named: \"bBuilder\", showingWhatItHolds: true) }, count: differentialValueNumber(named: \"count\")))",
+			),
+		])
+	}
+
+	/// A type without a mark hides from the comparator that its value was built anew or swapped for an equal one.
+	@Test
+	func fixtureText_givesEachTypeOneMark_whenAppSetsOverrides() throws {
+		let declarations = try Self.formerTestsDeclarations.get()
+		#expect(declarations.structureCount == 3_460)
+		#expect(declarations.classCount == 2_600)
+		#expect(declarations.typesWithoutOneMark == [])
+	}
+
+	/// The probes read the generated entries of the types that carry the seed's prefix, so a type without it has a `mock()`
+	/// no probe calls.
+	@Test
+	func declaredNames_holdEachTypeTheAppDeclares_whenAppSetsOverrides() throws {
+		#expect(try Self.formerTestsDeclarations.get().typesWithoutPrefix == [])
+	}
+
+	/// A value a type throws away hides from the comparator what generated code passed for it, and everything beneath it.
+	@Test
+	func initializers_readEachOfTheirParameters_whenAppSetsOverrides() throws {
+		let declarations = try Self.formerTestsDeclarations.get()
+		#expect(declarations.parameterCount > 6_000)
+		#expect(declarations.parametersThrownAway == [])
+	}
+
+	/// A structure's sample is told apart by its identity, so it may hold a builder nothing calls.
+	@Test
+	func formerTestsProbes_passAnObject_whenAnOverrideIsAnOptionalBuilderOfAStructureThatHoldsABuilder() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 420).source
+		let generatedFiles = ["Root.swift": """
+		extension S420_A {
+			struct SafeDIOverrides {
+				init(bBuilder: Instantiator<S420_B>? = nil) {}
+			}
+
+			static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> S420_A {}
+		}
+		"""]
+		let probe = source.probes(generatedFiles: generatedFiles, seed: 420).first { $0.name == "S420_A.mock(safeDIOverrides: bBuilder)" }
+		#expect(probe?.expression == "S420_A.mock(safeDIOverrides: .init(bBuilder: Instantiator { differentialValueSample(S420_B(aBuilder: Instantiator { differentialValueUnreachableSample() }), named: \"bBuilder\") }))")
+	}
+
+	@Test
+	func formerTestsSource_namesEntriesAndParametersNoProbeReaches_whenNoSampleStandsForAType() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 444).source
+		let generatedFiles = ["Root.swift": """
+		extension S444_Root {
+			static func mock(unknown: S444_Unknown) -> S444_Root {}
+		}
+
+		extension S444_A {
+			static func mock(unknown: S444_Unknown? = .init()) -> S444_A {}
+		}
+		"""]
+		#expect(source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock"])
+		#expect(source.parametersWithoutSamples(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock(unknown:)"])
+	}
+
+	@Test
 	func manualSource_readsPropertiesPastThePropertyWrapper_whenAppWrapsItsProperties() throws {
 		let root = try #require(GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 9).source.types.first { $0.name == "Root" })
 		#expect(root.properties.map { [$0.attribute, $0.label, $0.type] } == [
@@ -482,7 +590,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 	func forwardedPropertiesSamples_writeEveryForwardedProperty_whenBuilderTakesTwo() throws {
 		let samples = try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 2).source.forwardedPropertiesSamples(seed: 2)
 		#expect(samples.filter { $0.type == "S2_Root.ForwardedProperties" } == [
-			DifferentialValueSample(type: "S2_Root.ForwardedProperties", expression: "(tap0: { () }, tap1: { () })"),
+			DifferentialValueSample(type: "S2_Root.ForwardedProperties", expression: #"(tap0: differentialValueAction(named: "tap0"), tap1: differentialValueAction(named: "tap1"))"#),
 		])
 	}
 
@@ -685,6 +793,43 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 	// MARK: Helpers
 
+	/// What the apps of the `former-tests` set declare. Reading them takes long in a debug build, so the tests share it.
+	private struct FormerTestsDeclarations {
+		var structureCount = 0
+		var classCount = 0
+		var parameterCount = 0
+		var typesWithoutOneMark = [String]()
+		var typesWithoutPrefix = [String]()
+		var parametersThrownAway = [String]()
+
+		init() throws {
+			for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
+				let app = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed)
+				let visitor = FixtureTypeVisitor(viewMode: .sourceAccurate)
+				let declaredNames = Set(app.declaredNames)
+				for declaration in app.modules.flatMap(\.declarations) {
+					let file = Parser.parse(source: app.fixtureText(of: declaration))
+					visitor.walk(file)
+					let names = file.statements.compactMap { statement -> String? in
+						guard case let .decl(declaration) = statement.item, declaration.asProtocol((any DeclGroupSyntax).self) != nil else { return nil }
+						return declaration.asProtocol((any NamedDeclSyntax).self)?.name.text
+					}
+					typesWithoutPrefix += names.filter { !declaredNames.contains($0) }.map { "\(seed) \($0)" }
+				}
+				structureCount += visitor.structures.count
+				classCount += visitor.classes.count
+				parameterCount += visitor.initializerParameterCount
+				parametersThrownAway += visitor.initializerParametersThrownAway.map { "\(seed) \($0)" }
+				let classNames = Set(visitor.classes.map(\.name))
+				typesWithoutOneMark += visitor.structures.filter { $0.markCount != 1 }.map { "\(seed) \($0.name)" }
+				// A class that inherits from one of the app's has its stamp.
+				typesWithoutOneMark += visitor.classes.filter { $0.markCount != (classNames.isDisjoint(with: $0.inheritedNames) ? 1 : 0) }.map { "\(seed) \($0.name)" }
+			}
+		}
+	}
+
+	private static let formerTestsDeclarations = Result { try FormerTestsDeclarations() }
+
 	/// The properties of `source`'s types that SafeDI's macro rejects by their attribute and type alone. An app that declares
 	/// one never compiles, so release acceptance puts it in class A and compares nothing.
 	private static func propertiesTheMacroRejects(of source: GraphFuzzerLoopMatrixSource) -> [GraphFuzzerLoopMatrixSource.Property] {
@@ -739,5 +884,51 @@ private final class FixtureClassVisitor: SyntaxVisitor {
 			inheritedNames: inheritance?.inheritedTypes.map(\.type.trimmedDescription) ?? [],
 			stampCount: members.count { $0.decl.trimmedDescription == GraphFuzzerLoopMatrixSource.creationStamp },
 		))
+	}
+}
+
+/// The structures, and the classes and actors, a text declares, with how many marks each stores: an identity or a stamp.
+private final class FixtureTypeVisitor: SyntaxVisitor {
+	struct FixtureType {
+		let name: String
+		let inheritedNames: [String]
+		let markCount: Int
+	}
+
+	private(set) var structures = [FixtureType]()
+	private(set) var classes = [FixtureType]()
+	private(set) var initializerParameterCount = 0
+	/// The initializers' parameters no initializer reads.
+	private(set) var initializerParametersThrownAway = [String]()
+
+	override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+		let read = Set(node.body?.tokens(viewMode: .sourceAccurate).map(\.text) ?? [])
+		let names = node.signature.parameterClause.parameters.map { ($0.secondName ?? $0.firstName).text }
+		initializerParameterCount += names.count
+		initializerParametersThrownAway += names.filter { !read.contains($0) }
+		return .visitChildren
+	}
+
+	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+		structures.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.structureIdentity))
+		return .visitChildren
+	}
+
+	override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+		classes.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.creationStamp))
+		return .visitChildren
+	}
+
+	override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
+		classes.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.creationStamp))
+		return .visitChildren
+	}
+
+	private func fixtureType(named name: TokenSyntax, inheriting inheritance: InheritanceClauseSyntax?, members: MemberBlockSyntax, mark: String) -> FixtureType {
+		FixtureType(
+			name: name.text,
+			inheritedNames: inheritance?.inheritedTypes.map(\.type.trimmedDescription) ?? [],
+			markCount: members.members.count { $0.decl.trimmedDescription == mark },
+		)
 	}
 }

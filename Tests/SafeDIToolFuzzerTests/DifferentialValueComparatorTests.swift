@@ -121,6 +121,58 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_acceptsTheRootAValueIsTakenFrom_whenOnlyOnePathBuildsThatRoot() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(differences == [])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsAnInstanceBuiltTwice_whenOnlyTheOtherPathTakesTheValueFromARoot() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(inFeatureT2Builder: "_ = A(); "),
+			filesToDelete: &filesToDelete,
+		)
+		// The walk opens five `T2`s, two in the loop's first round and three in its second, and each builds one `A` too many.
+		#expect(differences == [
+			DifferentialValueDifference(probe: "T1", path: ["instances not met"], feature: "instances not met: 5", knownRight: "instances not met: 0"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsAnInstanceBuiltBesideTheRoot_whenOnePathTakesTheValueFromThatRoot() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(besideTheRoot: "_ = A(); "),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(differences == [
+			DifferentialValueDifference(probe: "T1", path: ["instances not met"], feature: "instances not met: 0", knownRight: "instances not met: 1"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsASecondRoot_whenOnePathTakesTheValueFromTheFirst() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(besideTheRoot: "_ = Root(); "),
+			filesToDelete: &filesToDelete,
+		)
+		// The second `Root`, and the `A` and the `T1` it holds.
+		#expect(differences == [
+			DifferentialValueDifference(probe: "T1", path: ["instances not met"], feature: "instances not met: 0", knownRight: "instances not met: 3"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferentDefaultValue_whenFeaturePathPassesAnotherValueForTheStoredDefault() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["title: \"default\"": "title: \"other\""]), filesToDelete: &filesToDelete) == [
 			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "title"], feature: "title: String \"other\"", knownRight: "title: String \"default\""),
@@ -1394,6 +1446,75 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_showsASampleStructuresIdentityAlone_whenTheSampleIsNotToShowWhatItHolds() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Identity: Instantiable {
+			    public init() {}
+			}
+			public struct Screen {
+			    public init(builder: Instantiator<Identity>) {
+			        self.builder = builder
+			    }
+			    let differentialValueIdentity = Identity()
+			    public let builder: Instantiator<Identity>
+			}
+			"""]),
+			probes: [
+				DifferentialValueProbe(name: "closed", expression: "differentialValueSample(Screen(builder: Instantiator { differentialValueUnreachableSample() }), named: \"screen\")"),
+				DifferentialValueProbe(name: "open", expression: "differentialValueSample(Screen(builder: Instantiator { Identity() }), named: \"screen\", showingWhatItHolds: true)"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(description == """
+		probe closed
+		Screen
+		  differentialValueIdentity: <1> Identity (sample screen)
+		probe open
+		Screen
+		  differentialValueIdentity: <1> Identity (sample screen)
+		  builder: Instantiator<Identity>
+		    instantiate(): <2> Identity
+		    instantiate() again: <3> Identity
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_tellsClosuresApart_whenTheyAreOrCallSamples() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public struct Row {
+			    public let tap: () -> Void
+			    public let sendableTap: @Sendable () -> Void
+			    public let sameTap: (() -> Void)?
+			    public let ownTap: () -> Void
+			    public let title: () -> String
+
+			    public static func make(tap: @escaping () -> Void, sendableTap: @escaping @Sendable () -> Void) -> Row {
+			        Row(tap: tap, sendableTap: sendableTap, sameTap: { tap() }, ownTap: {}, title: { "title" })
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Row.make(tap: differentialValueAction(named: \"tap\"), sendableTap: differentialValueAction())")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(description == """
+		probe Row.make(tap: differentialValueAction(named: "tap"), sendableTap: differentialValueAction())
+		Row
+		  tap: () -> () <1> (sample tap)
+		  sendableTap: @Sendable () -> () <2> (sample)
+		  sameTap: () -> () <1> (seen)
+		  ownTap: () -> () (Function)
+		  title: () -> String (Function)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_callsInstantiatorWithForwardedPropertiesWithAFreshSampleShownWithoutWhatItHolds_whenTheGraphRegistersASample() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.forwardingFixture(childSession: "$0")]),
@@ -2350,6 +2471,74 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		              t1Builder: Instantiator<T1> (not called: T2.t1Builder was called beneath the same 1 calls)
 		    instantiate() again: <9> T2
 		      t1Builder: Instantiator<T1> (not called: T2.t1Builder was called beneath the same 1 calls)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_traversesTheBuildersAProbeFollows_whenTheyWereCalledBeneathTheSameCalls() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Leaf: Instantiable {
+			    public init(round: Int) { self.round = round }
+			    public let round: Int
+			}
+			public final class Loop: Instantiable {
+			    public init(loopBuilder: Instantiator<Loop>, leafBuilder: Instantiator<Leaf>) {
+			        self.loopBuilder = loopBuilder
+			        self.leafBuilder = leafBuilder
+			    }
+			    public let loopBuilder: Instantiator<Loop>
+			    public let leafBuilder: Instantiator<Leaf>
+			}
+			extension Loop {
+			    static func make(round: Int = 0) -> Loop {
+			        Loop(loopBuilder: Instantiator { make(round: round + 1) }, leafBuilder: Instantiator { Leaf(round: round) })
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe(name: "Loop.make()", expression: "Loop.make()", followedLabels: ["loopBuilder", "leafBuilder"])],
+			limits: DifferentialValueLimits(traversalContextLength: 1),
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(description == """
+		probe Loop.make()
+		<1> Loop
+		  loopBuilder: Instantiator<Loop>
+		    instantiate(): <2> Loop
+		      loopBuilder: Instantiator<Loop>
+		        instantiate(): <3> Loop
+		          loopBuilder: Instantiator<Loop> (not called: Loop.loopBuilder is being called twice on this path)
+		          leafBuilder: Instantiator<Leaf>
+		            instantiate(): <4> Leaf
+		              round: Int 2
+		            instantiate() again: <5> Leaf
+		              round: Int 2
+		        instantiate() again: <6> Loop
+		          loopBuilder: Instantiator<Loop> (not called: Loop.loopBuilder is being called twice on this path)
+		          leafBuilder: Instantiator<Leaf>
+		            instantiate(): <7> Leaf
+		              round: Int 2
+		      leafBuilder: Instantiator<Leaf>
+		        instantiate(): <8> Leaf
+		          round: Int 1
+		        instantiate() again: <9> Leaf
+		          round: Int 1
+		    instantiate() again: <10> Loop
+		      loopBuilder: Instantiator<Loop>
+		        instantiate(): <11> Loop
+		          loopBuilder: Instantiator<Loop> (not called: Loop.loopBuilder is being called twice on this path)
+		          leafBuilder: Instantiator<Leaf> (not called: Loop.leafBuilder was called beneath the same 1 calls)
+		      leafBuilder: Instantiator<Leaf>
+		        instantiate(): <12> Leaf
+		          round: Int 1
+		  leafBuilder: Instantiator<Leaf>
+		    instantiate(): <13> Leaf
+		      round: Int 0
+		    instantiate() again: <14> Leaf
+		      round: Int 0
 
 		""")
 	}
@@ -3404,7 +3593,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			DifferentialValueProbe(
 				name: "S25_RetainHome built through a hand-written builder",
 				expression: "S25_RetainHome(s25_RetainLive_S25_RetainApiSendableBuilder: { ticket in S25_RetainLive(retainTicket: ticket) })",
-				knownRightExpression: "S25_RetainRoot().retainHome",
+				knownRightExpression: "differentialValue(heldBy: S25_RetainRoot()) { $0.retainHome }",
 			),
 		])
 	}
@@ -3425,7 +3614,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			DifferentialValueProbe(
 				name: "S24_RetainHome built through a hand-written builder",
 				expression: "S24_RetainHome(s24_RetainLive_S24_RetainApiSendableBuilder: { ticket in S24_RetainLive(retainTicket: ticket) })",
-				knownRightExpression: "S24_RetainRoot().retainHome",
+				knownRightExpression: "differentialValue(heldBy: S24_RetainRoot()) { $0.retainHome }",
 			),
 		])
 	}
@@ -3706,7 +3895,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 	/// describes differently from the same loop with a builder made anew in each round, under the limits of a graph whose
 	/// loops of builders are compared on their own.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func loopDifferences(ofFeatureInitializerBody initializerBody: String, filesToDelete: inout [URL]) async throws -> [DifferentialValueDifference] {
+	private static func loopDifferences(ofFeatureInitializerBody initializerBody: String, probe: DifferentialValueProbe = DifferentialValueProbe("Root()"), filesToDelete: inout [URL]) async throws -> [DifferentialValueDifference] {
 		func path(_ initializerBody: String) -> DifferentialValuePath {
 			DifferentialValuePath(
 				fixtureFiles: ["Graph.swift": """
@@ -3755,10 +3944,29 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		return try #require(try await DifferentialValueOracle.compare(
 			feature: path(initializerBody),
 			knownRight: path(loopInitializerBody(inRound2: "")),
-			probes: [DifferentialValueProbe("Root()")],
+			probes: [probe],
 			limits: .loopsOfBuildersFuzzerGraph,
 			filesToDelete: &filesToDelete,
 		)).differences
+	}
+
+	/// A probe of a loop's `T1` that one path builds by hand and the other takes from the `Root` it builds, as the probe of
+	/// the retention draw's `RetainHome` does. `featureStatement` runs whenever the hand-written path builds a `T2`, and
+	/// `knownRightStatement` after the other path built its `Root`.
+	private static func probeOfALoopTakenFromItsRoot(inFeatureT2Builder featureStatement: String = "", besideTheRoot knownRightStatement: String = "") -> DifferentialValueProbe {
+		DifferentialValueProbe(
+			name: "T1",
+			expression: """
+			{
+			    let a = A()
+			    var t2Builder: Instantiator<T2>!
+			    let t1Builder = Instantiator<T1> { T1(a: a, t2Builder: t2Builder) }
+			    t2Builder = Instantiator<T2> { \(featureStatement)return T2(a: a, t1Builder: t1Builder) }
+			    return t1Builder.instantiate()
+			}()
+			""",
+			knownRightExpression: "differentialValue(heldBy: Root()) { root in \(knownRightStatement)return root.t1 }",
+		)
 	}
 
 	/// The body of the generated initializer of a loop of two builders, each made anew in each round, whose builder of
