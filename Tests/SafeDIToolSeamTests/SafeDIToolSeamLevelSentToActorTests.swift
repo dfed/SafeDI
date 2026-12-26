@@ -612,16 +612,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
-	/// The actor holds `Other` in a `Sendable` builder, which SafeDI 2.4.6’s code for the library compiles with. The members of
-	/// the actor’s own place don’t say `sending` then: Swift would refuse this app, whose objects share only a `Sendable` ledger.
-	@Test(arguments: [false, true], [false, true])
+	/// The ledger is `Sendable`, so the actors may share it, however the actor holds `Other` and wherever the root’s code runs.
+	@Test(arguments: ["Other", "Instantiator<Other>", "LazilyInstantiated<Other>", "SendableInstantiator<Other>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilder(isRootOnMainActor: Bool, reversed: Bool) async throws {
+	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageBuildsAnotherLibraryTypeToo(other: String, reversed: Bool) async throws {
 		func app(isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
-			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: "SendableInstantiator<Other>", ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
+			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
 		}
-		// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
-		try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		for isRootOnMainActor in [false, true] {
+			// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
+			try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		}
 	}
 
 	/// The actor holds `Other` in a `Sendable` builder and once more, not in one: SafeDI 2.4.6’s code for the library doesn’t compile

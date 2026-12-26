@@ -346,6 +346,7 @@ struct TypeBodies: Sendable {
 			listUsesOfRows(ofBody: index)
 		}
 		findFunctionsConstructingActors()
+		markLevelsBeneathActors()
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
@@ -1933,6 +1934,103 @@ struct TypeBodies: Sendable {
 			bodies[index].handsValuesToActor = body.scope.instantiable.declarationType == .actorType
 				|| body.calls.contains { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }
 		}
+	}
+
+	/// Which levels of a library hold another library type’s level, and which stand beside a `Sendable` form of themselves.
+	///
+	/// It is made once for each library whose levels a member gives an `actor`, and reads each case of them once.
+	private struct ShapesOfLevels {
+		init(of scopeEnums: [SeamSignature.ScopeEnum], steps: inout Int) {
+			for scopeEnum in scopeEnums {
+				steps += 1 + scopeEnum.cases.count
+				if scopeEnum.key.isSendable {
+					typesWithSendableLevels.insert(scopeEnum.key.describedType)
+				} else if scopeEnum.cases.contains(where: \.holdsLevelOfAnotherLibraryType) {
+					typesHoldingLibraryTypes.insert(scopeEnum.key.describedType)
+				}
+			}
+		}
+
+		/// Whether Swift refused the code of SafeDI 2.4.6 for the member `enumCase` of `level`, which gives an `actor` a level
+		/// that says `sending`, wherever the app’s object in it shares a value that isn’t `Sendable`.
+		///
+		/// It didn’t where the level is a struct of closures: Swift takes for new what such a closure returns. It did there too
+		/// where the actor’s own level holds another library type’s, which a builder or a lazy value of the actor captures, and
+		/// where a `Sendable` builder makes the level’s type again, since a `@Sendable` function then captured the value.
+		func isRefusedAlready(_ enumCase: SeamSignature.ScopeEnum.Case, of level: SeamSignature.ScopeEnum) -> Bool {
+			if ReservedName.seamCarrier(ofEnum: level.type) != nil || typesWithSendableLevels.contains(level.key.describedType) {
+				true
+			} else if case let .nested(actorsLevel, _, _) = enumCase.kind {
+				typesHoldingLibraryTypes.contains(actorsLevel.describedType)
+			} else {
+				false
+			}
+		}
+
+		/// The types whose levels that aren’t `Sendable` hold another library type’s level; `nil` is the library type itself.
+		private var typesHoldingLibraryTypes = Set<TypeDescription?>()
+		/// The types that have a `Sendable` level; `nil` is the library type itself.
+		private var typesWithSendableLevels = Set<TypeDescription?>()
+	}
+
+	/// Marks each level whose places an `actor` keeps the objects of (`TypeBody.isBeneathActor`), so that Swift checks what those
+	/// objects share (`RootCode.shared(_:erasedTo:withActor:at:in:)`): the level that a member gives an `actor` as `sending`
+	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`), and each one that the function of such a level forms, for the places of
+	/// what the `actor` builds in turn. Where a library between fills a place of the `actor`, or of what it builds, what that
+	/// library asks its own caller for is beneath the `actor` too: the levels that the caller makes in the closure it hands
+	/// the level's function (`TypeBody.placeBuilder`).
+	///
+	/// Only an app that SafeDI 2.4.6 refused is checked (`ShapesOfLevels.isRefusedAlready(_:of:)`). An unsafe app that 2.4.6
+	/// built still builds, and item 141 of the list for 2.4.8 refuses it.
+	///
+	/// It marks each level once, and then visits its calls and those of its callers for the same member.
+	private mutating func markLevelsBeneathActors() {
+		var toVisit = [Int]()
+		var steps = 0
+		var shapesByLibrary = [TypeDescription: ShapesOfLevels]()
+		for index in bodies.indices {
+			guard case let .level(key) = bodies[index].kind, let builders = bodies[index].scope.seamCall?.calledBuilders, let level = builders.enumsByKey[key] else { continue }
+			steps += bodies[index].calls.count
+			for call in bodies[index].calls where call.within.isEmpty && Int(call.spot) < level.cases.count && level.cases[Int(call.spot)].isLevelSentToActor {
+				if shapesByLibrary[key.seamType] == nil {
+					shapesByLibrary[key.seamType] = ShapesOfLevels(of: builders.scopeEnums, steps: &steps)
+				}
+				guard shapesByLibrary[key.seamType]?.isRefusedAlready(level.cases[Int(call.spot)], of: level) == true else { continue }
+				toVisit.append(Int(call.body))
+			}
+		}
+		guard !toVisit.isEmpty else { return }
+		for index in toVisit {
+			bodies[index].isLevelOfActor = true
+		}
+		steps += toVisit.count
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		var levelTakingBuilder = [Int: Int]()
+		for index in bodies.indices where bodies[index].formsLevel {
+			steps += 1 + bodies[index].calls.count
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+			if bodies[index].placeBuilder >= 0 {
+				levelTakingBuilder[Int(bodies[index].placeBuilder)] = index
+			}
+		}
+		while let index = toVisit.popLast() {
+			guard bodies[index].formsLevel, !bodies[index].isBeneathActor else { continue }
+			bodies[index].isBeneathActor = true
+			steps += 1 + bodies[index].calls.count
+			toVisit += bodies[index].calls.map { Int($0.body) }
+			for (caller, call) in callers[levelTakingBuilder[index] ?? index] {
+				let calls = bodies[caller].calls
+				for later in calls[(call + 1)...].prefix(while: { $0.spot == calls[call].spot }) {
+					steps += 1
+					if later.within.contains(Int32(call)) {
+						toVisit.append(Int(later.body))
+					}
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that

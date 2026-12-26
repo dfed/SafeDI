@@ -677,7 +677,8 @@ public struct GenerationWork: Sendable {
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markLevelsSentToActors()`).
+		/// (`TypeBodies.markLevelsSentToActors()`). And each level whose places an `actor` keeps the objects of, with its calls and
+		/// those of its callers for the same member (`TypeBodies.markLevelsBeneathActors()`).
 		case answeringReadsFromAbove
 		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
 		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's
@@ -703,7 +704,9 @@ public struct GenerationWork: Sendable {
 		case orderingRowsOfTypeBodies
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
-		/// find the builders such functions make themselves, by a function beside them or one they are handed. It grows with what the root writes.
+		/// find the builders such functions make themselves, by a function beside them or one they are handed. And where an
+		/// `actor` keeps what fills a level’s places, the builders those read, each once, with each row on the way to it
+		/// (`RootReads.findBuildersSharedWithActors()`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.

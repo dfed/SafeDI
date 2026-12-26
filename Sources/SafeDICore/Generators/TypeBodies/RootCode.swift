@@ -62,6 +62,17 @@ struct RootCode {
 			}
 		}
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
+		sharesObjectsWithActors = reads.functions.contains { function in
+			let body = module.bodies[function.body]
+			return body.isBeneathActor && body.items.indices.contains { !Self.rowsShared(at: $0, of: body, in: module, reads).isEmpty }
+		} || reads.buildersSharedWithActors.contains { builder in
+			!Self.rowsShared(at: builder.item, of: module.bodies[reads.functions[builder.function].body], in: module, reads).isEmpty
+		}
+		givesLevelsToActors = reads.functions.contains { function in
+			let body = module.bodies[function.body]
+			return !body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
+		}
+		sharerName = allocator.claim(InventedName(.sharer))
 		takersNames = reads.typesHandingValuesToActors.filter { $1.count > 1 }.keys.sorted().reduce(into: [:]) { names, value in
 			names[value] = allocator.claim(InventedName(.takers, of: value.label))
 		}
@@ -104,6 +115,13 @@ struct RootCode {
 	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
 	/// where the root has none.
 	private let giverName: String
+	/// The name of the functions through which an object goes into a place that an actor keeps
+	/// (`linesSharingObjectsWithActors()`), whether or not the root has one.
+	private let sharerName: String
+	/// Whether an actor keeps an object that reads a value of the root's code.
+	private let sharesObjectsWithActors: Bool
+	/// Whether a member of one of the root's own levels returns the level of an actor.
+	private let givesLevelsToActors: Bool
 	/// The name of the types of the children that take a value beside an actor, by the value, where there are several.
 	private let takersNames: [Property: String]
 	/// The name the closures of each level's function take their cases' values under, by function
@@ -509,7 +527,7 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
-		lines = linesGivingValuesToChildrenOfActors() + lines
+		lines = linesGivingValuesToChildrenOfActors() + linesSharingObjectsWithActors() + lines
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
 	}
 
@@ -526,6 +544,28 @@ struct RootCode {
 		] + takersNames.sorted { $0.key < $1.key }.map { value, name in
 			"typealias \(name) = (\((reads.typesHandingValuesToActors[value] ?? []).map(\.asSource).joined(separator: ", ")))"
 		}
+	}
+
+	/// The functions through which an object goes into a place that an actor keeps (`shared(_:erasedTo:withActor:at:in:)`).
+	///
+	/// A level's member returns what its closure makes, which Swift takes for new whatever the closure captures: an actor would
+	/// share a value that isn't `Sendable` with the code that bound it, and Swift would report nothing. What a closure gives as
+	/// `sending` it checks (“returning task-isolated 'user' as a 'sending' result risks causing data races”). That closure is
+	/// never called. An object that is itself `Sendable` may read what it likes, and Swift picks the first function for it.
+	///
+	/// A member that returns the level of an actor may have to give it away, though a closure in the level holds such a value.
+	/// The last function gives the level as new: Swift has checked what the level's places hold where they are filled.
+	private func linesSharingObjectsWithActors() -> [String] {
+		let prefix = "\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)"
+		return (sharesObjectsWithActors ? [
+			"\(prefix)<Read, Object: Sendable>(reading _: () -> Read, _ make: () -> Object) -> Object { make() }",
+			"\(prefix)<Read, Object>(reading _: () -> sending Read, _ make: () -> Object) -> Object { make() }",
+		] : []) + (givesLevelsToActors ? [lineGivingLevelsToActors] : [])
+	}
+
+	/// The function that gives the level of an actor as new.
+	private var lineGivingLevelsToActors: String {
+		"\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)<Level>(_ make: () -> Level) -> sending Level { make() }"
 	}
 
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
@@ -762,20 +802,43 @@ struct RootCode {
 			}
 			// Only a carrier holds a child level as a `let`; a builder struct's member is a closure handed the case's values.
 			let isLet = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
+			let givesLevel = Self.givesLevelToActor(at: spot, of: body, in: module)
 			let member: String = if isLet, case let .built(built, _, _) = body.items[spot].kind, module.bodies[Int(built)].formsLevel {
 				value
 			} else {
-				"{ \(Self.closureParameters(memberParameterNames(at: spot, in: index)))\(value) }"
+				"{ \(Self.closureParameters(memberParameterNames(at: spot, in: index)))\(givesLevel ? "\(sharerName) { \(value) }" : value) }"
 			}
 			members.append("\(enumCase.name.spelledAsArgumentLabel): \(member)")
 		}
+		let givesLevelItself = body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
+		let level = ".init(\(members.joined(separator: ", ")))"
 		return Self.function(
 			named: body.placeBuilder < 0 ? functionNames[index] : "\(functionNames[index])<\(ReservedName.levelBuiltTypeName)>",
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + [".init(\(members.joined(separator: ", ")))"],
+			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: body) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
 		)
+	}
+
+	/// Whether the member at `spot` of a level's function returns the level of an `actor` from a closure.
+	private static func givesLevelToActor(at spot: Int, of body: TypeBody, in module: TypeBodies) -> Bool {
+		guard case let .level(key) = body.kind, case let .built(built, _, _) = body.items[spot].kind, module.bodies[Int(built)].formsLevel, let carrier = body.scope.seamCall?.calledBuilders.enumsByKey[key], spot < carrier.cases.count, carrier.cases[spot].isLevelSentToActor else { return false }
+		return ReservedName.seamCarrier(ofEnum: carrier.type) == nil || !carrier.cases[spot].isLetChildOfCarrier(inSendableEnum: key.isSendable)
+	}
+
+	/// Names each object that `body`, a level's function, gives to an actor and that reads a value of the code around it, and
+	/// says what Swift asks of that value: its error on the line after names the value and not the actor.
+	private func commentsOnObjectsShared(by body: TypeBody) -> [String] {
+		guard body.isBeneathActor, case let .level(key) = body.kind else { return [] }
+		let actor = body.isLevelOfActor ? "The actor `\((key.describedType ?? key.seamType).asSource)`" : "An actor"
+		var seen = Set<String>()
+		return body.items.indices.compactMap { spot in
+			guard case let .built(built, _, _) = body.items[spot].kind, !Self.rowsShared(at: spot, of: body, in: module, reads).isEmpty else { return nil }
+			let object = module.bodies[Int(built)].scope.instantiable.concreteInstantiable.asSource
+			guard seen.insert(object).inserted else { return nil }
+			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `\(object)` instantiate its own."
+		}
 	}
 
 	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it, and says why
@@ -812,8 +875,9 @@ struct RootCode {
 			return levelCall(call, at: spot, in: function)
 		case .type, .libraryCall:
 			let property = body.items[spot].property
+			let isShared = body.isBeneathActor
 			guard !property.propertyType.isConstant, !body.calls[Int(call)].isInPlace else {
-				return value(at: spot, in: function)
+				return shared(constructed(at: spot, in: function), erasedTo: isErased ? property.typeDescription.unwrapped : nil, withActor: isShared, at: spot, in: function)
 			}
 			let called = reads.function(ofBody: built)
 			if property.propertyType.isAnyInstantiator {
@@ -822,14 +886,64 @@ struct RootCode {
 				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, isInsideClosure: true, in: function).map(\.spelled)
 				let call = Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", "))
 				// An erased place's instantiator builds the place's own type around the fill.
-				let built = isErased ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType) : call
-				return "{ \(Self.closureParameters(forwarded.isEmpty ? ["_"] : [], capturing: capturedFields(at: spot, in: function)))\(built.spelled) }"
+				let built = shared(call, erasedTo: isErased ? property.typeDescription.unwrapped.asInstantiatedType : nil, withActor: isShared, at: spot, in: function)
+				return "{ \(Self.closureParameters(forwarded.isEmpty ? ["_"] : [], capturing: capturedFields(at: spot, in: function)))\(built) }"
 			} else {
 				// A lazy place takes the instance: the library wraps it itself.
 				let instanceType = property.asLazilyInstantiatedInstanceProperty?.typeDescription ?? property.typeDescription
-				return Expression.call(function: functionNames[called], arguments: arguments(of: body.calls[Int(call)], calling: called, in: function).map(\.spelled).joined(separator: ", ")).erased(to: instanceType.unwrapped, where: isErased).spelled
+				return shared(constructed(at: spot, in: function), erasedTo: isErased ? instanceType.unwrapped : nil, withActor: isShared, at: spot, in: function)
 			}
 		}
+	}
+
+	/// The rows of what the item at `spot` of `body` is built by that hold a value of the code around it, which may keep the
+	/// value too: one that the code binds, or takes itself. A builder that isn’t `Sendable` is asked where it is made
+	/// (`RootReads.buildersSharedWithActors`).
+	private static func rowsShared(at spot: Int, of body: TypeBody, in module: TypeBodies, _ reads: RootReads) -> [Int] {
+		guard case let .built(built, call, _) = body.items[spot].kind else { return [] }
+		switch module.bodies[Int(built)].kind {
+		case .level, .placeBuilder:
+			// The level's own function checks what goes into its places.
+			return []
+		case .type, .libraryCall:
+			break
+		}
+		return zip(body.calls[Int(call)].answers, module.bodies[Int(built)].rows).enumerated().compactMap { index, row -> Int? in
+			switch row.0 {
+			case .item, .made, .forwarded, .row, .handed: reads.isPlainBuilder(row.1) ? nil : index
+			case .field, .level, .nothing, .notBoundYet: nil
+			}
+		}
+	}
+
+	/// What a closure returns to give away the object that `object` makes for the item at `spot`, in the eraser `eraser` where
+	/// there is one: that alone where `withActor` is `false` or the object reads nothing of the code around it, and else
+	/// after a statement in which Swift checks that what it reads may be shared (`linesSharingObjectsWithActors()`). The
+	/// constant keeps the object’s own type, which says whether it is `Sendable`.
+	private func shared(_ object: Expression, erasedTo eraser: TypeDescription?, withActor: Bool, at spot: Int, in function: Int) -> String {
+		func erased(_ object: Expression) -> String {
+			eraser.map { object.erased(to: $0, where: true).spelled } ?? object.spelled
+		}
+		let body = module.bodies[reads.functions[function].body]
+		guard withActor, case let .built(_, index, _) = body.items[spot].kind else { return erased(object) }
+		let call = body.calls[Int(index)]
+		var seen = Set<String>()
+		let read = Self.rowsShared(at: spot, of: body, in: module, reads).compactMap { row in
+			let source = source(of: call.answers[row], given: call.forms[row], in: function)
+			return source.exists && seen.insert(source.expression).inserted ? source.expression : nil
+		}
+		guard !read.isEmpty else { return erased(object) }
+		let pieces = Self.pieces(of: object.spelled)
+		let names = Set(pieces.lazy.filter(\.isName).map(\.text) + read)
+		let constant = InventedName(.level, of: "object").free { names.contains($0) }
+		// The closure inside would take what the one around it is called with for its own.
+		let readsParameter = names.contains(Self.closureParameter)
+		let parameter = InventedName(.level, of: "forwarded").free { names.contains($0) }
+		return [
+			readsParameter ? "let \(parameter) = \(Self.closureParameter); " : "",
+			"let \(constant) = \(sharerName)(reading: { \(read.count == 1 ? read[0] : "(\(read.joined(separator: ", ")))") }) { \(Self.replacingClosureParameter(in: pieces, with: parameter)) }; ",
+			"return \(erased(.spelledConstruction(constant)))",
+		].joined()
 	}
 
 	/// The call `first` of the level function the item at `spot` is built by, and in the closure it takes for what the level's places
@@ -1044,25 +1158,40 @@ struct RootCode {
 			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
 		case let .built(built, call, isErased):
 			let call = body.calls[Int(call)]
-			guard !call.isInPlace else {
-				let constructed = module.bodies[Int(built)]
-				let construction = construction(of: Int(built)) { read in
-					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
-					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
-				}
-				return Expression.spelledConstruction(construction).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			guard !call.isInPlace, !property.propertyType.isConstant else {
+				return constructed(at: spot, in: function).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			}
 			let called = reads.function(ofBody: built)
 			let arguments = arguments(of: call, calling: called, in: function).map(\.spelled)
-			if property.propertyType.isConstant {
-				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
-			} else if property.propertyType.isAnyInstantiator {
-				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
-				return ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: property.typeDescription.unwrapped.spelledForConstruction, isErased: isErased, handing: functionNames[called], forwardedArguments: (forwarded + arguments).joined(separator: ", "), onOneLine: false)
-			} else {
+			guard property.propertyType.isAnyInstantiator else {
 				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased)
 			}
+			let forwardedArguments = (TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded) + arguments).joined(separator: ", ")
+			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+			if reads.buildersSharedWithActors.contains(RootReads.LoopMember(function: function, item: spot)), !Self.rowsShared(at: spot, of: body, in: module, reads).isEmpty {
+				let made = shared(.call(function: functionNames[called], arguments: forwardedArguments), erasedTo: isErased ? property.typeDescription.unwrapped.asInstantiatedType : nil, withActor: true, at: spot, in: function)
+				return ScopeGenerator.wrapperClosure(of: wrapper, calling: made, onOneLine: false)
+			} else {
+				return ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: wrapper, isErased: isErased, handing: functionNames[called], forwardedArguments: forwardedArguments, onOneLine: false)
+			}
 		}
+	}
+
+	/// What makes the object of the item at `spot`, which isn’t held in an instantiator: the construction of its type, or a
+	/// call of the function that builds it.
+	private func constructed(at spot: Int, in function: Int) -> Expression {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .built(built, index, _) = body.items[spot].kind else { return .spelledConstruction("nil") }
+		let call = body.calls[Int(index)]
+		guard call.isInPlace else {
+			let called = reads.function(ofBody: built)
+			return .call(function: functionNames[called], arguments: arguments(of: call, calling: called, in: function).map(\.spelled).joined(separator: ", "))
+		}
+		let constructed = module.bodies[Int(built)]
+		return .spelledConstruction(construction(of: Int(built)) { read in
+			guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
+			return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+		})
 	}
 
 	/// The construction of the type of the body `built`, each read of its initializer handed what `source` finds.
@@ -1106,21 +1235,38 @@ struct RootCode {
 	/// closure’s own. A label can hold `$0` too (`sheet$0`), so only a whole name counts as that parameter.
 	/// It reads one argument’s text, once for each level that a call hands an actor.
 	private static func closureReading(_ value: String) -> String {
-		let parameter = "$0"
+		let pieces = pieces(of: value)
+		let names = Set(pieces.lazy.filter(\.isName).map(\.text))
+		guard names.contains(closureParameter) else { return "{ \(value) }" }
+		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { names.contains($0) }
+		return "{ \(closureParameters([], capturing: ["\(name) = \(closureParameter)"]))\(replacingClosureParameter(in: pieces, with: name)) }"
+	}
+
+	/// What a closure that names nothing it takes reads its one parameter as.
+	private static let closureParameter = "$0"
+
+	/// `code` cut into names and what stands between them. A name in backticks is one name, whatever it holds.
+	private static func pieces(of code: String) -> [(text: String, isName: Bool)] {
 		var pieces = [(text: String, isName: Bool)]()
-		for character in value {
-			let isName = character.isLetter || character.isNumber || character == "_" || character == "$"
+		var isInBackticks = false
+		for character in code {
+			let isBacktick = character == "`"
+			let isName = isInBackticks || isBacktick || character.isLetter || character.isNumber || character == "_" || character == "$"
+			if isBacktick {
+				isInBackticks.toggle()
+			}
 			if pieces.last?.isName == isName {
 				pieces[pieces.count - 1].text.append(character)
 			} else {
 				pieces.append((text: String(character), isName: isName))
 			}
 		}
-		let names = Set(pieces.lazy.filter(\.isName).map(\.text))
-		guard names.contains(parameter) else { return "{ \(value) }" }
-		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { names.contains($0) }
-		let captured = pieces.map { $0.text == parameter ? name : $0.text }.joined()
-		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(captured) }"
+		return pieces
+	}
+
+	/// The code of `pieces`, reading `name` where it reads `$0`.
+	private static func replacingClosureParameter(in pieces: [(text: String, isName: Bool)], with name: String) -> String {
+		pieces.map { $0.text == closureParameter ? name : $0.text }.joined()
 	}
 
 	/// An argument of a call the root writes.

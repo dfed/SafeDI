@@ -1367,8 +1367,9 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("kind", \.kind),
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
+				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 			],
-			unwrittenProperties: ["isLevelOfLoopTakenByActor", "isLevelSentToActor", "property"],
+			unwrittenProperties: ["isLevelOfLoopTakenByActor", "property"],
 		)
 	}
 
@@ -1379,6 +1380,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 			values: reader.read() as SeamSignature.ScopeEnum.Values?,
 			memberValuesTypeName: reader.read() as String?,
 		)
+		isLevelSentToActor = try reader.read()
 	}
 
 	func write(to writer: inout BinaryWriter) {
@@ -1386,6 +1388,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		writer.write(kind)
 		writer.write(values)
 		writer.write(memberValuesTypeName)
+		writer.write(isLevelSentToActor)
 	}
 }
 
