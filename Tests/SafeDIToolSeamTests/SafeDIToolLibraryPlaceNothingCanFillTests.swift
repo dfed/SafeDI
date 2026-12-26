@@ -170,6 +170,32 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: Self.windowIsBuilt(lampMadeBy: .house, street: caller.street), filesToDelete: &files)
 	}
 
+	/// The library type’s own place carries a value of the `Pane`’s label, but in a form that can’t give the `Pane` what it reads,
+	/// so the fill is as much an error as where the place carries none.
+	@Test(arguments: FormOfLamp.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksCallerForNothing_whenFillLeftNilReadsLabelInAnotherFormThanItsPlaceCarries(form: FormOfLamp, reversed: Bool) async throws {
+		let app = Self.app(lampReadAs: form)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: Self.windowIsBuilt(lampMadeBy: .house, street: "Root().hall.street"), filesToDelete: &files)
+	}
+
+	/// Each of `Town`’s two panes reads what the other’s place isn’t handed, and builds a `Town` again. So each fill is an error
+	/// only while the other is made, and leaving out both makes neither one. A library type that builds a `Town` and a `Street`
+	/// of its own leaves the same places `nil`.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesBothPlacesNil_whenEachFillIsAnErrorOnlyWhileTheOtherIsMade(townIsBuiltByLibrary: Bool, reversed: Bool) async throws {
+		let app = Self.appWhosePanesBuildTownAgain(townIsBuiltByLibrary: townIsBuiltByLibrary)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let town = townIsBuiltByLibrary ? "Root().square.town" : "Root().town"
+		let windows = ["\(town).street1", "\(town).street2"] + (townIsBuiltByLibrary ? ["Root().square.street1"] : [])
+		let probes = zip(windows, [1, 2, 1]).map { "((\($0).block.houseBuilder.instantiate() as! House\($1)).den as! Room\($1)).window != nil" }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(windows.map { _ in false })", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
 	/// The plugin hands a module no signature of another module’s library type, so its own run works that out.
 	@Test(arguments: CallerOfStreet.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -854,6 +880,79 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 		let app = app(lampMadeBy: .house)
 		return LibraryOwnTreeApp(name: "\(app.name)-\(caller.rawValue)", text: app.text.components(separatedBy: "// module: App")[0] + modules.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// In which form the `Lamp` that `House` builds is read on the way to the `Pane`, and by it.
+	enum FormOfLamp: String, CaseIterable, CustomTestStringConvertible {
+		/// The `Room` receives it only if available, and the `Pane` requires it.
+		case onlyIfAvailableByRoom
+		/// `House` builds it lazily, which the `Pane` reads too, and the `Room` receives the `Lamp` itself.
+		case lazilyByPane
+
+		var testDescription: String {
+			rawValue
+		}
+	}
+
+	private static func app(lampReadAs form: FormOfLamp) -> LibraryOwnTreeApp {
+		let window = "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"
+		func room(_ declarations: [String]) -> String {
+			type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", declarations + [window])
+		}
+		func house(_ lamp: String) -> String {
+			type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let lamp: \(lamp)", "@Instantiated public let den: any Den"])
+		}
+		func pane(_ lamp: String) -> String {
+			type("Pane", conformances: ", Window", fulfilling: "Window", ["@Received public let lamp: \(lamp)"])
+		}
+		let app = app(streetBuiltBy: .libraryInModuleOfRoot)
+		let text = switch form {
+		case .onlyIfAvailableByRoom:
+			app.text
+				.replacingOccurrences(of: room([]), with: room(["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		case .lazilyByPane:
+			app.text
+				.replacingOccurrences(of: room([]), with: room(["@Received public let lamp: Lamp"]))
+				.replacingOccurrences(of: house("Lamp"), with: house("LazilyInstantiated<Lamp>"))
+				.replacingOccurrences(of: pane("Lamp"), with: pane("LazilyInstantiated<Lamp>"))
+		}
+		return LibraryOwnTreeApp(name: "\(app.name)-\(form.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `House1` builds the `Lamp` that `Pane2` reads, and `House2` the `Token` that `Pane1` reads.
+	private static func appWhosePanesBuildTownAgain(townIsBuiltByLibrary: Bool) -> LibraryOwnTreeApp {
+		func ofBoth(_ declaration: (_ number: Int) -> String) -> String {
+			[1, 2].map(declaration).joined(separator: "\n")
+		}
+		let square = type("Square", isLibraryType: true, ["@Instantiated public let street1: Street1", "@Instantiated public let town: Town"])
+		let text = """
+		// module: Plans package: Town
+		\(ofBoth { "public protocol Window\($0): Sendable {}\npublic protocol Home\($0): Sendable {}\npublic protocol Den\($0): Sendable {}" })
+		\(type("Lamp", []))
+		\(type("Token", []))
+		\(ofBoth { type("Block\($0)", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\($0)\") public let houseBuilder: ErasedInstantiator<(), any Home\($0)>"]) })
+		// module: Houses package: Town
+		import Plans
+		\(ofBoth { type("House\($0)", isLibraryType: true, conformances: ", Home\($0)", fulfilling: "Home\($0)", [$0 == 1 ? "@Instantiated public let lamp: Lamp" : "@Instantiated public let token: Token", "@Instantiated public let den: any Den\($0)"]) })
+		// module: Rooms package: Town
+		import Plans
+		\(ofBoth { type("Room\($0)", isLibraryType: true, conformances: ", Den\($0)", fulfilling: "Den\($0)", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window\($0))?"]) })
+		// module: Streets package: Town
+		import Houses
+		import Plans
+		import Rooms
+		\(ofBoth { type("Street\($0)", isLibraryType: true, ["@Instantiated public let block: Block\($0)"]) })
+		// module: App package: Town
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\(ofBoth { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", [$0 == 1 ? "@Received public let token: Token" : "@Received public let lamp: Lamp", "@Instantiated public let townBuilder: Instantiator<Town>"]) })
+		\(type("Town", isLibraryType: true, ["@Instantiated public let street1: Street1", "@Instantiated public let street2: Street2"]))
+		\(townIsBuiltByLibrary ? square : "")
+		\(type("Root", isRoot: true, ["@Instantiated public let token: Token", "@Instantiated public let lamp: Lamp", townIsBuiltByLibrary ? "@Instantiated public let square: Square" : "@Instantiated public let town: Town"]))
+		"""
+		return LibraryOwnTreeApp(name: "panes-build-town-again\(townIsBuiltByLibrary ? "-in-library" : "")", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// Places inside the fills of places. The fill of each but the innermost builds the library type that leads to the next one,
