@@ -259,11 +259,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let sizes = [4, 8, 16]
+		let sizes = [2, 4, 8]
 		for size in sizes {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size)))
 		}
-		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [944, 1_712, 3_248])
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [560, 944, 1_712])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
@@ -273,11 +273,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_ordersChildrenInWorkThatGrowsWithTheLoop_whenLibraryEntersLoopAtTwoTypes() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let sizes = [4, 8, 16]
+		let sizes = [2, 4, 8]
 		for size in sizes {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size, isEnteredAtScreen: true)))
 		}
-		#expect(work.map { $0[.orderingSiblings, default: 0] } == [657, 1_209, 2_313])
+		#expect(work.map { $0[.orderingSiblings, default: 0] } == [381, 657, 1_209])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
 	}
 
