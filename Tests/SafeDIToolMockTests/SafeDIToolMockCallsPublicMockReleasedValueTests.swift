@@ -2007,6 +2007,25 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Every house’s lamp has the owner that this house was forwarded, as in the finished app, though two public mocks stand
+	/// between the mock that fills the place and `Panel`. The code of SafeDI 2.4.6 gives each lamp the `owner` that the test passes for
+	/// all of them.
+	@Test(arguments: ["ErasedInstantiator", "SendableErasedInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillValueOfHouseItStandsIn_whenPublicMockBetweenIsForwardedIt(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillReadsValueForwardedBetweenTwoCalledMocks(builder: builder),
+			order: order,
+			printed: #"""
+			Main.mock: Main 1
+			  street: Street 2
+			    houseBuilder(): House 3 owner=forwarded
+			      panelBuilder(): Panel 4 mark=forwarded
+			        lightingBuilder(): Lamp 5 owner=forwarded
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

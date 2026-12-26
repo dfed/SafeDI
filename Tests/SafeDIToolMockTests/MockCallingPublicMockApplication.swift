@@ -3786,6 +3786,78 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// `Street`’s mock calls that of `House`, which is forwarded its `owner` and calls that of `Panel`, forwarded a `mark`. Neither
+	/// `Street` nor `House` has a lamp for the place `Panel` leaves open, so `Main` fills it, with one that reads the `owner` of the
+	/// house it hangs in. `Panel` makes the lamp with a builder of `kind`.
+	static func fillReadsValueForwardedBetweenTwoCalledMocks(builder kind: String) -> Self {
+		Self(
+			modules: [
+				Module(name: "Core", dependencies: [], types: #"""
+				public protocol Lighting: Sendable {}
+
+				@Instantiable(generateMock: .public)
+				public final class Panel: Instantiable, @unchecked Sendable {
+				    init(mark: String, lightingBuilder: \#(kind)<(), any Lighting>) {
+				        self.mark = mark
+				        self.lightingBuilder = lightingBuilder
+				    }
+				    @Forwarded public let mark: String
+				    @Instantiated(fulfilledByType: "Lamp") public let lightingBuilder: \#(kind)<(), any Lighting>
+				}
+				"""#),
+				Module(name: "Home", dependencies: ["Core"], types: #"""
+				import Core
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable, @unchecked Sendable {
+				    init(owner: String, panelBuilder: Instantiator<Panel>) {
+				        self.owner = owner
+				        self.panelBuilder = panelBuilder
+				    }
+				    @Forwarded public let owner: String
+				    @Instantiated public let panelBuilder: Instantiator<Panel>
+				}
+				"""#),
+				Module(name: "Town", dependencies: ["Core", "Home"], types: #"""
+				import Core
+				import Home
+
+				@Instantiable(generateMock: .public)
+				public final class Street: Instantiable, @unchecked Sendable {
+				    init(houseBuilder: Instantiator<House>) {
+				        self.houseBuilder = houseBuilder
+				    }
+				    @Instantiated public let houseBuilder: Instantiator<House>
+				}
+				"""#),
+				Module(name: "App", dependencies: ["Core", "Home", "Town"], types: #"""
+				import Core
+				import Home
+				import Town
+
+				@Instantiable
+				public final class Lamp: Instantiable, Lighting, @unchecked Sendable {
+				    public init(owner: String) {
+				        self.owner = owner
+				    }
+				    @Received public let owner: String
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Main: Instantiable, @unchecked Sendable {
+				    public init(street: Street) {
+				        self.street = street
+				    }
+				    @Instantiated public let street: Street
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			describe("Main.mock", Main.mock(owner: "of the test"))
+			"""# },
+		)
+	}
+
 	/// `Pier`’s own `Sendable` builder makes a `Ferry`, whose crew is the `Team` that made the `Pier`: the call of `Pier` fills that place
 	/// itself, while `Port`’s call of `Ferry` fills a place of the same type above it.
 	static let fillOfOtherPublicMocksPlaceClosesLoop = Self(
