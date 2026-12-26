@@ -437,6 +437,72 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Peek` reads the mocked type’s own value where `Screen` builds it and `Vault`’s where `Vault` does, as two properties,
+	/// which differ in the label or in the wrapper alone.
+	@Test(arguments: [("vaultsPeek", "Peek", ""), ("peek", "Instantiator<Peek>", ".instantiate()"), ("peek", "LazilyInstantiated<Peek>", ".instance")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToThreadSafeBuildersType_whenTypeReadsMockedTypesValueAndNearerOneAsTwoProperties(vaultsPeek: (label: String, type: String, read: String), reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", vaultsPeek.label, vaultsPeek.type),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Leaf", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			print([screen.lamp, screen.peek.lamp, screen.vault.lamp, screen.vault.\(vaultsPeek.label)\(vaultsPeek.read).lamp, screen.leafBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set", "set", "set"]"#,
+		)
+	}
+
+	/// `Peek` is built as two properties, and builds `Deep`, which reads the value, as one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesNilToThreadSafeBuildersType_whenTypeBeneathOneBuiltAsTwoPropertiesReadsMockedTypesValueAndNearerOne(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "vaultsPeek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Instantiated", "deep", "Deep"),
+				]),
+				FixtureType("Deep", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Leaf", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			print([screen.lamp, screen.peek.deep.lamp, screen.vault.lamp, screen.vault.vaultsPeek.deep.lamp, screen.leafBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set", "set", "nil"]"#,
+		)
+	}
+
 	/// `Peek` reads the mocked type’s own value, and another’s only beneath another mock.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
