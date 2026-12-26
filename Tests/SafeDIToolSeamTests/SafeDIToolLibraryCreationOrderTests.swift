@@ -1,0 +1,209 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// The order in which a library type creates its properties. What leads to a place that the app fills is created after what
+/// doesn’t, as the manual says under “Trees a seam builds differently”, in whichever order the properties are declared.
+struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `Room` leads to the place `shade` through its `door` too. The loop is entered at `Door` lazily and by value under one
+	/// label, and once more under another. The type that fills `shade` may read `door`, so `door` comes before `shade`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsWayBackToPlaceBetweenValueWithoutOneAndPlace_whenLoopIsEnteredLazilyAndByValue(reversed: Bool) async throws {
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				Self.creations,
+				"public protocol Shading: Sendable {}",
+				Self.type("Lamp", reversed: reversed),
+				Self.type("Door", "roomBuilder: SendableInstantiator<Room>", reversed: reversed),
+				Self.type("Room", "closetBuilder: SendableInstantiator<Closet>", "door: Door", "lamp: Lamp", "shade: any Shading", reversed: reversed),
+				Self.type("Closet", "door: Door", reversed: reversed),
+				Self.type("Hall", "door: SendableLazilyInstantiated<Door>", reversed: reversed),
+				Self.type("House", "hall: Hall", "sideDoor: LazilyInstantiated<Door>", arguments: "generateDependencyTree: true", reversed: reversed),
+			]),
+			Self.app(building: "house: House"),
+		]
+
+		try await expectCreations(
+			"Door, Lamp, Door, Shade, Room",
+			byLastOf: "let root = Root()", "_ = root.house.sideDoor.instance.roomBuilder.instantiate()",
+			modules: modules,
+		)
+	}
+
+	/// `Page` leads to its place `shade` through `screen` too, but only through another library’s place, which `Page` fills.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsSiblingBeforePlace_whenSiblingLeadsBackThroughPlaceOfAnotherLibrary(reversed: Bool) async throws {
+		let contentBuilder = #"@Instantiated(fulfilledByType: "Page") public let contentBuilder: ErasedInstantiator<(), any Content>"#
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				Self.creations,
+				"public protocol Content {}\npublic protocol Shading: Sendable {}",
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class Screen: Instantiable {
+				    public init(contentBuilder: ErasedInstantiator<(), any Content>) {
+				        self.contentBuilder = contentBuilder
+				        Creations.record("Screen")
+				    }
+
+				    \(contentBuilder)
+				}
+				""",
+			]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				Self.type("Page", "shade: any Shading", "screen: Screen", conformances: ", Content", reversed: reversed),
+				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [contentBuilder]),
+			].map { "import Base\n\n\($0)" }, dependencies: ["Base"]),
+			Self.app(building: "shelf: Shelf", dependencies: ["Base", "Feature"]),
+		]
+
+		try await expectCreations("Screen, Shade, Page", byLastOf: "let root = Root()", "_ = root.shelf.contentBuilder.instantiate()", modules: modules)
+	}
+
+	/// A place that a property leads to only through a call of another library type doesn’t move the property.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsPropertiesAsDeclared_whenOneLeadsToPlaceOnlyThroughCallOfAnotherLibraryType(reversed: Bool) async throws {
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				Self.creations,
+				"public protocol Shading: Sendable {}",
+				Self.type("Lamp", reversed: reversed),
+				Self.type("Shelf", "shade: any Shading", arguments: "generateDependencyTree: true", reversed: reversed),
+				Self.type("Panel", "shelf: Shelf", reversed: reversed),
+				Self.type("Desk", "panel: Panel", "lamp: Lamp", arguments: "generateDependencyTree: true", reversed: reversed),
+			]),
+			Self.app(building: "desk: Desk"),
+		]
+
+		try await expectCreations(
+			reversed ? "Lamp, Shade, Shelf, Panel, Desk" : "Shade, Shelf, Panel, Lamp, Desk",
+			byLastOf: "_ = Root()",
+			modules: modules,
+		)
+	}
+
+	/// `Wall` leads to the place `shade` through its `frame`, a call of another library type whose place `Photo` fills.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsCallAfterValueWithoutPlace_whenTypeThatFillsTheCallHoldsPlace(reversed: Bool) async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				Self.creations,
+				"public protocol Item {}\npublic protocol Picturing {}",
+				Self.type("Stand", "item: any Item", arguments: "generateDependencyTree: true", reversed: false),
+				Self.type("Frame", "picture: any Picturing", arguments: "generateDependencyTree: true", reversed: false),
+				Self.type("Rack", "stand: Stand", "frame: Frame", arguments: "generateDependencyTree: true", reversed: false),
+			]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Shading: Sendable {}",
+				Self.type("Chain", "nextBuilder: Instantiator<Chain>", reversed: false),
+				Self.type("Wall", "frame: Frame", "chain: Chain", conformances: ", Item", arguments: "fulfillingAdditionalTypes: [Item.self]", reversed: reversed),
+				Self.type("Photo", "shade: any Shading", conformances: ", Picturing", arguments: "fulfillingAdditionalTypes: [Picturing.self]", reversed: false),
+				Self.type("House", "rack: Rack", arguments: "generateDependencyTree: true", reversed: false),
+			].map { "import Base\n\n\($0)" }, dependencies: ["Base"]),
+			Self.app(building: "house: House", dependencies: ["Base", "Feature"]),
+		]
+
+		try await expectCreations(
+			"Chain, Shade, Photo, Frame, Wall, Stand, Shade, Photo, Frame, Rack, House",
+			byLastOf: "_ = Root()",
+			modules: modules,
+		)
+	}
+
+	// MARK: Fixtures
+
+	/// Records what the types of the library and the app create.
+	private static let creations = """
+	public enum Creations {
+	    nonisolated(unsafe) public static var names = [String]()
+
+	    public static func record(_ name: String) {
+	        names.append(name)
+	    }
+	}
+	"""
+
+	/// A type that records its creation. Each property is its label and its type.
+	private static func type(_ name: String, _ properties: String..., conformances: String = "", arguments: String = "", reversed: Bool) -> String {
+		let properties = reversed ? properties.reversed() : properties
+		let labels = properties.map { String($0.prefix { $0 != ":" }) }
+		return """
+		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
+		public final class \(name): Instantiable, @unchecked Sendable\(conformances) {
+		    public init(\(properties.joined(separator: ", "))) {
+		\((labels.map { "        self.\($0) = \($0)" } + ["        Creations.record(\"\(name)\")"]).joined(separator: "\n"))
+		    }
+
+		\(properties.map { "    @Instantiated public let \($0)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	/// An app whose root builds `property` and which fills the place of an `any Shading`.
+	private static func app(building property: String, dependencies: [String] = ["Feature"]) -> ModuleFixture {
+		ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+			type("Shade", conformances: ", Shading", arguments: "fulfillingAdditionalTypes: [Shading.self]", reversed: false),
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let \(property)"]),
+		].map { file in dependencies.map { "import \($0)\n" }.joined() + "\n\(file)" }, dependencies: dependencies)
+	}
+
+	/// Expects that the last of `statements` creates `names` in their order.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectCreations(_ names: String, byLastOf statements: String..., modules: [ModuleFixture]) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		func walk() {
+		    \((statements.dropLast() + ["Creations.names = []"] + statements.suffix(1)).joined(separator: "\n    "))
+		    print(Creations.names.joined(separator: ", "))
+		}
+		walk()
+		""", filesToDelete: &filesToDelete)
+
+		if let printed {
+			#expect(printed == "\(names)\n")
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+}
