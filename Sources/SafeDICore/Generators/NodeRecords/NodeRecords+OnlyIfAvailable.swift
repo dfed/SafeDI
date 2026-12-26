@@ -393,16 +393,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let onlyIfAvailableReceivedProperties = scope.instantiable.dependencies.compactMap { $0.source == .received(onlyIfAvailable: true) ? $0.property : nil }
 			// The children's properties, read once for every call rather than once for each, in the order of their edges.
 			let childEdgeLabels = edges.compactMap { world.property(of: $0)?.label }
-			let childrenOfLabels = edges.enumerated().compactMap { siblingEdgeIndex, sibling -> (edgeIndex: Int, property: Property)? in
+			let childrenOfLabels = edges.enumerated().compactMap { siblingEdgeIndex, sibling -> (edgeIndex: Int, property: Property, isFill: Bool)? in
 				guard let property = world.property(of: sibling), labels.contains(property.label) else { return nil }
-				return (edgeIndex: siblingEdgeIndex, property: property)
+				return (edgeIndex: siblingEdgeIndex, property: property, isFill: world.construction(of: sibling) == .fill)
 			}
 			for (edgeIndex, callee) in calls.enumerated() {
 				var calleeContext = contextInside
 				// The node's children are the nearest declarations of their labels, each built before, during or after the
-				// call's branch.
+				// call's branch. A fill beside the callee is none of them, since each fill is a function of its own: where one
+				// call fills two places of one label, a read of the label beneath either finds what the caller sees, or the place
+				// still being built.
 				var childBindingsByLabel = [String: [Binding]]()
-				for (siblingEdgeIndex, property) in childrenOfLabels {
+				for (siblingEdgeIndex, property, isFill) in childrenOfLabels where siblingEdgeIndex == edgeIndex || !isFill {
 					let state: Binding.State = if siblingEdgeIndex == edgeIndex {
 						.beingBuilt
 					} else if positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] {
