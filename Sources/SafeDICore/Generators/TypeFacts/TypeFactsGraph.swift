@@ -3776,8 +3776,8 @@ struct TypeFactsGraph: Sendable {
 	/// fill or on a fill: a library filled here is called again beneath its own fill, not handed the function above it
 	/// (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
 	///
-	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, and the walk runs again while
-	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it.
+	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, but in a library's own tree the
+	/// fills of a group and its other variants don't share theirs. The walk runs again while a walk or a group adds a mark, since a newly marked body is a `@Sendable` function for the closings beneath it.
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
@@ -3822,6 +3822,13 @@ struct TypeFactsGraph: Sendable {
 			let depth: Int
 			let escapes: [Escape]
 		}
+		// A call beneath a fill never closes on the function outside it, so a fill's mark says nothing of that function.
+		let groupsSharingMark = isLibrarysOwnTree
+			? oneFunctionGroups.flatMap { members in
+				let isFill = members.map { graph.nodes[Int(variants.node(of: $0))].key.isFill }
+				return [true, false].map { side in zip(members, isFill).filter { $0.1 == side }.map(\.0) }
+			}
+			: oneFunctionGroups
 		// Walks a tree again while a walk or a group adds a mark in it (see above).
 		var isWalkedNext = [Bool](repeating: true, count: treeCount)
 		while isWalkedNext.contains(true) {
@@ -4038,7 +4045,7 @@ struct TypeFactsGraph: Sendable {
 					))
 				}
 			}
-			for members in oneFunctionGroups where members.contains(where: { marks[$0] }) {
+			for members in groupsSharingMark where members.contains(where: { marks[$0] }) {
 				for member in members where !marks[member] {
 					marks[member] = true
 					isWalkedNext[tree(of: member)] = true
