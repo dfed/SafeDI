@@ -275,6 +275,51 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// SafeDI 2.4.6 gave the required place around the inner one `nil`, which doesn't compile, so no app relies on a `nil` inside.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillFinding_whenPlaceNothingCanFillIsInsideFillOfRequiredPlaceNeverAskedForBefore(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "Towns", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "Towns", in: fixtures, .moduleInfo)):14:2: error: `Pane2` receives `lamp: Lamp`, which `House1` builds above `Street1`’s call of `Room1`, but `Street1` passes the builder for `Room1`’s `window: any Window1` (`window` of `window1Builder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window1` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street1` fills the builder itself.
+			\(Self.path(of: "Houses", in: fixtures, .moduleInfo)):\(reversed ? 6 : 5):2: note: `House1` declares `lamp: Lamp` here.
+			\(Self.path(of: "Towns", in: fixtures, .moduleInfo)):14:2: error: `Pane2` receives `lamp: Lamp`, which `House2` builds above `Street2`’s call of `Room2`, but `Street2` passes the builder for `Room2`’s `window: (any Window2)?` (`window` of `window2OptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room2`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window2` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street2` fills the builder itself.
+			\(Self.path(of: "Houses", in: fixtures, .moduleInfo)):\(reversed ? 12 : 11):2: note: `House2` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(.neverAskedForBefore, isOutermostRequired: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same, where the inner place's fill leads to a required one that the app's type for it can't be handed.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillFinding_whenPlaceLeadingToRequiredOneIsInsideFillOfRequiredPlaceNeverAskedForBefore(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, .moduleInfo)):9:2: error: `Pane3` receives `lamp: Lamp`, which `Yard3` builds above `Street3`’s call of `Room3`, but `Street3` passes the builder for `Room3`’s `window: any Window3` (`window` of `window3Builder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room3`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window3` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street3` fills the builder itself.
+			\(Self.path(of: "Streets", in: fixtures, .moduleInfo)):\(reversed ? 18 : 17):2: note: `Yard3` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(.requiredInnermostFilledByApp, askedForBefore: [false, false, true], isOutermostRequired: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same, where the app fills the inner place itself: the signature of the library type it calls tells it that the place
+	/// is inside such a fill.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillFinding_whenAppFillsPlaceInsideFillOfRequiredPlaceNeverAskedForBefore(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, .moduleInfo)):9:2: error: `Pane2` receives `lamp: Lamp`, which `House2` builds above `Street2`’s call of `Room2`, but `Street2` passes the builder for `Room2`’s `window: (any Window2)?` (`window` of `window2OptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room2`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window2` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street2` fills the builder itself.
+			\(Self.path(of: "Houses", in: fixtures, .moduleInfo)):\(reversed ? 11 : 10):2: note: `House2` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(.innermostFilledByApp, askedForBefore: [false, false], isOutermostRequired: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The comment names the place left `nil` and the error inside its fill.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -419,7 +464,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
 			try await steps.append(findingPlacesLeftNil(in: modules))
 		}
-		#expect(steps == [47, 87, 167])
+		#expect(steps == [57, 105, 201])
 	}
 
 	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place.
@@ -431,7 +476,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [44, 76, 140])
+		#expect(steps == [52, 92, 172])
 	}
 
 	/// The walk up from the innermost place climbs every fill around it.
@@ -443,7 +488,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(.fillLeadsToPlaceAskedForBefore, askedForBefore: [false] + Array(repeating: true, count: places - 1))
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [143, 287, 575])
+		#expect(steps == [148, 292, 580])
 	}
 
 	/// Every `Pane` of the library leads to the one required place that nothing fills, so every window stays `nil`.
@@ -454,14 +499,37 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		for windows in [8, 16, 32] {
 			try await found.append(findingPlacesLeftNil(in: Self.appWhosePanesLeadToRequiredPlace(windows: windows).modules(reversed: false)))
 		}
-		#expect(found == [181, 349, 685])
+		#expect(found == [205, 397, 781])
+	}
+
+	/// The walk up from the innermost place climbs every fill between it and the required place around them all, and back down.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesLeftNilInProportionToFills_whenRequiredPlaceNeverAskedForBeforeIsAroundThemAll() async throws {
+		var steps = [Int]()
+		for places in [4, 8, 16] {
+			let app = Self.app(.neverAskedForBefore, askedForBefore: [false] + Array(repeating: true, count: places - 2) + [false], isOutermostRequired: true)
+			await #expect(throws: SafeDIToolMultiModuleTestError.self) {
+				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
+			}
+		}
+		#expect(steps == [768, 1_632, 3_360])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private func findingPlacesLeftNil(in modules: [ModuleFixture]) async throws -> Int {
+		var found = 0
+		try await findingPlacesLeftNil(in: modules) { found = $0 }
+		return found
+	}
+
+	/// Hands `report` the count also where the app is refused.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private func findingPlacesLeftNil(in modules: [ModuleFixture], report: (Int) -> Void) async throws {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer {
+			report(work.recorded.reduce(0) { $1.step == .findingPlacesLeftNil ? $0 + $1.elementCount : $0 })
 			for file in files {
 				try! FileManager.default.removeItem(at: file)
 			}
@@ -469,7 +537,6 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
-		return work.recorded.reduce(0) { $1.step == .findingPlacesLeftNil ? $0 + $1.elementCount : $0 }
 	}
 
 	/// A comment that named every window left `nil` named 256, 1,024 and 4,096 of them.
@@ -811,8 +878,9 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	/// `askedForBefore` says it of each place in place of `places`, and `townLeadsToInnermost` lets the
-	/// `Town` build the library type that leads to the innermost place beside the one that leads to the outermost.
-	private static func app(_ places: NestedPlaces, askedForBefore: [Bool]? = nil, townLeadsToInnermost: Bool = false) -> LibraryOwnTreeApp {
+	/// `Town` build the library type that leads to the innermost place beside the one that leads to the outermost, which
+	/// `isOutermostRequired` makes a required place.
+	private static func app(_ places: NestedPlaces, askedForBefore: [Bool]? = nil, townLeadsToInnermost: Bool = false, isOutermostRequired: Bool = false) -> LibraryOwnTreeApp {
 		let askedForBefore = askedForBefore ?? places.askedForBefore
 		let imports = "import Houses\nimport Plans\nimport Rooms\nimport Streets"
 		let token = places.isTokenRequired ? "@Received public let token: Token" : "@Received(onlyIfAvailable: true) public let token: Token?"
@@ -822,7 +890,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let isInnermost = number == askedForBefore.count
 			let lamp = isInnermost || !places.onlyInnermostLacksLamp ? ["@Instantiated public let lamp: Lamp"] : []
 			plans.append("public protocol Window\(number): Sendable {}\npublic protocol Home\(number): Sendable {}\npublic protocol Den\(number): Sendable {}")
-			let window = isInnermost && places.isInnermostRequired ? "@Instantiated public let window: any Window\(number)" : "@Instantiated(onlyIfAvailable: true) public let window: (any Window\(number))?"
+			let window = (isInnermost && places.isInnermostRequired) || (index == 0 && isOutermostRequired) ? "@Instantiated public let window: any Window\(number)" : "@Instantiated(onlyIfAvailable: true) public let window: (any Window\(number))?"
 			if index == 0 {
 				rooms.append(type("Shade", ["@Received(onlyIfAvailable: true) public let window: (any Window1)?"]))
 			}

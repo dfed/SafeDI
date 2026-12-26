@@ -1760,7 +1760,7 @@ public struct SeamSignature: Sendable {
 	}
 
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
-	/// both sets.
+	/// more than one set.
 	struct SitesBefore {
 		/// Those that SafeDI 2.4.6 asked for: reached without the level of a library type that fills a place and is filled itself.
 		/// Such a level describes a library type and holds the fills of that type's own builders, while any other level holds
@@ -1772,6 +1772,9 @@ public struct SeamSignature: Sendable {
 		/// Those that such a level holds, where the code of SafeDI 2.4.6 passed `nil`: code that doesn’t compile for a required
 		/// place.
 		let passedNil: Set<Hole.Site>
+		/// Those inside the fill of a required place of a called library type that SafeDI 2.4.6 never asked for and gave `nil`, so
+		/// that the code of the library type that fills it didn’t compile.
+		let insideRequiredPassedNil: Set<Hole.Site>
 	}
 
 	/// The places SafeDI 2.4.6 asked for and those it passed `nil` for.
@@ -1784,7 +1787,12 @@ public struct SeamSignature: Sendable {
 	/// (`FillsOfCall.fillsOfPlacesNeverAskedFor()`).
 	static func sitesBefore(ofPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> SitesBefore {
 		let keysLeadingToPlaces = keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
-		func sitesReached(from keys: [ScopeEnum.Key]) -> Set<Hole.Site> {
+		/// Whether a case of the enum of `key` fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the
+		/// place filled answers, or the case for one that no caller is handed.
+		func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key) -> Bool {
+			enumsByKey[placeKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(placeKey)
+		}
+		func sitesReached(from keys: [ScopeEnum.Key], throughEveryFill: Bool = false) -> Set<Hole.Site> {
 			var sites = Set<Hole.Site>()
 			var visitedKeys = Set<ScopeEnum.Key>()
 			var keysToVisit = keys
@@ -1800,8 +1808,7 @@ public struct SeamSignature: Sendable {
 					     let .inner(innerKey, _, _):
 						keysToVisit.append(innerKey)
 					case let .fill(filledKey, _, innerKey, _, _):
-						// The enum of the place filled answers, or the case for one that no caller is handed.
-						if filledKey.seamType != visitedKey.describedType, enumsByKey[filledKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(filledKey) {
+						if throughEveryFill || (filledKey.seamType != visitedKey.describedType && fillsPlaceAskedForBefore(enumCase, placeKey: filledKey)) {
 							keysToVisit.append(innerKey)
 						}
 					}
@@ -1818,7 +1825,20 @@ public struct SeamSignature: Sendable {
 				}
 			}
 		}
-		return SitesBefore(askedFor: sitesReached(from: builders.map(\.enumKey)), passedNil: sitesReached(from: ownLevelKeys))
+		let keysInsideRequiredPassedNil = enumsByKey.flatMap { key, scopeEnum in
+			scopeEnum.cases.compactMap { enumCase in
+				switch enumCase.kind {
+				case let .fill(filledKey, _, innerKey, _, _):
+					filledKey.seamType != key.describedType && !filledKey.holeType.builtType.isOptional && !fillsPlaceAskedForBefore(enumCase, placeKey: filledKey) ? innerKey : nil
+				case .place, .nested, .inner: nil
+				}
+			}
+		}
+		return SitesBefore(
+			askedFor: sitesReached(from: builders.map(\.enumKey)),
+			passedNil: sitesReached(from: ownLevelKeys),
+			insideRequiredPassedNil: sitesReached(from: keysInsideRequiredPassedNil, throughEveryFill: true),
+		)
 	}
 
 	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level

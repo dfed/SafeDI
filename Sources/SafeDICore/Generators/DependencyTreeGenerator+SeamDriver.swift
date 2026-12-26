@@ -1923,7 +1923,8 @@ extension DependencyTreeGenerator {
 	/// required place that no type of the module fulfills (`PlacesLeftNil`). SafeDI 2.4.6 gave the outer place `nil`, so its
 	/// caller was never asked for the required one, and an app that can’t fill it was built. A place built only if available
 	/// needs none of this: a caller that can’t fill it hands `nil`. Nor does a required place that SafeDI 2.4.6 gave `nil`
-	/// itself: its code didn’t compile, so the caller is asked for that one, and an app that can’t fill it gets the error.
+	/// itself: its code didn’t compile, so the caller is asked for that one, and an app that can’t fill it gets the error. The same
+	/// goes for one whose outer place is inside the fill of a place that SafeDI 2.4.6 gave `nil` though it is required.
 	///
 	/// Deliberate gap (items 143 and 149 of the 2.4.8 list): a caller that can fill the required place gets `nil` too, where one
 	/// module builds both.
