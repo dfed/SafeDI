@@ -220,6 +220,8 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		case libraryType
 		/// The library type holds the builder as a `SendableInstantiator`.
 		case libraryTypeSendably
+		/// The same, where the library type is an actor, which may take a value only where nothing else keeps it.
+		case actorSendably
 		case typeBeneathLibraryType
 		/// A type that fills a place of a library type in another module, so that its level is a struct of builders.
 		case fillWithPlace
@@ -242,14 +244,15 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 					seam: ["public protocol Gadget {}", type("Token"), row, type("Home", isSeam: true, rowBuilder, gadget)],
 					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
 				)
-			case .libraryTypeSendably:
+			case .libraryTypeSendably, .actorSendably:
 				let sendable = ", Sendable"
+				let home = type("Home", isSeam: true, "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget)
 				return CarrierCells.modules(
 					seam: [
 						"public protocol Gadget: Sendable {}",
 						type("Token", conformances: sendable),
 						type("Row", conformances: sendable, "@Forwarded public let token: Token", gadget),
-						type("Home", isSeam: true, "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget),
+						self == .actorSendably ? home.replacingOccurrences(of: "public final class Home", with: "public actor Home") : home,
 					],
 					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
 				)
