@@ -2529,14 +2529,16 @@ struct TypeBodies: Sendable {
 	/// (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the initializer take what a closure returns, and no plain
 	/// parameter. SafeDI 2.4.6 read the level there too. The closure’s result is `sending`, and the caller reads the level
 	/// inside the closure, so Swift checks what the level is handed there: it refuses a value that isn’t `Sendable` and that the
-	/// caller keeps.
+	/// caller keeps. Where a caller reads it from a member that doesn’t say `sending`, in a loop that leads from the actor back
+	/// through another library type (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), the closure doesn’t either
+	/// (`TypeBody.Row.isReadFromLoopOfActor`), and Swift takes the level for new, as with SafeDI 2.4.6.
 	///
 	/// A level may also be what fills a place of another library, where an actor of this one fills that place. That library’s
 	/// carrier returns whatever its caller put there, so its member can’t say that the level is `sending`, and a level read
 	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A place held
 	/// in an instantiator is read where the instantiator is called, as SafeDI 2.4.6 read it.
 	///
-	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
+	/// It visits each call of the module once, and each row at most three times for each call that hands it on, and nothing in a
 	/// module that builds no actor.
 	private mutating func markLevelsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
@@ -2629,6 +2631,7 @@ struct TypeBodies: Sendable {
 		var takers = [RowOfBody: [RowOfBody]]()
 		var notGivenAway = [RowOfBody]()
 		var readWithValues = [RowOfBody]()
+		var readFromLoops = [RowOfBody]()
 		while let taken = toVisit.popLast() {
 			guard sent.insert(taken).inserted else { continue }
 			steps += 1 + callers[taken.body].count
@@ -2639,6 +2642,9 @@ struct TypeBodies: Sendable {
 					notGivenAway.append(taken)
 					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !isHeldByPlace(answer, in: caller) {
 						readWithValues.append(taken)
+						if let (scopeEnum, position) = bodies[caller].levelUses[Int(use)].member, scopeEnum.cases[position].isLevelOfLoopTakenByActor {
+							readFromLoops.append(taken)
+						}
 					}
 				}
 				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller) {
@@ -2655,15 +2661,23 @@ struct TypeBodies: Sendable {
 		for taken in sent {
 			bodies[taken.body].rows[taken.row].isSentToActor = true
 		}
-		var mayHoldValues = Set<RowOfBody>()
-		while let taken = readWithValues.popLast() {
-			guard mayHoldValues.insert(taken).inserted else { continue }
-			steps += 1 + takers[taken, default: []].count
-			readWithValues += takers[taken, default: []]
+		/// `rows` and each row that takes its level from one of them.
+		func takingLevels(from rows: [RowOfBody]) -> Set<RowOfBody> {
+			var toVisit = rows
+			var found = Set<RowOfBody>()
+			while let taken = toVisit.popLast() {
+				guard found.insert(taken).inserted else { continue }
+				steps += 1 + takers[taken, default: []].count
+				toVisit += takers[taken, default: []]
+			}
+			return found
 		}
+		let mayHoldValues = takingLevels(from: readWithValues)
+		let mayComeFromLoops = takingLevels(from: readFromLoops)
 		let readByClosures = takenByActorsThemselves.intersection(mayHoldValues)
 		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
+			bodies[taken.body].rows[taken.row].isReadFromLoopOfActor = mayComeFromLoops.contains(taken)
 		}
 		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {

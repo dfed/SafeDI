@@ -2112,6 +2112,10 @@ public struct SeamSignature: Sendable {
 			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). Only the seam’s own module, which declares the member, reads it:
 			/// `false` in an enum read from a file.
 			var isLevelSentToActor = false
+			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
+			/// the case is in a loop that leads from the actor back through another library type
+			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Read where `isLevelSentToActor` is.
+			var isLevelOfLoopTakenByActor = false
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {
