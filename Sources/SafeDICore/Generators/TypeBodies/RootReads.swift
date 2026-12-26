@@ -369,7 +369,7 @@ struct RootReads {
 		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
 		let value = values[Int(held.value)]
-		return (value.passesUnprovided || !held.readers.contains(.receiving)) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
+		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
 	}
 
 	/// Whether a `@Sendable` function gets `value`, which nothing provides, where `answer` finds it in the function `caller`:
