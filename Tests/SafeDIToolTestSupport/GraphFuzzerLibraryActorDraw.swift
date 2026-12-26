@@ -38,6 +38,8 @@ import Foundation
 /// - Whether the app's `Pin` reads a ledger that the app's root keeps, which the libraries never see: drawn, a `Sendable` one.
 ///   Each seed has a neighbor whose ledger isn't `Sendable` (`sharingLedger(in:)`): there an actor and the root would share it, so
 ///   Swift must refuse the app.
+/// - Whether a sheet builds the page again, and the app's `Pin` too, which receives the builder: drawn, in half of those with the
+///   app's root on the main actor.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
 ///
@@ -50,6 +52,10 @@ import Foundation
 ///   gives the actor's level away, so Swift refuses the library's code, as it refuses SafeDI 2.4.6's
 ///   (`SafeDIToolSeamLevelSentToActorTests`).
 /// - A mock: it hands the place's value on, and no level.
+/// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
+///   library's code, as it refuses SafeDI 2.4.6's.
+/// - A sheet that builds the page again and a ledger that isn't `Sendable`: Swift takes some of these apps, as with SafeDI 2.4.6
+///   (item 141 of the list for 2.4.8), so `sharingLedger(in:)` draws no such loop.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
@@ -90,6 +96,12 @@ enum GraphFuzzerLibraryActorDraw {
 		case notSendable
 	}
 
+	/// Where the app's root is, whose page a sheet builds again.
+	enum LoopThroughPage: CaseIterable, Equatable {
+		case fromAnyActor
+		case fromMainActor
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -108,6 +120,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let isHeldByPage: Bool
 		/// The ledger that `Pin` reads, or `nil` where it reads none.
 		var ledger: Ledger?
+		/// Where the root is, or `nil` where no sheet builds the page again.
+		var loopThroughPage: LoopThroughPage?
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -136,6 +150,7 @@ enum GraphFuzzerLibraryActorDraw {
 			// Only a builder forwards a note.
 			isHeldByPage: isBuiltByPage && !forwardsNote && random.percentChance(50),
 			ledger: random.percentChance(50) ? .sendable : nil,
+			loopThroughPage: place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil,
 		)
 	}
 
@@ -143,6 +158,7 @@ enum GraphFuzzerLibraryActorDraw {
 	static func sharingLedger(in draw: Draw) -> Draw {
 		var draw = draw
 		draw.ledger = .notSendable
+		draw.loopThroughPage = nil
 		return draw
 	}
 
@@ -197,6 +213,7 @@ enum GraphFuzzerLibraryActorDraw {
 
 		""" + (placeMember.map { declaration("\(prefix)Frame: Instantiable", macro: libraryMacro, isReversed: draw.isReversed[0], members: [$0]) } ?? "")
 		let again = draw.again.map { [(attribute: "@Instantiated", label: "againBuilder", type: $0.spelling(of: "\(prefix)Sheet"))] } ?? []
+		let pageAgain = draw.loopThroughPage == nil ? [] : [(label: "pageBuilder", type: "Instantiator<\(prefix)Page>")]
 		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
 		let social = """
 		import Frames
@@ -221,7 +238,7 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
 			isActor: draw.isActor,
 			isReversed: draw.isReversed[2],
-			members: [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + [(attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")] + again,
+			members: [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + [(attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")] + again + pageAgain.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) },
 		)
 		// The libraries' `Badge` promises nothing of a `Pin` that holds a ledger which isn't `Sendable`.
 		let ledger = draw.ledger.map { ledger in
@@ -245,10 +262,10 @@ enum GraphFuzzerLibraryActorDraw {
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
-			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again + ledgerMembers.map { (attribute: "", label: $0.label, type: $0.type) }).map { (attribute: "@Received", label: $0.label, type: $0.type) },
+			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again + (pageAgain + ledgerMembers).map { (attribute: "", label: $0.label, type: $0.type) }).map { (attribute: "@Received", label: $0.label, type: $0.type) },
 		) + "\n" + declaration(
 			"\(prefix)Root: Instantiable",
-			macro: "@Instantiable(isRoot: true)",
+			macro: draw.loopThroughPage == .fromMainActor ? #"@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor") @MainActor"# : "@Instantiable(isRoot: true)",
 			members: ledgerMembers.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) } + [(attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>")],
 		)
 		return [
@@ -287,6 +304,12 @@ enum GraphFuzzerLibraryActorDraw {
 			    read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === notes[round]" : "")\(readsLedger))
 			}
 			"""
+			// The next page is forwarded a user of its own, which its sheet's `Pin` gets.
+			let nextPage = draw.loopThroughPage == nil ? "" : """
+			let nextUser = \(prefix)User()
+			let nextPage = pin.pageBuilder.instantiate(nextUser)
+			read.append({ page in (\(way.expression).\(pin)).user === nextUser }(nextPage))
+			"""
 			let values = GraphFuzzerTemplateDraw.ProbePath(
 				name: "\(way.name).values",
 				expression: """
@@ -299,11 +322,12 @@ enum GraphFuzzerLibraryActorDraw {
 				        \(draw.again == nil ? "let" : "var") pin = \(way.expression).\(pin)
 				        read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === note" : " && note === notes[0]")\(readsLedger))
 				        \(rounds)
+				        \(nextPage)
 				    }
 				    return read.description
 				}()
 				""",
-				expected: Array(repeating: true, count: draw.again == nil ? 2 : 6).description,
+				expected: Array(repeating: true, count: (draw.again == nil ? 2 : 6) + (draw.loopThroughPage == nil ? 0 : 2)).description,
 			)
 			guard draw.again != nil, draw.forwardsNote else { return [values] }
 			return [
