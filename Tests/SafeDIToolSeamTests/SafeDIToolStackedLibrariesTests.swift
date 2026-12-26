@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import SafeDICore
 @testable import SafeDIToolTestSupport
@@ -61,16 +62,93 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	}
 
 	/// The type that fills a place of the lowest library, passed up through the two above it, belongs to the tree of each
-	/// library type that fills the place. Its facts are made once for all of them, so each further one adds 4 facts of its own
-	/// and of its calls.
-	@Test
+	/// library type that fills the place. Its facts are made once for all of them, and each further library type adds the 3
+	/// facts of its own. The library types that one task settles (`settle(together:context:baseFrozenScopeMap:)`) share the
+	/// facts of the call they all make too; a further task freezes that call in a record of its own, one fact more. The tool
+	/// runs as many tasks as the machine has processors, so the test says how many.
+	@Test(arguments: [
+		(taskCount: 1, expected: [32, 44, 68]),
+		(taskCount: 4, expected: [35, 47, 71]),
+	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_makesFactsOfFillOnce_whenManyLibraryTypesFillPlacePassedUpThroughTwoLibraries() async throws {
+	mutating func generate_makesFactsOfFillOnce_whenManyLibraryTypesFillPlacePassedUpThroughTwoLibraries(taskCount: Int, expected: [Int]) async throws {
 		var made = [Int]()
 		for libraryTypeCount in [4, 8, 16] {
-			try await made.append(factsMade(for: Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false), integration: .moduleInfo))
+			let modules = Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false)
+			let factsMadeForAll = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await factsMade(for: modules, integration: .moduleInfo)
+			}
+			made.append(factsMadeForAll)
 		}
-		#expect(made == [35, 47, 71])
+		#expect(made == expected)
+	}
+
+	/// Each task that settles library types numbers the names, types and properties it meets for itself, so a level is split
+	/// only where its library types have enough to go through. What ten tasks take on top of one stays small, and the code is
+	/// the same.
+	@Test(arguments: LevelOfLibraryTypes.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_takesAboutAsManyStepsOnTenProcessorsAsOnOne_whenLibraryTypesShareWhatTheyBuild(level: LevelOfLibraryTypes) async throws {
+		var stepsByProcessorCount = [Int]()
+		var generatedFiles = [[String: [String: String]]]()
+		for processorCount in [1, 4, 10] {
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await SeamSignatureObservation.$processorCount.withValue(processorCount) {
+				try await GenerationWork.$observer.withValue(totals.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: level.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+			}
+			stepsByProcessorCount.append(totals.recorded.map(\.elementCount).reduce(0, +))
+			generatedFiles.append(output.modules.mapValues(\.generatedFiles))
+		}
+		#expect(stepsByProcessorCount.allSatisfy { $0 * 100 <= stepsByProcessorCount[0] * (100 + level.percentOnTop) }, "\(stepsByProcessorCount)")
+		#expect(generatedFiles[1] == generatedFiles[0])
+		#expect(generatedFiles[2] == generatedFiles[0])
+	}
+
+	/// A level gets a further task for every 64 steps its library types have to go through, up to one for each processor: too
+	/// few tasks and a large library waits for one processor, too many and a small one pays for tables it hardly fills.
+	@Test(arguments: LevelOfLibraryTypes.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesLevelOnTaskForEverySixtyFourSteps_whenProcessorsAreLeft(level: LevelOfLibraryTypes) async throws {
+		var taskCounts = [Int]()
+		for processorCount in [1, 4, 10] {
+			let levels = Mutex([SeamSignatureLevel]())
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await SeamSignatureObservation.$processorCount.withValue(processorCount) {
+				try await SeamSignatureObservation.$observesLevels.withValue(TaskLocalFunction { settled in levels.withLock { $0.append(settled) } }) {
+					try await executeSafeDIToolMultiModuleTest(modules: level.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+			}
+			taskCounts += levels.withLock { $0 }.filter { $0.componentCount == level.libraryTypeCount }.map(\.taskCount)
+		}
+		#expect(taskCounts == level.taskCounts)
+	}
+
+	/// Debt, not a goal: under the SwiftPM plugin the app's run computes the signature of each library from that library's own
+	/// view, and makes the facts of the types they share again for each, so its work grows with the libraries times the types
+	/// they share. SafeDI 2.4.6 does the same: its app's run takes 0.15 s of processor time for 16 libraries over 200 shared
+	/// types, 0.53 s for 64 over 200, and 1.05 s for 64 over 400. Bazel's run reads the signatures from the libraries' files
+	/// and makes the facts of the app's root and of the library types it calls alone, which is what both should do. A change
+	/// that shares what a run finds of a type lowers the plugin's numbers here; none may raise them.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_owesDebtOfMakingFactsOfSharedTypesForEachLibrary_whenManyLibrariesBuildTypesOfOneModule(integration: MultiModuleIntegration) async throws {
+		var factsMadeForTheApp = [Int]()
+		for libraryCount in [4, 8, 16] {
+			let factsMadeForAll = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: true), integration: integration)
+			let factsMadeForThoseBeneath = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: false), integration: integration)
+			factsMadeForTheApp.append(factsMadeForAll - factsMadeForThoseBeneath)
+		}
+		switch integration {
+		case .moduleInfo:
+			#expect(factsMadeForTheApp == [5, 9, 17])
+		case .swiftPackagePlugin:
+			#expect(factsMadeForTheApp == [49, 97, 193])
+		}
 	}
 
 	@Test(arguments: [false, true], [false, true])
@@ -84,6 +162,79 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 			probe: app.probe,
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	/// The library types that one level of a module's signature computation holds.
+	enum LevelOfLibraryTypes: String, CaseIterable, CustomTestStringConvertible {
+		/// Sixteen that each call one library and fill its place, eight types each.
+		case fewTypesEach
+		/// The same, with what fills the place in the app.
+		case fewTypesEachPassingThePlaceUp
+		/// Fifty that each build one tree of 100 types.
+		case manyTypesEach
+		/// Sixteen that each build one tree of 40 types.
+		case fewOverOneTree
+
+		var testDescription: String {
+			rawValue
+		}
+
+		/// How many percent of one task's steps ten tasks may take on top. Fifty library types over one shared tree keep a task
+		/// for each processor, since that takes a third off the time they take, and each task goes through the shared tree’s
+		/// names, types and properties once: at most the number of tasks times the shared tree. So sixteen over one tree pay a
+		/// larger share: 5.3% on four tasks, 15.9% on ten.
+		var percentOnTop: Int {
+			switch self {
+			case .fewTypesEach, .fewTypesEachPassingThePlaceUp: 3
+			case .manyTypesEach: 6
+			case .fewOverOneTree: 16
+			}
+		}
+
+		/// How many library types the level holds.
+		var libraryTypeCount: Int {
+			switch self {
+			case .fewTypesEach, .fewTypesEachPassingThePlaceUp, .fewOverOneTree: 16
+			case .manyTypesEach: 50
+			}
+		}
+
+		/// How many tasks settle the level where the machine has one, four and ten processors.
+		var taskCounts: [Int] {
+			switch self {
+			case .fewTypesEach: [1, 2, 2]
+			case .fewTypesEachPassingThePlaceUp: [1, 1, 1]
+			case .manyTypesEach, .fewOverOneTree: [1, 4, 10]
+			}
+		}
+
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+		var modules: [ModuleFixture] {
+			switch self {
+			case .fewTypesEach:
+				SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: true).modules(reversed: false)
+			case .fewTypesEachPassingThePlaceUp:
+				SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: false).modules(reversed: false)
+			case .manyTypesEach:
+				Self.libraryTypes(libraryTypeCount, overOneTreeOf: 100)
+			case .fewOverOneTree:
+				Self.libraryTypes(libraryTypeCount, overOneTreeOf: 40)
+			}
+		}
+
+		/// A module of `libraryTypeCount` library types that each build the same tree of `partCount` types, where each type
+		/// builds the next two.
+		private static func libraryTypes(_ libraryTypeCount: Int, overOneTreeOf partCount: Int) -> [ModuleFixture] {
+			let parts = (0..<partCount).map { (part: Int) -> String in
+				let children = ((2 * part + 1)...(2 * part + 2)).filter { child in child < partCount }
+				let declarations = children.map { child in "@Instantiated let part\(child): Part\(child)" }
+				return seamFixtureType(named: "Part\(part)", isFinalClass: true, declarations: declarations)
+			}
+			let libraryTypes = (0..<libraryTypeCount).map { (number: Int) -> String in
+				seamFixtureType(named: "Shelf\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let part0: Part0"])
+			}
+			return [ModuleFixture(name: "Shelves", packageName: "Shop", swiftFileContent: parts + libraryTypes, dependencies: [])]
+		}
 	}
 
 	// MARK: Private
@@ -121,10 +272,27 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		}
 	}
 
+	/// A module `Shared` with a chain of `sharedTypeCount` types, `libraryCount` modules over it, each with one library type that
+	/// builds the chain, and, where `withApp`, an app whose root builds every library type.
+	private static func librariesOverOneModule(_ libraryCount: Int, sharedTypeCount: Int, withApp: Bool) -> [ModuleFixture] {
+		func module(_ name: String, importing dependencies: [String] = [], _ types: [String]) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { dependencies.map { "import \($0)\n" }.joined() + $0 }, dependencies: dependencies)
+		}
+		let shared = (0..<sharedTypeCount).map { number in
+			seamFixtureType(named: "Part\(number)", isFinalClass: true, declarations: number + 1 < sharedTypeCount ? ["@Instantiated public let part\(number + 1): Part\(number + 1)"] : [])
+		}
+		let libraries = (0..<libraryCount).map { number in
+			module("Library\(number)", importing: ["Shared"], [seamFixtureType(named: "Entry\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let part0: Part0"])])
+		}
+		let root = seamFixtureType(named: "Root", isFinalClass: true, declarations: (0..<libraryCount).map { "@Instantiated public let entry\($0): Entry\($0)" })
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(isRoot: true)\n")
+		return [module("Shared", shared)] + libraries + (withApp ? [module("App", importing: libraries.map(\.name), [root])] : [])
+	}
+
 	/// `Canvas` of the lowest library declares a place for a `Paint`, which `Board` of the middle library passes up. The top
 	/// library's `Wall`s fill it, or pass it up to the app, with an `Oil` that builds a `Pigment` and receives a `Shade`: the
 	/// `Wall`'s own, or the one the app hands the `Wall`s.
-	private static func app(topLibraryTypeCount: Int, fillsInTopLibrary: Bool) -> LibraryOwnTreeApp {
+	fileprivate static func app(topLibraryTypeCount: Int, fillsInTopLibrary: Bool) -> LibraryOwnTreeApp {
 		func type(_ name: String, arguments: String? = nil, conformances: String = "", _ declarations: [String] = []) -> String {
 			seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: conformances)
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable\(arguments.map { "(\($0))" } ?? "")\n")

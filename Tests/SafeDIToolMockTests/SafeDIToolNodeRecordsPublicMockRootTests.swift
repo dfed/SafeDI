@@ -142,6 +142,27 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesTheMockTheModuleWritesForItAlone_whenManyPublicMocksShareATypeOfEightyDependencies() async throws {
+		// The module's facts go from values held by ID to pages of them once they cover more than 64 types.
+		func mock(_ name: String) -> String {
+			seamFixtureType(named: name, isFinalClass: true, declarations: ["@Instantiated let library: Library"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+		}
+		let library = (0..<80).map { seamFixtureType(named: "Book\($0)", isFinalClass: true, declarations: []) }
+			+ [seamFixtureType(named: "Library", isFinalClass: true, declarations: (0..<80).map { "@Instantiated let book\($0): Book\($0)" })]
+		let names = ["Atrium", "Lobby", "Studio"]
+		let together = try await executeSafeDIToolTest(swiftFileContent: library + names.map(mock), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		var alone = [String: String]()
+		for name in names {
+			let output = try await executeSafeDIToolTest(swiftFileContent: library + [mock(name)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			#expect(output.mockFiles.keys.sorted() == ["\(name)+SafeDIMock.swift"])
+			alone.merge(output.mockFiles) { _, new in new }
+		}
+		#expect(together.mockFiles == alone)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsConfiguredNodeWithItsConstructionFunctionAndPromotedChildFromMocksValue_whenPublicMockBuildsTypeWithChildren() async throws {
 		// `Child` has a configuration of its own, so its function takes it as its overrides and builds `Child` with its
 		// construction function, handed the configuration's builder; `token`, which the root promotes, reads the value

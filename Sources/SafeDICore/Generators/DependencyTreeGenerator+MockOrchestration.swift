@@ -308,6 +308,8 @@ extension DependencyTreeGenerator {
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
 		// The roots refused for their fills whose own worlds don't answer what is wrong with them, judged together below.
+		// What the worlds of the other refused roots answer of their fills, one error for all of them.
+		var recordedFillFindings = [FillFindingsFromFacts.Recorded]()
 		var rootsToJudgeTogether = [(instantiable: Instantiable, scope: ConstructionScope)]()
 		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable), foreignPublicMockPlans: &foreignPublicMockPlans)
 		let publicMockPlaces = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &moduleRecordFacts)
@@ -448,7 +450,8 @@ extension DependencyTreeGenerator {
 					if refusal == .treeCheck {
 						let world = worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts)
 						if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
-							try Self.validateFills(of: [.facts(recorded.namingShortestWays(readFrom: &closedWays))], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
+							recordedFillFindings.append(recorded.namingShortestWays(readFrom: &closedWays))
+							continue
 						}
 					}
 					// A root whose world holds an erased instantiator that does not forward the properties of the type it builds
@@ -476,7 +479,7 @@ extension DependencyTreeGenerator {
 				mockRootErrors.append(error)
 			}
 		}
-		mockRootErrors += fillErrors(ofMockRoots: rootsToJudgeTogether, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
+		mockRootErrors += fillErrors(ofMockRoots: rootsToJudgeTogether, besides: recordedFillFindings, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// The graphs with the top graphs the roots' naming made, read only from here on.
 		// Held in one place, so that it dies where the mock roots’ text is written (below).
 		var mockWorldsGraphs = graphsNamingRoots

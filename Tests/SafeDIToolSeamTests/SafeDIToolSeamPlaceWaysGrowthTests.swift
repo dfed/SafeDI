@@ -122,6 +122,9 @@ enum LayeredPlaces: CaseIterable {
 	case onePlaceClosingACycle
 	/// As many types as the size hold a place each, and the fill of them all builds the type that builds them again.
 	case everyPlaceClosingACycle
+	/// The same, where the library builds each of those types itself before the type that builds them again, so that no way
+	/// its file tells leads through what the cycles close on.
+	case everyPlaceClosingACycleOffTheWayTold
 	/// As many types as the size each build the place’s type by one label, which the place’s fill builds again.
 	case onePlaceClosingACycleOnEveryParent
 	/// The same, where each parent stands beneath a type that the shortest way on from the declaration builds again, so that
@@ -137,7 +140,7 @@ enum LayeredPlaces: CaseIterable {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceClosingACycle, .onePlaceBuiltByEveryTypeOfAChain:
 			[4, 8, 12]
-		case .everyPlaceClosingACycle, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
+		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
 			[24, 48, 72]
 		case .onePlaceClosingACycleOnNoParentOfALoop:
 			[48, 72, 96]
@@ -149,7 +152,7 @@ enum LayeredPlaces: CaseIterable {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain:
 			"No @Instantiable type or extension that module `App` can see fulfills `Api`"
-		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			"SafeDI cannot fill the builder for"
 		}
 	}
@@ -173,12 +176,12 @@ enum LayeredPlaces: CaseIterable {
 				}
 			}
 			feature = screens + [panel, seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"])]
-		case .everyPlaceClosingACycle:
+		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold:
 			// Of three digits each, so that the order of the files, which the search follows, is the order declared.
 			let numbers = 100..<100 + size
 			feature = numbers.map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated let api: any Api"]) } + [
 				seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let screen\($0): Screen\($0)" }),
-				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: (self == .everyPlaceClosingACycle ? [] : numbers.map { "@Instantiated let screen\($0): Screen\($0)" }) + ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
 			]
 		case .onePlaceClosingACycleOnEveryParent:
 			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]) }
@@ -203,7 +206,7 @@ enum LayeredPlaces: CaseIterable {
 			[]
 		case .onePlaceClosingACycle:
 			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
-		case .everyPlaceClosingACycle, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			["@Instantiated let extraBuilder: Instantiator<Extra>"]
 		case .onePlaceClosingACycleOnEveryParent:
 			["@Instantiated let panelBuilder: Instantiator<Panel>"]

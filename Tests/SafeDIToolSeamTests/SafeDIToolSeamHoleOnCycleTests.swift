@@ -1463,8 +1463,9 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		            }
 		            return N1(n0Builder: n0Builder)
 		        }
+		        let __safeDI_apiBuilder_n1Builder = __safeDI_apiBuilder.n1Builder
 		        let n1Builder = Instantiator<N1> {
-		            __safeDI_n1Builder(up: __safeDI_apiBuilder.n1Builder)
+		            __safeDI_n1Builder(up: __safeDI_apiBuilder_n1Builder)
 		        }
 		        let n3: N3 = __safeDI_n3(up: __safeDI_apiBuilder.n3(n1Builder))
 		        self.init(n1Builder: n1Builder, n3: n3)

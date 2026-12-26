@@ -2720,9 +2720,15 @@ struct SafeDIToolGraphFuzzerTests {
 
 		let failure = try #require(failures[runs.fixture.seed]?.first)
 		#expect(failure.kind == .seamBuildsOtherValuesThanInline, Comment(rawValue: failure.details))
-		// Seed 16's receiver beneath the spelling's seam gets `nil` where inline it gets the value its host forwards.
-		#expect(failure.valueDifferences.first == "probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > spellSeam > spellChild > \(perturbed.label):\n  feature:     \(perturbed.label): nil\n  known right: \(perturbed.label): <2> S16_SpellOuter.Item (seen, first at <1> S16_SpellHost > spelled)")
-		#expect(failure.valueDifferences.count == 1, "\(failure.valueDifferences)")
+		// Seed 16's receiver beneath the spelling's seam gets `nil` where inline it gets the value its host forwards: in each
+		// of the two hosts the root's builder is opened for, and in the host probed on its own.
+		let receiver = "spellSeam > spellChild > \(perturbed.label):"
+		#expect(failure.valueDifferences.map { $0.prefix { $0 != "\n" } } == [
+			"probe `S16_Root0()` at <1> S16_Root0 > spellHostBuilder > instantiate(sample) > \(receiver)",
+			"probe `S16_Root0()` at <1> S16_Root0 > spellHostBuilder > instantiate(sample) again > \(receiver)",
+			"probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > \(receiver)",
+		])
+		#expect(failure.valueDifferences.last == "probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > spellSeam > spellChild > \(perturbed.label):\n  feature:     \(perturbed.label): nil\n  known right: \(perturbed.label): <2> S16_SpellOuter.Item (seen, first at <1> S16_SpellHost > spelled)")
 		#expect(failure.details.hasPrefix(failure.valueDifferences.joined(separator: "\n") + "\n"))
 		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]).isEmpty)
 	}
@@ -8065,12 +8071,18 @@ struct SafeDIToolGraphFuzzerTests {
 		errorMarkers: [GraphFuzzerOracle.guardedMockParameterErrorMarker],
 		errorGraphCounts: corpusErrorGraphCounts,
 		valueOracleCounts: corpusValueOracleCounts,
+		seedsTraversingPastTheBatchBudget: corpusSeedsTraversingPastTheBatchBudget,
 		seedsWithLoopsOfBuilders: corpusSeedsWithLoopsOfBuilders,
 	)
 
 	/// Seeds whose root's mock meets the instantiators of its loops of builders at every lap: described anew at each
-	/// meeting, 1677 spends 100,000 traversals in 407 s and 2675 grows past 8 GB.
-	static let corpusSeedsWithLoopsOfBuilders: Set<UInt64> = [1_677, 2_675]
+	/// meeting, 1677 spends 100,000 traversals in 407 s, 2675 grows past 8 GB, and 3048 and 3803 run past five minutes.
+	static let corpusSeedsWithLoopsOfBuilders: Set<UInt64> = [1_677, 2_675, 3_048, 3_803]
+
+	/// Seeds whose root's mock spends a batch's 10,000 traversals through its loops, on the feature's path and on the
+	/// known-right path alike, and whose values a graph's own 200,000 describe: within about a minute, and 4484's within
+	/// four on a busy four-core machine.
+	static let corpusSeedsTraversingPastTheBatchBudget: Set<UInt64> = [2_482, 4_025, 4_484, 4_738]
 
 	/// How many of the corpus's graphs the tool rejects with the error of a hand-written mock's parameter whose
 	/// dependency an inactive `#if` clause declares (`GraphFuzzerOracle.guardedMockParameterErrorMarker`): every graph
@@ -8527,7 +8539,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x6C5926CF490D5CB1
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xB2C9C2B739F87C62
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -10524,7 +10536,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The seam corpus's seeds that show `seamLazyInstanceAtCallCreationOrderReason`, from the corpus of the seam line's
 	/// freeze head.
-	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_453]
+	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_011, 1_040, 1_453]
 
 	/// `issues` with the seam corpus's creation-order shapes added, each documenting only differences of creation order,
 	/// combined with its seeds' other shapes.

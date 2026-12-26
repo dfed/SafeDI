@@ -22,10 +22,8 @@
 /// yet, or a reader of the tree that has no fold over the per-type facts yet. A root that none holds builds no tree. Its
 /// code is laid out from its node records (`NodeRecordsLayout`), and each check that reads a root's tree reads them:
 ///
-/// - `validateFills` and the tier omission check (`TierOmissionsFromFacts`, read from the world of each root built as a tree) judge seam calls and fills, which a module without seams has none of. In a
-///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
-///   all (`SeamCallCheck.passesFill`). A root laid out from its records whose seam call omits a value the world holds
-///   (`NodeRecordsLayout.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`) is judged from its world.
+/// - `validateFills` judges fills, which a module without seams has none of. In a module with seams, node records refuse
+///   every fill (`.fill`): a world that holds one makes no records at all (`SeamCallCheck.passesFill`).
 /// - A `@Sendable` builder function's captures are folded from every root's world (`WorldCaptureFold`), whatever the root
 ///   is laid out from, so they force no tree. Node records refuse every cycle (`.cycle`), whose labels no one parameter can
 ///   pass the world's facts find (`unpassableCycleLabels(of:)`).
@@ -111,21 +109,16 @@ struct NodeRecordsLayout: Sendable {
 	/// Whether the root is laid out from the per-type plan of its cycles (`NodeRecords.cycleVariants`), whose call places
 	/// stand where the tree builds a place or closes on one, so that only the code compares with the tree's.
 	let isLaidOutFromCyclePlan: Bool
-	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
-	/// which the tier omission check judges from the world.
-	let seamCallOmitsProvidedValue: Bool
 	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
 	/// captures reads.
 	let functionParametersByVariant: [[Property]]
 
-	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`), whose world is judged for the
-	/// values the tiers its seam calls omit where `seamCallOmitsProvidedValue`.
-	init(code: GeneratedCode, seamCallOmitsProvidedValue: Bool = false) {
+	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`).
+	init(code: GeneratedCode) {
 		self.code = code
 		rootBody = []
 		recordCount = 0
 		isLaidOutFromCyclePlan = false
-		self.seamCallOmitsProvidedValue = seamCallOmitsProvidedValue
 		functionParametersByVariant = []
 	}
 }

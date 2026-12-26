@@ -205,8 +205,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		#expect(work.map { $0[.findingMembersOfFillersLevels, default: 0] } == [10, 18, 34])
 		#expect(work.map { $0[.namingMembersOfLevels, default: 0] } == [32, 56, 104])
-		// Each place is handed the values of the places before it, so these grow with the pairs of the places of `Row`, and are
-		// held to the exact counts.
+		// Each place is handed the values of the places before it, and says of each value that is out of its reach that it is, so
+		// these grow with the pairs of the places of `Row`, and are held to the exact counts.
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
@@ -217,6 +217,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],
+			.listingLabelsOutOfReach: [24, 76, 276],
+			.joiningFieldsOfACase: [50, 180, 680],
 		])
 	}
 

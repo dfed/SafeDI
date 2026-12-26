@@ -651,8 +651,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAppRoot_whenRootsSeamCallOmitsParameterNoDeclarationProvides() async throws {
 		// `Library`'s `Panel`, whose `public` tier omits the `token` its `Badge` receives only if available, since `Token`
-		// is internal: `Root`'s world holds no `token`, so its call passes `nil` as the inline build would, and the facts'
-		// check (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) finds no value to judge.
+		// is internal: `Root`'s world holds no `token`, so its call passes `nil` as the inline build would, and the tier
+		// omission check (`TypeBodies.valuesTiersOmit`) finds no value.
 		let forcersByRoot = try await treeForcersReported(byModules: [
 			ModuleFixture(
 				name: "Library",
@@ -689,9 +689,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAppRoot_whenRootBuildsSeamUnderLabelItsTierOmits() async throws {
 		// `Root` builds `Library`'s `Panel` as `token`, the label of the `Token?` that `Panel`'s `public` tier omits. The
-		// call's read of its own label is answered by `Root`, which builds it, so the facts' check
-		// (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) has the root's world judged by the tier omission check,
-		// which finds no `Token` in `Root`'s tree to omit: the records lay the root out.
+		// call's read of its own label is answered by `Root`, which builds it, and the tier omission check
+		// (`TypeBodies.valuesTiersOmit`) finds no `Token` there to omit: the root is laid out.
 		let forcersByRoot = try await treeForcersReported(byModules: [
 			ModuleFixture(
 				name: "Library",

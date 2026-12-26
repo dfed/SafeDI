@@ -3856,7 +3856,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 	private static let screenProbe = DifferentialValueProbe(name: "Screen", expression: "App.Screen.mock()", knownRightExpression: "App.Screen()")
 
 	/// What a deferred place’s cell compares: `Screen` and what its `page`’s place builds for `id` 7, in one tuple, since
-	/// the comparator calls no `ErasedInstantiator`.
+	/// the comparator numbers identities per probe.
 	private static let deferredPlaceProbe = DifferentialValueProbe(
 		name: "(Screen, Screen.page.serviceBuilder.instantiate(7))",
 		expression: GraphFuzzerCallingMockDraw.callerAndFill(of: "App.Screen.mock()", place: "page.serviceBuilder"),

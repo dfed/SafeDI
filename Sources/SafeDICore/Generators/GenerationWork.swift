@@ -294,6 +294,13 @@ public struct GenerationWork: Sendable {
 		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
 		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
 		case findingPlaceWays
+		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
+		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
+		case findingScopesOnSeveralRoutes
+		/// Finding the route that names each case of a seam's places
+		/// (`SeamPlacesDrafts.namingRoutes(to:in:of:buildsInLine:holdsPlace:)`): each piece of the labels the trie of the
+		/// routes holds, with its characters, each route that arrives at a node, and each comparison of two pieces.
+		case namingPlacesByTheirRoutes
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
@@ -303,6 +310,11 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once. The places
 		/// in the tree of a declaration are not read, only counted.
 		case hashingFormsOfSeamWays
+		/// Making a hole of a place for each way that leads to it, where a reader judges the ways one by one
+		/// (`SeamSignature.Hole.ways`): each value that the library hands the place on each way after the first. A place is
+		/// handed what is declared above it, so this grows with the ways times what is above, and with the square of the ways
+		/// where siblings lead to the place, since each way is handed the siblings built before it.
+		case holdingFieldsOfSeamWays
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
@@ -313,8 +325,12 @@ public struct GenerationWork: Sendable {
 		/// what its own list holds of the kind and what the path to the call declares. A type that declares N calls is on the
 		/// path to each of them, so its calls read N² declarations. For a call beneath a filled library, also the declarations
 		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
-		/// fills around each of the seam's own places hide from it, gathered for each place, as in 2.4.6.
+		/// fills around the seam's own places hide from them, gathered once for all places told of the same fills and labels.
 		case presentingPassedUpPlaces
+		/// Putting in source order what the calls inside fills hide from the seam's own places
+		/// (`DependencyTreeGenerator.ReenteringsInOrder`): each declaration of each list that is sorted. Places told of the same
+		/// lists share one sorted list; a place told of others sorts its own, which it stores.
+		case orderingHiddenValuesOfOwnPlaces
 		/// Keeping, until all calls of a seam are presented, what a fill of each place cannot read
 		/// (`DependencyTreeGenerator.SiteAdditions`): each declaration kept, and each list of a call that the places the call
 		/// passes up share. A place keeps the first of each label, so this grows with the places times the hidden values, as in
@@ -428,9 +444,9 @@ public struct GenerationWork: Sendable {
 		/// of the records it stops at read from above (`ReadsFromAboveFold`): each record the fold reaches, and each record
 		/// whose reads from above are folded, once per module's mock roots.
 		case foldingPromotedTreesHiddenReceives
-		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
-		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
-		case judgingSeamTierOmissionsFromPlaces
+		/// Judging the values that the tiers a module's roots call library types on omit (`TypeBodies.valuesTiersOmit`): each
+		/// call of a body above a call that omits a parameter, and each property of the body, once for each parameter omitted.
+		case judgingValuesTiersOmit
 		/// Judging the values a mock root's tree holds for parameters the tiers of other modules' public mocks it calls omit,
 		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
 		/// call that omits a parameter reads.
@@ -475,6 +491,18 @@ public struct GenerationWork: Sendable {
 		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
 		/// each way that tells it anew.
 		case listingLabelsOutOfReach
+		/// Printing the error for a value that a declaration inside a library's loop hides
+		/// (`FillFinding.Kind.declarationBoundOnPathToReenteringCall`): each time a declaration's clause is looked up. Counted
+		/// only by a run that reports such an error.
+		case printingLostValues
+		/// Finding the list of declarations a level of a library's places holds among those listed already
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each list
+		/// that hashes alike, with the declarations it is compared by. A list is compared with the one it equals, never with
+		/// the lists of other places.
+		case comparingListsOfLibraryLevels
+		/// Joining what the places of one case hand its one fill (`ScopeGenerator.caseFields(of:)`): each field of each way that
+		/// tells it anew, never each field of the place once for every way.
+		case joiningFieldsOfACase
 		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
 		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
 		/// own fills, by the edges that lead to it, and each declaration a call among them leaves uncarried. Once per call and
@@ -762,10 +790,6 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
 		/// types, once for the module. Read again for every root, it grew with the roots times the types.
 		case findingWrappersAndSendableBuilders
-		/// Finding whether a table of scopes holds a call of a seam tier that omits a parameter
-		/// (`ScopeTable.holdsSeamCallOmittingParameter`): each record put over the map's, once, as it is put there. Read again
-		/// for every root, it grew with the roots times the module's types.
-		case findingSeamCallsOmittingParameters
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
 		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
 		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part

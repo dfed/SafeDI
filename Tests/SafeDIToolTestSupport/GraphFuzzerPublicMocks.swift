@@ -4437,7 +4437,7 @@ extension GraphFuzzerOracle {
 			let boundNames = Set((try? NSRegularExpression(pattern: #"\blet ([A-Za-z_][A-Za-z0-9_]*) ="#)).map { expression in
 				expression.matches(in: contents, range: NSRange(contents.startIndex..., in: contents)).compactMap { Range($0.range(at: 1), in: contents).map { String(contents[$0]) } }
 			} ?? [])
-			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames)
+			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames).union(overridesDefaultingToNil(in: contents))
 			for leaf in leaves {
 				let mockFunctionNames = ["mock", "__safeDI_mock"]
 				// The eraser wraps the call itself, or that of the function the mock declares for the label, which makes it.
@@ -4525,6 +4525,20 @@ extension GraphFuzzerOracle {
 		return names
 	}
 
+	/// The names under which a mock in `contents` binds a value of its `SafeDIOverrides` that defaults to `nil`, which the
+	/// parameterless probe leaves `nil`: `let shelf: Shelf? = safeDIOverrides.shelf`, with `shelf: Shelf? = nil` in the
+	/// overrides' initializer.
+	private static func overridesDefaultingToNil(in contents: String) -> Set<String> {
+		let lines = contents.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+		return Set(lines.compactMap { line in
+			guard let name = captures(of: #"let ([A-Za-z_][A-Za-z0-9_]*): .+ = safeDIOverrides\.([A-Za-z_][A-Za-z0-9_]*)"#, in: line),
+			      name[0] == name[1],
+			      lines.contains(where: { $0.hasPrefix("\(name[0]): ") && ($0.hasSuffix(" = nil") || $0.hasSuffix(" = nil,")) })
+			else { return nil }
+			return name[0]
+		})
+	}
+
 	/// The components of a described path (`<1> Screen > t0 > analytics`).
 	private static func components(of path: String) -> [String] {
 		path.components(separatedBy: " > ")
@@ -4568,8 +4582,11 @@ extension GraphFuzzerOracle {
 	/// receives only if available.
 	private static func isInstancePerLeafCall(_ difference: DifferentialValueDifference, calls: [PublicMockLeafCall], callerLabels: Set<String>, onlyIfAvailableLabels: Set<String>) -> Bool {
 		guard let label = difference.path.last, !callerLabels.contains(label) else { return false }
+		// A leaf held through a builder, `<label>Builder`, is built by the call the builder's every opening makes.
 		func leafLabels(on path: [String]) -> [String] {
-			path.dropLast().filter { component in calls.contains { $0.leafLabel == component } }
+			path.dropLast().compactMap { component in
+				calls.first { component == $0.leafLabel || component == "\($0.leafLabel)Builder" }?.leafLabel
+			}
 		}
 		func noCallPasses(_ leafLabels: [String]) -> Bool {
 			leafLabels.allSatisfy { leafLabel in calls.filter { $0.leafLabel == leafLabel }.allSatisfy { !$0.passedLabels.contains(label) } }

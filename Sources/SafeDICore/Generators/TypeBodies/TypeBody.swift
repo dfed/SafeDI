@@ -405,6 +405,9 @@ struct TypeBody: Sendable {
 		var isReadOnlyBeneath = false
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
+		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
+		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
+		var isReadByClosureForActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.

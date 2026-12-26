@@ -218,6 +218,19 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenTheRunThatComputesAForeignSeamsSignatureThrows() async {
+		// With no stored signature, `App`'s run computes `Middle`'s seam's, which `Feature`'s projection falls short of: it
+		// runs again reading the files, which finds nothing that fulfills `Missing`.
+		let directoryName = UUID().uuidString
+		let modules = Self.modules(panelDeclarations: [], featureExtras: [], appDeclarations: Self.appDeclarations + ["@Instantiated let missing: Missing"])
+		let fromFiles = await thrownDescription(of: modules, discardsStoredSeamSignatures: true, writesModuleProjections: false, directoryName: directoryName)
+		let fromProjections = await thrownDescription(of: modules, discardsStoredSeamSignatures: true, writesModuleProjections: true, directoryName: directoryName)
+		#expect(fromFiles != nil)
+		#expect(fromProjections == fromFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingTheProjection_whenTheProjectionOfAModuleAViewRefersToCannotBeRead() async throws {
 		let earlier = try await run(panelDeclarations: [], featureExtras: [])
 		let earlierFeature = try #require(earlier.modules["Feature"]?.moduleInfoOutputPath)
@@ -307,12 +320,13 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 
 	/// The description of what the runs of `modules` throw, or `nil`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func thrownDescription(of modules: [ModuleFixture], writesModuleProjections: Bool, directoryName: String) async -> String? {
+	private mutating func thrownDescription(of modules: [ModuleFixture], discardsStoredSeamSignatures: Bool = false, writesModuleProjections: Bool, directoryName: String) async -> String? {
 		do {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: modules,
 				integration: .moduleInfo,
 				compileVerification: .skipped,
+				discardsStoredSeamSignatures: discardsStoredSeamSignatures,
 				modulesBeneath: { $0 },
 				viewsReferToModules: true,
 				writesModuleTypes: true,

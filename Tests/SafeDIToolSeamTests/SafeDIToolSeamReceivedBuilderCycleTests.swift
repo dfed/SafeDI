@@ -1227,14 +1227,16 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            let widget: any Widget = up.widget(bBuilder, mark)
 			            return A(mark: mark, bBuilder: bBuilder, widget: widget)
 			        }
+			        let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder.aBuilder
+			        let __safeDI_widgetBuilder_bBuilder = __safeDI_widgetBuilder.bBuilder
 			        @inline(never) func __safeDI_make_aBuilder() -> Instantiator<A> {
 			            Instantiator<A> {
-			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: __safeDI_widgetBuilder.aBuilder)
+			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: __safeDI_widgetBuilder_aBuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_bBuilder() -> Instantiator<B> {
 			            Instantiator<B> {
-			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: __safeDI_widgetBuilder.bBuilder)
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: __safeDI_widgetBuilder_bBuilder)
 			            }
 			        }
 			        let aBuilder = __safeDI_make_aBuilder()
@@ -1436,14 +1438,16 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            let widget: any Widget = up.widget(cBuilder, mark, leaf)
 			            return A(mark: mark, leaf: leaf, widget: widget)
 			        }
+			        let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder.aBuilder
+			        let __safeDI_widgetBuilder_bBuilder = __safeDI_widgetBuilder.bBuilder
 			        @inline(never) func __safeDI_make_aBuilder() -> Instantiator<A> {
 			            Instantiator<A> {
-			                __safeDI_aBuilder(cBuilder: __safeDI_make_cBuilder(), up: __safeDI_widgetBuilder.aBuilder)
+			                __safeDI_aBuilder(cBuilder: __safeDI_make_cBuilder(), up: __safeDI_widgetBuilder_aBuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_bBuilder() -> Instantiator<B> {
 			            Instantiator<B> {
-			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), cBuilder: __safeDI_make_cBuilder(), up: __safeDI_widgetBuilder.bBuilder)
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), cBuilder: __safeDI_make_cBuilder(), up: __safeDI_widgetBuilder_bBuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_cBuilder() -> Instantiator<C> {
@@ -2544,9 +2548,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		            let gadget: any Gadget = up.gadget(aBuilder, mark)
 		            return B(mark: mark, aBuilder: aBuilder, gadget: gadget)
 		        }
+		        let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder.aBuilder
 		        @inline(never) func __safeDI_make_aBuilder() -> Instantiator<A> {
 		            Instantiator<A> {
-		                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: __safeDI_widgetBuilder.aBuilder)
+		                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: __safeDI_widgetBuilder_aBuilder)
 		            }
 		        }
 		        @inline(never) func __safeDI_make_bBuilder() -> Instantiator<B> {

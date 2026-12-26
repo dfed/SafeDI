@@ -226,8 +226,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second()) })
 		        }
 		        @inline(never) func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values())
 		            let subBBuilder = Instantiator<SubB> {
-		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()))
+		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder)
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -1952,7 +1953,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture, readerFile: "DefaultGizmo.swift") { readerLocation, fixtures in
 			"""
-			\(readerLocation): error: `DefaultGizmo` receives `x: X?`, which `DefaultFirst` declares on the path from the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) to the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(readerLocation): error: `DefaultGizmo` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}

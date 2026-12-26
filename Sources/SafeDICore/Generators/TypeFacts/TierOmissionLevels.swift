@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// The levels of a place graph drafted to the calls whose tier omits a parameter, read as generation resolves a call's
-/// labels (`SeamTierOmissionsFromPlaces`, `PublicMockTierOmissionsFromPlaces`): a call's leaf reads its label from the
+/// labels (`PublicMockTierOmissionsFromPlaces`): a call's leaf reads its label from the
 /// nearest level above it on each route that declares the label. A scope's own declarations hide the parameters of the
 /// builder function a lazy cycle closes on, which hide everything above, and a seam's root's own declarations hide the
 /// seam's parameters. That level's first declaration of the label that provides the leaf's form is the value, where it
@@ -54,17 +54,16 @@ struct TierOmissionLevels {
 	private let workStep: GenerationWork.Step
 	private var decidingLevelsByLabel = [String: [Set<Int>]]()
 
-	/// The levels that make a call of the place graph: each level built in line, outside any fill unless `inFills`, whose
-	/// next edge is the call, with that edge's node. With `inFills`, a fill that is itself a call is made at the fill's
-	/// entry level.
-	func callLevels(inFills: Bool) -> [(index: Int, call: TypeFactsDeclaration)] {
+	/// The levels that make a call of the place graph: each level built in line whose next edge is the call, with that
+	/// edge's node. A fill that is itself a call is made at the fill's entry level.
+	func callLevels() -> [(index: Int, call: TypeFactsDeclaration)] {
 		zip(places.levels, assembly.draftedLevels).enumerated().compactMap { index, levelAndDraft in
 			let (level, draft) = levelAndDraft
-			guard level.closesOn == nil, inFills || !level.key.isInFill, assembly.inLineLevelByDraft[draft] == index else { return nil }
+			guard level.closesOn == nil, assembly.inLineLevelByDraft[draft] == index else { return nil }
 			let targets = world.edges(from: world.declaration(of: draft.variant))
 			let call = world.graph.nodes[Int(targets[targets.startIndex + Int(draft.edge)])]
 			guard call.key.isFill else { return (index, call) }
-			guard inFills, let entryLevel = assembly.entryLevelByCall[draft] else { return nil }
+			guard let entryLevel = assembly.entryLevelByCall[draft] else { return nil }
 			return (entryLevel, call)
 		}
 	}
@@ -198,8 +197,13 @@ struct TierOmissionLevels {
 	/// Whether a read of `unwrappedProperty`, or of its optional form, resolves to `declaration`: its property, or the
 	/// instance a lazy wrapper offers, as the scope that declares it binds it.
 	static func provides(_ unwrappedProperty: Property, _ declaration: SeamSignature.Places.Declaration) -> Bool {
-		let property = declaration.field.property
-		let instanceProperty = declaration.isForwarded || declaration.alias != nil || declaration.isSeamParameter
+		provides(unwrappedProperty, declaration.field.property, asDeclaredBinding: declaration.isForwarded || declaration.alias != nil || declaration.isSeamParameter)
+	}
+
+	/// Whether a read of `unwrappedProperty`, or of its optional form, resolves to `property`, or to the instance it offers as
+	/// a lazy wrapper: as it is spelled where `isDeclaredBinding`, and as the type that builds it binds it otherwise.
+	static func provides(_ unwrappedProperty: Property, _ property: Property, asDeclaredBinding isDeclaredBinding: Bool) -> Bool {
+		let instanceProperty = isDeclaredBinding
 			? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
 			: property.asLazilyInstantiatedInstanceProperty
 		return property.asUnwrappedProperty == unwrappedProperty || instanceProperty?.asUnwrappedProperty == unwrappedProperty

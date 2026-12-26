@@ -86,9 +86,6 @@ struct SeamPlacesDrafts: Sendable {
 	enum Targets: Sendable {
 		/// The seam's own places: its holes, and the calls that pass places up.
 		case places
-		/// The calls of seams' tiers that omit a parameter, or pass one no tier takes, which `SeamTierOmissionsFromPlaces`
-		/// judges. Their drafts hold no site and no case.
-		case callsOmittingParameters
 		/// The calls of other modules' public mocks whose tier omits a parameter, which `PublicMockTierOmissionsFromPlaces`
 		/// judges. Their drafts hold no site and no case.
 		case publicMockCallsOmittingParameters
@@ -110,7 +107,7 @@ struct SeamPlacesDrafts: Sendable {
 			switch (targets, node.key.leaf) {
 			case (.places, .hole):
 				return true
-			case (.places, .alias), (.callsOmittingParameters, .hole), (.callsOmittingParameters, .alias), (.publicMockCallsOmittingParameters, .hole), (.publicMockCallsOmittingParameters, .alias):
+			case (.places, .alias), (.publicMockCallsOmittingParameters, .hole), (.publicMockCallsOmittingParameters, .alias):
 				return false
 			case (.places, .none):
 				return node.scope.holeArguments.contains { argument in
@@ -121,8 +118,6 @@ struct SeamPlacesDrafts: Sendable {
 						false
 					}
 				}
-			case (.callsOmittingParameters, .none):
-				return node.scope.seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
 			case (.publicMockCallsOmittingParameters, .none):
 				return node.scope.publicMockCall.map { !$0.omittedParameters.isEmpty } ?? false
 			}

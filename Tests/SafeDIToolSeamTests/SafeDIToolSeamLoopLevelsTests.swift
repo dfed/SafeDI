@@ -109,19 +109,22 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			            let api: any Api = up.api(id, screenBBuilder)
 			            return ScreenA(id: id, api: api, screenBBuilder: screenBBuilder)
 			        }
+			        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder
+			        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder
+			        let __safeDI_apiBuilder_screenCBuilder = __safeDI_apiBuilder.screenCBuilder
 			        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 			            Instantiator<ScreenA> {
-			                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+			                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
 			            Instantiator<ScreenB> {
-			                __safeDI_screenBBuilder(id: $0, screenCBuilder: __safeDI_make_screenCBuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+			                __safeDI_screenBBuilder(id: $0, screenCBuilder: __safeDI_make_screenCBuilder(), up: __safeDI_apiBuilder_screenBBuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_screenCBuilder() -> Instantiator<ScreenC> {
 			            Instantiator<ScreenC> {
-			                __safeDI_screenCBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenCBuilder)
+			                __safeDI_screenCBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenCBuilder)
 			            }
 			        }
 			        let screenABuilder = __safeDI_make_screenABuilder()
@@ -328,14 +331,16 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			            let tabYBuilder = __safeDI_make_tabYBuilder()
 			            return ScreenA(api: api, screenBBuilder: screenBBuilder, tabXBuilder: tabXBuilder, tabYBuilder: tabYBuilder)
 			        }
+			        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder
+			        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder
 			        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 			            Instantiator<ScreenA> {
-			                __safeDI_screenABuilder(screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+			                __safeDI_screenABuilder(screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
 			            Instantiator<ScreenB> {
-			                __safeDI_screenBBuilder(screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+			                __safeDI_screenBBuilder(screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenBBuilder)
 			            }
 			        }
 			        let screenABuilder = __safeDI_make_screenABuilder()
@@ -462,14 +467,16 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        @inline(never) func __safeDI_flowBuilder(up: __safeDI_ApiCarrier_Flow<any Api>) -> Flow {
+			            let up_aBuilder = up.aBuilder
+			            let up_bBuilder = up.bBuilder
 			            @inline(never) func __safeDI_make_aBuilder() -> Instantiator<A> {
 			                Instantiator<A> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder, up_above: up)
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up_aBuilder, up_above: up)
 			                }
 			            }
 			            @inline(never) func __safeDI_make_bBuilder() -> Instantiator<B> {
 			                Instantiator<B> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up.bBuilder)
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up_bBuilder)
 			                }
 			            }
 			            let aBuilder = __safeDI_make_aBuilder()
@@ -609,14 +616,16 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			            let api: any Api = up.api(screenBBuilder)
 			            return ScreenA(api: api, screenBBuilder: screenBBuilder)
 			        }
+			        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder
+			        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder
 			        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 			            Instantiator<ScreenA> {
-			                __safeDI_screenABuilder(screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+			                __safeDI_screenABuilder(screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder)
 			            }
 			        }
 			        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
 			            Instantiator<ScreenB> {
-			                __safeDI_screenBBuilder(screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+			                __safeDI_screenBBuilder(screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenBBuilder)
 			            }
 			        }
 			        let screenABuilder = __safeDI_make_screenABuilder()
@@ -688,14 +697,16 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        @inline(never) func __safeDI_flowA(up: __safeDI_ApiCarrier_Flow<any Api>) -> Flow {
+			            let up_aBuilder = up.aBuilder
+			            let up_bBuilder = up.bBuilder
 			            @inline(never) func __safeDI_make_aBuilder() -> Instantiator<A> {
 			                Instantiator<A> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder)
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up_aBuilder)
 			                }
 			            }
 			            @inline(never) func __safeDI_make_bBuilder() -> Instantiator<B> {
 			                Instantiator<B> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up.bBuilder)
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up_bBuilder)
 			                }
 			            }
 			            let aBuilder = __safeDI_make_aBuilder()
@@ -891,14 +902,16 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
 			        @inline(never) func __safeDI_service(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let up_aBuilder = up.aBuilder(SafeDIScope_Gadget.DefaultService_Scope.aBuilder_Values())
+			            let up_bBuilder = up.bBuilder(SafeDIScope_Gadget.DefaultService_Scope.bBuilder_Values())
 			            @inline(never) func __safeDI_make_aBuilder() -> Instantiator<LoopA> {
 			                Instantiator<LoopA> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up.aBuilder(SafeDIScope_Gadget.DefaultService_Scope.aBuilder_Values()))
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: up_aBuilder)
 			                }
 			            }
 			            @inline(never) func __safeDI_make_bBuilder() -> Instantiator<LoopB> {
 			                Instantiator<LoopB> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up.bBuilder(SafeDIScope_Gadget.DefaultService_Scope.bBuilder_Values()))
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: up_bBuilder)
 			                }
 			            }
 			            let aBuilder = __safeDI_make_aBuilder()
@@ -1333,14 +1346,16 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			            return ScreenB(id: id, api: api, screenABuilder: screenABuilder)
 			        }
 			        @inline(never) func __safeDI_flow(up: __safeDI_ApiCarrier_Flow<any Api>) -> Flow {
+			            let up_screenABuilder = up.screenABuilder
+			            let up_screenBBuilder = up.screenBBuilder
 			            @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 			                Instantiator<ScreenA> {
-			                    __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: up.screenABuilder)
+			                    __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: up_screenABuilder)
 			                }
 			            }
 			            @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
 			                Instantiator<ScreenB> {
-			                    __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: up.screenBBuilder)
+			                    __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: up_screenBBuilder)
 			                }
 			            }
 			            let screenABuilder = __safeDI_make_screenABuilder()

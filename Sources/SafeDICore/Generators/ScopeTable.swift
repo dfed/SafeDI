@@ -166,11 +166,6 @@ final class ScopeRecord: Sendable {
 		let hiddenFromCaller: [PropertyID]
 	}
 
-	/// Whether the scope calls a seam tier that omits a parameter, or one no tier takes.
-	var callsSeamTierOmittingParameter: Bool {
-		seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
-	}
-
 	/// See `Scope.calledBuilders`.
 	var calledBuilders: CalledBuilders? {
 		seamCall?.calledBuilders ?? publicMockCall?.calledBuilders
@@ -298,7 +293,7 @@ final class ScopeRecord: Sendable {
 				labelsSomeInnerRouteLacksBySite[hole.site] = labels
 			}
 			if hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
@@ -364,18 +359,13 @@ struct ScopeTable: Sendable {
 		var storage = Storage(records: [], idByKey: [:])
 		/// See `ScopeTable.overlaidRecords`.
 		var overlaidRecords = [Int: ScopeRecord]()
-		/// Whether a record put in `overlaidRecords` since the last freeze calls a seam tier that omits a parameter, or one no
-		/// tier takes (`ScopeTable.holdsSeamCallOmittingParameter`).
-		var overlaysSeamCallOmittingParameter = false
 		/// See `ScopeTable.count`.
 		var count = 0
 		/// See `ScopeTable.reachableKeys`.
 		var reachableKeys: Set<TypeDescription>?
 
-		/// Puts `records` over those the table holds at their positions, reading each once.
+		/// Puts `records` over those the table holds at their positions.
 		mutating func overlay(_ records: [Int: ScopeRecord]) {
-			GenerationWork.record(records.count, by: .findingSeamCallsOmittingParameters)
-			overlaysSeamCallOmittingParameter = overlaysSeamCallOmittingParameter || records.values.contains(where: \.callsSeamTierOmittingParameter)
 			overlaidRecords.merge(records) { _, record in record }
 		}
 	}
@@ -442,7 +432,6 @@ struct ScopeTable: Sendable {
 			self.records = records
 			self.idByKey = idByKey
 			self.moduleDeclarations = moduleDeclarations
-			holdsSeamCallOmittingParameter = records.contains(where: \.callsSeamTierOmittingParameter)
 		}
 
 		/// The records, in `ScopeID` order.
@@ -451,9 +440,6 @@ struct ScopeTable: Sendable {
 		let idByKey: [TypeDescription: ScopeID]
 		/// The module declaration IDs of what `records` declare, given at the freeze.
 		let moduleDeclarations: FrozenModuleDeclarations
-		/// Whether one of `records` calls a seam tier that omits a parameter, or one no tier takes: found once per freeze of
-		/// a map, in one pass over its records.
-		let holdsSeamCallOmittingParameter: Bool
 	}
 
 	fileprivate var storage: Storage {
@@ -464,15 +450,6 @@ struct ScopeTable: Sendable {
 	/// shared, as `storage` is, by every table made from it.
 	var moduleDeclarations: FrozenModuleDeclarations {
 		storage.moduleDeclarations
-	}
-
-	/// Whether a record of this table calls a seam tier that omits a parameter, or one no tier takes: the only table whose
-	/// roots' worlds `DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)` builds to judge them.
-	/// Every root asks, so the records are read when they come in, not here: the map's once, at its freeze, and those a
-	/// table made from it adds or puts in place of the map's once, as they are put there. A record another is put in place
-	/// of still counts, which can only build a world that finds nothing.
-	var holdsSeamCallOmittingParameter: Bool {
-		storage.holdsSeamCallOmittingParameter || box.contents.overlaysSeamCallOmittingParameter
 	}
 
 	/// The position of the record at `id` among the records of the map this table was frozen from, or -1 for a record that
@@ -575,7 +552,6 @@ struct FrozenScopeMap {
 		table = table.changing { contents in
 			contents.storage = ScopeTable.Storage(records: records, idByKey: idByKey, moduleDeclarations: moduleDeclarations)
 			contents.overlaidRecords = [:]
-			contents.overlaysSeamCallOmittingParameter = false
 			contents.interner = interner
 		}
 		scopeStorage = ScopeStorage(scopes: addedScopes, idByScope: addedIDByScope)

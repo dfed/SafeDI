@@ -90,9 +90,9 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfEachFillInSourceOrder_whenFillsOfBothRootEnumsEachBuildUnfilledPlace() async {
+	mutating func generate_throwsErrorOfEachPlaceInDeclarationOrder_whenTwoFillsOfBothRootEnumsEachBuildAPlace() async {
 		// `Panel`'s `service` and `tool`, whose cases both of `Inner`'s root enums reach, are each filled with a type whose
-		// tree builds a place `Middle` cannot fill: one error for each, in the order `Panel` declares the places.
+		// tree builds a place `Middle` cannot fill.
 		let modules = Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
 			seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
 			seamFixtureType(named: "Tinker", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),

@@ -324,6 +324,44 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		"""#)])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfTheApp_whenLibraryTypeCalledBesideItsOtherPlacesFillLeadsBackIntoThatFill(declaresInReverse: Bool) async throws {
+		// `Lamp` and `Desk` build `Socket`, with the same two places. `House` calls `Lamp` and fills `cover` with `Lid`, which
+		// calls `Desk`, whose own `cover` is `Lid` again: the call leads back into the fill of `Lamp`’s place. `Paper`, the app's
+		// fill of `shade`, stands in every round.
+		func inOrder(_ declarations: [String]) -> [String] {
+			declaresInReverse ? declarations.reversed() : declarations
+		}
+		let modules = [
+			Self.module("Kit", [
+				Self.placeProtocol("Shade"),
+				Self.placeProtocol("Cover"),
+				Self.type("Socket", inOrder(["@Instantiated public let shade: any Shade", "@Instantiated public let cover: any Cover"])),
+				Self.type("Lamp", isSeam: true, ["@Instantiated public let socketBuilder: Instantiator<Socket>"]),
+				Self.type("Desk", isSeam: true, ["@Instantiated public let socketBuilder: Instantiator<Socket>"]),
+			]),
+			Self.module("Feature", [
+				Self.type("House", isSeam: true, ["@Instantiated public let lamp: Lamp"]),
+				Self.fill("Lid", of: "Cover", ["@Instantiated public let deskBuilder: Instantiator<Desk>"]),
+			], importing: ["Kit"]),
+			Self.module("App", [
+				Self.type("Value"),
+				Self.fill("Paper", of: "Shade", ["@Received let value: Value"]),
+				Self.root(inOrder(["@Instantiated let value: Value", "@Instantiated let house: House"])),
+			], importing: ["Kit", "Feature"]),
+		]
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe("""
+		{ () -> [Bool] in
+			let root = Root()
+			let socket = root.house.lamp.socketBuilder.instantiate()
+			let nextSocket = (socket.cover as! Lid).deskBuilder.instantiate().socketBuilder.instantiate()
+			let lastSocket = (nextSocket.cover as! Lid).deskBuilder.instantiate().socketBuilder.instantiate()
+			return [socket, nextSocket, lastSocket].map { ($0.shade as! Paper).value === root.value }
+		}()
+		""")])
+	}
+
 	/// The library types each root of an app builds, of those that lead to `Relay`.
 	enum WaysToRelay: CaseIterable {
 		case page
@@ -353,6 +391,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithThePlaces_whenFillClosesLoopBesideLibrariesThatLeadBackToTheirCaller() async throws {
 		var steps = [Int]()
+		var joined = [Int]()
 		for places in [3, 4, 5, 6] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -360,9 +399,12 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
+			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_888, 7_217, 10_165, 13_759])
+		#expect(steps == [4_898, 7_208, 10_133, 13_700])
+		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
+		#expect(joined == [12, 30, 60, 105])
 	}
 
 	@Test

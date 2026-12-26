@@ -124,8 +124,8 @@ struct WaysToPlaces {
 
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
-	/// one only through the type itself, built again for the same property further around a loop, start before the others; in a
-	/// mock's tree, only where the way there goes through a fill.
+	/// one only through the type itself, built again for the same property further around a loop, start before the others where
+	/// the way there goes through a fill.
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
@@ -160,16 +160,11 @@ struct WaysToPlaces {
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
 		var sourcesOutsideFills = sources
-		var hasCycle = false
 		for (source, ways) in waysAlongPlaces.enumerated() {
-			for (target, isFill) in ways {
-				if dominates(target, source) {
-					hasCycle = true
-				} else {
-					sources[target].append(source)
-					if forMockGeneration, !isFill {
-						sourcesOutsideFills[target].append(source)
-					}
+			for (target, isFill) in ways where !dominates(target, source) {
+				sources[target].append(source)
+				if !isFill {
+					sourcesOutsideFills[target].append(source)
 				}
 			}
 		}
@@ -181,13 +176,12 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		// Only a cycle leads from a type back to that type, so without one no property is built before the places beside it.
-		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: forMockGeneration ? sourcesOutsideFills : nil) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] } : nil
+		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
 				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
-				let start: SiblingOrder.Start = buildsOnEveryWay?.everyWay(from: target, passes: source) == true ? .afterSiblings : .last
+				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
 				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
 		}

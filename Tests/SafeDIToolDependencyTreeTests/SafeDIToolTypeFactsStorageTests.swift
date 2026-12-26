@@ -110,6 +110,28 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(freezeCount == 2)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesEachPublicMockAsWhenItIsTheOnlyOne_whenSeventyTypesAreSharedByThree() async throws {
+		// Three public mocks build one chain of 70 types, more than a module's rows are kept by ID for
+		// (`TypeFactsModuleDeclarationColumn`), so what the first leaves for the others is read from the pages.
+		let mockNames = ["HostA", "HostB", "HostC"]
+		func types(mocking names: [String]) -> [String] {
+			names.map { name in
+				seamFixtureType(named: name, isFinalClass: true, declarations: ["@Instantiated let service0: Service0"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+			} + (0..<70).map { index in
+				seamFixtureType(named: "Service\(index)", isFinalClass: true, declarations: index == 69 ? [] : ["@Instantiated let service\(index + 1): Service\(index + 1)"])
+			}
+		}
+		let together = try await executeSafeDIToolTest(swiftFileContent: types(mocking: mockNames), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete).mockFiles
+		for name in mockNames {
+			let alone = try await executeSafeDIToolTest(swiftFileContent: types(mocking: [name]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true).mockFiles
+			let code = try #require(alone["\(name)+SafeDIMock.swift"])
+			#expect(together["\(name)+SafeDIMock.swift"] == code)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesSameCodeDiagnosticsAndModuleInfo_whenFreezeNumbersModuleDeclarationsInAnotherOrder(isRejected: Bool) async throws {

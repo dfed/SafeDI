@@ -2067,20 +2067,22 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// The instantiator of the seam's tree that holds the value of the place the case is; `nil` for any other case.
+			private var instantiatorHoldingPlace: Property? {
+				switch kind {
+				case let .place(sites): sites.first?.path.last.flatMap { $0.propertyType.isAnyInstantiator ? $0 : nil }
+				case .nested, .inner, .fill: nil
+				}
+			}
+
 			/// Whether the case is a place whose value an instantiator of the seam's tree holds.
 			var isHeldInInstantiator: Bool {
-				switch kind {
-				case let .place(sites): sites.first?.path.last?.propertyType.isAnyInstantiator == true
-				case .nested, .inner, .fill: false
-				}
+				instantiatorHoldingPlace != nil
 			}
 
 			/// Whether the instantiator that holds the place's value takes one of its own, which it forwards.
 			var isHandedValueByInstantiator: Bool {
-				switch kind {
-				case let .place(sites): sites.first?.path.last?.typeDescription.forwardedTypeOfWrapper != nil
-				case .nested, .inner, .fill: false
-				}
+				instantiatorHoldingPlace?.typeDescription.forwardedTypeOfWrapper != nil
 			}
 
 			public let name: String
@@ -2519,6 +2521,17 @@ public struct SeamSignature: Sendable {
 			public let cycleReentryLabels: Set<String>
 			public let reenteringCallLabels: Set<String>
 			public let reenteringPlaceFieldLabels: Set<String>
+			/// The same of each label whose facts another way to the place tells differently.
+			public let factsOfOtherWays: Set<FactsOfOtherWay>
+		}
+
+		/// Which declarations of `label` another way to a hole's place tells of.
+		public struct FactsOfOtherWay: Hashable, Sendable {
+			public let label: String
+			public let isUncarried: Bool
+			public let isReenteredByCycle: Bool
+			public let isReenteredByCall: Bool
+			public let isReenteringPlaceField: Bool
 		}
 
 		public let parameters: [Parameter]
@@ -2550,7 +2563,24 @@ public struct SeamSignature: Sendable {
 		let callShape = callShapeOfAllButHoles
 		return SettledContent(
 			parameters: settledContent(of: parameters),
-			holes: holes.map { SettledContent.Hole(callShape: CallShape.Hole($0), uncarriedLabels: Set($0.uncarriedDeclarations.map(\.property.label)), cycleReentryLabels: Set($0.cycleReentryDeclarations.map(\.property.label)), reenteringCallLabels: Set($0.reenteringCallDeclarations.map(\.property.label)), reenteringPlaceFieldLabels: Set($0.reenteringPlaceFields.map(\.carried.field.property.label))) },
+			holes: holes.map { hole in
+				SettledContent.Hole(
+					callShape: CallShape.Hole(hole),
+					uncarriedLabels: Set(hole.uncarriedDeclarations.map(\.property.label)),
+					cycleReentryLabels: Set(hole.cycleReentryDeclarations.map(\.property.label)),
+					reenteringCallLabels: Set(hole.reenteringCallDeclarations.map(\.property.label)),
+					reenteringPlaceFieldLabels: Set(hole.reenteringPlaceFields.map(\.carried.field.property.label)),
+					factsOfOtherWays: Set(hole.factsOfOtherWays.map { facts in
+						SettledContent.FactsOfOtherWay(
+							label: facts.label,
+							isUncarried: !facts.uncarriedDeclarations.isEmpty,
+							isReenteredByCycle: !facts.cycleReentryDeclarations.isEmpty,
+							isReenteredByCall: !facts.reenteringCallDeclarations.isEmpty,
+							isReenteringPlaceField: !facts.reenteringPlaceFields.isEmpty,
+						)
+					}),
+				)
+			},
 			builders: callShape.builders,
 			scopeEnums: callShape.scopeEnums,
 			tiers: tiers,

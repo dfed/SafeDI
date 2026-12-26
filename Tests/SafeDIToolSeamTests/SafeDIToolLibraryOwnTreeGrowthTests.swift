@@ -54,7 +54,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
 		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
 		// with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .comparingFormsOfSeamWays])
+		// The pass that finds the scopes met on several routes follows each scope the walk made once, so it grows as they do.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays])
+		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] <= $0[.findingSeamWays, default: 0] })
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMost(2, times: counts[1] - counts[0])
@@ -128,12 +130,12 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: .beside)]))
 		}
 		#expect(work.allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 })
+		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
 	/// A chain that leads to a loop, or stands beneath a type of one, compares the labels above each of its types, and each
-	/// type of this chain declares one: the count grows with the square of the depth, and no other step does. Twice the depth
-	/// is just under four times the count.
+	/// type of this chain declares one: the count grows up to the square of the depth, and no other step does.
 	@Test(arguments: [ChainAtALoop.leadingToIt, .beneathIt])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_comparesTheLabelsAboveEachTypeOfTheChain_whenTheChainLeadsToALoopOrStandsBeneathOne(chain: ChainAtALoop) async throws {
@@ -141,8 +143,13 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for depth in [50, 100, 200] {
 			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: chain)]))
 		}
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.comparingFormsOfSeamWays])
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == (chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]))
+		// The pass that marks the chain follows each of its types once, so its count grows with the depth.
+		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]).filter { $0 != .comparingFormsOfSeamWays } == [])
+		// These are upper limits, today’s counts, and should go down: item 99 of the 2.4.8 list compares only the labels that
+		// differ between two routes, after which the count grows with the depth. A change may lower them and never raise them.
+		let limits = chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]
+		#expect(zip(work, limits).allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 && $0[.comparingFormsOfSeamWays, default: 0] <= $1 })
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
@@ -163,6 +170,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			return !((steps[2] - steps[1]) * (counts[1] - counts[0])).isAtMost(1, times: (steps[1] - steps[0]) * (counts[2] - counts[1]))
 		}
 		#expect(stepsThatGrowFaster == [])
+	}
+
+	/// A library type fills the place of each library type it builds, every fill with the labels of the others and types of
+	/// its own. A list of what a fill's level declares is compared with the list it equals, never with the other fills'.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesNoListWithThoseOfOtherFills_whenFillsDeclareTheSameLabelsInOtherTypes() async throws {
+		var comparisons = [Int]()
+		for count in [10, 20, 40] {
+			let work = try await countedWork(of: Self.fillsOfOneSetOfLabels(count: count))
+			#expect(work[.bindingTypeBodies, default: 0] > 0)
+			comparisons.append(work[.comparingListsOfLibraryLevels, default: 0])
+		}
+		#expect(comparisons == [0, 0, 0])
 	}
 
 	/// A library type fills each place of the library type it builds with a type that holds one place more, all of one
@@ -251,20 +272,48 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
 	}
 
-	/// Each type of a loop declares a place beside a builder of the next type and one of a library type that enters the loop again.
+	/// Each type of a loop, which goes through a fill of another library’s place, declares a place beside a builder of the next
+	/// type and one of a library type that enters the loop again.
 	/// Finding which builds every way to a place goes through, for the order each builds these in, takes the same work for each
 	/// further type of the loop.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
 		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			try await work.append(countedWork(of: Self.loopOfPages(size: size)))
+		}
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [390, 710, 1_350])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
+	}
+
+	/// The same loop without a fill: no property is built before the places beside it, so nothing is looked for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_bindsTypeBodiesInWorkThatGrowsWithTheLoop_whenEachTypeOfALoopWithoutFillDeclaresAPlace() async throws {
+		var work = [[GenerationWork.Step: Int]]()
 		let sizes = [8, 16, 32]
 		for size in sizes {
-			try await work.append(countedWork(of: [Self.loopOfPages(size: size)]))
+			try await work.append(countedWork(of: [Self.loopOfPagesWithoutFill(size: size)]))
 		}
-		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [294, 574, 1_134])
-		let steps: Set<GenerationWork.Step> = [.findingBuildsOnEveryWayToPlaces, .bindingTypeBodies]
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(steps.contains) == [])
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [0, 0, 0])
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.bindingTypeBodies))
+	}
+
+	/// Library types without a loop that fill another library’s place are looked at once for each declaration and way; public
+	/// mocks keep their declared order and are never looked at.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheTypes_whenEachFillsAPlaceWithoutALoop(isMocked: Bool) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			try await work.append(countedWork(of: Self.shelvesThatFillAPlace(count: size, isMocked: isMocked)))
+		}
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == (isMocked ? [0, 0, 0] : [84, 168, 336]))
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
 	/// A root that would capture a library's own lazy value answers its rows a second time (`RootReads`). That visits what each
@@ -424,6 +473,24 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		case beneathIt
 	}
 
+	/// `count` library types of `Feature` with a place each, whose fills in `App` receive one label from them and leave a place
+	/// open. All are built by the library type `Shell` of `App`.
+	private static func fillsOfOneSetOfLabels(count: Int) -> [ModuleFixture] {
+		let screens = 0..<count
+		return LibraryApp(
+			name: "fills of one set of labels",
+			protocols: ["Detail"] + screens.map { "Place\($0)" },
+			lowerLibrary: [LibraryAppType("Api", .plain)]
+				+ screens.map { LibraryAppType("Screen\($0)", .seam, ["@Instantiated let api: Api", "@Instantiated let place: any Place\($0)"]) },
+			library: screens.map { LibraryAppType("Fill\($0)", .fulfilling("Place\($0)"), ["@Received let api: Api", "@Instantiated let detail: any Detail"]) }
+				+ [LibraryAppType("Shell", .seam, screens.map { "@Instantiated let screen\($0): Screen\($0)" })],
+			app: [
+				LibraryAppType("LiveDetail", .fulfilling("Detail")),
+				LibraryAppType("Root", .root, ["@Instantiated let shell: Shell"]),
+			],
+		).modules(reversed: false)
+	}
+
 	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which
 	/// the app fills.
 	private static func placeInEachFill(placeCount: Int) -> [ModuleFixture] {
@@ -491,8 +558,29 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// A library type, `Shelf`, that enters a loop of `size` pages, each of which declares a place, a builder of the next page and
-	/// one of the library type `Door`, which builds the first page again.
-	private static func loopOfPages(size: Int) -> ModuleFixture {
+	/// one of the library type `Door`, which builds the first page again. The last page builds `Screen`, a library type of another
+	/// module, instead, whose place the first page fills.
+	private static func loopOfPages(size: Int) -> [ModuleFixture] {
+		let door = "@Instantiated let page0Builder: SendableInstantiator<Page0>"
+		return [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Content"),
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Page0\") let contentBuilder: SendableErasedInstantiator<(), any Content>"], conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Badge"),
+				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
+			] + (0..<size).map { index in
+				let next = index + 1 < size ? "@Instantiated let page\(index + 1)Builder: SendableInstantiator<Page\(index + 1)>" : "@Instantiated let screenBuilder: SendableInstantiator<Screen>"
+				let conformances = index == 0 ? ", Content, @unchecked Sendable" : ", @unchecked Sendable"
+				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
+			}, dependencies: ["Base"]),
+		]
+	}
+
+	/// `loopOfPages` in one module, whose last page builds the first.
+	private static func loopOfPagesWithoutFill(size: Int) -> ModuleFixture {
 		module([
 			placeProtocol("Badge"),
 			seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
@@ -501,6 +589,29 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			let next = (index + 1) % size
 			return finalClass("Page\(index)", ["@Instantiated let badge: any Badge", "@Instantiated let page\(next)Builder: Instantiator<Page\(next)>", "@Instantiated let doorBuilder: Instantiator<Door>"])
 		})
+	}
+
+	/// `count` types, each a library type or with a public mock, that build `Screen`, a type of another module of the same kind,
+	/// and fill its place with a type that holds one of its own. `Screen`’s initializer isn’t public, so a mock can only call it.
+	private static func shelvesThatFillAPlace(count: Int, isMocked: Bool) -> [ModuleFixture] {
+		func root(_ name: String, _ declaration: String) -> String {
+			seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: [declaration])
+				.replacingOccurrences(of: "generateDependencyTree: true", with: isMocked ? "generateMock: .public" : "generateDependencyTree: true")
+		}
+		return [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Content"),
+				root("Screen", "@Instantiated(fulfilledByType: \"Page\") let contentBuilder: ErasedInstantiator<(), any Content>")
+					.replacingOccurrences(of: "public init(", with: "init(")
+					.replacingOccurrences(of: "public let", with: "let"),
+			]),
+			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Badge"),
+				"import Base\n\n" + finalClass("Page", ["@Instantiated let badge: any Badge"], conformances: ", Content"),
+			] + (0..<count).map { index in
+				"import Base\n\n" + root("Shelf\(index)", "@Instantiated let screenBuilder: Instantiator<Screen>")
+			}, dependencies: ["Base"]),
+		]
 	}
 
 	/// The module `Stages`: `size` library types in a loop, the first of which declares `first`.

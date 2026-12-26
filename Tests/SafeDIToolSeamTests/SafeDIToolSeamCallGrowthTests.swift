@@ -255,6 +255,33 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(count.names > 0)
 	}
 
+	/// The initializer `Panel` offers another package leaves `token` out, whose type is internal. Whether a type above the
+	/// call holds a `token` is asked once for the module: every root’s chain to `Panel` is the same one.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForAnOmittedValueOnceForTheModule_whenMoreRootsAndLongerChainsLeadToTheLibrary() async throws {
+		var work = [Int]()
+		for count in [8, 16, 32] {
+			try await work.append(countedWork(of: Self.rootsOverAChainToLibraryThatOmitsAValue(count))[.judgingValuesTiersOmit, default: 0])
+		}
+		// Six for each step of the chain and its root: each call is read once to find what the roots build, and once above the
+		// library type.
+		#expect(work == [48, 96, 192])
+	}
+
+	/// The package that calls `Service` can’t name the type of its `theme`, which only what fills another place of the library
+	/// declares: no root’s tree holds it, so the app is accepted, and no root’s tree is gone through by itself.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForAnOmittedValueOnceForTheModule_whenOnlyWhatFillsAPlaceHoldsIt() async throws {
+		var work = [Int]()
+		for count in [8, 16, 32] {
+			try await work.append(countedWork(of: Self.rootsOverAChainToPlaceWhoseFillHoldsAnOmittedValue(count))[.judgingValuesTiersOmit, default: 0])
+		}
+		// One for each call the roots and the chain make.
+		#expect(work == [16, 32, 64])
+	}
+
 	/// The app's work reads the library types its calls reach, never the whole library, but for two questions the run asks
 	/// once for all its roots: of every file it knows, whether the file is its own (`askingWhetherFileIsOwn`), and of every
 	/// type it knows, whether one names a wrapper that is not `Sendable` or a `Sendable` builder
@@ -274,8 +301,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
-	/// names all places, so merging its findings reads each place a fixed number of
-	/// times, three over all runs of this test's check, and not again for every place after it.
+	/// names all places, so merging its findings reads each place once, not again for every place after it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -291,7 +317,31 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [30, 60, 120])
+		#expect(placesRead == [60, 120, 240])
+	}
+
+	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
+	/// names every place that leads there. A clause is looked up once for each of its places each time the finding is
+	/// printed, and a finding is printed a fixed number of times, however long it is.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksClausesUpInProportionToTheErrorsLength_whenItListsManyCallsBeneathManyDeclarations() async throws {
+		var lookupsPerPlaceOfAClause = [Double]()
+		for (types, calls, places) in [(2, 1, 2), (4, 1, 2), (8, 1, 2), (2, 2, 2), (2, 4, 2), (2, 1, 4), (2, 1, 8)] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.libraryBuiltAgainBeneathDeclarations(types: types, calls: calls, places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			let lookups = work.recorded.filter { $0.step == .printingLostValues }.reduce(0) { $0 + $1.elementCount }
+			lookupsPerPlaceOfAClause.append(Double(lookups) / Double(types * calls * places))
+		}
+		let printings = try #require(lookupsPerPlaceOfAClause.first)
+		#expect(printings > 0)
+		#expect(lookupsPerPlaceOfAClause == Array(repeating: printings, count: lookupsPerPlaceOfAClause.count))
 	}
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
@@ -386,12 +436,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
 		}
 		#expect(stepsThatGrowFasterThanTheSquare == [])
+		var valuesHeld = [Int]()
+		for layers in [14, 18, 22] {
+			let modules = Self.libraryOfLayers(layers)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await valuesHeld.append(countedWork(of: modules)[.holdingFieldsOfSeamWays, default: 0] - libraryWork[.holdingFieldsOfSeamWays, default: 0])
+		}
+		#expect(valuesHeld == [330, 722, 1_242])
 	}
 
 	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
@@ -417,10 +474,12 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
-		// (the test above), which over the first layers is more than the ways grow by.
-		#expect(stepsThatGrowFaster == [.findingSeamWays])
-		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [104, 648, 1_960, 3_972])
+		// The steps that find the ways count what each holds of the layers above it, so their work grows with the layers squared
+		// (the test above), which over the first layers is more than the ways grow by. The first counts each declaration of a
+		// place’s lists that a way copies and each label collected to tell which lists it can leave alone, not only the ways.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays])
+		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [66, 394, 1_224, 2_542])
+		#expect(appWork.map { $0[.holdingFieldsOfSeamWays, default: 0] } == [4, 24, 76, 182])
 	}
 
 	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,
@@ -716,6 +775,49 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		return [module("Lib", library), module("App", app, importing: ["Lib"])]
 	}
 
+	/// `Feature` holds `Inner`, a library type that leaves `second` open, and `Outer`, which opens a type for each of `places`
+	/// that leaves a `First` open. `Middle` fills `first` with a chain of `types` types that each declare `value` and build
+	/// `Inner` again through `calls` builders, and fills `second` with a type that leaves `third` to the app. The app fills
+	/// `third` with a type that reads `value`, which no call of `Inner` hands on.
+	private static func libraryBuiltAgainBeneathDeclarations(types: Int, calls: Int, places: Int) -> [ModuleFixture] {
+		let feature = ["public protocol First {}\npublic protocol Second {}\npublic protocol Third {}"]
+			+ [seamFixtureType(named: "Value", isFinalClass: true, declarations: [])]
+			+ (0..<places).map { seamFixtureType(named: "Place\($0)", declarations: ["@Instantiated let first: any First"]) }
+			+ [
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let second: any Second"]),
+				seamFixtureType(named: "Outer", isSeam: true, declarations: (0..<places).map { "@Instantiated let placeBuilder\($0): Instantiator<Place\($0)>" }),
+				seamFixtureType(named: "Top", isSeam: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let inner: Inner"]),
+			]
+		let declaringTypes = (0..<types).map { index in
+			seamFixtureType(
+				named: "Declaring\(index)",
+				declarations: ["@Instantiated let value: Value"]
+					+ (0..<calls).map { "@Instantiated let innerBuilder\($0): Instantiator<Inner>" }
+					+ (index + 1 < types ? ["@Instantiated let declaring\(index + 1): Declaring\(index + 1)"] : []),
+			)
+		}
+		let middle = declaringTypes + [
+			Self.fulfilling("LiveFirst", "First", ["@Instantiated let declaring0: Declaring0"]),
+			Self.fulfilling("LiveSecond", "Second", ["@Instantiated let third: any Third"]),
+			seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let top: Top"]),
+		]
+		let app = [
+			Self.fulfilling("LiveThird", "Third", ["@Received(onlyIfAvailable: true) let value: Value?"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+		]
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middle.map { "import Feature\n\n\($0)" }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Feature\nimport Middle\n\n\($0)" }, dependencies: ["Feature", "Middle"]),
+		]
+	}
+
+	/// A public struct named `name` that fulfills `fulfilledType`, with `declarations`.
+	private static func fulfilling(_ name: String, _ fulfilledType: String, _ declarations: [String]) -> String {
+		seamFixtureType(named: name, declarations: declarations, conformances: ", \(fulfilledType)")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilledType).self])\n")
+	}
+
 	/// `Panel` holds `places` types with a place each, whose fill reads a value of an internal type the library declares.
 	private static func libraryHandingInternalValueToEachPlace(_ places: Int) -> [ModuleFixture] {
 		let tabs = (0..<places).map { finalClass("Tab\($0)", ["@Instantiated let place: any Place"]) }
@@ -762,6 +864,61 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let library = [placeProtocol("Place"), seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let place: any Place"])]
 			+ (0..<count).map { finalClass("Unrelated\($0)", $0 + 1 < count ? ["@Instantiated let next: Unrelated\($0 + 1)"] : []) }
 		return [module("Lib", library), module("App", [fill("Fill", of: "Place", []), root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
+	}
+
+	/// `count` roots over one chain of `count` types, whose last builds `Panel` of another package.
+	private static func rootsOverAChainToLibraryThatOmitsAValue(_ count: Int) -> [ModuleFixture] {
+		let library = ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: [
+			seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let badge: Badge"]),
+			"""
+			@Instantiable
+			public struct Badge: Instantiable {
+			    init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			struct Token: Instantiable {
+			    init() {}
+			}
+			""",
+		])
+		let chain = (0..<count).map { index in
+			finalClass("Step\(index)", [index + 1 < count ? "@Instantiated let step\(index + 1): Step\(index + 1)" : "@Instantiated let panel: Panel"])
+		}
+		let roots = (0..<count).map { root("Root\($0)", ["@Instantiated let step0: Step0"]) }
+		return [library, module("App", chain + roots, importing: ["Feature"])]
+	}
+
+	private static func rootsOverAChainToPlaceWhoseFillHoldsAnOmittedValue(_ count: Int) -> [ModuleFixture] {
+		let library = ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: [
+			placeProtocol("Content"),
+			seamFixtureType(named: "Frame", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let content: any Content"]),
+			seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let badge: Badge"]),
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    package init(theme: [3 of Int]?) {
+			        self.theme = theme
+			    }
+
+			    @Received(onlyIfAvailable: true) let theme: [3 of Int]?
+			}
+			""",
+		])
+		let chain = (0..<count).map { index in
+			finalClass("Step\(index)", [index + 1 < count ? "@Instantiated let step\(index + 1): Step\(index + 1)" : "@Instantiated let frame: Frame"])
+		}
+		let roots = (0..<count).map { root("Root\($0)", ["@Instantiated let step0: Step0"]) }
+		let filled = [
+			fill("Sheet", of: "Content", ["@Instantiated let holderBuilder: Instantiator<Holder>"]),
+			finalClass("Holder", ["@Forwarded let theme: [3 of Int]", "@Instantiated let service: Service"]),
+		]
+		return [library, module("App", chain + roots + filled, importing: ["Feature"])]
 	}
 
 	private static func placeProtocol(_ name: String) -> String {

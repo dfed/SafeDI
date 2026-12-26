@@ -131,6 +131,120 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorForOtherFillsReader_whenPublicMocksFillEntersAppsLoopThatCallsItAgainAtTwoTypes() async {
+		// `Live` fills `api` and opens the loop of `House` and `Garden`, whose types each call `Home`'s mock again. `Garden`
+		// declares `cache`, so a `House` that `Live` opens finds another `cache` above it than one that `Garden` opens, and how
+		// the calls inside the loop read it differs with the way that led there. What the mock reports is what holds on every
+		// way: `Backup`, which fills `other`, receives the `cache` that `Screen` declares again.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):14:5: error: `Backup` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `other: any Other` (`other` of `otherBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Other` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["Feat.swift"]):23:5: note: `Screen` declares `cache: Cache` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feat", packageName: "Shop", swiftFileContentByFilePath: ["Feat.swift": """
+					public protocol Api {}
+					public protocol Other {}
+
+					@Instantiable
+					public final class Cache: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: .public)
+					public final class Home: Instantiable {
+					    init(screen: Screen) { self.screen = screen }
+
+					    @Instantiated let screen: Screen
+					}
+
+					@Instantiable
+					public final class Screen: Instantiable {
+					    init(cache: Cache, stepBuilder: Instantiator<Step>) {
+					        self.cache = cache
+					        self.stepBuilder = stepBuilder
+					    }
+
+					    @Instantiated let cache: Cache
+					    @Instantiated let stepBuilder: Instantiator<Step>
+					}
+
+					@Instantiable
+					public final class Step: Instantiable {
+					    init(api: any Api, other: any Other, screenBuilder: Instantiator<Screen>) {
+					        self.api = api
+					        self.other = other
+					        self.screenBuilder = screenBuilder
+					    }
+
+					    @Instantiated let api: any Api
+					    @Instantiated let other: any Other
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					}
+					"""]),
+					ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: ["App.swift": """
+					import Feat
+
+					@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+					public final class Live: Instantiable, Api {
+					    public init(houseBuilder: Instantiator<House>) { self.houseBuilder = houseBuilder }
+
+					    @Instantiated let houseBuilder: Instantiator<House>
+					}
+
+					@Instantiable(fulfillingAdditionalTypes: [(any Other).self])
+					public final class Backup: Instantiable, Other {
+					    public init(cache: Cache) { self.cache = cache }
+
+					    @Received let cache: Cache
+					}
+
+					@Instantiable
+					public final class House: Instantiable {
+					    public init(gardenBuilder: Instantiator<Garden>, homeBuilder: Instantiator<Home>) {
+					        self.gardenBuilder = gardenBuilder
+					        self.homeBuilder = homeBuilder
+					    }
+
+					    @Instantiated let gardenBuilder: Instantiator<Garden>
+					    @Instantiated let homeBuilder: Instantiator<Home>
+					}
+
+					@Instantiable
+					public final class Garden: Instantiable {
+					    public init(houseBuilder: Instantiator<House>, homeBuilder: Instantiator<Home>, cache: Cache) {
+					        self.houseBuilder = houseBuilder
+					        self.homeBuilder = homeBuilder
+					        self.cache = cache
+					    }
+
+					    @Instantiated let houseBuilder: Instantiator<House>
+					    @Instantiated let homeBuilder: Instantiator<Home>
+					    @Instantiated let cache: Cache
+					}
+
+					@Instantiable(generateMock: .public)
+					public final class Root: Instantiable {
+					    public init(gardenBuilder: Instantiator<Garden>, home: Home) {
+					        self.gardenBuilder = gardenBuilder
+					        self.home = home
+					    }
+
+					    @Instantiated let gardenBuilder: Instantiator<Garden>
+					    @Instantiated let home: Home
+					}
+					"""], dependencies: ["Feat"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenMockFillsPlaceAnotherPublicMockPassesUpWithTypeReadingValueCycleDeclaresAgain() async {
 		// The fixture above, with `Shell`, a public mock in `Mid`, between `Home` and `Root`: `Shell` passes `Home`'s place
 		// up, and `Root`'s mock fills it with `Live`, which receives `cache`. The call of `Home`'s mock over the reopened

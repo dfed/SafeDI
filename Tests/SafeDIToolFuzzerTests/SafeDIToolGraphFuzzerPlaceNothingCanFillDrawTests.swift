@@ -30,7 +30,8 @@ import Testing
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
 ///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed.
+///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses
+///   every seed whose `Room` isn’t handed the lamp.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.

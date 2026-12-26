@@ -66,9 +66,9 @@ final class SeamFactsNode: SeamShapingNode {
 	let closesPropertyCycle: Bool
 	let levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter]
 	let reboundProperties: [Property]
-	/// The properties every receiver in the scope's tree receives only if available, unwrapped, from the facts' receives
-	/// (`TypeFactsGraph.receives`), as the tree's generator holds them; empty for a scope that declares no builder function,
-	/// whose level rebinds nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)`, the one reader).
+	/// The properties every receiver in the scope's tree, and in what fills a place in it, receives only if available,
+	/// unwrapped, from the facts' receives (`TypeFactsGraph.receives`); empty for a scope whose builder function rebinds
+	/// nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)` is the one reader).
 	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
 
 	var fillKey: String? {
@@ -225,12 +225,13 @@ final class SeamFactsNode: SeamShapingNode {
 			let parameters = cycleParameters.solved.map { solved in
 				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: solved.placeMembers(of: declaration, in: declarationsAbove, in: world)))
 			} ?? []
+			let reboundProperties = cycleParameters.reboundProperties(atVariant: variant, in: walk.tree, rootVariant: rootVariant, takingCycleParameters: parameters, of: world).map(\.property)
 			return BuilderFunction(
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				},
-				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, in: walk.tree, rootVariant: rootVariant, takingCycleParameters: parameters, of: world).map(\.property),
-				onlyIfAvailableUnwrappedReceivedProperties: Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(declaration)).map { world.propertyTable[Int($0)] }),
+				reboundProperties: reboundProperties,
+				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),
 			)
 		}
 
@@ -325,5 +326,17 @@ final class SeamFactsNode: SeamShapingNode {
 		case let .aliased(property, _, _, _, _):
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: property, builtInstantiable: nil, opensSendableFunction: false)
 		}
+	}
+}
+
+extension TypeFactsReceives {
+	/// What every receiver in the subtree of `node` receives only if available, unwrapped, as `onlyIfAvailableUnwrapped` holds
+	/// it, with the receives inside fills counted: a type that fills a place there can be the one receiver of a label.
+	fileprivate func onlyIfAvailableUnwrappedIncludingFills(inRow node: Int, properties: TypeFactsSharedValues<Property>) -> Set<Property> {
+		func unwrapped(_ rows: BitRows) -> Set<Property> {
+			Set(rows.columns(inRow: node).map { properties[Int($0)].asUnwrappedProperty })
+		}
+		guard let fillRows else { return unwrapped(onlyIfAvailableUnwrapped) }
+		return unwrapped(fillRows.onlyIfAvailableIncludingFills).subtracting(unwrapped(requiredIncludingFills))
 	}
 }

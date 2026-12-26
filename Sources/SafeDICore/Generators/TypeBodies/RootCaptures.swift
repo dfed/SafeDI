@@ -67,9 +67,6 @@ struct RootCaptures {
 		var seamType: TypeDescription?
 		/// The library whose place the function fills, or `nil` for a body's item.
 		var fillSeamType: TypeDescription?
-		/// Whether the fill is `@Sendable` only for where it is passed on, not for a `@Sendable` function of the library's
-		/// tree that builds the place.
-		var fillIsPassedOn = false
 	}
 
 	/// `wrapper` as `call` of `body`, the body of the index `bodyIndex`, hands it on to `row` of the body it calls: captured
@@ -81,10 +78,9 @@ struct RootCaptures {
 		case .type, .libraryCall, .placeBuilder:
 			// What a level's function takes for what its places hold (`placeBuilder`) makes no call.
 			handed.builder = Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
-		case let .level(key):
+		case .level:
 			if let place = body.members[Int(call.spot)].place {
-				let isBuiltByLibrarysFunction = handed.isInLibrarysFunction || key.isSendable || place.enumPlace?.isBuiltBySendableBuilder == true
-				handed.builder = Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType, fillIsPassedOn: !isBuiltByLibrarysFunction)
+				handed.builder = Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType)
 			} else {
 				handed.isInLibrarysFunction = true
 			}
@@ -352,7 +348,6 @@ struct RootCaptures {
 			sendableBuilderDeclaringType: builder.declaringType,
 			capturingSeamType: builder.seamType,
 			capturingFillSeamType: builder.fillSeamType,
-			capturingFillIsPassedOn: builder.fillIsPassedOn,
 			// What a mock binds is declared nowhere, so a receive that needs the wrapper spells it.
 			wrapperProperty: declaration == nil && received.propertyType.isNonSendableWrapper && !received.typeDescription.isOptional ? received : wrapper.property,
 			wrapperDeclaringType: declaration?.declaringType,

@@ -896,10 +896,6 @@ struct NodeRecords: Sendable {
 			world: world,
 			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 		)
-		// The tree reports neither a capture nor a seam call's omission of a value: the root's world fold reports the capture
-		// (`WorldCaptureFold`), and the omission is judged from the root's world
-		// (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
-		seamCallOmitsProvidedValue = answeringDeclarations.seamCallOmitsProvidedValue
 		// A re-entered fill is passed by name, never built, so it is no child of its call.
 		func edgeIndices(of declaration: DeclarationID) -> [Int] {
 			(order?.edgeIndices(of: declaration) ?? world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)).filter { !world.isReenteredFill(from: declaration, edgeIndex: $0) }
@@ -2957,9 +2953,8 @@ struct NodeRecords: Sendable {
 				let atCall = applying(parametersInScope, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant)).filter { labelsTaken.contains($0.label) }
 				if isResolved[Int(variant)] {
 					// A later place of a variant the per-type plan calls by its function (`cycleVariantIndex`) passes what its own
-					// body reads (`callPlaceRecord`), so only the first call reads `atCall`. The check of what a seam call drops
-					// judges each label once per variant (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`), so a world with
-					// a seam call keeps its tree.
+					// body reads (`callPlaceRecord`), so only the first call reads `atCall`. Only a world without
+					// a seam call is laid out so.
 					// A label the function takes as a lazy wrapper is passed the binding of the wrapper at every call
 					// (`cycleArguments(of:lazilyInstantiatedInstanceProperties:)`), so what its instance is at a call sets no two places apart.
 					let labelsTakenAsWrappers = Set(cycleParameters(of: variant).lazy.filter(\.property.asUnwrappedProperty.propertyType.isLazilyInstantiated).map(\.property.label))
@@ -4618,9 +4613,6 @@ struct NodeRecords: Sendable {
 	/// The holes the root's tree reaches along more than one path, each placed once for each path
 	/// (`placesOfHolesOnSeveralPaths`).
 	let holesPlacedPerPath: Set<DeclarationID>
-	/// Whether a seam call of the world passes `nil` for a parameter its tier omits, or no tier takes, where the world holds
-	/// a value for it (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`): the root's world is judged for the error.
-	let seamCallOmitsProvidedValue: Bool
 	/// The parameters each variant's function takes, by variant, as its record declares them: empty for a variant no call
 	/// closes a cycle on. The capture fold reads them (`WorldCaptureFold`), so a root laid out from its records solves its
 	/// cycle functions only as the records solve them.
@@ -4765,7 +4757,7 @@ struct NodeRecords: Sendable {
 	/// the place (`ErasedInstantiatorForwardedPropertiesMismatchError`), which the records cannot, so the world keeps its
 	/// tree, in a run no test observes too, which builds no tree beside a root's records. A production fill's place is not
 	/// checked here: the tree checked it seeing through its hole's modules, and a seam world's root throws its error before
-	/// its records are made (`erasedInstantiatorForwardedPropertiesMismatchAtHole(in:declaredTypeNames:)`). A mock world's
+	/// its records are made (`erasedInstantiatorForwardedPropertiesMismatchAtHole(of:in:declaredTypeNames:)`). A mock world's
 	/// fill is checked here without them.
 	private static func checkForwardsBuiltTypesProperties(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts, declaredTypeNames: DeclaredTypeNames?) throws(NodeRecordRefusal) {
 		switch world.kind(of: declaration) {

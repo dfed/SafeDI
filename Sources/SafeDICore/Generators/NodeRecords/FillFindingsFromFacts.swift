@@ -95,7 +95,9 @@ enum FillFindingsFromFacts {
 		/// `recorded`, what each of a module's roots reports, `nil` for a root without findings, with each cycle a fill closes
 		/// named by the shortest way to its place (`FillFinding.namingShortestWay(readFrom:)`), before they are merged with other
 		/// roots'. The findings of all the roots are named in one source order, so which of many are searched never follows
-		/// the roots' names.
+		/// the roots' names. A mock root's findings keep the way the library's file tells
+		/// (`DependencyTreeGenerator.fillErrors(ofMockRoots:besides:compilesGeneratedMocks:recordFacts:)`), since a mock also
+		/// builds what the library's types receive, which `placeWays` doesn't read.
 		static func namingShortestWays(in recorded: [Recorded?], readFrom placeWays: SeamPlaceWays) -> [Recorded?] {
 			var closedWays = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
 			var namedByRoot = recorded.map { _ in [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]() }
@@ -166,7 +168,8 @@ enum FillFindingsFromFacts {
 
 	/// What `judge` records of each of `roots`, with the way beneath the fill of the first cycles in source order named
 	/// whole (`DeclaredByFillsMemo.namedWays`). Which those are is known once every root is judged, so a run whose errors
-	/// leave types out judges its roots once more.
+	/// leave types out judges its roots once more. The work grows with the roots times the fills' trees they share, in a run
+	/// that fails alone.
 	private static func recorded(ofEach roots: [DeclarationID], waysNamedIn declaredByFills: inout DeclaredByFillsMemo, judge: (DeclarationID, inout DeclaredByFillsMemo) -> Recorded?) -> [Recorded?] {
 		let recorded = roots.map { judge($0, &declaredByFills) }
 		let findings = recorded.flatMap { $0?.findings ?? [] }.filter { WayEnds(shortenedIn: $0) != nil }.sorted { $0.precedesInSourceOrder($1) }

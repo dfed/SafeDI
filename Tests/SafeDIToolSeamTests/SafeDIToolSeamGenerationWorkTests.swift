@@ -222,6 +222,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.collectingImportsOfHostedRows,
 			.collectingImportsOfLaidOutRoots,
 			.collectingTypesOfATree,
+			.comparingListsOfLibraryLevels,
 			.comparingReadableForms,
 			.countingRoutesOfDeclarations,
 			.expandingCleanWorldRows,
@@ -318,7 +319,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.keyingRowsReorderedByPlaces,
 			.leavingOutFormsPlaceDeclares,
 			.judgingPublicMockTierOmissionsFromPlaces,
-			.judgingSeamTierOmissionsFromPlaces,
+			.judgingValuesTiersOmit,
 			.layingOutMockRootSendableNamesPerPath,
 			.layingOutMockWorldsSendableNamesPerPath,
 			.layingOutRootBodyNested,
@@ -345,12 +346,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.namingValuesBindings,
 			.numberingFormsOfPublicMocks,
 			.orderingCycleParameters,
+			.orderingHiddenValuesOfOwnPlaces,
 			.orderingPromotedChildren,
 			.readingLevelsRecords,
 			.placingHolesOnSeveralPaths,
 			.placingRoutesToHolesOnSeveralPaths,
 			.presentingPassedUpPlaces,
 			.presentingPassedUpPlacesByTreeWalk,
+			.printingLostValues,
 			.promotingMockRoot,
 			.readingFillTrees,
 			.readingFormsWhereAvailable,
@@ -614,12 +617,24 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_gathersWhatFillsHideOncePerOwnPlace_whenHiddenLabelsAndPlacesOfFillGrow() async throws {
 		// `Outer`’s fill of `Inner`’s second place has N places of `Outer`’s own, and each is told of the N labels the fill of
-		// the first place declares. Each place gathers them for itself, as in 2.4.6, so this grows with N².
+		// the first place declares. All places of the fill’s type share one list of them.
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(steps == [40, 144, 544, 2_112])
+		#expect(steps == [10, 18, 34, 66])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_ordersWhatFillsHideInProportionToThePlaces_whenHiddenLabelsAndPlacesOfFillDouble() async throws {
+		// The N places of `Outer`’s fill share one sorted list of the N labels hidden from them; a list for each place would
+		// make it grow with N².
+		var ordered = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
+		}
+		#expect(ordered == [10, 18, 34, 66])
 	}
 
 	@Test(arguments: [false, true])
@@ -997,8 +1012,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	/// The steps whose walks hand each scope a copy of what is above it, so that their work grows with the paths times the
 	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes, and the walk that finds
-	/// the ways to a seam's places, whose every visit holds the form of each label declared above it.
-	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls, .comparingFormsOfSeamWays]
+	/// the ways to a seam's places, whose every visit holds the form of each label declared above it, and the hole a reader
+	/// makes of a place for each way, which holds the values declared above the place.
+	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls, .comparingFormsOfSeamWays, .holdingFieldsOfSeamWays]
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func measure(screenCount: Int, shape: Shape) async throws -> Measure {
