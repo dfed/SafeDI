@@ -196,15 +196,15 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 	/// `House` holds many builders of `Door`, whose place the library type `Passage` fills, with many places of its own.
 	/// The tree has a call for each builder with all of its fills, and each walk of it reads each of those once, so the steps
 	/// grow as the builders times the places, no faster.
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsFillsOfEachCallOnce_whenManyBuildersOfTheLoopLeadToOneLibraryType() async throws {
+	mutating func generate_readsFillsOfEachCallOnce_whenManyBuildersOfTheLoopLeadToOneLibraryType(passageHasOwnModule: Bool) async throws {
 		var stepsByDoors = [[Int]]()
 		for doors in [2, 4, 8] {
 			var steps = [Int]()
 			for floors in [2, 4, 8] {
 				let work = GenerationWorkTotals()
-				let modules = Self.house(doors: doors, floors: floors).modules(reversed: false)
+				let modules = Self.house(doors: doors, floors: floors, passageHasOwnModule: passageHasOwnModule).modules(reversed: false)
 				_ = try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 				}
@@ -212,12 +212,14 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 			}
 			stepsByDoors.append(steps)
 		}
-		#expect(stepsByDoors == [[158, 262, 470], [266, 458, 842], [482, 850, 1_586]])
+		#expect(stepsByDoors == (passageHasOwnModule
+				? [[160, 228, 364], [240, 324, 492], [400, 516, 748]]
+				: [[158, 262, 470], [266, 458, 842], [482, 850, 1_586]]))
 	}
 
 	// MARK: Apps
 
-	private static func house(doors: Int, floors: Int) -> LibraryOwnTreeApp {
+	private static func house(doors: Int, floors: Int, passageHasOwnModule: Bool) -> LibraryOwnTreeApp {
 		let builders = (0..<doors).map { "public let door\($0)Builder: Instantiator<Door>" }
 		let text = """
 		// module: Doors package: Shop
@@ -225,9 +227,11 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 		public protocol Hall: AnyObject {}
 		\((0..<floors).map { "public protocol Floor\($0): AnyObject {}" }.joined(separator: "\n"))
 		\(Loop.type("Door", arguments: ["generateDependencyTree: true"], ["@Instantiated public let hall: any Hall"]))
+		\(passageHasOwnModule ? "// module: Passages package: Shop\nimport Doors" : "")
 		\(Loop.type("Passage", conformances: ", Hall", arguments: ["generateDependencyTree: true", "fulfillingAdditionalTypes: [Hall.self]"], (0..<floors).map { "@Instantiated public let floor\($0): any Floor\($0)" }))
 		// module: Houses package: Shop
 		import Doors
+		\(passageHasOwnModule ? "import Passages" : "")
 		\((0..<floors).map { Loop.type("Carpet\($0)", conformances: ", Floor\($0)", arguments: ["fulfillingAdditionalTypes: [Floor\($0).self]"], builders.map { "@Received \($0)" } + ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]) }.joined(separator: "\n"))
 		\(Loop.type("House", arguments: ["generateDependencyTree: true"], builders.map { "@Instantiated \($0)" }))
 		"""
@@ -244,7 +248,9 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 			Loop(forwardsLamp: true),
 			Loop(hasCellar: true),
 			Loop(passageIsLibraryType: true),
+			Loop(passageIsLibraryType: true, passageHasOwnModule: true),
 			Loop(isRequiredByPane: true, forwardsLamp: true, hasCellar: true, passageIsLibraryType: true),
+			Loop(isRequiredByPane: true, forwardsLamp: true, hasCellar: true, passageIsLibraryType: true, passageHasOwnModule: true),
 		]
 
 		/// Whether `Pane` requires the builder, or receives it only if available.
@@ -258,6 +264,8 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 		var hasCellar = false
 		/// Whether `Passage` is a library type too, whose own place the type that receives the builder fills.
 		var passageIsLibraryType = false
+		/// Whether that library type stands in a module of its own, so that `House`’s tree and not `Door`’s fills the place with it.
+		var passageHasOwnModule = false
 		/// Whether the app builds the library type in a mock, with the public mock of its module.
 		var hasPublicMocks = false
 
@@ -268,7 +276,7 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 				builder,
 				forwardsLamp ? "Door forwards a lamp" : nil,
 				hasCellar ? "place in a type beneath" : nil,
-				passageIsLibraryType ? "Passage is a library type" : nil,
+				passageIsLibraryType ? "Passage is a library type\(passageHasOwnModule ? " of its own module" : "")" : nil,
 			] as [String?]).compactMap(\.self).joined(separator: ", ")
 		}
 
@@ -299,9 +307,10 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 			let publicMock = hasPublicMocks ? ["generateMock: .public"] : []
 			let passage = passageIsLibraryType
 				? """
-				\(Self.type("Passage", conformances: ", Hall", arguments: ["generateDependencyTree: true", "fulfillingAdditionalTypes: [Hall.self]"], ["@Instantiated public let floor: any Floor"], body: "public var view: (any Window)? { floor.view }"))
+				\(passageHasOwnModule ? "// module: Passages package: Shop\nimport Doors\n" : "")\(Self.type("Passage", conformances: ", Hall", arguments: ["generateDependencyTree: true", "fulfillingAdditionalTypes: [Hall.self]"], ["@Instantiated public let floor: any Floor"], body: "public var view: (any Window)? { floor.view }"))
 				// module: Houses package: Shop
 				import Doors
+				\(passageHasOwnModule ? "import Passages" : "")
 				\(Self.type("Carpet", conformances: ", Floor", arguments: ["fulfillingAdditionalTypes: [Floor.self]"], holder, body: view))
 				"""
 				: """
@@ -322,6 +331,7 @@ struct SafeDIToolLibraryLoopBuilderInsideFillTests: ~Copyable {
 			// module: App package: Shop
 			import Doors
 			import Houses
+			\(passageHasOwnModule ? "import Passages" : "")
 			\(Self.type("Pane", conformances: ", Window", arguments: ["fulfillingAdditionalTypes: [Window.self]"], [isRequiredByPane ? "@Received public let doorBuilder: \(builder)<Door>" : "@Received(onlyIfAvailable: true) public let doorBuilder: \(builder)<Door>?"] + (forwardsLamp ? ["@Received public let lamp: Lamp"] : [])))
 			\(Self.type("Root", arguments: ["isRoot: true"], ["@Instantiated public let house: House"]))
 			\(hasPublicMocks ? Self.type("Street", arguments: ["generateMock: true"], ["@Instantiated public let house: House"]) : "")
