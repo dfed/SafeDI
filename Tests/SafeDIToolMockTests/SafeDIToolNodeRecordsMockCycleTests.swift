@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root whose tree holds a cycle of builders, laid out from the node records of its world
-/// (`NodeRecords+MockCycle.swift`): each function on the cycle is handed, in one argument, its configuration with the
+/// (`MockEnteredSlot`): each function on the cycle is handed, in one argument, its configuration with the
 /// places entered above it, and each call of one looks its place up among them or enters a new one, so that a builder
 /// called again around the cycle reads the configuration its place was entered with, as the mock’s walk reads it of the
 /// nearest place on the path.
@@ -892,6 +892,48 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let sheds = [".porch", ".porch.shedBuilder.instantiate()", ".porch.shedBuilder.instantiate().otherShedBuilder.instantiate()", ".porch.shedBuilder.instantiate().otherShedBuilder.instantiate().otherShedBuilder.instantiate()"]
 		let homes = [".homeBuilder.instantiate()", ".homeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate()", ".homeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate()"]
 		let paths = homes.flatMap { home in [home] + sheds.map { "\(home)\($0)" } }
+	}
+
+	/// A mocked type that builds itself again through a child's builder, and declares another child before or after that
+	/// child, lazily instantiated, held in an instantiator or by value: the other child's one function serves the root,
+	/// which hands it the override, and every lap, which hands it `nil`, so the root reads the override wherever the walk
+	/// enters the other child first. A public mock's
+	/// module-level configuration of the type keeps every field the walk's has, the child built again included.
+	@Test(arguments: [".public", "true"], [(false, "LazilyInstantiated", ".instance"), (true, "LazilyInstantiated", ".instance"), (false, "Instantiator", ".instantiate()"), (true, "Instantiator", ".instantiate()"), (false, "", "")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsChildsOverrideAtRootAndBuildsTheWalksValuesOnEachLap_whenMockedTypeIsBuiltAgainThroughEarlierChild(generateMock: String, child: (declaredFirst: Bool, wrapper: String, read: String)) async throws {
+		let fixture = Self.childOfReenteredTypeFixture(generateMock: generateMock, declaresLazyChildFirst: child.declaredFirst, wrapper: child.wrapper)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let overridden = """
+		Widget.mock(safeDIOverrides: .init(widgetPart: { marked(WidgetPart(), "part") }))
+		"""
+		let laps = [
+			"",
+			".widgetStep.widgetBuilder.instantiate()",
+			".widgetStep.widgetBuilder.instantiate().widgetStep.widgetBuilder.instantiate()",
+		]
+		try await RecordedMockValues.expect(
+			.digest(of: "\(generateMock) \(child.declaredFirst) \(child.wrapper) \(child.read)", in: [
+				".public false  ": "205dfcff74b730e3",
+				".public false Instantiator .instantiate()": "205dfcff74b730e3",
+				".public false LazilyInstantiated .instance": "205dfcff74b730e3",
+				".public true Instantiator .instantiate()": "205dfcff74b730e3",
+				".public true LazilyInstantiated .instance": "205dfcff74b730e3",
+				"true false  ": "205dfcff74b730e3",
+				"true false Instantiator .instantiate()": "205dfcff74b730e3",
+				"true false LazilyInstantiated .instance": "205dfcff74b730e3",
+				"true true Instantiator .instantiate()": "205dfcff74b730e3",
+				"true true LazilyInstantiated .instance": "205dfcff74b730e3",
+			]),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: laps.enumerated().flatMap { lap, path in
+				[
+					DifferentialValueProbe(name: "lap \(lap)", expression: "Widget.mock()\(path).widgetPart\(child.read)"),
+					DifferentialValueProbe(name: "overridden lap \(lap)", expression: "\(overridden)\(path).widgetPart\(child.read)"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// `Holder` is built in a `@Sendable` function, and builds `Child`, which takes no places and builds `Host`, on a cycle
@@ -1958,6 +2000,43 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEachParentsOverride_whenFunctionThatCapturesOnlyMocksParameterIsReadFromTwoParents() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.functionOfMockParameterFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// One function of `Api`, declared at `mock()`'s level, where the walk nests one in each of `B`'s and `C`'s.
+		let functionsOfApi = { (mock: String?) in mock?.split(separator: "\n").filter { $0.contains("func __safeDI_apiBuilder(") }.count }
+		#expect(functionsOfApi(output.mockFiles["Hub+SafeDIMock.swift"]) == 1)
+		let overrides = #".init(x: .init(bBuilder: .init(apiBuilder: { marked(Api(draft: $0), "b") }), cBuilder: .init(apiBuilder: { marked(Api(draft: $0), "c") })))"#
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.functionOfMockParameterFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "through B", expression: "Hub.mock(draft: Draft()).x.bBuilder.instantiate().apiBuilder.instantiate()"),
+				DifferentialValueProbe(name: "through C", expression: "Hub.mock(draft: Draft()).x.cBuilder.instantiate().apiBuilder.instantiate()"),
+				DifferentialValueProbe(name: "through B, overridden", expression: "Hub.mock(draft: Draft(), safeDIOverrides: \(overrides)).x.bBuilder.instantiate().apiBuilder.instantiate().marker"),
+				DifferentialValueProbe(name: "through C, overridden", expression: "Hub.mock(draft: Draft(), safeDIOverrides: \(overrides)).x.cBuilder.instantiate().apiBuilder.instantiate().marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == #"""
+		probe through B
+		<1> Api
+		  draft: <2> Draft
+		  marker: String ""
+		probe through C
+		<1> Api
+		  draft: <2> Draft
+		  marker: String ""
+		probe through B, overridden
+		String "b"
+		probe through C, overridden
+		String "c"
+
+		"""#)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesTheRootsOnlyIfAvailableValueIntoTheCycle_whenCycleFunctionTakesLabelTheMockRootBinds() async throws {
 		// `Cache` receives `filter` only if available, and `T`, which builds `routerBuilder` again, aliases it, so the
 		// function the lazy cycle closes on takes `filter`. Nothing in `Root`'s tree declares `filter` above `Service`, so
@@ -2123,63 +2202,63 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	/// the same label (`Page`’s `bookBuilder`), and as `AnyBook` (`anyBookBuilder`). Cycle validation keeps the two builders
 	/// apart, but the walk closes a node on the one around it of the same property type and concrete type,
 	/// so `Page`’s `Book` reads the overrides of the `Book` `Shelf` entered: the two
-	/// builders share one slot of the entered places (`MockEnteredSlots`, slot 0), and each call reads its own field before
+	/// builders share one slot of the entered places (slot 0), and each call reads its own field before
 	/// the nearest of its type.
 	@Test
 	mutating func mock_handsCycleCallTheParameterMockNamesApart_whenMemberBuiltTwoWaysReceivesUncoveredDependency() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		public final class Token {}
+			swiftFileContent: [
+				"""
+				public final class Token {}
 
-		public final class Theme {}
+				public final class Theme {}
 
-		public final class AnyTheme {
-			public init(_ value: Theme) {
-				self.value = value
-			}
+				public final class AnyTheme {
+					public init(_ value: Theme) {
+						self.value = value
+					}
 
-			public let value: Theme
-		}
+					public let value: Theme
+				}
 
-		public final class AnyEditor {
-			public init(_ value: Editor) {
-				self.value = value
-			}
+				public final class AnyEditor {
+					public init(_ value: Editor) {
+						self.value = value
+					}
 
-			public let value: Editor
-		}
+					public let value: Editor
+				}
 
-		@Instantiable(generateMock: true)
-		public final class Editor: Instantiable {
-			public init(panelBuilder: Instantiator<Panel>, editorBuilder: Instantiator<Editor>, anyTheme: AnyTheme?, token: Token) {
-				self.panelBuilder = panelBuilder
-				self.editorBuilder = editorBuilder
-				self.anyTheme = anyTheme
-				self.token = token
-			}
+				@Instantiable(generateMock: true)
+				public final class Editor: Instantiable {
+					public init(panelBuilder: Instantiator<Panel>, editorBuilder: Instantiator<Editor>, anyTheme: AnyTheme?, token: Token) {
+						self.panelBuilder = panelBuilder
+						self.editorBuilder = editorBuilder
+						self.anyTheme = anyTheme
+						self.token = token
+					}
 
-			@Instantiated let panelBuilder: Instantiator<Panel>
-			@Instantiated let editorBuilder: Instantiator<Editor>
-			@Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let anyTheme: AnyTheme?
-			@Instantiated let token: Token
-		}
+					@Instantiated let panelBuilder: Instantiator<Panel>
+					@Instantiated let editorBuilder: Instantiator<Editor>
+					@Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let anyTheme: AnyTheme?
+					@Instantiated let token: Token
+				}
 
-		@Instantiable
-		public final class Panel: Instantiable {
-			public init(anyEditorBuilder: ErasedInstantiator<(), AnyEditor>, token: Token) {
-				self.anyEditorBuilder = anyEditorBuilder
-				self.token = token
-			}
+				@Instantiable
+				public final class Panel: Instantiable {
+					public init(anyEditorBuilder: ErasedInstantiator<(), AnyEditor>, token: Token) {
+						self.anyEditorBuilder = anyEditorBuilder
+						self.token = token
+					}
 
-			@Instantiated(fulfilledByType: "Editor", erasedToConcreteExistential: true) let anyEditorBuilder: ErasedInstantiator<(), AnyEditor>
-			@Received let token: Token
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated(fulfilledByType: "Editor", erasedToConcreteExistential: true) let anyEditorBuilder: ErasedInstantiator<(), AnyEditor>
+					@Received let token: Token
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Editor+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -2300,51 +2379,51 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	mutating func mock_entersSendableBuilderInSlotOfItsOwn_whenCycleBuildsOneTypeAsTwoTypesUnderBothBuilders() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		@Instantiable(generateMock: true)
-		public final class Shelf: Instantiable, @unchecked Sendable {
-			public init(bookBuilder: Instantiator<Book>) {
-				self.bookBuilder = bookBuilder
-			}
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Shelf: Instantiable, @unchecked Sendable {
+					public init(bookBuilder: Instantiator<Book>) {
+						self.bookBuilder = bookBuilder
+					}
 
-			@Instantiated let bookBuilder: Instantiator<Book>
-		}
+					@Instantiated let bookBuilder: Instantiator<Book>
+				}
 
-		@Instantiable
-		public final class Book: Instantiable, @unchecked Sendable {
-			public init(pageBuilder: Instantiator<Page>, anyBookBuilder: SendableErasedInstantiator<(), AnyBook>) {
-				self.pageBuilder = pageBuilder
-				self.anyBookBuilder = anyBookBuilder
-			}
+				@Instantiable
+				public final class Book: Instantiable, @unchecked Sendable {
+					public init(pageBuilder: Instantiator<Page>, anyBookBuilder: SendableErasedInstantiator<(), AnyBook>) {
+						self.pageBuilder = pageBuilder
+						self.anyBookBuilder = anyBookBuilder
+					}
 
-			@Instantiated let pageBuilder: Instantiator<Page>
-			@Instantiated(fulfilledByType: "Book", erasedToConcreteExistential: true) let anyBookBuilder: SendableErasedInstantiator<(), AnyBook>
-		}
+					@Instantiated let pageBuilder: Instantiator<Page>
+					@Instantiated(fulfilledByType: "Book", erasedToConcreteExistential: true) let anyBookBuilder: SendableErasedInstantiator<(), AnyBook>
+				}
 
-		public final class AnyBook: Sendable {
-			public init(_ value: Book) {
-				self.value = value
-			}
+				public final class AnyBook: Sendable {
+					public init(_ value: Book) {
+						self.value = value
+					}
 
-			public let value: Book
-		}
+					public let value: Book
+				}
 
-		@Instantiable
-		public final class Page: Instantiable, @unchecked Sendable {
-			public init(bookBuilder: SendableInstantiator<Book>, shelf: Shelf) {
-				self.bookBuilder = bookBuilder
-				self.shelf = shelf
-			}
+				@Instantiable
+				public final class Page: Instantiable, @unchecked Sendable {
+					public init(bookBuilder: SendableInstantiator<Book>, shelf: Shelf) {
+						self.bookBuilder = bookBuilder
+						self.shelf = shelf
+					}
 
-			@Instantiated let bookBuilder: SendableInstantiator<Book>
-			@Instantiated let shelf: Shelf
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated let bookBuilder: SendableInstantiator<Book>
+					@Instantiated let shelf: Shelf
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Shelf+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -2474,54 +2553,54 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	mutating func mock_buildsBuilderOfAnotherLabelBeneathPlacesEnteredAboveIt_whenCycleBuildsOneTypeAsItselfAndAsProtocol() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		public protocol Readable: Sendable {}
+			swiftFileContent: [
+				"""
+				public protocol Readable: Sendable {}
 
-		@Instantiable(generateMock: true)
-		public final class Library: Instantiable, @unchecked Sendable {
-			public init(bookBuilder: Instantiator<Book>) {
-				self.bookBuilder = bookBuilder
-			}
+				@Instantiable(generateMock: true)
+				public final class Library: Instantiable, @unchecked Sendable {
+					public init(bookBuilder: Instantiator<Book>) {
+						self.bookBuilder = bookBuilder
+					}
 
-			@Instantiated let bookBuilder: Instantiator<Book>
-		}
+					@Instantiated let bookBuilder: Instantiator<Book>
+				}
 
-		@Instantiable
-		public final class Book: Instantiable, @unchecked Sendable {
-			public init(chapterBuilder: SendableInstantiator<Chapter>, chapter: any Readable) {
-				self.chapterBuilder = chapterBuilder
-				self.chapter = chapter
-			}
+				@Instantiable
+				public final class Book: Instantiable, @unchecked Sendable {
+					public init(chapterBuilder: SendableInstantiator<Chapter>, chapter: any Readable) {
+						self.chapterBuilder = chapterBuilder
+						self.chapter = chapter
+					}
 
-			@Instantiated let chapterBuilder: SendableInstantiator<Chapter>
-			@Instantiated let chapter: any Readable
-		}
+					@Instantiated let chapterBuilder: SendableInstantiator<Chapter>
+					@Instantiated let chapter: any Readable
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [Readable.self])
-		public final class Chapter: Instantiable, Readable, @unchecked Sendable {
-			public init(page: Page) {
-				self.page = page
-			}
+				@Instantiable(fulfillingAdditionalTypes: [Readable.self])
+				public final class Chapter: Instantiable, Readable, @unchecked Sendable {
+					public init(page: Page) {
+						self.page = page
+					}
 
-			@Instantiated let page: Page
-		}
+					@Instantiated let page: Page
+				}
 
-		@Instantiable
-		public final class Page: Instantiable, @unchecked Sendable {
-			public init(otherBookBuilder: Instantiator<Book>, bookBuilder: Instantiator<Book>) {
-				self.otherBookBuilder = otherBookBuilder
-				self.bookBuilder = bookBuilder
-			}
+				@Instantiable
+				public final class Page: Instantiable, @unchecked Sendable {
+					public init(otherBookBuilder: Instantiator<Book>, bookBuilder: Instantiator<Book>) {
+						self.otherBookBuilder = otherBookBuilder
+						self.bookBuilder = bookBuilder
+					}
 
-			@Instantiated let otherBookBuilder: Instantiator<Book>
-			@Instantiated let bookBuilder: Instantiator<Book>
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated let otherBookBuilder: Instantiator<Book>
+					@Instantiated let bookBuilder: Instantiator<Book>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Library+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -2618,67 +2697,67 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeClosesOnIt() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		public protocol Growing: Sendable {}
+			swiftFileContent: [
+				"""
+				public protocol Growing: Sendable {}
 
-		@Instantiable(generateMock: .public)
-		public final class Garden: Instantiable, @unchecked Sendable {
-			public init(crown: Crown) {
-				self.crown = crown
-			}
+				@Instantiable(generateMock: .public)
+				public final class Garden: Instantiable, @unchecked Sendable {
+					public init(crown: Crown) {
+						self.crown = crown
+					}
 
-			@Instantiated let crown: Crown
-		}
+					@Instantiated let crown: Crown
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [Growing.self])
-		public final class Acorn: Instantiable, Growing, @unchecked Sendable {
-			public init(branch: Branch) {
-				self.branch = branch
-			}
+				@Instantiable(fulfillingAdditionalTypes: [Growing.self])
+				public final class Acorn: Instantiable, Growing, @unchecked Sendable {
+					public init(branch: Branch) {
+						self.branch = branch
+					}
 
-			@Instantiated let branch: Branch
-		}
+					@Instantiated let branch: Branch
+				}
 
-		@Instantiable
-		public final class Branch: Instantiable, @unchecked Sendable {
-			public init(drop: Drop, crown: Crown) {
-				self.drop = drop
-				self.crown = crown
-			}
+				@Instantiable
+				public final class Branch: Instantiable, @unchecked Sendable {
+					public init(drop: Drop, crown: Crown) {
+						self.drop = drop
+						self.crown = crown
+					}
 
-			@Instantiated let drop: Drop
-			@Instantiated let crown: Crown
-		}
+					@Instantiated let drop: Drop
+					@Instantiated let crown: Crown
+				}
 
-		@Instantiable
-		public final class Crown: Instantiable, @unchecked Sendable {
-			public init(drop: Drop, growingBuilder: ErasedInstantiator<(), any Growing>) {
-				self.drop = drop
-				self.growingBuilder = growingBuilder
-			}
+				@Instantiable
+				public final class Crown: Instantiable, @unchecked Sendable {
+					public init(drop: Drop, growingBuilder: ErasedInstantiator<(), any Growing>) {
+						self.drop = drop
+						self.growingBuilder = growingBuilder
+					}
 
-			@Instantiated let drop: Drop
-			@Instantiated(fulfilledByType: "Acorn") let growingBuilder: ErasedInstantiator<(), any Growing>
-		}
+					@Instantiated let drop: Drop
+					@Instantiated(fulfilledByType: "Acorn") let growingBuilder: ErasedInstantiator<(), any Growing>
+				}
 
-		@Instantiable
-		public final class Drop: Instantiable, @unchecked Sendable {
-			public init(acornBuilder: SendableInstantiator<Acorn>, otherCrownBuilder: Instantiator<Crown>, size: Int = 1) {
-				self.acornBuilder = acornBuilder
-				self.otherCrownBuilder = otherCrownBuilder
-				self.size = size
-			}
+				@Instantiable
+				public final class Drop: Instantiable, @unchecked Sendable {
+					public init(acornBuilder: SendableInstantiator<Acorn>, otherCrownBuilder: Instantiator<Crown>, size: Int = 1) {
+						self.acornBuilder = acornBuilder
+						self.otherCrownBuilder = otherCrownBuilder
+						self.size = size
+					}
 
-			@Instantiated let acornBuilder: SendableInstantiator<Acorn>
-			@Instantiated let otherCrownBuilder: Instantiator<Crown>
-			let size: Int
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated let acornBuilder: SendableInstantiator<Acorn>
+					@Instantiated let otherCrownBuilder: Instantiator<Crown>
+					let size: Int
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Garden+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -2867,45 +2946,45 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	mutating func mock_readsNearestConfigurationOfItsType_whenKeptEdgeRepeatsTheBuilderOfAnAncestorUnderAnotherLabel() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		public protocol Tuning: Sendable {}
+			swiftFileContent: [
+				"""
+				public protocol Tuning: Sendable {}
 
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-			public init(nest: Nest) {
-				self.nest = nest
-			}
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+					public init(nest: Nest) {
+						self.nest = nest
+					}
 
-			@Instantiated let nest: Nest
-		}
+					@Instantiated let nest: Nest
+				}
 
-		@Instantiable
-		public final class Nest: Instantiable {
-			public init(twigBuilder: Instantiator<Twig>, otherTwigBuilder: Instantiator<Twig>, tuningBuilder: ErasedInstantiator<(), any Tuning>) {
-				self.twigBuilder = twigBuilder
-				self.otherTwigBuilder = otherTwigBuilder
-				self.tuningBuilder = tuningBuilder
-			}
+				@Instantiable
+				public final class Nest: Instantiable {
+					public init(twigBuilder: Instantiator<Twig>, otherTwigBuilder: Instantiator<Twig>, tuningBuilder: ErasedInstantiator<(), any Tuning>) {
+						self.twigBuilder = twigBuilder
+						self.otherTwigBuilder = otherTwigBuilder
+						self.tuningBuilder = tuningBuilder
+					}
 
-			@Instantiated let twigBuilder: Instantiator<Twig>
-			@Instantiated let otherTwigBuilder: Instantiator<Twig>
-			@Instantiated(fulfilledByType: "Twig") let tuningBuilder: ErasedInstantiator<(), any Tuning>
-		}
+					@Instantiated let twigBuilder: Instantiator<Twig>
+					@Instantiated let otherTwigBuilder: Instantiator<Twig>
+					@Instantiated(fulfilledByType: "Twig") let tuningBuilder: ErasedInstantiator<(), any Tuning>
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [Tuning.self])
-		public final class Twig: Instantiable, Tuning, @unchecked Sendable {
-			public init(otherNestBuilder: Instantiator<Nest>) {
-				self.otherNestBuilder = otherNestBuilder
-			}
+				@Instantiable(fulfillingAdditionalTypes: [Tuning.self])
+				public final class Twig: Instantiable, Tuning, @unchecked Sendable {
+					public init(otherNestBuilder: Instantiator<Nest>) {
+						self.otherNestBuilder = otherNestBuilder
+					}
 
-			@Instantiated let otherNestBuilder: Instantiator<Nest>
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated let otherNestBuilder: Instantiator<Nest>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -3145,65 +3224,65 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeEntersItsSlotAgain() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		@Instantiable(generateMock: .public)
-		public final class Garden: Instantiable, @unchecked Sendable {
-			public init(crown: Crown) {
-				self.crown = crown
-			}
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Garden: Instantiable, @unchecked Sendable {
+					public init(crown: Crown) {
+						self.crown = crown
+					}
 
-			@Instantiated let crown: Crown
-		}
+					@Instantiated let crown: Crown
+				}
 
-		@Instantiable
-		public final class Acorn: Instantiable, @unchecked Sendable {
-			public init(branch: Branch) {
-				self.branch = branch
-			}
+				@Instantiable
+				public final class Acorn: Instantiable, @unchecked Sendable {
+					public init(branch: Branch) {
+						self.branch = branch
+					}
 
-			@Instantiated let branch: Branch
-		}
+					@Instantiated let branch: Branch
+				}
 
-		@Instantiable
-		public final class Branch: Instantiable, @unchecked Sendable {
-			public init(drop: Drop, crown: Crown) {
-				self.drop = drop
-				self.crown = crown
-			}
+				@Instantiable
+				public final class Branch: Instantiable, @unchecked Sendable {
+					public init(drop: Drop, crown: Crown) {
+						self.drop = drop
+						self.crown = crown
+					}
 
-			@Instantiated let drop: Drop
-			@Instantiated let crown: Crown
-		}
+					@Instantiated let drop: Drop
+					@Instantiated let crown: Crown
+				}
 
-		@Instantiable
-		public final class Crown: Instantiable, @unchecked Sendable {
-			public init(drop: Drop, otherAcornBuilder: Instantiator<Acorn>) {
-				self.drop = drop
-				self.otherAcornBuilder = otherAcornBuilder
-			}
+				@Instantiable
+				public final class Crown: Instantiable, @unchecked Sendable {
+					public init(drop: Drop, otherAcornBuilder: Instantiator<Acorn>) {
+						self.drop = drop
+						self.otherAcornBuilder = otherAcornBuilder
+					}
 
-			@Instantiated let drop: Drop
-			@Instantiated let otherAcornBuilder: Instantiator<Acorn>
-		}
+					@Instantiated let drop: Drop
+					@Instantiated let otherAcornBuilder: Instantiator<Acorn>
+				}
 
-		@Instantiable
-		public final class Drop: Instantiable, @unchecked Sendable {
-			public init(acornBuilder: SendableInstantiator<Acorn>, otherCrownBuilder: Instantiator<Crown>, size: Int = 1) {
-				self.acornBuilder = acornBuilder
-				self.otherCrownBuilder = otherCrownBuilder
-				self.size = size
-			}
+				@Instantiable
+				public final class Drop: Instantiable, @unchecked Sendable {
+					public init(acornBuilder: SendableInstantiator<Acorn>, otherCrownBuilder: Instantiator<Crown>, size: Int = 1) {
+						self.acornBuilder = acornBuilder
+						self.otherCrownBuilder = otherCrownBuilder
+						self.size = size
+					}
 
-			@Instantiated let acornBuilder: SendableInstantiator<Acorn>
-			@Instantiated let otherCrownBuilder: Instantiator<Crown>
-			let size: Int
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated let acornBuilder: SendableInstantiator<Acorn>
+					@Instantiated let otherCrownBuilder: Instantiator<Crown>
+					let size: Int
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Garden+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -3372,54 +3451,54 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	mutating func mock_declaresPlainEnteringFieldFirst_whenCycleBuildsOneTypeAsItselfAndAsProtocolUnderPlainBuilders() async throws {
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		public protocol Readable: Sendable {}
+			swiftFileContent: [
+				"""
+				public protocol Readable: Sendable {}
 
-		@Instantiable(generateMock: true)
-		public final class Library: Instantiable, @unchecked Sendable {
-			public init(bookBuilder: Instantiator<Book>) {
-				self.bookBuilder = bookBuilder
-			}
+				@Instantiable(generateMock: true)
+				public final class Library: Instantiable, @unchecked Sendable {
+					public init(bookBuilder: Instantiator<Book>) {
+						self.bookBuilder = bookBuilder
+					}
 
-			@Instantiated let bookBuilder: Instantiator<Book>
-		}
+					@Instantiated let bookBuilder: Instantiator<Book>
+				}
 
-		@Instantiable
-		public final class Book: Instantiable, @unchecked Sendable {
-			public init(chapterBuilder: Instantiator<Chapter>, chapter: any Readable) {
-				self.chapterBuilder = chapterBuilder
-				self.chapter = chapter
-			}
+				@Instantiable
+				public final class Book: Instantiable, @unchecked Sendable {
+					public init(chapterBuilder: Instantiator<Chapter>, chapter: any Readable) {
+						self.chapterBuilder = chapterBuilder
+						self.chapter = chapter
+					}
 
-			@Instantiated let chapterBuilder: Instantiator<Chapter>
-			@Instantiated let chapter: any Readable
-		}
+					@Instantiated let chapterBuilder: Instantiator<Chapter>
+					@Instantiated let chapter: any Readable
+				}
 
-		@Instantiable(fulfillingAdditionalTypes: [Readable.self])
-		public final class Chapter: Instantiable, Readable, @unchecked Sendable {
-			public init(page: Page) {
-				self.page = page
-			}
+				@Instantiable(fulfillingAdditionalTypes: [Readable.self])
+				public final class Chapter: Instantiable, Readable, @unchecked Sendable {
+					public init(page: Page) {
+						self.page = page
+					}
 
-			@Instantiated let page: Page
-		}
+					@Instantiated let page: Page
+				}
 
-		@Instantiable
-		public final class Page: Instantiable, @unchecked Sendable {
-			public init(otherBookBuilder: Instantiator<Book>, bookBuilder: Instantiator<Book>) {
-				self.otherBookBuilder = otherBookBuilder
-				self.bookBuilder = bookBuilder
-			}
+				@Instantiable
+				public final class Page: Instantiable, @unchecked Sendable {
+					public init(otherBookBuilder: Instantiator<Book>, bookBuilder: Instantiator<Book>) {
+						self.otherBookBuilder = otherBookBuilder
+						self.bookBuilder = bookBuilder
+					}
 
-			@Instantiated let otherBookBuilder: Instantiator<Book>
-			@Instantiated let bookBuilder: Instantiator<Book>
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+					@Instantiated let otherBookBuilder: Instantiator<Book>
+					@Instantiated let bookBuilder: Instantiator<Book>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.mockFiles["Library+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -4146,13 +4225,13 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			""",
 		]
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: fixture,
-	dependentModuleInfoPaths: [dependentModuleOutput.writtenModuleInfoOutputPath],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-	// The verifier compiles one module, and `Plug` is declared in another.
-	skipCompileVerification: true,
-)
+			swiftFileContent: fixture,
+			dependentModuleInfoPaths: [dependentModuleOutput.writtenModuleInfoOutputPath],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			// The verifier compiles one module, and `Plug` is declared in another.
+			skipCompileVerification: true,
+		)
 		let mock = try #require(output.mockFiles["RingHost+SafeDIMock.swift"])
 		#expect(mock == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
@@ -6531,4 +6610,107 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
+	private static let functionOfMockParameterFixture: [String: String] = [
+		"Marked.swift": markedFile,
+		"Hub.swift": """
+		public final class Draft {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Hub: Instantiable {
+		    public init(x: X) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: X
+		}
+
+		@Instantiable
+		public final class X: Instantiable {
+		    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
+		        self.bBuilder = bBuilder
+		        self.cBuilder = cBuilder
+		    }
+
+		    @Instantiated let bBuilder: Instantiator<B>
+		    @Instantiated let cBuilder: Instantiator<C>
+		}
+
+		@Instantiable
+		public final class B: Instantiable, Marked {
+		    public init(apiBuilder: Instantiator<Api>, draft: Draft) {
+		        self.apiBuilder = apiBuilder
+		        self.draft = draft
+		    }
+
+		    @Instantiated let apiBuilder: Instantiator<Api>
+		    @Received let draft: Draft
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class C: Instantiable, Marked {
+		    public init(apiBuilder: Instantiator<Api>, draft: Draft) {
+		        self.apiBuilder = apiBuilder
+		        self.draft = draft
+		    }
+
+		    @Instantiated let apiBuilder: Instantiator<Api>
+		    @Received let draft: Draft
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class Api: Instantiable, Marked {
+		    public init(draft: Draft) {
+		        self.draft = draft
+		    }
+
+		    @Received let draft: Draft
+		    public var marker = ""
+		}
+		""",
+	]
+
+	/// `Widget`, mocked as `generateMock` says, declares `widgetStep`, whose type builds `Widget` again, and `widgetPart`,
+	/// held in `wrapper` where it names one, in the order `declaresLazyChildFirst` says.
+	private static func childOfReenteredTypeFixture(generateMock: String, declaresLazyChildFirst: Bool, wrapper: String) -> [String: String] {
+		let partType = wrapper.isEmpty ? "WidgetPart" : "\(wrapper)<WidgetPart>"
+		let step = "    @Instantiated let widgetStep: WidgetStep"
+		let part = "    @Instantiated let widgetPart: \(partType)"
+		return [
+			"Marked.swift": markedFile,
+			"WidgetPart.swift": """
+			@Instantiable
+			public final class WidgetPart: Instantiable, Marked, @unchecked Sendable {
+			    public init() {}
+
+			    public var marker = ""
+			}
+			""",
+			"WidgetStep.swift": """
+			@Instantiable
+			public final class WidgetStep: Instantiable, @unchecked Sendable {
+			    public init(widgetBuilder: Instantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: Instantiator<Widget>
+			}
+			""",
+			"Widget.swift": """
+			@Instantiable(generateMock: \(generateMock))
+			public final class Widget: Instantiable, @unchecked Sendable {
+			    init(widgetStep: WidgetStep, widgetPart: \(partType)) {
+			        self.widgetStep = widgetStep
+			        self.widgetPart = widgetPart
+			    }
+
+			\(declaresLazyChildFirst ? part : step)
+			\(declaresLazyChildFirst ? step : part)
+			}
+			""",
+		]
+	}
 }

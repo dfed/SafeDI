@@ -24,9 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The oracle of a mock root's names read from per-type facts (`MockRootNamesFromFactsObservation`): the mock worlds'
-/// pre-pass projects the names each root left unbuilt is named with today, from its whole world, and compares them with
-/// the names facts give, field by field (`MockRootNamesProjection.differences(from:ofMockedType:)`).
+/// The names of a mock's parameters and overrides, read from the module's facts.
 struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	// MARK: Initialization
 
@@ -478,7 +476,6 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: feature, dependencies: ["Core"]),
 		]
 	}
-
 }
 
 /// Two mock roots that build `panel`, whose `section`, the frontier, builds `holder`, which builds `meter` and `dial`,
@@ -593,5 +590,4 @@ enum SharedSubtreeHoldingUncoveredDependency: CaseIterable, Sendable {
 		]
 		return declarations
 	}
-
 }

@@ -370,9 +370,6 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
 ///   - checksEveryWorldReport: Whether each world is checked against itself (`TypeFactsChecks`). A world’s report draws every
 ///     path through it, so a test whose paths multiply with its size asks for none.
-///   - generatesAsRunNoTestObserves: Whether each module generates as a run no test observes, as a build does
-///     (`generateUnderTestObservers`): it observes no place graph, so a seam whose tree holds its own place reads its
-///     signature from the facts.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func executeSafeDIToolMultiModuleTest(
 	modules: [ModuleFixture],
@@ -390,7 +387,6 @@ func executeSafeDIToolMultiModuleTest(
 	checksEveryWorldReport: Bool = true,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
-	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
@@ -410,7 +406,6 @@ func executeSafeDIToolMultiModuleTest(
 		checksEveryWorldReport: checksEveryWorldReport,
 		fixtureDirectoryName: fixtureDirectoryName,
 		filesToDelete: &filesToDelete,
-		generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 		recordDirectory: recordDirectory,
 		sourceLocation: sourceLocation,
 	)
@@ -434,7 +429,6 @@ private func executeSafeDIToolMultiModuleTestRun(
 	checksEveryWorldReport: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
-	generatesAsRunNoTestObserves _: Bool,
 	recordDirectory: URL?,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {

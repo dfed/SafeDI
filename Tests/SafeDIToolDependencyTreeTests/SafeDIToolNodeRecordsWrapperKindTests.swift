@@ -26,9 +26,8 @@ import Testing
 
 /// Node records (`NodeRecords`) of the kinds a wrapper or an erasure makes: a `SendableInstantiator`, an erased constant
 /// or instantiator, and a `LazilyInstantiated` or `SendableLazilyInstantiated` property with the receivers that read its
-/// instance. Each test compares the whole file with what the tree's places wrote, with its root laid out from the
-/// records and nothing that makes the run build the root's tree (`TreeForcer`) wherever the records accept its world;
-/// the last shows that a world whose `@Sendable` function captures a wrapper keeps the tree's error.
+/// instance. Each test compares the whole file with its expected text;
+/// the last shows that a world whose `@Sendable` function captures a wrapper is refused with an error.
 struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	// MARK: Initialization
 
@@ -48,11 +47,11 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenItBuildsASendableInstantiator() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shared: Shared", "@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
-	seamFixtureType(named: "Shared", declarations: [], conformances: ", Sendable"),
-	seamFixtureType(named: "Screen", declarations: ["@Forwarded let id: Int", "@Received let shared: Shared", "@Instantiated let model: Model"]),
-	seamFixtureType(named: "Model", declarations: ["@Received let id: Int", "@Received let shared: Shared"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shared: Shared", "@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
+			seamFixtureType(named: "Shared", declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "Screen", declarations: ["@Forwarded let id: Int", "@Received let shared: Shared", "@Instantiated let model: Model"]),
+			seamFixtureType(named: "Model", declarations: ["@Received let id: Int", "@Received let shared: Shared"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -77,39 +76,39 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenItBuildsErasedConstantsAndErasedInstantiators() async throws {
 		// An erased constant built in place, one with a child, and both erased instantiators, which forward the panel's ID.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
-		"@Instantiated(fulfilledByType: \"DefaultLogger\", erasedToConcreteExistential: true) let logger: AnyLogger",
-		"@Instantiated(fulfilledByType: \"DefaultService\", erasedToConcreteExistential: true) let service: AnyService",
-		"@Instantiated(fulfilledByType: \"DefaultPanel\", erasedToConcreteExistential: true) let panelBuilder: ErasedInstantiator<Int, AnyPanel>",
-		"@Instantiated(fulfilledByType: \"DefaultPanel\", erasedToConcreteExistential: true) let sendablePanelBuilder: SendableErasedInstantiator<Int, AnyPanel>",
-	]),
-	"""
-	public protocol Logger: Sendable {}
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
+				"@Instantiated(fulfilledByType: \"DefaultLogger\", erasedToConcreteExistential: true) let logger: AnyLogger",
+				"@Instantiated(fulfilledByType: \"DefaultService\", erasedToConcreteExistential: true) let service: AnyService",
+				"@Instantiated(fulfilledByType: \"DefaultPanel\", erasedToConcreteExistential: true) let panelBuilder: ErasedInstantiator<Int, AnyPanel>",
+				"@Instantiated(fulfilledByType: \"DefaultPanel\", erasedToConcreteExistential: true) let sendablePanelBuilder: SendableErasedInstantiator<Int, AnyPanel>",
+			]),
+			"""
+			public protocol Logger: Sendable {}
 
-	public struct AnyLogger: Sendable {
-	    public init(_ logger: some Logger) {}
-	}
+			public struct AnyLogger: Sendable {
+			    public init(_ logger: some Logger) {}
+			}
 
-	""" + seamFixtureType(named: "DefaultLogger", declarations: [], conformances: ", Logger"),
-	"""
-	public protocol Service {}
+			""" + seamFixtureType(named: "DefaultLogger", declarations: [], conformances: ", Logger"),
+			"""
+			public protocol Service {}
 
-	public struct AnyService {
-	    public init(_ service: some Service) {}
-	}
+			public struct AnyService {
+			    public init(_ service: some Service) {}
+			}
 
-	""" + seamFixtureType(named: "DefaultService", declarations: ["@Instantiated let cache: Cache"], conformances: ", Service"),
-	seamFixtureType(named: "Cache", declarations: []),
-	"""
-	public protocol Panel: Sendable {}
+			""" + seamFixtureType(named: "DefaultService", declarations: ["@Instantiated let cache: Cache"], conformances: ", Service"),
+			seamFixtureType(named: "Cache", declarations: []),
+			"""
+			public protocol Panel: Sendable {}
 
-	public struct AnyPanel: Sendable {
-	    public init(_ panel: some Panel) {}
-	}
+			public struct AnyPanel: Sendable {
+			    public init(_ panel: some Panel) {}
+			}
 
-	""" + seamFixtureType(named: "DefaultPanel", declarations: ["@Forwarded let id: Int", "@Instantiated let row: Row"], conformances: ", Panel"),
-	seamFixtureType(named: "Row", declarations: ["@Received let id: Int"], conformances: ", Sendable"),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			""" + seamFixtureType(named: "DefaultPanel", declarations: ["@Forwarded let id: Int", "@Instantiated let row: Row"], conformances: ", Panel"),
+			seamFixtureType(named: "Row", declarations: ["@Received let id: Int"], conformances: ", Sendable"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -148,28 +147,28 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// `Holder` receives the wrapper itself; `Flow` declares a session of its own, by value, which its `Step` reads as it
 		// is; and the erased service is a wrapper around the erasure of what its function builds.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
-		"@Instantiated let session: LazilyInstantiated<Session>",
-		"@Instantiated(fulfilledByType: \"DefaultService\", erasedToConcreteExistential: true) let service: LazilyInstantiated<AnyService>",
-		"@Instantiated let reader: Reader",
-		"@Instantiated let holder: Holder",
-		"@Instantiated let flow: Flow",
-	]),
-	seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-	"""
-	public protocol Service {}
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
+				"@Instantiated let session: LazilyInstantiated<Session>",
+				"@Instantiated(fulfilledByType: \"DefaultService\", erasedToConcreteExistential: true) let service: LazilyInstantiated<AnyService>",
+				"@Instantiated let reader: Reader",
+				"@Instantiated let holder: Holder",
+				"@Instantiated let flow: Flow",
+			]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			"""
+			public protocol Service {}
 
-	public struct AnyService {
-	    public init(_ service: some Service) {}
-	}
+			public struct AnyService {
+			    public init(_ service: some Service) {}
+			}
 
-	""" + seamFixtureType(named: "DefaultService", declarations: ["@Received let session: Session"], conformances: ", Service"),
-	seamFixtureType(named: "Reader", declarations: ["@Received let session: Session", "@Instantiated let detail: Detail"]),
-	seamFixtureType(named: "Detail", declarations: ["@Received let session: Session"]),
-	seamFixtureType(named: "Holder", declarations: ["@Received let session: LazilyInstantiated<Session>"]),
-	seamFixtureType(named: "Flow", declarations: ["@Instantiated let session: Session", "@Instantiated let step: Step"]),
-	seamFixtureType(named: "Step", declarations: ["@Received let session: Session"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			""" + seamFixtureType(named: "DefaultService", declarations: ["@Received let session: Session"], conformances: ", Service"),
+			seamFixtureType(named: "Reader", declarations: ["@Received let session: Session", "@Instantiated let detail: Detail"]),
+			seamFixtureType(named: "Detail", declarations: ["@Received let session: Session"]),
+			seamFixtureType(named: "Holder", declarations: ["@Received let session: LazilyInstantiated<Session>"]),
+			seamFixtureType(named: "Flow", declarations: ["@Instantiated let session: Session", "@Instantiated let step: Step"]),
+			seamFixtureType(named: "Step", declarations: ["@Received let session: Session"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -209,17 +208,17 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// The worker's `@Sendable` builder function captures the `Sendable` wrapper and reads its instance where it builds
 		// the worker; the screen forwards a wrapper of its own, whose instance its model reads.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
-		"@Instantiated let session: SendableLazilyInstantiated<Session>",
-		"@Instantiated let workerBuilder: SendableInstantiator<Worker>",
-		"@Instantiated let screenBuilder: Instantiator<Screen>",
-	]),
-	seamFixtureType(named: "Session", isFinalClass: true, declarations: [], conformances: ", Sendable"),
-	seamFixtureType(named: "Worker", declarations: ["@Received let session: Session"]),
-	seamFixtureType(named: "Screen", declarations: ["@Forwarded let draft: LazilyInstantiated<Draft>", "@Instantiated let model: Model"]),
-	seamFixtureType(named: "Draft", isFinalClass: true, declarations: []),
-	seamFixtureType(named: "Model", declarations: ["@Received let draft: Draft", "@Received let session: Session"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
+				"@Instantiated let session: SendableLazilyInstantiated<Session>",
+				"@Instantiated let workerBuilder: SendableInstantiator<Worker>",
+				"@Instantiated let screenBuilder: Instantiator<Screen>",
+			]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "Worker", declarations: ["@Received let session: Session"]),
+			seamFixtureType(named: "Screen", declarations: ["@Forwarded let draft: LazilyInstantiated<Draft>", "@Instantiated let model: Model"]),
+			seamFixtureType(named: "Draft", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Model", declarations: ["@Received let draft: Draft", "@Received let session: Session"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -253,19 +252,19 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// the instance of the wrapper their builder function is handed, its `Preview` receives the wrapper itself, and its
 		// `Panel` reads the instance inside a builder function of its own, which is handed the wrapper too.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let editorBuilder: Instantiator<Editor>"]),
-	seamFixtureType(named: "Editor", declarations: [
-		"@Forwarded let draft: LazilyInstantiated<Draft>",
-		"@Instantiated let toolbar: Toolbar",
-		"@Instantiated let preview: Preview",
-		"@Instantiated let panelBuilder: Instantiator<Panel>",
-	]),
-	seamFixtureType(named: "Draft", isFinalClass: true, declarations: []),
-	seamFixtureType(named: "Toolbar", declarations: ["@Received let draft: Draft", "@Instantiated let button: Button"]),
-	seamFixtureType(named: "Button", declarations: ["@Received let draft: Draft"]),
-	seamFixtureType(named: "Preview", declarations: ["@Received let draft: LazilyInstantiated<Draft>"]),
-	seamFixtureType(named: "Panel", declarations: ["@Received let draft: Draft"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let editorBuilder: Instantiator<Editor>"]),
+			seamFixtureType(named: "Editor", declarations: [
+				"@Forwarded let draft: LazilyInstantiated<Draft>",
+				"@Instantiated let toolbar: Toolbar",
+				"@Instantiated let preview: Preview",
+				"@Instantiated let panelBuilder: Instantiator<Panel>",
+			]),
+			seamFixtureType(named: "Draft", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Toolbar", declarations: ["@Received let draft: Draft", "@Instantiated let button: Button"]),
+			seamFixtureType(named: "Button", declarations: ["@Received let draft: Draft"]),
+			seamFixtureType(named: "Preview", declarations: ["@Received let draft: LazilyInstantiated<Draft>"]),
+			seamFixtureType(named: "Panel", declarations: ["@Received let draft: Draft"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -300,10 +299,10 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	mutating func generate_buildsTheWrapperBeforeItsReader_whenTheReaderIsDeclaredFirst() async throws {
 		// A type that receives a wrapper's value waits for the wrapper, as it would wait for the value.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let reader: Reader", "@Instantiated let session: LazilyInstantiated<Session>"]),
-	seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-	seamFixtureType(named: "Reader", declarations: ["@Received let session: Session"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let reader: Reader", "@Instantiated let session: LazilyInstantiated<Session>"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received let session: Session"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -326,10 +325,10 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// The wrapper is the nearest declaration of `session`, so a receive only if available of the value is handed its
 		// instance, as a required one is.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let reader: Reader"]),
-	seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-	seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) let session: Session?"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received(onlyIfAvailable: true) let session: Session?"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -352,19 +351,19 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// `Reader` receives `session` as `store`, and the nearest declaration of `session` is a wrapper, so the rename is
 		// bound from its instance. A rename's record binds from the label alone, so this root is written from its tree.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let reader: Reader"]),
-	seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-	"""
-	@Instantiable
-	public struct Reader: Instantiable {
-	    public init(store: Session) {
-	        self.store = store
-	    }
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			"""
+			@Instantiable
+			public struct Reader: Instantiable {
+			    public init(store: Session) {
+			        self.store = store
+			    }
 
-	    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self) let store: Session
-	}
-	""",
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self) let store: Session
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -391,12 +390,12 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// `Reader` is one node built at two places: beneath `Lazy`'s wrapper, whose instance it reads, and beneath `Eager`'s
 		// value, which it reads as it is. Its two bodies are two variants of the node, so one record cannot stand for both.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let lazy: Lazy", "@Instantiated let eager: Eager"]),
-	seamFixtureType(named: "Lazy", declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let reader: Reader"]),
-	seamFixtureType(named: "Eager", declarations: ["@Instantiated let session: Session", "@Instantiated let reader: Reader"]),
-	seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
-	seamFixtureType(named: "Reader", declarations: ["@Received let session: Session"]),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let lazy: Lazy", "@Instantiated let eager: Eager"]),
+			seamFixtureType(named: "Lazy", declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Eager", declarations: ["@Instantiated let session: Session", "@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received let session: Session"]),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -431,17 +430,17 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// `@Sendable` function. A world in which one would capture a wrapper keeps its tree, which reports the error
 		// (`SafeDIToolCodeGenerationErrorTests`' `…DeclaredOutsideIt` tests).
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
-		"@Instantiated let screenBuilder: SendableInstantiator<Screen>",
-		"@Instantiated let footerBuilder: Instantiator<Footer>",
-		"@Instantiated let header: Header",
-	]),
-	seamFixtureType(named: "Screen", declarations: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let list: List"]),
-	seamFixtureType(named: "List", declarations: ["@Received let rowBuilder: Instantiator<Row>"]),
-	seamFixtureType(named: "Row", declarations: []),
-	seamFixtureType(named: "Header", declarations: ["@Received let footerBuilder: Instantiator<Footer>"]),
-	seamFixtureType(named: "Footer", declarations: []),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
+				"@Instantiated let screenBuilder: SendableInstantiator<Screen>",
+				"@Instantiated let footerBuilder: Instantiator<Footer>",
+				"@Instantiated let header: Header",
+			]),
+			seamFixtureType(named: "Screen", declarations: ["@Instantiated let rowBuilder: Instantiator<Row>", "@Instantiated let list: List"]),
+			seamFixtureType(named: "List", declarations: ["@Received let rowBuilder: Instantiator<Row>"]),
+			seamFixtureType(named: "Row", declarations: []),
+			seamFixtureType(named: "Header", declarations: ["@Received let footerBuilder: Instantiator<Footer>"]),
+			seamFixtureType(named: "Footer", declarations: []),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -475,12 +474,12 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// its variant's key alone, which the seam's parameters seed, the deferred one as its memo, so the records read the
 		// instance where the tree does.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
-	seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store"]),
-	seamFixtureType(named: "Store", declarations: ["@Received let database: Database", "@Instantiated let index: Index"]),
-	seamFixtureType(named: "Index", declarations: ["@Received let database: Database"]),
-	seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+			seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store"]),
+			seamFixtureType(named: "Store", declarations: ["@Received let database: Database", "@Instantiated let index: Index"]),
+			seamFixtureType(named: "Index", declarations: ["@Received let database: Database"]),
+			seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -524,11 +523,11 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// answers find the root's parameter binds the rename, so its record reads that wrapper's instance, as the tree does, and the seam keeps its tree's
 		// code only because its initializers are written around its body.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
-	seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store"]),
-	seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
-	seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+			seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store"]),
+			seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
+			seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -572,13 +571,13 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// declares a `database` of its own, which is the nearest declaration of `Entry`'s receive only if available, so the
 		// records read a binding of the label there, as the tree does.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
-	seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
-	seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
-	seamFixtureType(named: "Cache", declarations: ["@Instantiated let database: Database", "@Instantiated let entry: Entry"]),
-	seamFixtureType(named: "Entry", declarations: ["@Received(onlyIfAvailable: true) let database: Database?"]),
-	seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+			seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
+			seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
+			seamFixtureType(named: "Cache", declarations: ["@Instantiated let database: Database", "@Instantiated let entry: Entry"]),
+			seamFixtureType(named: "Entry", declarations: ["@Received(onlyIfAvailable: true) let database: Database?"]),
+			seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -629,12 +628,12 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// place and `Cache`'s value at the second. The seam's root's keys are seeded from its parameters, so the two calls
 		// key `Store` apart, a variant each, whose records write each read as the tree does.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
-	seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
-	seamFixtureType(named: "Cache", declarations: ["@Instantiated let database: Database", "@Instantiated let store: Store"]),
-	seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
-	seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+			seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let store: Store", "@Instantiated let cache: Cache"]),
+			seamFixtureType(named: "Cache", declarations: ["@Instantiated let database: Database", "@Instantiated let store: Store"]),
+			seamFixtureType(named: "Store", declarations: [#"@Received(fulfilledByDependencyNamed: "database", ofType: Database.self, onlyIfAvailable: true) let storeDatabase: Database?"#]),
+			seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -684,12 +683,12 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// declaration of `Entry`'s receive only if available. Rule 1 keys that read alike whether the root's parameter
 		// answers it or nothing does, so the answers find the wrapper, and the record passes its instance, as the tree does.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-	seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
-	seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let index: Index", "@Instantiated let entry: Entry"]),
-	seamFixtureType(named: "Index", declarations: ["@Received let database: Database"]),
-	seamFixtureType(named: "Entry", declarations: ["@Received(onlyIfAvailable: true) let database: Database?"]),
-	seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
-], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
+			seamFixtureType(named: "Vault", isSeam: true, declarations: ["@Instantiated let index: Index", "@Instantiated let entry: Entry"]),
+			seamFixtureType(named: "Index", declarations: ["@Received let database: Database"]),
+			seamFixtureType(named: "Entry", declarations: ["@Received(onlyIfAvailable: true) let database: Database?"]),
+			seamFixtureType(named: "Database", isFinalClass: true, declarations: []),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -845,7 +844,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// `Inner`, built in `T4`'s tree by a `Sendable` builder, receives `t4Builder` only if available. `t4Builder`'s builder
 		// function makes `t4Builder` again (`TypeFactsWorld.madeAgain(from:)`), so the receive is given, not passed `nil`,
 		// and captures a wrapper that is not `Sendable`: the world's fold reports it, and no tree is built for it.
-		let treeForcers = await Self.treeForcers(ofRootNamed: "Root") {
+		do {
 			await assertThrowsError(
 				diagnostics: { fixtures in
 					"""
@@ -1077,15 +1076,6 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		]
 	}
 
-	/// What forces the tree of the root named `root` in each run `body` makes (`NodeRecordsObservation.treeForcersObserver`),
-	/// decided before any check of the trees, so a run that throws hands it too.
-	private static func treeForcers(ofRootNamed root: String, _ body: () async throws -> Void) async rethrows -> [[TreeForcer]] {
-		let (stream, continuation) = AsyncStream.makeStream(of: [TreeForcer].self)
-		try await body()
-		var treeForcers = [[TreeForcer]]()
-		return treeForcers
-	}
-
 	/// What `body` returns with every root node records accept laid out from them, and the report of each root of the run.
 	/// A root opening `Entry`, which declares `state` lazily and opens `First0` and `First1`; each reads `state` as
 	/// `firstScreen` says and opens `Last0` and `Last1`, which receive `state`, and `Last1` opens `Entry` again, as the last
@@ -1126,5 +1116,4 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		}
 		return fixtureFiles
 	}
-
 }

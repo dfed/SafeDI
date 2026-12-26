@@ -74,7 +74,6 @@ func executeSafeDIToolTest(
 	activeCompilationConditions: [String] = [],
 	buildSettingArguments: [String] = [],
 	moduleMembershipArguments: [String] = [],
-	generatesAsRunNoTestObserves: Bool = false,
 	checksEveryWorldReport: Bool = true,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
@@ -338,7 +337,7 @@ func executeSafeDIToolTest(
 		}
 		let generateOutput: Generate.Output
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, checksEveryWorldReport: checksEveryWorldReport)
+			generateOutput = try await generateUnderTestObservers(tool: tool, checksEveryWorldReport: checksEveryWorldReport)
 		} catch {
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
@@ -538,16 +537,9 @@ func executeSafeDIToolTest(
 @_optimize(none)
 func generateUnderTestObservers(
 	tool: Generate,
-	generatesAsRunNoTestObserves: Bool = false,
 	checksEveryWorldReport: Bool = true,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
-	// The observers a run reads on its production path are read only where a test binds observers (`TestObservation`).
-	observers.append { generate in
-		try await TestObservation.$bindsObservers.withValue(true) {
-			try await generate()
-		}
-	}
 	// A call names its fills’ and dispatchers’ functions as its records alone would (`FillNamesChecks`).
 	observers.append { generate in
 		try await FillNamesChecks.checking(handingOn: FillNamesObservation.observer) {
@@ -624,10 +616,7 @@ func generateUnderTestObservers(
 		}
 	}
 	return try await generate(under: observers[...]) {
-		// A run no test observes reads no observer of its production path (`TestObservation`), as a build does.
-		try await TestObservation.$bindsObservers.withValue(!generatesAsRunNoTestObserves) {
-			try await tool.generate()
-		}
+		try await tool.generate()
 	}
 }
 

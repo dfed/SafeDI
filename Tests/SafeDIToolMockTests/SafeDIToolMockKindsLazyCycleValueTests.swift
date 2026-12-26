@@ -94,6 +94,25 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenThreeTypeCycleIsNamedInEveryOrder() async throws {
+		for names in Self.permutations(of: ["Alpha", "Bravo", "Charlie"]) {
+			let fixture = Self.threeTypeCycle(names: names)
+			try await RecordedMockValues.expect(
+				.digest(of: names.joined(separator: " "), in: [
+					"Alpha Bravo Charlie": "6da46bb3f1a4a150",
+					"Alpha Charlie Bravo": "b53b3349afeee3ae",
+					"Bravo Alpha Charlie": "4271367929468058",
+					"Bravo Charlie Alpha": "4ac36998c63cabd6",
+					"Charlie Alpha Bravo": "6d9c4b441ba225aa",
+					"Charlie Bravo Alpha": "2ef789929f49d6b2",
+				]),
+				ofMocksIn: fixture, probes: Self.threeTypeCycleProbes(names: names), filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenRootsTreeAndPromotedTreeCloseLazyCycleAroundRedeclaration() async throws {
 		// `Feature` promotes `t1Builder` twice, as the `Instantiator<T1>` its promoted `t3Builder`'s tree receives and as the
 		// `T1` it receives itself, so the mock binds both apart (`t1Builder_Instantiator__T1`, `t1Builder_T1`). The laid-out
@@ -122,11 +141,11 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_T1: { t1 })).t1Builder === t1 }()"),
-			DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
-			DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
-			DifferentialValueProbe("{ let t1 = T1(); return Root.mock(safeDIOverrides: .init(t1Builder: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
-		],
+				DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_T1: { t1 })).t1Builder === t1 }()"),
+				DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
+				DifferentialValueProbe("{ let t1 = T1(); return Feature.mock(safeDIOverrides: .init(t1Builder_Instantiator__T1: { t1 })).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
+				DifferentialValueProbe("{ let t1 = T1(); return Root.mock(safeDIOverrides: .init(t1Builder: { t1 })).t3Builder.instantiate().t1Builder.instantiate() === t1 }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -164,13 +183,13 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			DifferentialValueProbe("{ let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().vBuilder.instantiate().l === l }()"),
-			DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().vBuilder.instantiate() === v }()"),
-			DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()"),
-			DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()"),
-			DifferentialValueProbe("{ let p = Root.mock().wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate(); return p.uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === p.l }()"),
-			DifferentialValueProbe("{ let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === l }()"),
-		],
+				DifferentialValueProbe("{ let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().vBuilder.instantiate().l === l }()"),
+				DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().vBuilder.instantiate() === v }()"),
+				DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()"),
+				DifferentialValueProbe("{ let v = V(l: L()); return Root.mock(safeDIOverrides: .init(wBuilder: .init(vBuilder: { _ in v }))).wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate() === v }()"),
+				DifferentialValueProbe("{ let p = Root.mock().wBuilder.instantiate().uBuilder.instantiate().pBuilder.instantiate(); return p.uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === p.l }()"),
+				DifferentialValueProbe("{ let l = L(); return Root.mock(safeDIOverrides: .init(l: { l })).wBuilder.instantiate().uBuilder.instantiate().wBuilder.instantiate().vBuilder.instantiate().l === l }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -203,10 +222,10 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().mark === mark }()"),
-			DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().mark === mark }()"),
-			DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().screenBuilder.instantiate().mark === mark }()"),
-		],
+				DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().mark === mark }()"),
+				DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().mark === mark }()"),
+				DifferentialValueProbe("{ let mark = Mark(); return Hub.mock(mark_Mark: mark).screenBuilder.instantiate().hubBuilder.instantiate().screenBuilder.instantiate().mark === mark }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -287,4 +306,38 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		]
 	}
 
+	private static func threeTypeCycleProbes(names: [String]) -> [DifferentialValueProbe] {
+		[
+			DifferentialValueProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().badge.title"),
+			DifferentialValueProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title"),
+			DifferentialValueProbe("\(names[1]).mock(safeDIOverrides: .init(badge: .init(title: \"holder\"))).nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title"),
+			DifferentialValueProbe("\(names[0]).mock(safeDIOverrides: .init(nextBuilder: .init(badge: .init(title: \"entry\")))).nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().badge.title"),
+		]
+	}
+
+	/// `Root` → `names[0]` → `names[1]` → `names[2]` → `names[0]` through `Instantiator`s, with `names[1]` building
+	/// `Badge`. The roles never move: only which name each role has.
+	private static func threeTypeCycle(names: [String]) -> [String: String] {
+		[
+			"Badge.swift": badge,
+			"Root.swift": root(entry: names[0]),
+			"\(names[0]).swift": link(names[0], next: names[1], buildsBadge: false),
+			"\(names[1]).swift": link(names[1], next: names[2], buildsBadge: true),
+			"\(names[2]).swift": link(names[2], next: names[0], buildsBadge: false),
+		]
+	}
+
+	/// Every order of `elements`, in a fixed order.
+	private static func permutations(of elements: [String]) -> [[String]] {
+		guard elements.count > 1 else { return [elements] }
+		var result = [[String]]()
+		for (index, element) in elements.enumerated() {
+			var rest = elements
+			rest.remove(at: index)
+			for tail in permutations(of: rest) {
+				result.append([element] + tail)
+			}
+		}
+		return result
+	}
 }

@@ -55,6 +55,37 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		)
 	}
 
+	/// Which edge of a cycle the configurations leave out follows the types' names, so each order of three names around
+	/// the cycle leaves out another edge, and every mock must hold in each.
+	@Test(arguments: [
+		["Alpha", "Bravo", "Charlie"],
+		["Alpha", "Charlie", "Bravo"],
+		["Bravo", "Alpha", "Charlie"],
+		["Bravo", "Charlie", "Alpha"],
+		["Charlie", "Alpha", "Bravo"],
+		["Charlie", "Bravo", "Alpha"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValuesFromEveryRoot_whenCycleOfThreeMockedTypesIsNamedInEveryOrder(names: [String]) async throws {
+		// A type off the cycle enters it too, so a mock whose root is on no cycle holds the same places.
+		var fixtureFiles = Self.ring(names)
+		fixtureFiles["Entry.swift"] = Self.type("Entry", building: [names[1]])
+		try await RecordedMockValues.expect(
+			.digest(of: names.joined(separator: " "), in: [
+				"Alpha Bravo Charlie": "a9850957f14f19a9",
+				"Alpha Charlie Bravo": "4e049a0d2ed24dc5",
+				"Bravo Alpha Charlie": "b6560770b6591cd1",
+				"Bravo Charlie Alpha": "2dba0a099ba7a1ed",
+				"Charlie Alpha Bravo": "1c671659aa412fa9",
+				"Charlie Bravo Alpha": "de619628923d6ce1",
+			]),
+			ofMocksIn: fixtureFiles,
+			probes: Self.probes(aroundRing: names, laps: 4)
+				+ Self.probes(from: "Entry", path: [names[1]] + Self.path(aroundRing: names, from: 2, steps: 4), graph: Self.graph(ofRing: names)),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenTwoMockedCyclesShareAType() async throws {
@@ -93,7 +124,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"Left.swift": Self.type("Left", building: ["Hub"]),
 			"Right.swift": Self.type("Right", building: ["Hub"]),
 		]
-		let _ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		let graph = ["Hub": ["Left", "Right"], "Left": ["Hub"], "Right": ["Hub"]]
 		try await RecordedMockValues.expect(
@@ -187,6 +218,40 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberReceivesValueTheMockTakesAsParameter() async throws {
+		// Nothing builds a `String`, so every mock takes `name` as a parameter, which each lap's `Bravo` reads from
+		// `mock()`'s own scope.
+		let fixtureFiles = [
+			"Marked.swift": Self.markedFile,
+			"Alpha.swift": Self.type("Alpha", building: ["Bravo"]),
+			"Bravo.swift": """
+			@Instantiable(generateMock: true)
+			public final class Bravo: Instantiable {
+			    public init(name: String, charlieBuilder: Instantiator<Charlie>) {
+			        self.name = name
+			        self.charlieBuilder = charlieBuilder
+			    }
+
+			    @Received let name: String
+			    @Instantiated let charlieBuilder: Instantiator<Charlie>
+			}
+			""",
+			"Charlie.swift": Self.type("Charlie", building: ["Alpha"]),
+		]
+		let names = ["Alpha", "Bravo", "Charlie"]
+		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
+		try await RecordedMockValues.expect(
+			.digest("f001882690d59363"),
+			ofMocksIn: fixtureFiles,
+			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7), arguments: "name: \"given\"")
+				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph, arguments: "name: \"given\"")
+				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph, arguments: "name: \"given\""),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleHoldsMainActorTypeAndNonisolatedType() async throws {
 		// A function that builds `Alpha` is the main actor's, and one that builds `Bravo` is not: a function shared by
 		// every mock of the module would be declared outside both. `Entry` is a main actor type off the cycle.
@@ -212,13 +277,13 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	mutating func mock_compiles_whenEveryTypeOfCycleIsMockedInModuleDefaultingToMainActor() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let fixtureFiles = Self.ring(names)
-		let _ = try await executeSafeDIToolTest(
-	swiftFileContent: [],
-	swiftFileContentByFilePath: fixtureFiles,
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-	verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
-)
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixtureFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+		)
 	}
 
 	@Test
@@ -240,7 +305,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			""",
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"]),
 		]
-		let _ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
 		try await RecordedMockValues.expect(
 			.text("""
@@ -339,10 +404,10 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("Alpha.mock()"),
-			DifferentialValueProbe("Bravo.mock()"),
-			DifferentialValueProbe("Bravo.mock().alphaBuilder.instantiate()"),
-		],
+				DifferentialValueProbe("Alpha.mock()"),
+				DifferentialValueProbe("Bravo.mock()"),
+				DifferentialValueProbe("Bravo.mock().alphaBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -566,7 +631,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"]),
 			filesToDelete: &filesToDelete,
 		)
-		let _ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 	}
 
 	// MARK: Private

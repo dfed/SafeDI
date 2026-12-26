@@ -25,8 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A fill of a call of another module's seam that captures nothing of the call, binding only what its dispatcher hands
-/// it, is declared once, at the top of the root that holds the call, however many paths reach it
-/// (`ScopeGenerator.fillRootFunction`, `RootFunctionHoisting`). A fill that reads a value of the caller stays in each call.
+/// it, is declared once, at the top of the root that holds the call, however many paths reach it.
+/// A fill that reads a value of the caller stays in each call.
 /// Every cell compiles.
 struct SafeDIToolSeamRootFillTests: ~Copyable {
 	// MARK: Initialization

@@ -24,9 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) refuse a fill whose `@Sendable` function may
-/// capture a wrapper the fill binds that is not `Sendable` (`FillFacts.mayCaptureBoundWrapperInSendableFunction(in:)`), so
-/// the root keeps its tree, whose check reports the capture: a root laid out from records builds none.
+/// SafeDI reports a fill whose `@Sendable` function captures a wrapper the fill binds that is not `Sendable`.
 struct SafeDIToolNodeRecordsFillCaptureTests: ~Copyable {
 	// MARK: Initialization
 

@@ -45,7 +45,6 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	// MARK: Tests
 
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsRowsAboveUnavailableDependencyApart_whenTwoRootsNameItsOverrideOtherwiseTwoLevelsUnderFrontier() async throws {
@@ -515,8 +514,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
-	_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-}
+			_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+		}
 		var work = [GenerationWork.Step: Int]()
 		for counted in workTotals.recorded where steps.contains(counted.step) {
 			work[counted.step, default: 0] += counted.elementCount
@@ -532,8 +531,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
-	_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-}
+			_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+		}
 		var elementCount = 0
 		for counted in workTotals.recorded where counted.step == step {
 			elementCount += counted.elementCount
@@ -613,10 +612,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		return fixture
 	}
-
 }
 
-/// What a run generated, each file by name, which `sharingReport` compares between sharing on and off.
+/// What a run generated, each file by name.
 private protocol GeneratedFilesByName {
 	var generatedFilesByName: [String: String]? { get }
 }

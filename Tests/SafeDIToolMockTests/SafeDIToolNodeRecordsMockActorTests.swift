@@ -52,41 +52,41 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// `@Sendable` `@autoclosure` of its field captures the configuration its function is handed, read once where `Leaf` is
 		// built, as the walk reads it of the local it binds the actor's overrides into.
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		@Instantiable(generateMock: true)
-		public actor Root: Instantiable {
-		    public init(worker: Worker) {
-		        self.worker = worker
-		    }
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public actor Root: Instantiable {
+				    public init(worker: Worker) {
+				        self.worker = worker
+				    }
 
-		    @Instantiated let worker: Worker
-		}
-		""",
-		"""
-		@Instantiable
-		public actor Worker: Instantiable {
-		    public init(leaf: Leaf) {
-		        self.leaf = leaf
-		    }
+				    @Instantiated let worker: Worker
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Worker: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
 
-		    @Instantiated let leaf: Leaf
-		}
-		""",
-		"""
-		@Instantiable
-		public final class Leaf: Instantiable, Sendable {
-		    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-		        self.tag = tag
-		    }
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+				    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+				        self.tag = tag
+				    }
 
-		    let tag: @Sendable () -> String
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+				    let tag: @Sendable () -> String
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -406,6 +406,21 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test(arguments: ActorOnCycle.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenActorIsSentValueFunctionOnCycleBuilds(shape: ActorOnCycle) async throws {
+		try await RecordedMockValues.expect(
+			.digest(of: shape.rawValue, in: [
+				"actorInRingOfInstantiators": "2eaee0b10cd4e348",
+				"actorIsBeneathRoot": "c429f2d043227bd",
+				"actorIsRoot": "dc14aa0d58fa755c",
+				"besideCycleBeneathNoActor": "9a8c9dec0acac669",
+				"ringOfThree": "7784e05c4baa0bd5",
+			]),
+			ofMocksIn: shape.fixtureFiles, probes: shape.probes, filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -2025,4 +2040,223 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""",
 	]
 
+	/// A world in which an actor is sent a value a function handed the places entered builds.
+	enum ActorOnCycle: String, CaseIterable {
+		/// The mocked actor's argument builds the actor again.
+		case actorIsRoot
+		/// A mocked class builds the actor, whose argument builds the actor again.
+		case actorIsBeneathRoot
+		/// A ring of three mocked types, of which the second is an actor that holds the third by value.
+		case ringOfThree
+		/// A mocked class builds the actor, whose argument builds the actor again, and a second cycle beneath no actor.
+		case besideCycleBeneathNoActor
+		/// A mocked class builds the first of a ring of three types, each building the next in an `Instantiator`, of which the
+		/// second is an actor: the first's configuration, which the mocked type's overrides hold, nests the actor's, though
+		/// only the first is closed on inside the actor's argument.
+		case actorInRingOfInstantiators
+
+		var fixtureFiles: [String: String] {
+			let dig = """
+			func child<Value>(_ label: String, of value: Any) -> Value {
+			    Mirror(reflecting: value).children.first { $0.label == label }!.value as! Value
+			}
+			"""
+			switch self {
+			case .actorIsRoot:
+				return ["Dig.swift": dig, "Store.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[0], "Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1]]
+			case .actorIsBeneathRoot:
+				return [
+					"Dig.swift": dig,
+					"Root.swift": """
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(store: Store) {
+					        self.store = store
+					    }
+
+					    @Instantiated let store: Store
+					}
+					""",
+					"Store.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[0],
+					"Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1],
+				]
+			case .ringOfThree:
+				return [
+					"Dig.swift": dig,
+					"Alpha.swift": """
+					@Instantiable(generateMock: true)
+					public final class Alpha: Instantiable {
+					    public init(bravoBuilder: Instantiator<Bravo>) {
+					        self.bravoBuilder = bravoBuilder
+					    }
+
+					    @Instantiated let bravoBuilder: Instantiator<Bravo>
+					}
+					""",
+					"Bravo.swift": """
+					@Instantiable(generateMock: true)
+					public actor Bravo: Instantiable {
+					    public init(charlie: Charlie) {
+					        self.charlie = charlie
+					    }
+
+					    @Instantiated let charlie: Charlie
+					}
+					""",
+					"Charlie.swift": """
+					@Instantiable(generateMock: true)
+					public final class Charlie: Instantiable {
+					    public init(alphaBuilder: Instantiator<Alpha>) {
+					        self.alphaBuilder = alphaBuilder
+					    }
+
+					    @Instantiated let alphaBuilder: Instantiator<Alpha>
+					}
+					""",
+				]
+			case .besideCycleBeneathNoActor:
+				return [
+					"Dig.swift": dig,
+					"Root.swift": """
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(store: Store, left: Left) {
+					        self.store = store
+					        self.left = left
+					    }
+
+					    @Instantiated let store: Store
+					    @Instantiated let left: Left
+					}
+					""",
+					"Store.swift": """
+					@Instantiable
+					public actor Store: Instantiable {
+					    public init(worker: Worker) {
+					        self.worker = worker
+					    }
+
+					    @Instantiated let worker: Worker
+					}
+					""",
+					"Worker.swift": SafeDIToolNodeRecordsMockActorTests.actorOnCycleFixture[1],
+					"Left.swift": """
+					@Instantiable
+					public final class Left: Instantiable {
+					    public init(rightBuilder: Instantiator<Right>) {
+					        self.rightBuilder = rightBuilder
+					    }
+
+					    @Instantiated let rightBuilder: Instantiator<Right>
+					}
+					""",
+					"Right.swift": """
+					@Instantiable
+					public final class Right: Instantiable {
+					    public init(leftBuilder: Instantiator<Left>) {
+					        self.leftBuilder = leftBuilder
+					    }
+
+					    @Instantiated let leftBuilder: Instantiator<Left>
+					}
+					""",
+				]
+			case .actorInRingOfInstantiators:
+				return [
+					"Dig.swift": dig,
+					"Screen.swift": """
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(ring0Builder: Instantiator<Ring0>) {
+					        self.ring0Builder = ring0Builder
+					    }
+
+					    @Instantiated let ring0Builder: Instantiator<Ring0>
+					}
+					""",
+					"Ring0.swift": """
+					@Instantiable
+					public final class Ring0: Instantiable {
+					    public init(ring1Builder: Instantiator<Ring1>) {
+					        self.ring1Builder = ring1Builder
+					    }
+
+					    @Instantiated let ring1Builder: Instantiator<Ring1>
+					}
+					""",
+					"Ring1.swift": """
+					@Instantiable
+					public actor Ring1: Instantiable {
+					    public init(ring2Builder: Instantiator<Ring2>) {
+					        self.ring2Builder = ring2Builder
+					    }
+
+					    @Instantiated let ring2Builder: Instantiator<Ring2>
+					}
+					""",
+					"Ring2.swift": """
+					@Instantiable
+					public final class Ring2: Instantiable {
+					    public init(ring0Builder: Instantiator<Ring0>) {
+					        self.ring0Builder = ring0Builder
+					    }
+
+					    @Instantiated let ring0Builder: Instantiator<Ring0>
+					}
+					""",
+				]
+			}
+		}
+
+		var mockRoots: [String] {
+			switch self {
+			case .actorIsRoot: ["Store"]
+			case .actorIsBeneathRoot: ["Root", "Store"]
+			case .ringOfThree: ["Alpha", "Bravo", "Charlie"]
+			case .besideCycleBeneathNoActor: ["Root"]
+			case .actorInRingOfInstantiators: ["Screen"]
+			}
+		}
+
+		/// Each mock as it is, a second lap of the cycle, and a lap of a mock whose override builds the value the actor is
+		/// sent.
+		var probes: [DifferentialValueProbe] {
+			switch self {
+			case .actorIsRoot:
+				[
+					DifferentialValueProbe("Store.mock()"),
+					DifferentialValueProbe(name: "second lap", expression: #"{ let worker: Worker = child("worker", of: Store.mock()); return worker.storeBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let worker: Worker = child("worker", of: Store.mock(safeDIOverrides: .init(worker: .init({ Worker(storeBuilder: $0) })))); return worker.storeBuilder.instantiate() }()"#),
+				]
+			case .actorIsBeneathRoot:
+				[
+					DifferentialValueProbe("Root.mock()"),
+					DifferentialValueProbe("Store.mock()"),
+					DifferentialValueProbe(name: "second lap", expression: #"{ let worker: Worker = child("worker", of: Root.mock().store); return worker.storeBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let worker: Worker = child("worker", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init({ Worker(storeBuilder: $0) })))).store); return worker.storeBuilder.instantiate() }()"#),
+				]
+			case .ringOfThree:
+				[
+					DifferentialValueProbe("Alpha.mock()"),
+					DifferentialValueProbe("Bravo.mock()"),
+					DifferentialValueProbe("Charlie.mock()"),
+					DifferentialValueProbe(name: "second lap", expression: #"{ let charlie: Charlie = child("charlie", of: Alpha.mock().bravoBuilder.instantiate()); return charlie.alphaBuilder.instantiate().bravoBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let charlie: Charlie = child("charlie", of: Alpha.mock(safeDIOverrides: .init(bravoBuilder: .init(charlie: .init({ Charlie(alphaBuilder: $0) })))).bravoBuilder.instantiate()); return charlie.alphaBuilder.instantiate().bravoBuilder.instantiate() }()"#),
+				]
+			case .besideCycleBeneathNoActor:
+				[
+					DifferentialValueProbe("Root.mock()"),
+					DifferentialValueProbe(name: "second lap of the actor's cycle", expression: #"{ let worker: Worker = child("worker", of: Root.mock().store); return worker.storeBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "second lap of the plain cycle", expression: #"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock().left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); return leftBuilder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init({ Worker(storeBuilder: $0) })), left: .init(rightBuilder: .init({ Right(leftBuilder: $0) })))).left); return rightBuilder.instantiate() }()"#),
+				]
+			case .actorInRingOfInstantiators:
+				[
+					DifferentialValueProbe("Screen.mock()"),
+					DifferentialValueProbe(name: "a lap of the ring", expression: #"{ let ring0Builder: Instantiator<Ring0> = child("ring0Builder", of: Screen.mock()); let ring1Builder: Instantiator<Ring1> = child("ring1Builder", of: ring0Builder.instantiate()); let ring2Builder: Instantiator<Ring2> = child("ring2Builder", of: ring1Builder.instantiate()); return ring2Builder.instantiate() }()"#),
+					DifferentialValueProbe(name: "overridden", expression: #"{ let ring0Builder: Instantiator<Ring0> = child("ring0Builder", of: Screen.mock(safeDIOverrides: .init(ring0Builder: .init(ring1Builder: .init(ring2Builder: .init({ Ring2(ring0Builder: $0) })))))); let ring1Builder: Instantiator<Ring1> = child("ring1Builder", of: ring0Builder.instantiate()); return ring1Builder.instantiate() }()"#),
+				]
+			}
+		}
+	}
 }

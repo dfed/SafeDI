@@ -62,7 +62,7 @@ import Testing
 ///   whose code does not compile there; a row of its own.
 /// - Lazy wrappers of a mate: a lazily instantiated loop of builders is a dependency cycle the tool rejects.
 /// - A public mock of the pair, a seam call and an entry call: a public mock promotes the mates, which the fix leaves on
-///   the line's layout (`isPromotedByPublicMock`, the hand test
+///   the line's layout (the hand test
 ///   `mock_makesPromotedMateAgainAtMembersTop_whenPublicMockPromotesTheMateTheMemberLacks`); the pair holds no seam or
 ///   hole, so no seam call or fill exists in it.
 /// - `T4`'s own mock where it receives `t8Builder` only if available: refused (`notLaidOut`) on the line with the fix and

@@ -49,4 +49,24 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 		#expect(sendable == 30)
 	}
 
+	@Test(arguments: [UInt64(16), 97])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_buildsRecordedValues_whenRootEntersDenseCycleAtTwoMembers(seed: UInt64) async throws {
+		// Seed 16 opens the members through `Instantiator`s, seed 97 through `SendableInstantiator`s, whose calls into the
+		// cycle from a body that takes no places read the configuration from a local that body binds. Each mock compiles
+		// and builds the values recorded for it.
+		let fixture = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
+			"16": "f1887076e44d16c6",
+			"97": "27d6117962262d6",
+		]), ofMocksIn: files, probes: [DifferentialValueProbe("S\(seed)_DenseRoot.mock()")], filesToDelete: &filesToDelete)
+	}
 }

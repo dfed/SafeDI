@@ -5097,8 +5097,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The oracle's runs of `fixture` with every mock root laid out from node records, with each mock root's report.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func toolRunsLayingOutMockRoots(of fixture: GraphFuzzerFixture) async throws -> GraphFuzzerToolRuns {
-		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: fixture, multiModuleRenamings: [])
-		return toolRuns
+		try await GraphFuzzerOracle.toolRuns(of: fixture, multiModuleRenamings: [])
 	}
 
 	/// The differences between the first outcome of `toolRuns` and its outcome under the reversal of type names alone, each
@@ -10353,8 +10352,7 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
-	/// every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
-	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`; or `GraphFuzzerLongRunConfiguration.laysOutMockRoots`); `issues` unchanged
+	/// every mock root (`GraphFuzzerLongRunConfiguration`); `issues` unchanged
 	/// otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
 		addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
@@ -10362,7 +10360,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape added for `seeds`, where the run lays out every mock root.
 	private static func addingLaidOutMockShapes(seeds: [UInt64], to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		return GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: seeds, to: issues)
+		GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockCode), reason: cycleEdgeChosenByNameReason, seeds: seeds, to: issues)
 	}
 
 	/// Why a graph that draws `GraphFuzzerGenerator.addingRepeatedAncestorShapes`'s roll changes under a renaming: the

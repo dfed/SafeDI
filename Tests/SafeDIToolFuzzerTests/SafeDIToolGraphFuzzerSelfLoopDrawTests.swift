@@ -48,4 +48,27 @@ struct SafeDIToolGraphFuzzerSelfLoopDrawTests {
 		#expect(forwarding == 62)
 	}
 
+	@Test(arguments: [UInt64(23), 27, 36, 418, 437, 494])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_buildsRecordedValues_whenPromotedLoopMemberBuildsItselfAgain(seed: UInt64) async throws {
+		// Seeds 23, 27 and 36 forward `SelfLoopRoot` through `SelfLoopOpener`, and 418, 437 and 494 do not. Each mock compiles and
+		// builds the values recorded for it.
+		let fixture = GraphFuzzerGenerator.$drawsPromotedLoopMemberBuildingItselfAgain.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
+			"23": "3c4c831a5398aa80",
+			"27": "ed53f4e65fedc994",
+			"36": "e1fdb7fb75628230",
+			"418": "56a742fdf4bb7346",
+			"437": "c9e6aa8ddb3632b2",
+			"494": "1cdb885f7c1fea6e",
+		]), ofMocksIn: files, probes: [DifferentialValueProbe("S\(seed)_SelfLoopRoot.mock()")], filesToDelete: &filesToDelete)
+	}
 }

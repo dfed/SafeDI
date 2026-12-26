@@ -80,8 +80,8 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	}
 
 	/// The fix's shape is exactly what the line refuses: with the fix reverted, the tool refused these seeds' roots and
-	/// generated every other seed's, recorded once on this head with the production root's
-	/// `nestsLoopMembersWhereReadsResolveOtherwise: true` removed (`outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`).
+	/// generated every other seed's, recorded once with the fix
+	/// removed (`outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`).
 	@Test
 	func draw_drawsTheFixsShape_exactlyInTheSeedsTheLineRefuses() {
 		let seeds = (UInt64(0)..<Self.floorSeedCount).filter { GraphFuzzerSharedLoopFunctionDraw.draw(seed: $0).isTheFixShape }
@@ -118,8 +118,7 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forTheSeedsThatReFindTheFix() async throws {
-		// With the fix's two lines reverted (the production root's `nestsLoopMembersWhereReadsResolveOtherwise: true` in
-		// DependencyTreeGenerator+NodeRecords.swift and its step in TypeKeyBody.swift), the tool refuses each of these
+		// With the fix reverted, the tool refuses each of these
 		// seeds' roots ("production root tree (kind notLaidOut)"); with the fix, each is generated, compiles, and reads
 		// `tttt` for each builder.
 		#expect(!Self.reFindingSeeds.isEmpty)

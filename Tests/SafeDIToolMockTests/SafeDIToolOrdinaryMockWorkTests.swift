@@ -805,7 +805,6 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				filesToDelete: &filesMade,
 				skipCompileVerification: true,
 				activeCompilationConditions: ["DEBUG"],
-				generatesAsRunNoTestObserves: true,
 			)
 		}
 		var work = [GenerationWork.Step: Int]()

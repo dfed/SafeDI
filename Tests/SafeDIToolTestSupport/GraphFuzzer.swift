@@ -7903,7 +7903,7 @@ enum GraphFuzzerGenerator {
 			var keptSendableFill: GraphFuzzerRandomNumberGenerator
 			/// Two calls of a seam, each beneath a type that declares the value the fill reads, whose root dispatcher hands the
 			/// fill the caller's value (`holeRootDispatcherHandsCallersValue`). With the dispatcher judged by its text, so a
-			/// caller's value spelled by its label looks like none (`FillDispatcher.handsCallerDeclarations` before the walk),
+			/// caller's value spelled by its label looks like none,
 			/// seeds 19 and 21 of the `generateDependencyTree` corpus build other values than the visible build: the root
 			/// declares the dispatcher at its top, which hands each fill the root's `holePaneSession`, not its screen's.
 			var paneCalls: GraphFuzzerRandomNumberGenerator
@@ -18528,7 +18528,6 @@ struct GraphFuzzerToolRuns {
 			details: "The second path `\(withoutSecondPath.typeName).\(withoutSecondPath.label)`:\n\(changes.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)\nWithout its second path:\n\(withoutSecondPath.outcome.description)",
 		)
 	}
-
 
 	/// The failure of a rejected base corpus graph a remedy one of whose errors states leaves an error at the declaration
 	/// the error is at, or `nil`: following an error's advice must fix that error and add none there. Another error

@@ -70,6 +70,26 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenThreeTypeCycleIsNamedInEveryOrder() async throws {
+		for names in Self.permutations(of: ["Alpha", "Bravo", "Charlie"]) {
+			try await RecordedMockValues.expect(
+				.digest(of: names.joined(separator: " "), in: [
+					"Alpha Bravo Charlie": "9fc2ca1a1584f766",
+					"Alpha Charlie Bravo": "375b60f2e961ac06",
+					"Bravo Alpha Charlie": "2c74e027b3ab8b1",
+					"Bravo Charlie Alpha": "772bc67cc4e26895",
+					"Charlie Alpha Bravo": "8f466309ec552a2d",
+					"Charlie Bravo Alpha": "56c05b4ca521f775",
+				]),
+				ofMocksIn: Self.threeTypeCycle(names: names),
+				probes: Self.cycleProbes(names: names, badgeHolder: names[1]),
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenLeftOutTypeWithDefaultBuildsTypeWithoutConfiguration() async throws {
 		// `Alpha` builds `Leaf`, whose one override is a closure `Alpha`'s configuration holds beside its own default, and sorts
 		// first, so the configurations leave out `Bravo` → `Alpha`. Building `Leaf` there reads no override, and so evaluates no
@@ -214,6 +234,30 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenSendableAutoclosureDefaultIsBuiltBeneathCycleNamedInEitherOrder() async throws {
+		// The names decide which edge of the cycle the configurations leave out: `Bravo` → `Alpha` where `Alpha` is the
+		// entry, and `Alpha` → `Bravo` where `Bravo` is. In the second, `Poll`, whose construction passes a `@Sendable`
+		// `@autoclosure` default, is reached only beneath the edge left out, so it has no configuration to read the
+		// default's field of, and is built with its own default.
+		for (entry, holder) in [("Alpha", "Bravo"), ("Bravo", "Alpha")] {
+			try await RecordedMockValues.expect(
+				.digest(of: "\(entry) first", in: [
+					"Alpha first": "5576c675ac3f2c11",
+					"Bravo first": "5576c675ac3f2c11",
+				]),
+				ofMocksIn: Self.sendableAutoclosureBeneathCycle(entry: entry, holder: holder),
+				probes: [
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().pollerBuilder.instantiate()"),
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().pollerBuilder.instantiate()"),
+					DifferentialValueProbe(name: "interval polled beneath the cycle", expression: "Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().pollerBuilder.instantiate().poll.interval"),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenTypeWithHandWrittenMockIsBuiltWithInitTakingSendableAutoclosureDefault() async throws {
 		// `Root` builds `Screen` with its hand-written mock, which takes only `flow`; `Flow` builds `Screen` again with `init`,
 		// whose `@Sendable` `@autoclosure` default `Screen`'s configuration, its hand-written mock's, holds no field of. The
@@ -279,9 +323,9 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("(Root.mock().screen as! Screen).flow.instantiate().screenBuilder.instantiate()"),
-			Self.countProbe("(Root.mock().screen as! Screen).flow.instantiate().screenBuilder.instantiate().flow.instantiate().screenBuilder.instantiate()"),
-		],
+				Self.countProbe("(Root.mock().screen as! Screen).flow.instantiate().screenBuilder.instantiate()"),
+				Self.countProbe("(Root.mock().screen as! Screen).flow.instantiate().screenBuilder.instantiate().flow.instantiate().screenBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -340,9 +384,9 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock().badge"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(badge: .init(countedDefault: 7))).badge"),
-		],
+				Self.countProbe("Root.mock().badge"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(badge: .init(countedDefault: 7))).badge"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -406,10 +450,10 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(parent: .init(child: .init(countedDefault: 7))))"),
-			DifferentialValueProbe(name: "child's value", expression: "Root.mock(safeDIOverrides: .init(parent: .init(child: .init(countedDefault: 7)))).parent.child.polled"),
-		],
+				Self.countProbe("Root.mock()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(parent: .init(child: .init(countedDefault: 7))))"),
+				DifferentialValueProbe(name: "child's value", expression: "Root.mock(safeDIOverrides: .init(parent: .init(child: .init(countedDefault: 7)))).parent.child.polled"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -500,10 +544,10 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock()"),
-			DifferentialValueProbe(name: "pinner's token", expression: "Root.mock(safeDIOverrides: .init(token_LazilyInstantiated__Token: .init(countedDefault: 7))).pinner.token.instance.polled"),
-			DifferentialValueProbe(name: "other's token", expression: "Root.mock(safeDIOverrides: .init(token_SendableLazilyInstantiated__Token: .init(countedDefault: 8))).other.token.instance.polled"),
-		],
+				Self.countProbe("Root.mock()"),
+				DifferentialValueProbe(name: "pinner's token", expression: "Root.mock(safeDIOverrides: .init(token_LazilyInstantiated__Token: .init(countedDefault: 7))).pinner.token.instance.polled"),
+				DifferentialValueProbe(name: "other's token", expression: "Root.mock(safeDIOverrides: .init(token_SendableLazilyInstantiated__Token: .init(countedDefault: 8))).other.token.instance.polled"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -575,10 +619,10 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()"),
-			Self.countProbe("Root.mock().loopLevel.t8Builder.instantiate().t7Builder.instantiate()"),
-			DifferentialValueProbe(name: "loop's value", expression: "Root.mock(safeDIOverrides: .init(t7Builder: .init(countedDefault: 7))).t8Builder.instantiate().t7Builder.instantiate().polled"),
-		],
+				Self.countProbe("Root.mock().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()"),
+				Self.countProbe("Root.mock().loopLevel.t8Builder.instantiate().t7Builder.instantiate()"),
+				DifferentialValueProbe(name: "loop's value", expression: "Root.mock(safeDIOverrides: .init(t7Builder: .init(countedDefault: 7))).t8Builder.instantiate().t7Builder.instantiate().polled"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -681,10 +725,10 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
-			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(state: State()))).childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
-		],
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+				Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(state: State()))).childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -792,11 +836,11 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
-			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag() }))).childBuilder.instantiate().tagBuilder.instantiate()"),
-		],
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+				Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag() }))).childBuilder.instantiate().tagBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -879,11 +923,11 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Flow.mock().panel.tagBuilder.instantiate()"),
-			Self.countProbe("Flow.mock().stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate()"),
-			Self.countProbe("Flow.mock().stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate().nextStepBuilder.instantiate()"),
-			Self.countProbe("Flow.mock(safeDIOverrides: .init(panel: .init(tagBuilder: { Tag(nextStepBuilder: $0) }))).stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate()"),
-		],
+				Self.countProbe("Flow.mock().panel.tagBuilder.instantiate()"),
+				Self.countProbe("Flow.mock().stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate()"),
+				Self.countProbe("Flow.mock().stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate().nextStepBuilder.instantiate()"),
+				Self.countProbe("Flow.mock(safeDIOverrides: .init(panel: .init(tagBuilder: { Tag(nextStepBuilder: $0) }))).stepBuilder.instantiate().flowBuilder.instantiate().panel.tagBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -961,11 +1005,11 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate()"),
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
-			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tag: { Tag() }))).childBuilder.instantiate()"),
-		],
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate()"),
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+				Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tag: { Tag() }))).childBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1053,13 +1097,13 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
-			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).childBuilder.instantiate().tagBuilder.instantiate()"),
-			DifferentialValueProbe(name: "the overridden tag", expression: "Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).childBuilder.instantiate().tagBuilder.instantiate().serial"),
-			DifferentialValueProbe(name: "the tag entered left out", expression: "Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate().serial"),
-		],
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+				Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).childBuilder.instantiate().tagBuilder.instantiate()"),
+				DifferentialValueProbe(name: "the overridden tag", expression: "Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).childBuilder.instantiate().tagBuilder.instantiate().serial"),
+				DifferentialValueProbe(name: "the tag entered left out", expression: "Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate().serial"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1124,12 +1168,12 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock()"),
-			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
-			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(state: State()))).childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
-			Self.countProbe("Root.mock(safeDIOverrides: .init(parentBuilder: .init(state: State()))).parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
-		],
+				Self.countProbe("Root.mock()"),
+				Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+				Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(state: State()))).childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+				Self.countProbe("Root.mock(safeDIOverrides: .init(parentBuilder: .init(state: State()))).parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1214,12 +1258,12 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 			"""),
 			ofMocksIn: fixture,
 			probes: [
-			Self.countProbe("Root.mock()"),
-			Self.countProbe(#"{ let worker: Worker = child("worker", of: Root.mock().store); let store = worker.storeBuilder.instantiate(); let again: Worker = child("worker", of: store); return again.storeBuilder.instantiate() }()"#),
-			Self.countProbe(#"{ let worker: Worker = child("worker", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init(state: State())))).store); return worker.storeBuilder.instantiate() }()"#),
-			Self.countProbe(#"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock().left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); let again: Instantiator<Right> = child("rightBuilder", of: leftBuilder.instantiate()); return again.instantiate() }()"#),
-			Self.countProbe(#"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock(safeDIOverrides: .init(left: .init(rightBuilder: .init(state: State())))).left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); return leftBuilder.instantiate() }()"#),
-		],
+				Self.countProbe("Root.mock()"),
+				Self.countProbe(#"{ let worker: Worker = child("worker", of: Root.mock().store); let store = worker.storeBuilder.instantiate(); let again: Worker = child("worker", of: store); return again.storeBuilder.instantiate() }()"#),
+				Self.countProbe(#"{ let worker: Worker = child("worker", of: Root.mock(safeDIOverrides: .init(store: .init(worker: .init(state: State())))).store); return worker.storeBuilder.instantiate() }()"#),
+				Self.countProbe(#"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock().left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); let again: Instantiator<Right> = child("rightBuilder", of: leftBuilder.instantiate()); return again.instantiate() }()"#),
+				Self.countProbe(#"{ let rightBuilder: Instantiator<Right> = child("rightBuilder", of: Root.mock(safeDIOverrides: .init(left: .init(rightBuilder: .init(state: State())))).left); let leftBuilder: Instantiator<Left> = child("leftBuilder", of: rightBuilder.instantiate()); return leftBuilder.instantiate() }()"#),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1984,6 +2028,102 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesDefaultsAsOftenAsReleased_whenLeftOutTypeTakesSendableAutoclosureDefaultBesideItsOwn() async throws {
+		// The configurations leave out whichever of the two names sorts first. The type that takes both defaults reads the
+		// `@Sendable` `@autoclosure` one of its configuration into a local, which it may do only where it isn’t left out. The counts are those of published SafeDI 2.4.6.
+		for (entry, holder, laterCount) in [("Alpha", "Bravo", 1), ("Bravo", "Alpha", 2)] {
+			try await RecordedMockValues.expect(
+				.digest(of: "\(entry) first", in: [
+					"Alpha first": "6b0afb6a95fa99e9",
+					"Bravo first": "16ab4c8f69a16958",
+				]),
+				ofMocksIn: [
+					"Counter.swift": Self.counter,
+					"Root.swift": Self.root(entry: entry),
+					"Entry.swift": Self.link(entry, next: holder, buildsBadge: false),
+					"Holder.swift": """
+					@Instantiable
+					public final class \(holder): Instantiable {
+					    public init(nextBuilder: Instantiator<\(entry)>, leafBuilder: Instantiator<Leaf>, serial: Int = DefaultCount.next(), limit: @autoclosure @escaping @Sendable () -> Int = 5) {
+					        self.nextBuilder = nextBuilder
+					        self.leafBuilder = leafBuilder
+					        self.serial = serial
+					        self.limit = limit()
+					    }
+
+					    @Instantiated public let nextBuilder: Instantiator<\(entry)>
+					    @Instantiated public let leafBuilder: Instantiator<Leaf>
+					    public let serial: Int
+					    public let limit: Int
+					}
+					""",
+					"Leaf.swift": """
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				probes: [
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate()", expected: 1),
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate()", expected: laterCount),
+					DifferentialValueProbe(name: "limit in the second round", expression: "Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().limit", knownRightExpression: "5"),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesDefaultsAsOftenAsReleased_whenLeftOutTypeDeclaresOnlyIfAvailableValueWithDefault(reversesProperties: Bool) async throws {
+		// `Attic` declares its own lamp only if available, and `Reader` and `Alarm` receive the label as two types. The loop leaves
+		// out one of its steps, whose configuration holds a lamp and its default. The counts are those of published SafeDI 2.4.6.
+		func type(_ name: String, arguments: String = "", _ properties: [(macro: String, label: String, type: String)], hasDefault: Bool = false) -> String {
+			let properties = reversesProperties ? properties.reversed() : properties
+			return """
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable {
+			    public init(\((properties.map { "\($0.label): \($0.type)" } + (hasDefault ? ["serial: Int = DefaultCount.next()"] : [])).joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)\n" }.joined())}
+
+			"""
+		}
+		try await RecordedMockValues.expect(
+			.digest(of: reversesProperties ? "reversed" : "as written", in: [
+				"as written": "c40b9a4943a6e819",
+				"reversed": "c40b9a4943a6e819",
+			]),
+			ofMocksIn: ["Counter.swift": Self.counter, "Types.swift": [
+				type("Screen", arguments: "(generateMock: true)", [
+					("@Instantiated", "bravoBuilder", "Instantiator<Bravo>"),
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "alarm", "Alarm"),
+				]),
+				type("Bravo", [("@Instantiated", "atticBuilder", "Instantiator<Attic>")]),
+				type("Attic", [
+					("@Instantiated", "bravoBuilder", "Instantiator<Bravo>"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "shelf", "Shelf"),
+				], hasDefault: true),
+				type("Shelf", [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+				type("Lamp", [], hasDefault: true),
+				type("Badge", []),
+				type("Reader", [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+				type("Alarm", [("@Received(onlyIfAvailable: true)", "lamp", "Badge?")]),
+			].joined()],
+			probes: [
+				Self.countProbe("Screen.mock()", expected: 0),
+				Self.countProbe("Screen.mock().bravoBuilder.instantiate().atticBuilder.instantiate()", expected: 2),
+				Self.countProbe("Screen.mock().bravoBuilder.instantiate().atticBuilder.instantiate().bravoBuilder.instantiate().atticBuilder.instantiate()", expected: 4),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2641,4 +2781,87 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 	}
 	#endif
 	"""
+
+	/// `Root` → `names[0]` → `names[1]` → `names[2]` → `names[0]` through `Instantiator`s, with `names[1]` building
+	/// `Badge`.
+	private static func threeTypeCycle(names: [String]) -> [String: String] {
+		[
+			"Counter.swift": counter,
+			"Badge.swift": badge,
+			"Root.swift": root(entry: names[0]),
+			"\(names[0]).swift": link(names[0], next: names[1], buildsBadge: false),
+			"\(names[1]).swift": link(names[1], next: names[2], buildsBadge: true),
+			"\(names[2]).swift": link(names[2], next: names[0], buildsBadge: false),
+		]
+	}
+
+	/// `Root` receives `entry`'s builder, `entry` ↔ `holder` through `Instantiator`s, and `holder` builds a `Poller`, which
+	/// builds a `Poll` whose construction takes a `@Sendable` `@autoclosure` with a default.
+	private static func sendableAutoclosureBeneathCycle(entry: String, holder: String) -> [String: String] {
+		[
+			"Counter.swift": counter,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(entryBuilder: Instantiator<\(entry)>) {
+			        self.entryBuilder = entryBuilder
+			    }
+
+			    @Received public let entryBuilder: Instantiator<\(entry)>
+			}
+			""",
+			"\(entry).swift": link(entry, next: holder, buildsBadge: false),
+			"\(holder).swift": """
+			@Instantiable
+			public final class \(holder): Instantiable {
+			    public init(nextBuilder: Instantiator<\(entry)>, pollerBuilder: Instantiator<Poller>) {
+			        self.nextBuilder = nextBuilder
+			        self.pollerBuilder = pollerBuilder
+			    }
+
+			    @Instantiated public let nextBuilder: Instantiator<\(entry)>
+			    @Instantiated public let pollerBuilder: Instantiator<Poller>
+			}
+			""",
+			"Poller.swift": """
+			@Instantiable
+			public final class Poller: Instantiable {
+			    public init(poll: Poll) {
+			        self.poll = poll
+			    }
+
+			    @Instantiated public let poll: Poll
+			}
+
+			public final class Poll {
+			    public init(interval: Int) {
+			        self.interval = interval
+			    }
+
+			    public let interval: Int
+			}
+
+			@Instantiable
+			extension Poll: Instantiable {
+			    public static func instantiate(interval: @autoclosure @escaping @Sendable () -> Int = DefaultCount.next()) -> Poll {
+			        Poll(interval: interval())
+			    }
+			}
+			""",
+		]
+	}
+
+	/// Every order of `elements`, in a fixed order.
+	private static func permutations(of elements: [String]) -> [[String]] {
+		guard elements.count > 1 else { return [elements] }
+		var result = [[String]]()
+		for (index, element) in elements.enumerated() {
+			var rest = elements
+			rest.remove(at: index)
+			for tail in permutations(of: rest) {
+				result.append([element] + tail)
+			}
+		}
+		return result
+	}
 }

@@ -166,7 +166,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		#expect(Self.dOneReFindingSeeds.map { GraphFuzzerLoopOwnerAgainDraw.draw(seed: $0).isDOneShape } + Self.rowTwoThirteenReFindingSeeds.map { GraphFuzzerLoopOwnerAgainDraw.draw(seed: $0).isRowTwoThirteenShape } == (Self.dOneReFindingSeeds + Self.rowTwoThirteenReFindingSeeds).map { _ in true })
 	}
 
-	/// With D-1's change to `declaringSites` reverted, the root's code of each of these seeds calls `Member`'s function,
+	/// With the fix reverted, the root's code of each of these seeds calls `Member`'s function,
 	/// which it never declares, so the generated code does not compile; with the fix, it compiles and every receiver
 	/// reads its nearest declaration.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -177,7 +177,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		#expect(outcomes == draws.map { _ in .passed })
 	}
 
-	/// With row213-production's change to `nestingAsThePathKeyDoes` reverted, the `Member` that the inner `Mate` of each
+	/// With the fix reverted, the `Member` that the inner `Mate` of each
 	/// of these seeds builds reads the outer `Owner`'s `againValue`; with the fix, each build reads its own owner's.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

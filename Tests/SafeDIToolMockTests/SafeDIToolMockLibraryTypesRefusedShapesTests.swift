@@ -112,7 +112,7 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 		)
 	}
 
-	/// A library type’s public mock receives a thread-safe builder of the type itself. Refused before as `publicMockForm`.
+	/// A library type’s public mock receives a thread-safe builder of the type itself.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenLibraryTypesPublicMockReceivesThreadSafeBuilderOfItself(order: MockLibraryTypesApplication.PropertyOrder) async throws {
@@ -178,7 +178,7 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 		)
 	}
 
-	/// An actor’s mock builds a plain builder in a module that declares a library type. Refused before as `mockActor`.
+	/// An actor’s mock builds a plain builder in a module that declares a library type.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenMockedActorBuildsPlainBuilderInModuleWithLibraryType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
@@ -214,8 +214,7 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 		)
 	}
 
-	/// A library type’s loop builds one member through a plain and through a thread-safe builder. Refused before as
-	/// `cycleMemberBuiltTwoWays`.
+	/// A library type’s loop builds one member through a plain and through a thread-safe builder.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenMemberOfLibraryTypesLoopIsBuiltTwoWays(order: MockLibraryTypesApplication.PropertyOrder) async throws {
@@ -255,8 +254,7 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 		)
 	}
 
-	/// A library type receives the builder of itself, with a forwarded value and a value nobody provides. Refused before as
-	/// `builderLoop`.
+	/// A library type receives the builder of itself, with a forwarded value and a value nobody provides.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenLibraryTypeReceivesBuilderOfItself(order: MockLibraryTypesApplication.PropertyOrder) async throws {

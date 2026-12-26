@@ -5113,8 +5113,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	/// The bytes pinned here are the engine's, which lifts every function into the root's body, and differ from the walk's;
 	/// the values equal the walk's (`mock_readsEveryOverride_whenEveryPlaceOfCallsBeneathRootAndAnotherNodeIsOverridden`).
-	/// Only a test lays a mock root out from records (`NodeRecordsObservation.laysOutMockRoots`, observed or not), so no
-	/// run of `generate` writes these bytes.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallIsBuiltBeneathAnotherNode() async throws {
@@ -8358,31 +8356,31 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `DefaultService`, the fill of `Screen`'s `service`, instantiates `gizmo: any Gizmo`, which nothing fulfills, so
 		// `mock()` takes `gizmoBuilder`, which the fill's function calls at its top, as the walk binds it.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	public protocol Gizmo {}
+			feed: Self.screen(holdsService: true),
+			app: """
+			public protocol Gizmo {}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(gizmo: any Gizmo) {
-	        self.gizmo = gizmo
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(gizmo: any Gizmo) {
+			        self.gizmo = gizmo
+			    }
 
-	    @Instantiated let gizmo: any Gizmo
-	}
-	""",
-)
+			    @Instantiated let gizmo: any Gizmo
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8455,40 +8453,40 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `DefaultService`, the fill of `Screen`'s `service`, instantiates `Holder`, which instantiates `gizmo: any Gizmo`,
 		// which nothing fulfills, so `mock()` takes `gizmoBuilder`, which `Holder`'s function calls at its top.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	public protocol Gizmo {}
+			feed: Self.screen(holdsService: true),
+			app: """
+			public protocol Gizmo {}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(holder: Holder) {
-	        self.holder = holder
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
 
-	    @Instantiated let holder: Holder
-	}
+			    @Instantiated let holder: Holder
+			}
 
-	@Instantiable
-	public final class Holder: Instantiable {
-	    public init(gizmo: any Gizmo) {
-	        self.gizmo = gizmo
-	    }
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(gizmo: any Gizmo) {
+			        self.gizmo = gizmo
+			    }
 
-	    @Instantiated let gizmo: any Gizmo
-	}
-	""",
-)
+			    @Instantiated let gizmo: any Gizmo
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8563,25 +8561,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallFillsBuilder() async throws {
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8647,25 +8645,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallFillsBuilder() async throws {
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screenBuilder: Instantiator<Screen>) {
-	        self.session = session
-	        self.screenBuilder = screenBuilder
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+			        self.session = session
+			        self.screenBuilder = screenBuilder
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screenBuilder: Instantiator<Screen>
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8734,25 +8732,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFunctionForwardedValue_whenInstantiatorCallThatFillsBuilderForwardsValue() async throws {
 		// The function the `Instantiator` holds takes the value `Screen` is forwarded, and declares the call's fills inside it.
 		let output = try await mockOfRoot(
-	feed: Self.screen(forwardsID: true, holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screenBuilder: Instantiator<Screen>) {
-	        self.session = session
-	        self.screenBuilder = screenBuilder
-	    }
+			feed: Self.screen(forwardsID: true, holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+			        self.session = session
+			        self.screenBuilder = screenBuilder
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screenBuilder: Instantiator<Screen>
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8822,25 +8820,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`, which each call the
 		// `Instantiator` makes hands a function over the fill of `service`, or the builder `mock()` takes in its place.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screenBuilder: Instantiator<Screen>) {
-	        self.session = session
-	        self.screenBuilder = screenBuilder
-	    }
+			feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+			        self.session = session
+			        self.screenBuilder = screenBuilder
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screenBuilder: Instantiator<Screen>
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8908,34 +8906,34 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallThatFillsBuilderIsBuiltBeneathAnotherNode() async throws {
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, middle: Middle) {
-	        self.session = session
-	        self.middle = middle
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, middle: Middle) {
+			        self.session = session
+			        self.middle = middle
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let middle: Middle
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let middle: Middle
+			}
 
-	@Instantiable
-	public final class Middle: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
 
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9042,36 +9040,36 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsRootsOverridesAndNodesConfiguration_whenRootAndNodeBeneathItBuildCallThatFillsBuilder() async throws {
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen, middle: Middle) {
-	        self.session = session
-	        self.screen = screen
-	        self.middle = middle
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen, middle: Middle) {
+			        self.session = session
+			        self.screen = screen
+			        self.middle = middle
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	    @Instantiated let middle: Middle
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			    @Instantiated let middle: Middle
+			}
 
-	@Instantiable
-	public final class Middle: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
 
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9185,45 +9183,45 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachBodysConfiguration_whenTwoNodesBuildCallThatFillsBuilder() async throws {
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, middle: Middle, other: Other) {
-	        self.session = session
-	        self.middle = middle
-	        self.other = other
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, middle: Middle, other: Other) {
+			        self.session = session
+			        self.middle = middle
+			        self.other = other
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let middle: Middle
-	    @Instantiated let other: Other
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let middle: Middle
+			    @Instantiated let other: Other
+			}
 
-	@Instantiable
-	public final class Other: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
 
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable
-	public final class Middle: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
 
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9378,38 +9376,38 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// places entered: the call written in `Root`'s body reads `mock()`'s overrides, and the one in `Holder`'s function the
 		// configuration that function was entered with.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen, holder: Holder) {
-	        self.session = session
-	        self.screen = screen
-	        self.holder = holder
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen, holder: Holder) {
+			        self.session = session
+			        self.screen = screen
+			        self.holder = holder
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	    @Instantiated let holder: Holder
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			    @Instantiated let holder: Holder
+			}
 
-	@Instantiable
-	public final class Holder: Instantiable {
-	    public init(screen: Screen, holderBuilder: Instantiator<Holder>) {
-	        self.screen = screen
-	        self.holderBuilder = holderBuilder
-	    }
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(screen: Screen, holderBuilder: Instantiator<Holder>) {
+			        self.screen = screen
+			        self.holderBuilder = holderBuilder
+			    }
 
-	    @Instantiated let screen: Screen
-	    @Instantiated let holderBuilder: Instantiator<Holder>
-	}
+			    @Instantiated let screen: Screen
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9596,34 +9594,34 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFillsTreeInItsBody_whenTypeThatFillsBuilderInstantiatesAnother() async throws {
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(cache: Cache) {
-	        self.cache = cache
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
 
-	    @Instantiated let cache: Cache
-	}
+			    @Instantiated let cache: Cache
+			}
 
-	@Instantiable
-	public final class Cache: Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9695,29 +9693,29 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `DefaultService`, the fill, receives `session` only if available, which `Root` instantiates above the call: the
 		// fill takes it from the caller's scope and passes it on, as the walk does.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(session: Session?) {
-	        self.session = session
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
 
-	    @Received(onlyIfAvailable: true) let session: Session?
-	}
-	""",
-)
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9785,38 +9783,38 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Cache`, which the fill instantiates, receives `session` only if available, which `Root` instantiates above the
 		// call: the fill takes it from the caller's scope and hands it to `Cache`, as the walk does.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(cache: Cache) {
-	        self.cache = cache
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
 
-	    @Instantiated let cache: Cache
-	}
+			    @Instantiated let cache: Cache
+			}
 
-	@Instantiable
-	public final class Cache: Instantiable {
-	    public init(session: Session?) {
-	        self.session = session
-	    }
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
 
-	    @Received(onlyIfAvailable: true) let session: Session?
-	}
-	""",
-)
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9889,29 +9887,29 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// after what its fill reads only if available, as the tree builds `session` first for the fill to read, so the root
 		// is laid out from its records with the tree's text.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true, receivesSession: false),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(screen: Screen, session: Session) {
-	        self.screen = screen
-	        self.session = session
-	    }
+			feed: Self.screen(holdsService: true, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen, session: Session) {
+			        self.screen = screen
+			        self.session = session
+			    }
 
-	    @Instantiated let screen: Screen
-	    @Instantiated let session: Session
-	}
+			    @Instantiated let screen: Screen
+			    @Instantiated let session: Session
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(session: Session?) {
-	        self.session = session
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
 
-	    @Received(onlyIfAvailable: true) let session: Session?
-	}
-	""",
-)
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10253,54 +10251,54 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen`'s place is `Row`'s, so the call's root level function's member for `row` calls the level function of
 		// `Row`'s level, whose member holds the fill's body.
 		let output = try await mockOfRoot(
-	feed: """
-	import SafeDI
+			feed: """
+			import SafeDI
 
-	@Instantiable
-	public final class Session: Instantiable {
-	    public init() {}
-	}
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
 
-	public protocol Service {}
+			public protocol Service {}
 
-	@Instantiable(generateMock: .public)
-	public final class Screen: Instantiable {
-	    init(session: Session, row: Row) {
-	        self.session = session
-	        self.row = row
-	    }
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session, row: Row) {
+			        self.session = session
+			        self.row = row
+			    }
 
-	    @Received let session: Session
-	    @Instantiated let row: Row
-	}
+			    @Received let session: Session
+			    @Instantiated let row: Row
+			}
 
-	@Instantiable
-	public final class Row: Instantiable {
-	    init(service: Service) {
-	        self.service = service
-	    }
+			@Instantiable
+			public final class Row: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
 
-	    @Instantiated let service: Service
-	}
-	""",
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			    @Instantiated let service: Service
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10371,25 +10369,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`, which the call hands a function
 		// over the fill of `service`, or the builder `mock()` takes in its place.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10458,25 +10456,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// the generated mock, which takes no overrides, and the call and its fill of `service` are laid out as for a called
 		// mock that builds its type with the initializer.
 		let output = try await mockOfRoot(
-	feed: Self.screenWithHandWrittenMock,
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screenWithHandWrittenMock,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10544,55 +10542,55 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `DefaultService` receives `session`, which `Screen`'s place carries: the function the override closure is handed
 		// calls the fill with the `session` the call passes `Screen`'s mock.
 		let output = try await mockOfRoot(
-	feed: """
-	import SafeDI
+			feed: """
+			import SafeDI
 
-	public protocol Service {}
+			public protocol Service {}
 
-	public final class Session {
-	    public init() {}
-	}
+			public final class Session {
+			    public init() {}
+			}
 
-	@Instantiable(generateMock: .public)
-	public final class Screen: Instantiable {
-	    init(session: Session, service: Service) {
-	        self.session = session
-	        self.service = service
-	    }
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session, service: Service) {
+			        self.session = session
+			        self.service = service
+			    }
 
-	    @Received let session: Session
-	    @Instantiated let service: Service
-	}
-	""",
-	app: """
-	@Instantiable
-	extension Session: Instantiable {
-	    public static func instantiate() -> Session {
-	        Session()
-	    }
-	}
+			    @Received let session: Session
+			    @Instantiated let service: Service
+			}
+			""",
+			app: """
+			@Instantiable
+			extension Session: Instantiable {
+			    public static func instantiate() -> Session {
+			        Session()
+			    }
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(session: Session) {
-	        self.session = session
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
 
-	    @Received let session: Session
-	}
+			    @Received let session: Session
+			}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
-	""",
-)
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10661,57 +10659,57 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// over the fill alone hands it that value, so `Root`'s overrides hold no closure that builds `Detail`, whose mock takes
 		// no overrides of its own, and the call's record reads none.
 		let output = try await mockOfRoot(
-	feed: """
-	import SafeDI
+			feed: """
+			import SafeDI
 
-	public protocol Api: AnyObject {}
+			public protocol Api: AnyObject {}
 
-	public final class Session {
-	    public init() {}
-	}
+			public final class Session {
+			    public init() {}
+			}
 
-	@Instantiable(generateMock: .public)
-	public final class Detail: Instantiable {
-	    init(session: Session, api: any Api) {
-	        self.session = session
-	        self.api = api
-	    }
+			@Instantiable(generateMock: .public)
+			public final class Detail: Instantiable {
+			    init(session: Session, api: any Api) {
+			        self.session = session
+			        self.api = api
+			    }
 
-	    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
-	    @Instantiated public let api: any Api
-	}
-	""",
-	app: """
-	@Instantiable
-	extension Session: Instantiable {
-	    public static func instantiate() -> Session {
-	        Session()
-	    }
-	}
+			    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
+			    @Instantiated public let api: any Api
+			}
+			""",
+			app: """
+			@Instantiable
+			extension Session: Instantiable {
+			    public static func instantiate() -> Session {
+			        Session()
+			    }
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Api.self])
-	public final class Live: Instantiable, Api {
-	    public init(session: Session) {
-	        self.session = session
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class Live: Instantiable, Api {
+			    public init(session: Session) {
+			        self.session = session
+			    }
 
-	    @Received public let session: Session
-	}
+			    @Received public let session: Session
+			}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, mainSession: Session, detail: Detail) {
-	        self.session = session
-	        self.mainSession = mainSession
-	        self.detail = detail
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, mainSession: Session, detail: Detail) {
+			        self.session = session
+			        self.mainSession = mainSession
+			        self.detail = detail
+			    }
 
-	    @Instantiated public let session: Session
-	    @Instantiated public let mainSession: Session
-	    @Instantiated public let detail: Detail
-	}
-	""",
-)
+			    @Instantiated public let session: Session
+			    @Instantiated public let mainSession: Session
+			    @Instantiated public let detail: Detail
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10780,48 +10778,48 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` builds only `detail`, a call nothing configures (`Live`, the fill of its place, reads the value `Detail`
 		// renames, so no override closure is offered): `mock()` still declares its `SafeDIOverrides`, empty, as the walk does.
 		let output = try await mockOfRoot(
-	feed: """
-	import SafeDI
+			feed: """
+			import SafeDI
 
-	public protocol Api: AnyObject {}
+			public protocol Api: AnyObject {}
 
-	public final class Session {
-	    public init() {}
-	}
+			public final class Session {
+			    public init() {}
+			}
 
-	@Instantiable(generateMock: .public)
-	public final class Detail: Instantiable {
-	    init(session: Session, api: any Api) {
-	        self.session = session
-	        self.api = api
-	    }
+			@Instantiable(generateMock: .public)
+			public final class Detail: Instantiable {
+			    init(session: Session, api: any Api) {
+			        self.session = session
+			        self.api = api
+			    }
 
-	    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
-	    @Instantiated public let api: any Api
-	}
-	""",
-	app: """
-	@Instantiable(fulfillingAdditionalTypes: [Api.self])
-	public final class Live: Instantiable, Api {
-	    public init(session: Session) {
-	        self.session = session
-	    }
+			    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
+			    @Instantiated public let api: any Api
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class Live: Instantiable, Api {
+			    public init(session: Session) {
+			        self.session = session
+			    }
 
-	    @Received public let session: Session
-	}
+			    @Received public let session: Session
+			}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(mainSession: Session, detail: Detail) {
-	        self.mainSession = mainSession
-	        self.detail = detail
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(mainSession: Session, detail: Detail) {
+			        self.mainSession = mainSession
+			        self.detail = detail
+			    }
 
-	    @Received public let mainSession: Session
-	    @Instantiated public let detail: Detail
-	}
-	""",
-)
+			    @Received public let mainSession: Session
+			    @Instantiated public let detail: Detail
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10863,33 +10861,33 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `DefaultService` receives `token`, which no type of `Root`'s tree declares: `mock()` takes it, and the fill, declared
 		// in the mock's body, reads that parameter, as the walk's fill does.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	public final class Token {
-	    public init() {}
-	}
+			feed: Self.screen(holdsService: true),
+			app: """
+			public final class Token {
+			    public init() {}
+			}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Received let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Received let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(token: Token) {
-	        self.token = token
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
 
-	    @Received let token: Token
-	}
-	""",
-)
+			    @Received let token: Token
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10958,27 +10956,27 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` holds `Screen` in an instantiator that forwards `id`, which `DefaultService` receives: the fill reads the `id`
 		// the call's function takes, as the walk's fill does.
 		let output = try await mockOfRoot(
-	feed: Self.screen(forwardsID: true, holdsService: true, holdsAnalytics: false, receivesSession: false),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(screenBuilder: Instantiator<Screen>) {
-	        self.screenBuilder = screenBuilder
-	    }
+			feed: Self.screen(forwardsID: true, holdsService: true, holdsAnalytics: false, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
 
-	    @Instantiated let screenBuilder: Instantiator<Screen>
-	}
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(id: Int) {
-	        self.id = id
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(id: Int) {
+			        self.id = id
+			    }
 
-	    @Received let id: Int
-	}
-	""",
-)
+			    @Received let id: Int
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11041,36 +11039,36 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `DefaultService` receives `token`, which `Root` instantiates before `screen`: the call's place declares the
 		// caller's `token` and hands it to the fill, as the walk does.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable
-	public final class Token: Instantiable {
-	    public init() {}
-	}
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
 
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, token: Token, screen: Screen) {
-	        self.session = session
-	        self.token = token
-	        self.screen = screen
-	    }
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, token: Token, screen: Screen) {
+			        self.session = session
+			        self.token = token
+			        self.screen = screen
+			    }
 
-	    @Received let session: Session
-	    @Instantiated let token: Token
-	    @Instantiated let screen: Screen
-	}
+			    @Received let session: Session
+			    @Instantiated let token: Token
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(token: Token) {
-	        self.token = token
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
 
-	    @Received let token: Token
-	}
-	""",
-)
+			    @Received let token: Token
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11144,34 +11142,34 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFillsTypeInstantiatesInstantiator() async throws {
 		// The fill's tree holds an `Instantiator`, whose builder function the records lay out as the walk writes it.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable
-	public final class Clock: Instantiable {
-	    public init() {}
-	}
+			@Instantiable
+			public final class Clock: Instantiable {
+			    public init() {}
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(clockBuilder: Instantiator<Clock>) {
-	        self.clockBuilder = clockBuilder
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(clockBuilder: Instantiator<Clock>) {
+			        self.clockBuilder = clockBuilder
+			    }
 
-	    @Instantiated let clockBuilder: Instantiator<Clock>
-	}
-	""",
-)
+			    @Instantiated let clockBuilder: Instantiator<Clock>
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11245,40 +11243,40 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFillsTypeInstantiatesErasedValue() async throws {
 		// The fill's tree holds a value erased to the property's type, which the records wrap as the walk does.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	public protocol Ticking {}
+			public protocol Ticking {}
 
-	public struct AnyTicking: Ticking {
-	    public init(_ ticking: any Ticking) {}
-	}
+			public struct AnyTicking: Ticking {
+			    public init(_ ticking: any Ticking) {}
+			}
 
-	@Instantiable
-	public final class Clock: Ticking, Instantiable {
-	    public init() {}
-	}
+			@Instantiable
+			public final class Clock: Ticking, Instantiable {
+			    public init() {}
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(clock: AnyTicking) {
-	        self.clock = clock
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(clock: AnyTicking) {
+			        self.clock = clock
+			    }
 
-	    @Instantiated(fulfilledByType: "Clock", erasedToConcreteExistential: true) let clock: AnyTicking
-	}
-	""",
-)
+			    @Instantiated(fulfilledByType: "Clock", erasedToConcreteExistential: true) let clock: AnyTicking
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11349,29 +11347,29 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFillIsBuiltWithItsHandWrittenMock() async throws {
 		// The fill's type has a hand-written mock, which the walk, as every mock's tree, builds it with.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
 
-	    public static func mock() -> DefaultService {
-	        DefaultService()
-	    }
-	}
-	""",
-)
+			    public static func mock() -> DefaultService {
+			        DefaultService()
+			    }
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11438,38 +11436,38 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFillsTypeInstantiatesTypeWithHandWrittenMock() async throws {
 		// A type the fill's tree builds has a hand-written mock, which the walk builds it with.
 		let output = try await mockOfRoot(
-	feed: Self.screen(holdsService: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.screen(holdsService: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable
-	public final class Clock: Instantiable {
-	    public init() {}
+			@Instantiable
+			public final class Clock: Instantiable {
+			    public init() {}
 
-	    public static func mock() -> Clock {
-	        Clock()
-	    }
-	}
+			    public static func mock() -> Clock {
+			        Clock()
+			    }
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init(clock: Clock) {
-	        self.clock = clock
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(clock: Clock) {
+			        self.clock = clock
+			    }
 
-	    @Instantiated let clock: Clock
-	}
-	""",
-)
+			    @Instantiated let clock: Clock
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11540,25 +11538,25 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFilledPlaceIsErasedInstantiator() async throws {
 		// The place is an erased instantiator, whose fill returns the wrapper's builder rather than a value it binds.
 		let output = try await mockOfRoot(
-	feed: Self.instantiatorScreen,
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.instantiatorScreen,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11834,32 +11832,32 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// of `serviceBuilder`, an erased instantiator that forwards nothing: the fill returns the wrapper's builder, which the
 		// function calls with `()`, since `mock()` takes a builder that takes nothing.
 		let output = try await mockOfRoot(
-	feed: Self.erasedPlaceScreen(forwardsID: false),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.erasedPlaceScreen(forwardsID: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(conformsElsewhere: true)
-	extension Session {
-	    public static func instantiate() -> Session {
-	        Session()
-	    }
-	}
+			@Instantiable(conformsElsewhere: true)
+			extension Session {
+			    public static func instantiate() -> Session {
+			        Session()
+			    }
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Instantiable, Service {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11930,36 +11928,36 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// As above, but the place forwards `id`, so `mock()` takes the wrapper's builder, which the function over the fill
 		// returns as it is.
 		let output = try await mockOfRoot(
-	feed: Self.erasedPlaceScreen(forwardsID: true),
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(session: Session, screen: Screen) {
-	        self.session = session
-	        self.screen = screen
-	    }
+			feed: Self.erasedPlaceScreen(forwardsID: true),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
 
-	    @Instantiated let session: Session
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable(conformsElsewhere: true)
-	extension Session {
-	    public static func instantiate() -> Session {
-	        Session()
-	    }
-	}
+			@Instantiable(conformsElsewhere: true)
+			extension Session {
+			    public static func instantiate() -> Session {
+			        Session()
+			    }
+			}
 
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Instantiable, Service {
-	    public init(id: Int) {
-	        self.id = id
-	    }
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Instantiable, Service {
+			    public init(id: Int) {
+			        self.id = id
+			    }
 
-	    @Forwarded let id: Int
-	}
-	""",
-)
+			    @Forwarded let id: Int
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12029,51 +12027,51 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFilledPlaceIsErased() async throws {
 		// The fill of `Screen`'s place wraps `DefaultUserService` in the eraser the place names.
 		let output = try await mockOfRoot(
-	feed: """
-	import SafeDI
+			feed: """
+			import SafeDI
 
-	public protocol UserService {}
+			public protocol UserService {}
 
-	public struct AnyUserService: UserService {
-	    public init(_ userService: any UserService) {
-	        self.userService = userService
-	    }
+			public struct AnyUserService: UserService {
+			    public init(_ userService: any UserService) {
+			        self.userService = userService
+			    }
 
-	    public let userService: any UserService
-	}
+			    public let userService: any UserService
+			}
 
-	@Instantiable
-	public final class Analytics: Instantiable {
-	    public init() {}
-	}
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
 
-	@Instantiable(generateMock: .public)
-	public final class Screen: Instantiable {
-	    init(analytics: Analytics, userService: AnyUserService) {
-	        self.analytics = analytics
-	        self.userService = userService
-	    }
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(analytics: Analytics, userService: AnyUserService) {
+			        self.analytics = analytics
+			        self.userService = userService
+			    }
 
-	    @Instantiated let analytics: Analytics
-	    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
-	}
-	""",
-	app: """
-	@Instantiable(generateMock: true)
-	public final class Root: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
+			    @Instantiated let analytics: Analytics
+			    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
 
-	    @Instantiated let screen: Screen
-	}
+			    @Instantiated let screen: Screen
+			}
 
-	@Instantiable
-	public final class DefaultUserService: UserService, Instantiable {
-	    public init() {}
-	}
-	""",
-)
+			@Instantiable
+			public final class DefaultUserService: UserService, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -15265,8 +15263,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt:
 	/// laid out from its own lowering’s records, or built after they refused.
 	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> String? {
-		let output = try await mockOfRoot(feed: feed, app: app)
-		return output
+		try await mockOfRoot(feed: feed, app: app)
 	}
 
 	/// The comment on a generated line that names the guard enum of `typeName`, declared in module `moduleName`, under

@@ -424,7 +424,7 @@ struct SourceRuleTests {
 		#expect(findings(in: """
 		func plan() async throws {
 		    let records = try await GenerationWork.$observer.withValue(nil) { try await make() }
-		    let roots = try await isOn ? RootScopeInfo.$keepsRootScopes.withValue(true) { try await make() } : nil
+		    let roots = try await isOn ? GenerationWork.$observer.withValue(nil) { try await make() } : nil
 		    let names = GenerationWork.$observer.withValueInItsOwnFrame(nil) { make() }
 		}
 		@inline(never)

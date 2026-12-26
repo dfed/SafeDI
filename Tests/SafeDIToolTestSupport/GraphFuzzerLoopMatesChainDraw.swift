@@ -89,7 +89,7 @@
 /// - Both integrations: drawn (`integration`), as in the loop mates draw.
 ///
 /// Cells not drawn, each with its reason:
-/// - Outside a cycle: argued. `rootReceivedFunctionNames(of:madeAgainIn:)` runs only for a `_received` function that
+/// - Outside a cycle: argued. The fix applies only to a `_received` function that
 ///   closes a cycle.
 /// - Mocks: a known issue. The mock of the fix's smallest graph (`generateMock: true` on `Root` of the hand test's
 ///   fixture) is refused ("mock built after records refused (notLaidOut)") on the line with the fix and without it,

@@ -340,7 +340,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: seamCount != 8,
 					moduleMembershipArguments: ["--module-name", "Feature"],
-					generatesAsRunNoTestObserves: true,
 				)
 			}
 			var workByStep = [GenerationWork.Step: Int]()

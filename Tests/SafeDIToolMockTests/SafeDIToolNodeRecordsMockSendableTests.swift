@@ -362,34 +362,53 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
+	@Test(arguments: [
+		(Self.rootFixture, "root"),
+		(Self.nestedFixture, "nested"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfSendableBuildersIsOverridden(fixture: [String: String], name: String) async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (probes, _) = Self.valueProbes[name] ?? ([], [])
+		try await RecordedMockValues.expect(
+			.digest(of: name, in: [
+				"nested": "406c549441a20427",
+				"root": "7c162ff055715a0e",
+			]),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenActorsArgumentReadsDefaultValuedParameterOfSendableConfiguration() async throws {
 		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
 		// function that builds its node; the records lay the root out.
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		@Instantiable(generateMock: true)
-		public actor Root: Instantiable {
-		    public init(client: Client, clientBuilder: SendableInstantiator<Client>) {
-		        self.client = client
-		        self.clientBuilder = clientBuilder
-		    }
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public actor Root: Instantiable {
+				    public init(client: Client, clientBuilder: SendableInstantiator<Client>) {
+				        self.client = client
+				        self.clientBuilder = clientBuilder
+				    }
 
-		    @Instantiated let client: Client
-		    @Instantiated let clientBuilder: SendableInstantiator<Client>
-		}
+				    @Instantiated let client: Client
+				    @Instantiated let clientBuilder: SendableInstantiator<Client>
+				}
 
-		@Instantiable
-		public final class Client: Instantiable, Sendable {
-		    public init(timeout: Int = 30) {}
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+				@Instantiable
+				public final class Client: Instantiable, Sendable {
+				    public init(timeout: Int = 30) {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -4646,4 +4665,49 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
+	/// What each fixture's value test evaluates, and the markers its overrides set.
+	private static let valueProbes: [String: (probes: [DifferentialValueProbe], markers: [String])] = {
+		let overriddenRoot = """
+		Root.mock(safeDIOverrides: .init(\
+		shared: { marked(Shared(), "shared") }, \
+		childBuilder: .init(leaf: { marked(Leaf(), "childBuilder.leaf") }, { marked(Child(shared: $0, leaf: $1), "childBuilder") }), \
+		namedBuilder: { marked(Named(name: $0), "namedBuilder") }, \
+		anyBuilder: { marked(Leaf(), "anyBuilder") }, \
+		wrappedBuilder: { marked(AnyLeaf(Leaf()), "wrappedBuilder") }\
+		))
+		"""
+		let overriddenNested = """
+		Root.mock(safeDIOverrides: .init(\
+		childBuilder: .init(\
+		leafBuilder: .init(inner: { marked(Inner(), "childBuilder.leafBuilder.inner") }, { marked(Leaf(inner: $0), "childBuilder.leafBuilder") }), \
+		{ marked(Child(leafBuilder: $0), "childBuilder") })\
+		))
+		"""
+		return [
+			"root": (
+				[
+					DifferentialValueProbe("Root.mock()"),
+					DifferentialValueProbe("Root.mock().childBuilder.instantiate()"),
+					DifferentialValueProbe("Root.mock().namedBuilder.instantiate(\"first\")"),
+					DifferentialValueProbe("Root.mock().anyBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden root", expression: overriddenRoot),
+					DifferentialValueProbe(name: "overridden child", expression: "\(overriddenRoot).childBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden named", expression: "\(overriddenRoot).namedBuilder.instantiate(\"first\")"),
+					DifferentialValueProbe(name: "overridden any", expression: "\(overriddenRoot).anyBuilder.instantiate()"),
+					DifferentialValueProbe("Root.mock().wrappedBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden wrapped", expression: "\(overriddenRoot).wrappedBuilder.instantiate()"),
+				],
+				["shared", "childBuilder.leaf", "childBuilder", "namedBuilder", "anyBuilder", "wrappedBuilder"],
+			),
+			"nested": (
+				[
+					DifferentialValueProbe("Root.mock().childBuilder.instantiate()"),
+					DifferentialValueProbe("Root.mock().childBuilder.instantiate().leafBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden child", expression: "\(overriddenNested).childBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden leaf", expression: "\(overriddenNested).childBuilder.instantiate().leafBuilder.instantiate()"),
+				],
+				["childBuilder.leafBuilder.inner", "childBuilder.leafBuilder", "childBuilder"],
+			),
+		]
+	}()
 }

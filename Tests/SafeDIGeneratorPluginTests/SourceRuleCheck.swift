@@ -81,7 +81,7 @@ enum SourceRule: String, CaseIterable {
 	/// it holds included. A file-by-file release build of SafeDI's tests with Swift 6.2 on Linux aborted in such a scope
 	/// inlined into an async function ("freed pointer was not the last allocation"): the scope's task-local push was
 	/// freed out of order with the async frame's allocations. The scope goes in a synchronous function that is never
-	/// inlined (`GenerationWork.unobserved(_:)`, `MockWorldsSharedGraph.standingInForTests(_:)`).
+	/// inlined (`GenerationWork.unobserved(_:)`).
 	case syncTaskLocalScopeInAsync
 	/// An `async let` in shipped code. Swift 6.2 miscompiles an `async let` in a frame where a task-local scope can open
 	/// while the child runs: a debug build of the tests running four modules' `generate` at once aborted when the task
@@ -114,7 +114,7 @@ enum SourceRule: String, CaseIterable {
 	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
 	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
 	/// a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
-	/// `MockWorldsSharedGraph(`, `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
+	/// `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
 	/// facts are one set the driver builds once (`TypeFactsModuleSet`), so a reader that builds its own world from a root pays for that root's tree again. The files still
 	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
 	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
@@ -277,11 +277,6 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 3, growsWith: "passes over a group of seams, seams of the module, and roots of a drawn graph", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
-		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 4, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
-		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsForms.swift": PendingRootedSites(count: 1, growsWith: "public mocks with a place of their own, each walked once to number what it shares with the others", lane: "SafeDI 2.4.8, with the generated functions that mocks share"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
@@ -291,7 +286,7 @@ enum SourceRuleCheck {
 	private static let rootedSiteSpellings = [
 		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
 		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
-		"(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
+		"(ofWorldRoot:", "(worldRoot:",
 		"freezing(rootScope:", "scopesOfWorld",
 	]
 

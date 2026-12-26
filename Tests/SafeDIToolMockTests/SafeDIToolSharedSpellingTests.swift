@@ -66,6 +66,22 @@ struct SafeDIToolSharedSpellingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameCodeInEachOrder_whenSixRootsSpellTheirServiceApartAndMocksCallHomes() async throws {
+		let rootCount = 6
+		var firstRotation: [String: String]?
+		for rotation in 0..<rootCount {
+			let roots = (0..<rootCount).map { ($0 + rotation) % rootCount }
+			let output = try await Self.generate(files: Self.sharedFiles + roots.flatMap(Self.files(ofRoot:)), filesToDelete: &filesToDelete)
+			if let firstRotation {
+				#expect(output == firstRotation, "rotation \(rotation)")
+			} else {
+				firstRotation = output
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesTheSameCodeInEachOrder_whenSixRootsSpellTheirServiceApart() async throws {
 		let rootCount = 6
 		var firstRotation: [String: String]?

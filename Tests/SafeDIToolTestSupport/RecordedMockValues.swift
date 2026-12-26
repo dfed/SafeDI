@@ -28,6 +28,11 @@ enum RecordedMockValues {
 	/// The `GraphFuzzerHash` of the description, in hexadecimal.
 	case digest(String)
 
+	/// The digest recorded in `digests` for `testCase`, one of the cases a test runs.
+	static func digest(of testCase: String, in digests: [String: String]) -> Self {
+		.digest(digests[testCase] ?? "none recorded for \(testCase)")
+	}
+
 	/// Generates the mocks of `fixtureFiles` and expects `probes` to read `expected` from them.
 	static func expect(
 		_ expected: Self,

@@ -340,7 +340,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + Self.chainDeclaringEveryMateScreenReceivesIfAvailableTreeText]) { $1 }),
 			// The badges each path hands: the first two entries fail when a `Panel` built two or three laps round the loop
 			// reads a `Screen`'s `badge`, the last when the `Panel` on `Row`'s chain does. With the tried-first rebinding
-			// turned off (`wrapperValueTriedFirst` never set in `wrapMatesMadeAgainThroughReceivedFunctions`), this test
+			// turned off, this test
 			// reports all three entries false where 2.4.5's are true, and the root's text differs.
 			probes: [
 				DifferentialValueProbe(

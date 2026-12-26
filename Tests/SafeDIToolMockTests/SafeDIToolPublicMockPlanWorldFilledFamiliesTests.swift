@@ -25,8 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The plan of a public mock whose calls of another module's public mock fill places, read from its world with no tree
-/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:calls:filledFamilies:context:)`,
-/// as `DependencyTreeGenerator.publicMockOfWorld` reads it): the world's plan takes each filled family's optional builder.
+/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:calls:filledFamilies:context:)`): the world's plan takes each filled family's optional builder.
 /// Each such root is laid out from its world, which generates its mock from that plan, and what it generates compiles.
 struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 	// MARK: Initialization

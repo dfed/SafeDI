@@ -135,9 +135,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
 		// `DefaultThing`: t + 2 + S declarations. Its records lay it out, the uncovered `engine` its `@Sendable` builder
-		// function reads from the autoclosure `mock()` takes, so no tree is built. A row keeps refusing that `engine` (a
-		// deliberate gap, `NodeRecords.mockUncoveredDependencyDischarges(of:in:)`), so the world reaches a shared variant that
-		// is no row and is built whole once, to be laid out from.
+		// function reads from the autoclosure `mock()` takes, so the world is built once.
 		let builtWhole = t + 2 + s
 		#expect(work == [
 			.buildingMockRootWorld: builtWhole,
@@ -308,9 +306,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsNoImportFoldPerAddedMockRoot_whenSharedChainBuildsTypeAnotherModuleFulfills(rootCount: Int, chainLength: Int) async throws {
 		let work = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, fulfillsAcrossModules: true)
-		// Every world is clean, so its imports, `Impl` for the `DefaultThing` `Chain1` builds among them, are read beneath
-		// its frontiers from the shared graph (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`),
-		// with no fold over a world built whole to compare them with, and no work this step counts.
+		// Every world is clean, so its imports, `Impl` for the `DefaultThing` `Chain1` builds among them, are read with
+		// no work this step counts.
 		#expect(work[.collectingTypesOfATree] == 0)
 	}
 
@@ -581,8 +578,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	private mutating func layingOutMockRoots(of fixture: [String]) async throws -> TestOutput {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		return output
+		return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 	}
 
 	/// The leaves each mock root builds of its own, m.
@@ -619,21 +615,21 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
-	if isFeatured || fulfillsAcrossModules {
-		_ = try await executeSafeDIToolMultiModuleTest(
-			modules: [
-				Self.contracts,
-				Self.impl,
-				ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
-			],
-			integration: .moduleInfo,
-			compileVerification: .skipped,
-			filesToDelete: &filesMade,
-		)
-	} else {
-		_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-	}
-}
+			if isFeatured || fulfillsAcrossModules {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						Self.contracts,
+						Self.impl,
+						ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
+					],
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					filesToDelete: &filesMade,
+				)
+			} else {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+			}
+		}
 		var workByStep = [GenerationWork.Step: Int]()
 		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount

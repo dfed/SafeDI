@@ -48,4 +48,28 @@ struct SafeDIToolGraphFuzzerNamedCyclePollDrawTests {
 		#expect(receivingBravo == 123)
 	}
 
+	@Test(arguments: [UInt64(94), 164, 342, 385, 113, 123])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_buildsRecordedValues_whenSendableAutoclosureDefaultIsBuiltBeneathNamedCycle(seed: UInt64) async throws {
+		// Seeds 94, 164 and 342 receive `PollBravo`, so `PollTicker`, beneath `PollHolder`, is built only beneath the edge
+		// left out; 385 receives `PollAlpha`, and 113 and 123 receive `PollBravo` with `PollTicker` built directly. Each mock
+		// compiles and builds the values recorded for it.
+		let fixture = GraphFuzzerGenerator.$drawsSendableAutoclosureBeneathNamedCycle.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
+		var files = [String: String]()
+		for (index, content) in fixture.swiftFileContent.enumerated() {
+			files[String(format: "F%03d.swift", index)] = content
+		}
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
+			"94": "bca984ef7e9a98bc",
+			"113": "3c98cd71cb5aca74",
+			"123": "5c236e4de705c6e1",
+			"164": "d566387ca0e53e24",
+			"342": "b4ecab7b13dc262",
+			"385": "c193fdc146d0d225",
+		]), ofMocksIn: files, probes: [DifferentialValueProbe("S\(seed)_PollRoot.mock()")], filesToDelete: &filesToDelete)
+	}
 }

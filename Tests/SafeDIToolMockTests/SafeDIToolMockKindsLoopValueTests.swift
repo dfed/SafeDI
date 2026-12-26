@@ -156,25 +156,25 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""#),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			// An override closure at a member is called on the first turn and on the second.
-			DifferentialValueProbe("""
-			{
-			    var calls = [String]()
-			    let root = Root.mock(safeDIOverrides: .init(
-			        p1: .init(flow: .init(bBuilder: { aBuilder in calls.append("p1"); return B(aBuilder: aBuilder) })),
-			        p2: .init(flow: .init(bBuilder: { aBuilder in calls.append("p2"); return B(aBuilder: aBuilder) })),
-			    ))
-			    _ = root.p1.flow.bBuilder.instantiate()
-			    _ = root.p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()
-			    _ = root.p2.flow.aBuilder.instantiate().bBuilder.instantiate()
-			    return calls
-			}()
-			"""),
-		],
+				DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				// An override closure at a member is called on the first turn and on the second.
+				DifferentialValueProbe("""
+				{
+				    var calls = [String]()
+				    let root = Root.mock(safeDIOverrides: .init(
+				        p1: .init(flow: .init(bBuilder: { aBuilder in calls.append("p1"); return B(aBuilder: aBuilder) })),
+				        p2: .init(flow: .init(bBuilder: { aBuilder in calls.append("p2"); return B(aBuilder: aBuilder) })),
+				    ))
+				    _ = root.p1.flow.bBuilder.instantiate()
+				    _ = root.p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()
+				    _ = root.p2.flow.aBuilder.instantiate().bBuilder.instantiate()
+				    return calls
+				}()
+				"""),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -203,23 +203,84 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""#),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("""
-			{
-			    let given = B(aBuilder: SendableInstantiator<A> { A(bBuilder: SendableInstantiator<B> { fatalError() }, leaf: Leaf(value: 0)) })
-			    let root = Root.mock(safeDIOverrides: .init(p2: .init(flow: .init(bBuilder: { _ in given }))))
-			    return [
-			        root.p2.flow.aBuilder.instantiate().bBuilder.instantiate() === given,
-			        root.p2.flow.bBuilder.instantiate() === given,
-			        root.p1.flow.aBuilder.instantiate().bBuilder.instantiate() === given,
-			    ]
-			}()
-			"""),
-		],
+				DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(Self.overridingLeaves).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(Self.overridingLeaves).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("""
+				{
+				    let given = B(aBuilder: SendableInstantiator<A> { A(bBuilder: SendableInstantiator<B> { fatalError() }, leaf: Leaf(value: 0)) })
+				    let root = Root.mock(safeDIOverrides: .init(p2: .init(flow: .init(bBuilder: { _ in given }))))
+				    return [
+				        root.p2.flow.aBuilder.instantiate().bBuilder.instantiate() === given,
+				        root.p2.flow.bBuilder.instantiate() === given,
+				        root.p1.flow.aBuilder.instantiate().bBuilder.instantiate() === given,
+				    ]
+				}()
+				"""),
+			],
 			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: ["`default`", "`in`", "`class`", "any", "async", "🎨"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberReceivesKeywordLabel(label: String) async throws {
+		// `A`, a member of `X`'s loop, receives the `Theme` its `P` declares under `label`, which the loop's function reads.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let p1: P1", "@Instantiated let p2: P2"]),
+			"P1.swift": Self.type("P1", properties: ["@Instantiated let \(label): Theme", "@Instantiated let x: X"]),
+			"P2.swift": Self.type("P2", properties: ["@Instantiated let \(label): Theme", "@Instantiated let x: X"]),
+			"X.swift": Self.type("X", properties: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			"A.swift": Self.type("A", properties: ["@Received let bBuilder: Instantiator<B>", "@Received let \(label): Theme"]),
+			"B.swift": Self.type("B", properties: ["@Received let aBuilder: Instantiator<A>"]),
+			"Theme.swift": Self.theme,
+		]
+		try await RecordedMockValues.expect(
+			.digest(of: label, in: [
+				"`class`": "db34c3f668702d4f",
+				"`default`": "2523d459571db21b",
+				"`in`": "b1818bc7fef6812d",
+				"any": "e7ca42e641b1c703",
+				"async": "2fca26ecf636998f",
+				"🎨": "8daac0fd66be26d",
+			]),
+			ofMocksIn: fixtureFiles, probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.p1.x.aBuilder.instantiate().\(label) === root.p1.\(label) }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.p2.x.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().\(label) === root.p2.\(label) }()"),
+			], filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: ["`default`", "`in`", "`class`", "any", "async", "🎨"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsNearestDeclarationOfKeywordLabel_whenLoopMemberReceivesLabelRootAlsoDeclares(label: String) async throws {
+		// `Root` and `P1` both declare `label`: the `A` beneath `P1` receives `P1`'s, and the one beneath `P2` receives `Root`'s.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let \(label): Theme", "@Instantiated let p1: P1", "@Instantiated let p2: P2"]),
+			"P1.swift": Self.type("P1", properties: ["@Instantiated let \(label): Theme", "@Instantiated let x: X"]),
+			"P2.swift": Self.type("P2", properties: ["@Instantiated let x: X"]),
+			"X.swift": Self.type("X", properties: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+			"A.swift": Self.type("A", properties: ["@Received let bBuilder: Instantiator<B>", "@Received let \(label): Theme"]),
+			"B.swift": Self.type("B", properties: ["@Received let aBuilder: Instantiator<A>"]),
+			"Theme.swift": Self.theme,
+		]
+		let overriding = "Root.mock(safeDIOverrides: .init(\(label.filter { $0 != "`" }): .init(value: 1), p1: .init(\(label.filter { $0 != "`" }): .init(value: 7))))"
+		try await RecordedMockValues.expect(
+			.digest(of: label, in: [
+				"`class`": "aaa1d6013c0d9d31",
+				"`default`": "341421bc42860c67",
+				"`in`": "1709dc8ada5d1555",
+				"any": "45194d490e8fcce5",
+				"async": "810c3bae5cc885c1",
+				"🎨": "9ade5fd4d6dc197d",
+			]),
+			ofMocksIn: fixtureFiles, probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.p1.x.aBuilder.instantiate().\(label) === root.p1.\(label) }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.p2.x.aBuilder.instantiate().\(label) === root.\(label) }()"),
+				DifferentialValueProbe("\(overriding).p1.x.aBuilder.instantiate().\(label).value"),
+				DifferentialValueProbe("\(overriding).p2.x.bBuilder.instantiate().aBuilder.instantiate().\(label).value"),
+			], filesToDelete: &filesToDelete,
 		)
 	}
 
@@ -259,10 +320,28 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("Root.mock().t2Builder.instantiate().t2Builder.instantiate().anyT5Builder?.instantiate().value.t2Builder.instantiate().anyT5Builder != nil"),
-			DifferentialValueProbe("Root.mock().anyT5Builder.instantiate().value.t2Builder.instantiate().t2Builder.instantiate().anyT5Builder != nil"),
-		],
+				DifferentialValueProbe("Root.mock().t2Builder.instantiate().t2Builder.instantiate().anyT5Builder?.instantiate().value.t2Builder.instantiate().anyT5Builder != nil"),
+				DifferentialValueProbe("Root.mock().anyT5Builder.instantiate().value.t2Builder.instantiate().t2Builder.instantiate().anyT5Builder != nil"),
+			],
 			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: [("Instantiator", true), ("Instantiator", false), ("SendableInstantiator", false)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLoopMemberWhatItTakes_whenCycleClosesOnMemberAtTopOfItsOwnFunction(wrapper: String, levelIsRoot: Bool) async throws {
+		// `A` and `B` receive each other's builders, and `A` builds itself again: the closer of that cycle, at the top of
+		// `A`'s function, hands that function what it takes beside its own configuration from its own parameters.
+		// A `@Sendable` member's level below the root binds the configuration it hands `A`'s function to a local, which the
+		// struct it hands the loop's members is made of: the local is bound ahead of the struct and of both members' places.
+		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: false)
+		try await RecordedMockValues.expect(
+			.digest(of: levelIsRoot ? "\(wrapper) at the root" : wrapper, in: [
+				"Instantiator": "23fa65aae2437604",
+				"Instantiator at the root": "9b870d055fbe7e14",
+				"SendableInstantiator": "23fa65aae2437604",
+			]),
+			ofMocksIn: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete,
 		)
 	}
 
@@ -307,25 +386,25 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""#),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			// `Holder`'s override of its `bBuilder` is called where `Holder`'s builder is, and the root's elsewhere.
-			DifferentialValueProbe("""
-			{
-			    var calls = [String]()
-			    let b = B.mock(safeDIOverrides: .init(
-			        aBuilder: .init(holderBuilder: .init(bBuilder: { aBuilder in calls.append("holder"); return B(aBuilder: aBuilder) })),
-			        bBuilder: { aBuilder in calls.append("root"); return B(aBuilder: aBuilder) },
-			    ))
-			    _ = b.aBuilder.instantiate().bBuilder.instantiate()
-			    _ = b.aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()
-			    _ = b.aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()
-			    return calls
-			}()
-			"""),
-		],
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				// `Holder`'s override of its `bBuilder` is called where `Holder`'s builder is, and the root's elsewhere.
+				DifferentialValueProbe("""
+				{
+				    var calls = [String]()
+				    let b = B.mock(safeDIOverrides: .init(
+				        aBuilder: .init(holderBuilder: .init(bBuilder: { aBuilder in calls.append("holder"); return B(aBuilder: aBuilder) })),
+				        bBuilder: { aBuilder in calls.append("root"); return B(aBuilder: aBuilder) },
+				    ))
+				    _ = b.aBuilder.instantiate().bBuilder.instantiate()
+				    _ = b.aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()
+				    _ = b.aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()
+				    return calls
+				}()
+				"""),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -623,12 +702,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(built).leaf.number"),
-			DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).leaf.number"),
-			DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).t3Builder.instantiate(Value(number: 3)).value.number"),
-			DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).leaf.number"),
-			DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).t3Builder.instantiate(Value(number: 5)).leaf.number"),
-		],
+				DifferentialValueProbe("\(built).leaf.number"),
+				DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).leaf.number"),
+				DifferentialValueProbe("\(built).t3Builder.instantiate(Value(number: 2)).t3Builder.instantiate(Value(number: 3)).value.number"),
+				DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).leaf.number"),
+				DifferentialValueProbe("\(built).t0Builder.instantiate().t2Builder.instantiate(Value(number: 4)).t3Builder.instantiate(Value(number: 5)).leaf.number"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -724,12 +803,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(t0).t8.number"),
-			DifferentialValueProbe("\(t0).lazyT5.instance.t8.number"),
-			DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t6Builder.instantiate().t7 === t0.t7 }()"),
-			DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t9Builder.instantiate().t6Builder?.instantiate().t8Builder.instantiate().t9BuilderAlias.instantiate().t8.number }()"),
-			DifferentialValueProbe("{ let t0 = \(t0).lazyT5.instance.t9Builder.instantiate(); return t0.t6Builder?.instantiate().t7 === t0.t7 }()"),
-		],
+				DifferentialValueProbe("\(t0).t8.number"),
+				DifferentialValueProbe("\(t0).lazyT5.instance.t8.number"),
+				DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t6Builder.instantiate().t7 === t0.t7 }()"),
+				DifferentialValueProbe("{ let t0 = \(t0); return t0.lazyT5.instance.t9Builder.instantiate().t6Builder?.instantiate().t8Builder.instantiate().t9BuilderAlias.instantiate().t8.number }()"),
+				DifferentialValueProbe("{ let t0 = \(t0).lazyT5.instance.t9Builder.instantiate(); return t0.t6Builder?.instantiate().t7 === t0.t7 }()"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -835,12 +914,52 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(mock).t3BuilderAlias.instantiate().t1?.leaf.number"),
-			DifferentialValueProbe("\(mock).t3BuilderAlias.instantiate().t4.t3Builder.instantiate().t1?.leaf.number"),
-			DifferentialValueProbe("\(mock).t1.t5Builder.instantiate(nil).lazyT4.instance.t3Builder.instantiate().t1?.leaf.number"),
-			DifferentialValueProbe("\(mock).t1.t5Builder.instantiate(nil).t3Builder.instantiate().t1?.leaf.number"),
-		],
+				DifferentialValueProbe("\(mock).t3BuilderAlias.instantiate().t1?.leaf.number"),
+				DifferentialValueProbe("\(mock).t3BuilderAlias.instantiate().t4.t3Builder.instantiate().t1?.leaf.number"),
+				DifferentialValueProbe("\(mock).t1.t5Builder.instantiate(nil).lazyT4.instance.t3Builder.instantiate().t1?.leaf.number"),
+				DifferentialValueProbe("\(mock).t1.t5Builder.instantiate(nil).t3Builder.instantiate().t1?.leaf.number"),
+			],
 			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: ["Instantiator", "SendableInstantiator"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLevelBuildsOnlySomeOfItsLoopsMembers(wrapper: String) async throws {
+		// `Root` builds `aBuilder` and `bBuilder`, which receive each other, and a `Holder` that builds only `aBuilder`: the
+		// `A` beneath `Holder` makes no member again and reads `Root`'s `bBuilder`, while the `A` at `Root` makes `B` again.
+		let conformances = wrapper.hasPrefix("Sendable") ? ", Sendable" : ""
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, conformances: conformances, properties: ["@Instantiated let aBuilder: \(wrapper)<A>", "@Instantiated let bBuilder: \(wrapper)<B>", "@Instantiated let holder: Holder"]),
+			"Holder.swift": Self.type("Holder", conformances: conformances, properties: ["@Instantiated let aBuilder: \(wrapper)<A>"]),
+			"A.swift": Self.type("A", conformances: conformances, properties: ["@Received let bBuilder: \(wrapper)<B>", "@Instantiated let leaf: Leaf"]),
+			"B.swift": Self.type("B", conformances: conformances, properties: ["@Received let aBuilder: \(wrapper)<A>", "@Instantiated let leaf: Leaf"]),
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable\(conformances) {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		]
+		let overriding = "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: .init(value: 7)), bBuilder: .init(leaf: .init(value: 5)), holder: .init(aBuilder: .init(leaf: .init(value: 9)))))"
+		try await RecordedMockValues.expect(
+			.digest(of: wrapper, in: [
+				"Instantiator": "68e1e32b9984055e",
+				"SendableInstantiator": "68e1e32b9984055e",
+			]),
+			ofMocksIn: fixtureFiles, probes: [
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().bBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).holder.aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).holder.aBuilder.instantiate().bBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			], filesToDelete: &filesToDelete,
 		)
 	}
 
@@ -887,13 +1006,13 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("Root.mock().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-		],
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).aBuilder.instantiate().holderBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("Root.mock().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -936,12 +1055,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().screenBuilder?.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().screenBuilder?.instantiate().screenBuilder?.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).screenBuilder.instantiate().detailBuilder.instantiate().anyScreenBuilder.instantiate().value.leaf.value"),
-			DifferentialValueProbe("\(overriding).detail.anyScreenBuilder.instantiate().value.screenBuilder?.instantiate().leaf.value"),
-		],
+				DifferentialValueProbe("\(overriding).screenBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).screenBuilder.instantiate().screenBuilder?.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).screenBuilder.instantiate().screenBuilder?.instantiate().screenBuilder?.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).screenBuilder.instantiate().detailBuilder.instantiate().anyScreenBuilder.instantiate().value.leaf.value"),
+				DifferentialValueProbe("\(overriding).detail.anyScreenBuilder.instantiate().value.screenBuilder?.instantiate().leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -975,13 +1094,27 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(overriding).leaf.value"),
-			DifferentialValueProbe("\(overriding).detailBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).panelBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).panelBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(overriding).panelBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
-		],
+				DifferentialValueProbe("\(overriding).leaf.value"),
+				DifferentialValueProbe("\(overriding).detailBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).panelBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).panelBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(overriding).panelBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate().detailBuilder.instantiate().screenBuilder.instantiate().leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: [("Instantiator", false), ("SendableInstantiator", true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenCycleClosesOnLoopMemberBeneathAnotherFunction(wrapper: String, levelIsRoot: Bool) async throws {
+		// `A`'s `X` builds `A` again: the closer of that cycle is in `X`'s function, which takes nothing of `A`'s loop.
+		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: true)
+		try await RecordedMockValues.expect(
+			.digest(of: levelIsRoot ? "\(wrapper) at the root" : wrapper, in: [
+				"Instantiator": "75bad1e2915a302c",
+				"SendableInstantiator at the root": "1b0d67e09aaf6c70",
+			]),
+			ofMocksIn: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: true), filesToDelete: &filesToDelete,
 		)
 	}
 
@@ -1005,11 +1138,48 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(level).aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(level).aBuilder.instantiate().x.y.aBuilder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(level).bBuilder.instantiate().aBuilder.instantiate().x.y.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
-		],
+				DifferentialValueProbe("\(level).aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(level).aBuilder.instantiate().x.y.aBuilder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(level).bBuilder.instantiate().aBuilder.instantiate().x.y.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberAMateReceivesIsBuiltBeneathALevelThatDeclaresWhatItReceives(levelIsBuiltAgain: Bool) async throws {
+		// `Flow`, a level of `Screen` and `Step`'s loop, builds the `Session` `Screen` receives, and `Detail`, beneath `Screen`,
+		// receives `screenBuilder`: `Flow` binds `Screen` through its `_received` function, which takes `session` from `Flow`'s
+		// body. Where `Tail` builds `Flow` again, the level is entered again too.
+		var fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			"Flow.swift": Self.type("Flow", properties: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"] + (levelIsBuiltAgain ? ["@Instantiated let tail: Tail"] : [])),
+			"Screen.swift": Self.type("Screen", properties: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+			"Step.swift": Self.type("Step", properties: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			"Detail.swift": Self.type("Detail", properties: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			"Session.swift": Self.type("Session", properties: ["@Instantiated let leaf: Leaf"]),
+			"Leaf.swift": Self.leaf,
+		]
+		if levelIsBuiltAgain {
+			fixtureFiles["Tail.swift"] = Self.type("Tail", properties: ["@Instantiated let flowBuilder: Instantiator<Flow>"])
+		}
+		let root = "Root.mock(safeDIOverrides: .init(flowBuilder: .init(session: .init(leaf: .init(value: 7)), screenBuilder: .init(stepBuilder: .init(session: .init(leaf: .init(value: 5)))))))"
+		var probes = [
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().session.leaf.value"),
+			DifferentialValueProbe("\(root).flowBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"),
+		]
+		if levelIsBuiltAgain {
+			probes.append(DifferentialValueProbe("\(root).flowBuilder.instantiate().tail.flowBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().session.leaf.value"))
+		}
+		try await RecordedMockValues.expect(
+			.digest(of: levelIsBuiltAgain ? "level built again" : "level built once", in: [
+				"level built again": "cce8b6c67977a10b",
+				"level built once": "deffca88cf693be4",
+			]),
+			ofMocksIn: fixtureFiles, probes: probes, filesToDelete: &filesToDelete,
 		)
 	}
 
@@ -1048,12 +1218,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.leaf.value"),
-			DifferentialValueProbe("\(root).t0Builder.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
-			DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.t0Builder?.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
-			DifferentialValueProbe("\(root).t0Builder.instantiate().anyT2Builder?.instantiate().value.t3.t1Builder.instantiate().t2Builder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.t3.t1Builder.instantiate().t2Builder.instantiate().t0Builder?.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
-		],
+				DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.leaf.value"),
+				DifferentialValueProbe("\(root).t0Builder.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
+				DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.t0Builder?.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
+				DifferentialValueProbe("\(root).t0Builder.instantiate().anyT2Builder?.instantiate().value.t3.t1Builder.instantiate().t2Builder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.t3.t1Builder.instantiate().t2Builder.instantiate().t0Builder?.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1103,12 +1273,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(root).t5Builder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).t0Builder.instantiate().t5Builder?.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).anyT0Builder.instantiate().value.t5Builder?.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).t5Builder.instantiate().t3Builder.instantiate().anyT5Builder.instantiate().value.leaf.value"),
-			DifferentialValueProbe("\(root).t0Builder.instantiate().t5Builder?.instantiate().t3Builder.instantiate().anyT5Builder.instantiate().value.anyT0Builder.instantiate().value.t5Builder?.instantiate().leaf.value"),
-		],
+				DifferentialValueProbe("\(root).t5Builder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).t0Builder.instantiate().t5Builder?.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).anyT0Builder.instantiate().value.t5Builder?.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).t5Builder.instantiate().t3Builder.instantiate().anyT5Builder.instantiate().value.leaf.value"),
+				DifferentialValueProbe("\(root).t0Builder.instantiate().t5Builder?.instantiate().t3Builder.instantiate().anyT5Builder.instantiate().value.anyT0Builder.instantiate().value.t5Builder?.instantiate().leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1158,12 +1328,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			"""),
 			ofMocksIn: fixtureFiles,
 			probes: [
-			DifferentialValueProbe("\(root).t5Builder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).anyT0Builder.instantiate(nil).value.t5BuilderAlias?.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).anyT0Builder.instantiate(T3()).value.t3 != nil"),
-			DifferentialValueProbe("\(root).t5Builder.instantiate().t2Builder.instantiate().leaf.value"),
-			DifferentialValueProbe("\(root).t5Builder.instantiate().anyT0Builder?.instantiate(nil).value.t5BuilderAlias?.instantiate().t2Builder.instantiate().leaf.value"),
-		],
+				DifferentialValueProbe("\(root).t5Builder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).anyT0Builder.instantiate(nil).value.t5BuilderAlias?.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).anyT0Builder.instantiate(T3()).value.t3 != nil"),
+				DifferentialValueProbe("\(root).t5Builder.instantiate().t2Builder.instantiate().leaf.value"),
+				DifferentialValueProbe("\(root).t5Builder.instantiate().anyT0Builder?.instantiate(nil).value.t5BuilderAlias?.instantiate().t2Builder.instantiate().leaf.value"),
+			],
 			filesToDelete: &filesToDelete,
 		)
 	}
@@ -1273,5 +1443,30 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		\(declarations)
 		}
 		"""
+	}
+
+	/// A `Theme` whose `value` defaults to 3, a field of its configuration.
+	private static let theme = """
+	@Instantiable
+	public final class Theme: Instantiable {
+	    public init(value: Int = 3) {
+	        self.value = value
+	    }
+
+	    let value: Int
+	}
+	"""
+
+	/// Probes of `loopWhoseMemberBuildsItself(wrapper:levelIsRoot:closesThroughChild:)` with an override of the `Leaf`
+	/// beneath the level's `aBuilder`, on the first turn and on later ones.
+	private static func probesOfLoopWhoseMemberBuildsItself(levelIsRoot: Bool, closesThroughChild: Bool) -> [DifferentialValueProbe] {
+		let level = levelIsRoot ? "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: .init(value: 7))))" : "Root.mock(safeDIOverrides: .init(p: .init(aBuilder: .init(leaf: .init(value: 7))))).p"
+		let again = closesThroughChild ? "x.aBuilder" : "aBuilder"
+		return [
+			DifferentialValueProbe("\(level).aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).aBuilder.instantiate().\(again).instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).bBuilder.instantiate().aBuilder.instantiate().\(again).instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(level).aBuilder.instantiate().\(again).instantiate().\(again).instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+		]
 	}
 }

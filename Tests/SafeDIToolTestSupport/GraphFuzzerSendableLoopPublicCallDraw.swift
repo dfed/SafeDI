@@ -62,8 +62,7 @@ import Testing
 ///   built in `Panel`'s function, so no call there takes the closure (the received cell above).
 /// - Spellings of the property's type: a closure, a `@Sendable` closure, an optional closure and a tuple name no
 ///   `@Instantiable` type, so no public mock call builds them. `any P` (`fulfilledByType:`), a nested type, a generic
-///   argument and a typealias change only the type the override closure returns, as `publicMockCallOverrideType` spells it
-///   for the line; the fix adds `@Sendable` around that spelling and changes nothing inside it, so a spelling the line
+///   argument and a typealias change only the type the override closure returns; the fix adds `@Sendable` around that spelling and changes nothing inside it, so a spelling the line
 ///   gets right stays right. Only a plain class is drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own

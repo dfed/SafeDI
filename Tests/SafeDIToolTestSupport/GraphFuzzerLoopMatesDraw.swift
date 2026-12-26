@@ -37,8 +37,7 @@
 /// - Declaration order: drawn (`rootReversed`, `screenReversed`, `childReversed`, `panelReversed`, `rowReversed`
 ///   reverse each type's properties). The order of the types in a file is argued: the tool reads each type's
 ///   declaration by its name and builds every tree from the root, and generated code never depends on the order of
-///   declarations ("What may follow names", `CLAUDE.md`); `buildingSite(of:memberSet:)` reads the statements and call
-///   sites of the built layout.
+///   declarations ("What may follow names", `CLAUDE.md`).
 /// - A type reached under two parents: drawn. `Screen` is built by `Root`, by `Row` and, where it builds its own
 ///   `screenBuilder`, by `Child`; `Panel` by `Root` and by `Row`; `Badge` by `Root`, `Row` and, where it builds its own,
 ///   `Child`. Each reads the declarations of the scope it is built in.

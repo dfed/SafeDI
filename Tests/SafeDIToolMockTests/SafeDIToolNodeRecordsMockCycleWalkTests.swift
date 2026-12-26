@@ -586,6 +586,204 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// Approved difference 49 where the walk takes the instance as optional: `A`'s function, on the cycle of `A` and `B`,
+	/// takes `tag`, which `Reader` beneath it receives only if available, so the walk's declares `tag: Tag?` and each
+	/// call hands `wrapper.instance`, where the records hand the wrapper along the cycle with the places entered and read
+	/// `.instance` where `Reader` is built. The values are equal; the `Tag` is created at its first read, after `Log`, as
+	/// production creates it, where the walk creates it at each call of `A`'s function.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsInstanceWhereProductionDoes_whenCycleFunctionTakesLazyLabelNodeBeneathReceivesOnlyIfAvailable() async throws {
+		var fixtureFiles = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable, Marked {
+			    public init(tag: LazilyInstantiated<Tag>, a: A) {
+			        self.tag = tag
+			        self.a = a
+			        creationOrder.append("Root")
+			    }
+			    @Instantiated let tag: LazilyInstantiated<Tag>
+			    @Instantiated let a: A
+			    public var marker = ""
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Marked {
+			    public init(log: Log, reader: Reader, bBuilder: Instantiator<B>) {
+			        self.log = log
+			        self.reader = reader
+			        self.bBuilder = bBuilder
+			        creationOrder.append("A")
+			    }
+			    @Instantiated let log: Log
+			    @Instantiated let reader: Reader
+			    @Instantiated let bBuilder: Instantiator<B>
+			    public var marker = ""
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, Marked {
+			    public init(tag: LazilyInstantiated<Tag>, a: A) {
+			        self.tag = tag
+			        self.a = a
+			        creationOrder.append("B")
+			    }
+			    @Instantiated let tag: LazilyInstantiated<Tag>
+			    @Instantiated let a: A
+			    public var marker = ""
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, Marked {
+			    public init(tag: Tag?) {
+			        self.tag = tag
+			        creationOrder.append("Reader")
+			    }
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			    public var marker = ""
+			}
+			""",
+			"Tag.swift": """
+			nonisolated(unsafe) public var creationOrder = [String]()
+
+			@Instantiable
+			public final class Tag: Instantiable, Marked {
+			    public init() { creationOrder.append("Tag") }
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public final class Log: Instantiable, Marked {
+			    public init() { creationOrder.append("Log") }
+			    public var marker = ""
+			}
+			""",
+		]
+		fixtureFiles["Marked.swift"] = Self.markedFile
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The order in which building the root, then two laps of the cycle, runs the initializers.
+		let path = "root.a.bBuilder.instantiate().a.bBuilder.instantiate().a"
+		let overrides = #".init(tag: { marked(Tag(), "tag") }, a: .init(log: { marked(Log(), "a.log") }, reader: { marked(Reader(tag: $0), "a.reader") }, bBuilder: .init(tag: { marked(Tag(), "b.tag") })))"#
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().a.bBuilder.instantiate().a.bBuilder.instantiate().a"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: \(overrides)).a"),
+				DifferentialValueProbe(name: "overridden lap", expression: "Root.mock(safeDIOverrides: \(overrides)).a.bBuilder.instantiate().a.bBuilder.instantiate().a"),
+				DifferentialValueProbe(name: "production creation order", expression: Self.creationOrder(of: "Root()", along: path)),
+				DifferentialValueProbe(name: "mock creation order", expression: Self.creationOrder(of: "Root.mock()", along: path)),
+				DifferentialValueProbe(name: "mock creation order is production's", expression: "\(Self.creationOrder(of: "Root.mock()", along: path)) == \(Self.creationOrder(of: "Root()", along: path))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// Each lap reads the root's configuration of `A`, as the walk does: its log and reader are the overrides' on every lap.
+		for marker in ["tag", "b.tag", "a.log", "a.reader"] {
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
+		}
+	}
+
+	/// Approved difference 35's creation order: where `T3`'s function builds a sibling eagerly before its node, the
+	/// type-key layout reads the wrapper's `.instance` in the statement that builds `T3`, after the sibling, as production
+	/// does, while the walk reads it where it calls the function, before the sibling. The values are equal; only the order
+	/// in which the two initializers run differs, and the layout's order is production's.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEagerSiblingBeforeReadingNearestLazyWrapperAsProductionDoes_whenFunctionReceivesItsLabelByValue() async throws {
+		var fixtureFiles = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable, Marked {
+			    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {
+			        self.session = session
+			        self.t3Builder = t3Builder
+			    }
+			    @Instantiated let session: LazilyInstantiated<Session>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    public var marker = ""
+			}
+			""",
+			"T3.swift": """
+			@Instantiable
+			public final class T3: Instantiable, Marked {
+			    public init(log: Log, session: Session, t0Builder: Instantiator<T0>) {
+			        self.log = log
+			        self.session = session
+			        self.t0Builder = t0Builder
+			    }
+			    @Instantiated let log: Log
+			    @Received let session: Session
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    public var marker = ""
+			}
+			""",
+			"T0.swift": """
+			@Instantiable
+			public final class T0: Instantiable, Marked {
+			    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {
+			        self.session = session
+			        self.t3Builder = t3Builder
+			    }
+			    @Instantiated let session: LazilyInstantiated<Session>
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    public var marker = ""
+			}
+			""",
+			"Session.swift": """
+			nonisolated(unsafe) public var creationOrder = [String]()
+
+			@Instantiable
+			public final class Session: Instantiable, Marked {
+			    public init() { creationOrder.append("Session") }
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public final class Log: Instantiable, Marked {
+			    public init() { creationOrder.append("Log") }
+			    public var marker = ""
+			}
+			""",
+		]
+		fixtureFiles["Marked.swift"] = Self.markedFile
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The order in which building each root's first two `T3`s runs the initializers: the first beneath the root's
+		// wrapper, the second beneath `T0`'s.
+		func creationOrder(of root: String) -> String {
+			"""
+			{ () -> [String] in
+			    let root = \(root)
+			    creationOrder = []
+			    _ = root.t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()
+			    return creationOrder
+			}()
+			"""
+		}
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.t3Builder.instantiate().session", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") })).t3Builder.instantiate().session"#),
+				DifferentialValueProbe(name: "overridden lap", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") }, t3Builder: .init(log: { marked(Log(), "t3.log") }, t0Builder: .init(session: { marked(Session(), "t0.session") })))).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"#),
+				DifferentialValueProbe(name: "production creation order", expression: creationOrder(of: "Root()")),
+				DifferentialValueProbe(name: "mock creation order", expression: creationOrder(of: "Root.mock()")),
+				DifferentialValueProbe(name: "mock creation order is production's", expression: "\(creationOrder(of: "Root.mock()")) == \(creationOrder(of: "Root()"))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The lap's `T3` reads the root's configuration of `T3`, as the walk does, and the session of the `T0` it is built beneath.
+		for marker in ["session", "t3.log", "t0.session"] {
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
+		}
+	}
+
 	/// `A` instantiates `token` only if available, which nothing fulfills, so `mock()` takes an override of it, and `B`
 	/// builds `A` again in a `@Sendable` function, which could not capture the override: the records bind `token` to `nil`
 	/// in the `@Sendable` function and to the override in the `A` the root builds, as 2.4.5 does.

@@ -25,9 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A production root one of whose types is built where a label it receives only if available has a declaration and where
-/// it has none, on a cycle or off it, laid out from node records (`OnlyIfAvailableAnswers`,
-/// `DeclarationsAnsweringReads`): the type's function takes the label as one optional parameter, and the call that finds
-/// no declaration passes `nil`, as the tree writes it.
+/// it has none, on a cycle or off it, laid out from its world's facts: the type's function takes the label as one optional parameter, and the call that finds
+/// no declaration passes `nil`.
 struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	// MARK: Initialization
 
@@ -211,94 +210,94 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		@Instantiable(isRoot: true)
-		public struct Root: Instantiable {
-		    public init(flow: Flow) {
-		        self.flow = flow
-		    }
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public struct Root: Instantiable {
+				    public init(flow: Flow) {
+				        self.flow = flow
+				    }
 
-		    @Instantiated let flow: Flow
-		}
+				    @Instantiated let flow: Flow
+				}
 
-		@Instantiable
-		public struct Flow: Instantiable {
-		    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf) {
-		        self.aBuilder = aBuilder
-		        self.bBuilder = bBuilder
-		        self.cBuilder = cBuilder
-		        self.leaf = leaf
-		    }
+				@Instantiable
+				public struct Flow: Instantiable {
+				    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf) {
+				        self.aBuilder = aBuilder
+				        self.bBuilder = bBuilder
+				        self.cBuilder = cBuilder
+				        self.leaf = leaf
+				    }
 
-		    @Instantiated let aBuilder: Instantiator<A>
-		    @Instantiated let bBuilder: Instantiator<B>
-		    @Instantiated let cBuilder: Instantiator<C>
-		    @Instantiated let leaf: Leaf
-		}
+				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let bBuilder: Instantiator<B>
+				    @Instantiated let cBuilder: Instantiator<C>
+				    @Instantiated let leaf: Leaf
+				}
 
-		@Instantiable
-		public struct A: Instantiable {
-		    public init(mark: Mark, leaf: Leaf) {
-		        self.mark = mark
-		        self.leaf = leaf
-		    }
+				@Instantiable
+				public struct A: Instantiable {
+				    public init(mark: Mark, leaf: Leaf) {
+				        self.mark = mark
+				        self.leaf = leaf
+				    }
 
-		    @Instantiated let mark: Mark
-		    @Instantiated let leaf: Leaf
-		}
+				    @Instantiated let mark: Mark
+				    @Instantiated let leaf: Leaf
+				}
 
-		@Instantiable
-		public struct B: Instantiable {
-		    public init(aBuilder: Instantiator<A>, leaf: Leaf) {
-		        self.aBuilder = aBuilder
-		        self.leaf = leaf
-		    }
+				@Instantiable
+				public struct B: Instantiable {
+				    public init(aBuilder: Instantiator<A>, leaf: Leaf) {
+				        self.aBuilder = aBuilder
+				        self.leaf = leaf
+				    }
 
-		    @Received let aBuilder: Instantiator<A>
-		    @Instantiated let leaf: Leaf
-		}
+				    @Received let aBuilder: Instantiator<A>
+				    @Instantiated let leaf: Leaf
+				}
 
-		@Instantiable
-		public struct C: Instantiable {
-		    public init(bBuilder: Instantiator<B>, id: Int) {
-		        self.bBuilder = bBuilder
-		        self.id = id
-		    }
+				@Instantiable
+				public struct C: Instantiable {
+				    public init(bBuilder: Instantiator<B>, id: Int) {
+				        self.bBuilder = bBuilder
+				        self.id = id
+				    }
 
-		    @Received let bBuilder: Instantiator<B>
-		    @Forwarded let id: Int
-		}
+				    @Received let bBuilder: Instantiator<B>
+				    @Forwarded let id: Int
+				}
 
-		@Instantiable
-		public struct Leaf: Instantiable {
-		    public init(cBuilder: Instantiator<C>, widget: Widget) {
-		        self.cBuilder = cBuilder
-		        self.widget = widget
-		    }
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init(cBuilder: Instantiator<C>, widget: Widget) {
+				        self.cBuilder = cBuilder
+				        self.widget = widget
+				    }
 
-		    @Received let cBuilder: Instantiator<C>
-		    @Instantiated let widget: Widget
-		}
+				    @Received let cBuilder: Instantiator<C>
+				    @Instantiated let widget: Widget
+				}
 
-		@Instantiable
-		public struct Widget: Instantiable {
-		    public init(mark: Mark?) {
-		        self.mark = mark
-		    }
+				@Instantiable
+				public struct Widget: Instantiable {
+				    public init(mark: Mark?) {
+				        self.mark = mark
+				    }
 
-		    @Received(onlyIfAvailable: true) let mark: Mark?
-		}
+				    @Received(onlyIfAvailable: true) let mark: Mark?
+				}
 
-		@Instantiable
-		public final class Mark: Instantiable {
-		    public init() {}
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesMade,
-)
+				@Instantiable
+				public final class Mark: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesMade,
+		)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -815,47 +814,47 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		// `Root`’s call sees `v5: T5` above and `T3`’s sees `v5: Q5`, which neither call answers, so one function serves
 		// both, as 2.4.6 writes it (graph fuzzer seed 11493).
 		let output = try await executeSafeDIToolTest(
-	swiftFileContent: [
-		"""
-		@Instantiable(isRoot: true)
-		public final class Root: Instantiable {
-			public init(v5: T5, v4Builder: Instantiator<T4>, v3: T3) {
-				self.v5 = v5
-				self.v4Builder = v4Builder
-				self.v3 = v3
-			}
-			@Instantiated let v5: T5
-			@Instantiated let v4Builder: Instantiator<T4>
-			@Instantiated let v3: T3
-		}
-		@Instantiable
-		public final class T3: Instantiable {
-			public init(v5: Q5, v4Builder: Instantiator<T4>) {
-				self.v5 = v5
-				self.v4Builder = v4Builder
-			}
-			@Instantiated let v5: Q5
-			@Instantiated let v4Builder: Instantiator<T4>
-		}
-		@Instantiable
-		public final class T4: Instantiable {
-			public init(yv5: T5?, v5: T5) {
-				self.yv5 = yv5
-				self.v5 = v5
-			}
-			@Received(fulfilledByDependencyNamed: "v5", ofType: T5.self, onlyIfAvailable: true) let yv5: T5?
-			@Instantiated let v5: T5
-		}
-		public protocol Q5: AnyObject {}
-		@Instantiable(fulfillingAdditionalTypes: [Q5.self])
-		public final class T5: Instantiable, Q5 {
-			public init() {}
-		}
-		""",
-	],
-	buildSwiftOutputDirectory: true,
-	filesToDelete: &filesToDelete,
-)
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(v5: T5, v4Builder: Instantiator<T4>, v3: T3) {
+						self.v5 = v5
+						self.v4Builder = v4Builder
+						self.v3 = v3
+					}
+					@Instantiated let v5: T5
+					@Instantiated let v4Builder: Instantiator<T4>
+					@Instantiated let v3: T3
+				}
+				@Instantiable
+				public final class T3: Instantiable {
+					public init(v5: Q5, v4Builder: Instantiator<T4>) {
+						self.v5 = v5
+						self.v4Builder = v4Builder
+					}
+					@Instantiated let v5: Q5
+					@Instantiated let v4Builder: Instantiator<T4>
+				}
+				@Instantiable
+				public final class T4: Instantiable {
+					public init(yv5: T5?, v5: T5) {
+						self.yv5 = yv5
+						self.v5 = v5
+					}
+					@Received(fulfilledByDependencyNamed: "v5", ofType: T5.self, onlyIfAvailable: true) let yv5: T5?
+					@Instantiated let v5: T5
+				}
+				public protocol Q5: AnyObject {}
+				@Instantiable(fulfillingAdditionalTypes: [Q5.self])
+				public final class T5: Instantiable, Q5 {
+					public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -2111,5 +2110,4 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 			"""
 		}
 	}
-
 }

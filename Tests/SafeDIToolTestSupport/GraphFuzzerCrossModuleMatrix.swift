@@ -223,7 +223,7 @@ enum GraphFuzzerCrossModuleMatrix {
 		case .filled:
 			[]
 		case .fills:
-			// Index out of range in `TypeKeyLayout.type(of:label:)` while a mock is laid out.
+			// Index out of range while a mock is laid out.
 			[254]
 		}
 	}

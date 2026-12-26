@@ -356,6 +356,42 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_refusesRoot_whenPlacesOfSixtyFourLevelsOfNestedCyclesCountMoreThanAnIntHolds() async throws {
+		// The shape above with only `Root` generating a mock, at sixty-four levels: the walk of `Root`'s configurations
+		// orders its places once per path, a count that doubles with each level, so it is more than an `Int` holds. An
+		// order that wrapped would sort the constructions wrongly, so the mock is refused, where the tool trapped before.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: Self.nestedCycles(levelCount: 64, everyTypeGeneratesMock: false))
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
+	@Test
+	mutating func mock_refusesRoot_whenPlacesOfSixtyThreeLayersOfTypesThatEachBuildBothTypesOfTheNextCountMoreThanAnIntHolds() async throws {
+		// Sixty-three layers of two plain types that each generate a mock and build both types of the next layer: the mocks
+		// share the rows of their worlds, and the places each row's subtree enters double with each layer, so `Root`'s,
+		// above the first layer, are more than an `Int` holds, while each first-layer type's are just within it.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: Self.doublingLayers(layerCount: 63))
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
+	}
+
+	@Test
+	mutating func mock_refusesRoot_whenReadOnlyIfAvailableBeneathCycleMemberBuiltTwoWaysIsAnsweredApart() async throws {
+		// `T1` builds `X`, which reads `v2` only if available, and closes a cycle through `T5`'s lazy `T1`, so `T1` is built
+		// two ways; `Root`'s mock builds `T1` beneath `C`, where nothing provides `v2`, and `H` provides it beside, where `T2`
+		// builds `T5` and so `T1` again. The calls of `T1` answer `v2` apart, and a member built two ways takes no parameter for a
+		// label so answered, so the mock is refused rather than built with one call's answer for all.
+		let messages = try await errorMessagesOfUnobservedGenerate(of: [
+			Self.declaration("@Instantiable(isRoot: true, generateMock: true)", named: "Root", properties: ["@Instantiated let h: H", "@Instantiated let c: C"]),
+			Self.declaration("@Instantiable", named: "C", properties: ["@Instantiated let v1: T1"]),
+			Self.declaration("@Instantiable", named: "H", properties: ["@Instantiated let v2: T2"]),
+			Self.declaration("@Instantiable", named: "T1", properties: ["@Instantiated let x: X", "@Instantiated let v5Builder: Instantiator<T5>"]),
+			Self.declaration("@Instantiable", named: "T5", properties: ["@Instantiated let v1: LazilyInstantiated<T1>"]),
+			Self.declaration("@Instantiable", named: "T2", properties: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+			Self.declaration("@Instantiable", named: "X", properties: ["@Received(onlyIfAvailable: true) let v2: T2?"]),
+		])
+		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (onlyIfAvailableAnsweredApart). Please file an issue with this graph."])
+	}
+
+	@Test
 	mutating func mock_generatesRoot_whenPlacesOfSixtyFourLevelsOfNestedCyclesCountMoreThanAnIntHolds() async throws {
 		// The shape above with only `Root` generating a mock, at sixty-four levels: the paths to its places
 		// double with each level, so there are more of them than an `Int` holds, and nothing may count them.

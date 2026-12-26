@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) lay out a fill that is handed a seam's
-/// deferred parameter's memo, which it binds or takes as the memo and whose instance its tree reads, as the tree writes it.
+/// A fill that is handed a seam's deferred parameter's memo, which it binds or takes as the memo and whose instance its
+/// tree reads.
 /// A fill handed a memo where a `@Sendable` function is involved keeps its tree.
 /// One whose world answers a finding is refused for it, so the world reports it in the
 /// tree's place.
@@ -1412,7 +1412,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	private static func layingOutRoots(_ modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> MultiModuleTestOutput {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		return output
+		return try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 	}
 }

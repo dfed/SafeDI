@@ -173,7 +173,7 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 		}
 	}
 
-	/// With the fix's change to `nestingAsThePathKeyDoes` reverted, the `Screen` that `Row`'s `screenBuilder` builds in each
+	/// With the fix reverted, the `Screen` that `Row`'s `screenBuilder` builds in each
 	/// of these seeds reads the `Panel` and `Badge` of the loop's top (`Root`, the seam `Host` or the fill's `Dashboard`);
 	/// with the fix, it reads `Row`'s.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))

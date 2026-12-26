@@ -2626,6 +2626,88 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_countsNoWorkPerRootAndLink_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
+		// Each of `roots` mock roots calls `Screen`'s public mock, whose hole `DefaultService` fills with a chain of `links`
+		// links, and holds a `SendableInstantiator`. A root and a link each add their own work, whatever the other's number,
+		// so no step of `generate` counts their product.
+		func work(roots: Int, links: Int) async throws -> [GenerationWork.Step: Int] {
+			var app = (0..<roots).map { root in
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root\(root): Instantiable {
+				    public init(screen: Screen, workerBuilder: SendableInstantiator<Worker>) {
+				        self.screen = screen
+				        self.workerBuilder = workerBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+				}
+				"""
+			}
+			app.append("""
+			@Instantiable
+			public final class Worker: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(link0: Link0) {
+			        self.link0 = link0
+			    }
+
+			    @Instantiated let link0: Link0
+			}
+			""")
+			for link in 0..<links {
+				let next = link + 1 < links ? "link\(link + 1): Link\(link + 1)" : ""
+				app.append("""
+				@Instantiable
+				public final class Link\(link): Instantiable {
+				    public init(\(next)) {\(next.isEmpty ? "" : "\n        self.link\(link + 1) = link\(link + 1)")
+				    }
+				\(next.isEmpty ? "" : "\n    @Instantiated let \(next)")
+				}
+				""")
+			}
+			let modules = [
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+				import SafeDI
+
+				public protocol Service {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(service: Service) {
+				        self.service = service
+				    }
+
+				    @Instantiated let service: Service
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app.joined(separator: "\n\n")], dependencies: ["Feed"]),
+			]
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+			return workTotals.recorded.reduce(into: [:]) { $0[$1.step, default: 0] += $1.elementCount }
+		}
+		let base = try await work(roots: 4, links: 8)
+		let moreRoots = try await work(roots: 8, links: 8)
+		let moreLinks = try await work(roots: 4, links: 16)
+		let both = try await work(roots: 8, links: 16)
+		let steps = Set([base, moreRoots, moreLinks, both].flatMap(\.keys))
+		#expect(!steps.isEmpty)
+		let stepsCountingTheProduct = steps.filter { step in
+			both[step, default: 0] - moreLinks[step, default: 0] != moreRoots[step, default: 0] - base[step, default: 0]
+		}
+		#expect(stepsCountingTheProduct.map { "\($0)" }.sorted() == [])
+	}
+
 	@Test(arguments: [false, true])
 	mutating func mock_reportsCaptureFromWorldWithoutTree_whenSendableFunctionOfRootWithFilledCallCapturesInstantiator(isCallShared: Bool) async {
 		// `Worker`, built in `workerBuilder`'s `@Sendable` function, receives `helperBuilder`, an `Instantiator` `Root` declares
@@ -2857,7 +2939,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 	"""
 
-	private mutating func filledCallError(of modules: [ModuleFixture], isCallShared: Bool) async -> (error: String?, rootFile: String?) {
+	private mutating func filledCallError(of modules: [ModuleFixture], isCallShared _: Bool) async -> (error: String?, rootFile: String?) {
 		var error: String?
 		var rootFile: String?
 		var filesMade = [URL]()
@@ -2917,7 +2999,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		]
 	}
 
-	/// The modules of `expectFilledCallReport(ofRoot:isCallShared:whenAppDeclares:)`: `Feed` declares `Screen`'s public mock,
+	/// The modules of an app with a filled call: `Feed` declares `Screen`'s public mock,
 	/// whose builder of `Service` a type `App` declares in `appDeclarations` fills. Where `isCallShared`, `App` also declares
 	/// the mock root `Twin`, which makes the same call.
 	private static func filledCallModules(isCallShared: Bool, appDeclarations: String) -> [ModuleFixture] {
@@ -3104,7 +3186,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: screens, dependencies: ["Base"]),
 		]
 		let workTotals = GenerationWorkTotals()
-		let _ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
 		}
 		var worlds = 0
@@ -3511,8 +3593,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		]
 		let workTotals = GenerationWorkTotals()
 		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
-	try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
-}
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+		}
 		var workByStep = [GenerationWork.Step: Int]()
 		for work in workTotals.recorded {
 			workByStep[work.step, default: 0] += work.elementCount
