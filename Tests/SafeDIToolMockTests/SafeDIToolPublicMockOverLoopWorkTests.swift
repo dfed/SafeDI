@@ -155,12 +155,11 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsStepsToReenteringCallsOncePerBuild_whenLoopGrows() async throws {
-		// The edges of each build of a member, told apart by the members above it, are read once, however many walks pass the
-		// build: read again at each visit, they counted once per walk that passes it. The
-		// search for the ways that bring a place other declarations and the reader of the places share one table.
+	mutating func mock_findsTypesOfLoopOncePerPlaceClosedOn_whenLoopGrows() async throws {
+		// The calls between the loop's members are read once for each loop that is left when members built above are taken out,
+		// not once for each way to a place a cycle closes on.
 		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6], receivesMark: true)
-		#expect(work == [4: 61, 6: 181])
+		#expect(work == [4: 147, 6: 346])
 	}
 
 	@Test
