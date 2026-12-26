@@ -39,7 +39,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 
 	// MARK: Tests – a local each body that places a node binds
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsWholeConfigurationLocalInEachBody_whenSendableInstantiatorsOfTwoParentsBuildOneType() async throws {
 		// `A1` and `B1` each build `X` for a `SendableInstantiator`, so `X`'s one function is handed its whole configuration, which
 		// each body binds to a local before the function's `@Sendable` wrapper, as it binds `X`'s builder; the line read the
@@ -164,7 +164,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsExtractionLocalsOfOwnOverrides_whenActorsArgumentIsBuiltByAnotherParentToo() async throws {
 		// `A1` is an actor, so `X`, its argument, reads the locals `A1`'s extraction binds, named along `a1`. `B1` builds `X` too,
 		// outside that extraction: its body binds the same locals of its own overrides before `X`'s place, where the line passed
@@ -290,7 +290,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsLocalsOfOwnExtraction_whenTwoActorsArgumentsShareOneType() async throws {
 		// `X` is beneath two actors, `A1` and `B1`, so each actor's extraction binds `X`'s locals along its own path. `X`'s record
 		// reads those named along `a1`, which `B1`'s body holds as its own extraction's locals named along `b1`.
@@ -409,7 +409,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsExtractionStartsLocals_whenExtractionStartIsBuiltBySecondParentOutsideIt() async throws {
 		// `X` starts the extraction of `B1`'s actor argument, and its first parent, `A2`, binds `X`'s locals before its place. `B1`,
 		// its second parent, binds them too, of its own overrides, where the line passed `nil` for `X`'s `title` and builder.
@@ -541,11 +541,9 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenCallOfAnotherModulesPublicMockFillsPlaceBeneathTypeBuiltOutsideExtraction() async throws {
-		// `X`, the actor `A1`'s argument, is built by `B1` too, outside `A1`'s extraction, and calls `Badge`'s public mock, whose
-		// place of `Api` `Live` fills from `App`. The call's fill reads a local of `A1`'s extraction that no body placing `Live`
-		// binds, so the mock is refused rather than spelled `nil` (line 374 wrote `if let safeDIBuilder = nil`, which does not
-		// compile; 2.4.5 generated it). Once that body binds the read, this test expects generated code.
+	mutating func mock_fillsPlaceInFunctionOfItsOwn_whenCallOfAnotherModulesPublicMockStandsBeneathTypeBuiltOutsideExtraction() async throws {
+		// `X`, the actor `A1`'s argument, is built by `B1` too, outside `A1`, and calls `Badge`'s public mock, whose place of
+		// `Api` `Live` fills from `App`. The fill is a function of its own, which both ways to `X` reach.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
 			import SafeDI
@@ -593,25 +591,219 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 			}
 			"""], dependencies: ["Feature"]),
 		]
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			Issue.record("Did not throw error!")
-		} catch let error as SafeDIToolMultiModuleTestError {
-			#expect(error.moduleName == "App")
-			#expect(Self.firstLineFromSourceFile(of: error) == "App.swift:9:1: error: SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            a1: __safeDI_App_A1_MockConfiguration = .init(),
+		            b1: __safeDI_App_B1_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                a1: a1,
+		                b1: b1
+		            )
+		        }
+
+		        public var a1: __safeDI_App_A1_MockConfiguration { __safeDI_storage.a1 }
+		        public var b1: __safeDI_App_B1_MockConfiguration { __safeDI_storage.b1 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                a1: __safeDI_App_A1_MockConfiguration,
+		                b1: __safeDI_App_B1_MockConfiguration
+		            ) {
+		                self.a1 = a1
+		                self.b1 = b1
+		            }
+
+		            let a1: __safeDI_App_A1_MockConfiguration
+		            let b1: __safeDI_App_B1_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(apiBuilder: apiBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_x(safeDIOverrides: __safeDI_App_X_MockConfiguration) -> X {
+		            let badge: Badge = __safeDI_badge(safeDIBuilder: safeDIOverrides.badge)
+		            return X.__safeDI_init(badge: badge, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_badge(safeDIBuilder: ((@escaping () -> any Api) -> Badge)?) -> Badge {
+		            _ = Badge.__safeDI_Badge_mock_98D48C2287E674E1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { Live() } }) } else { Badge.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_()) }
+		        }
+		        func __safeDI_apiBuilder_() -> Badge.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { _ in Live() })
+		        }
+		        func __safeDI_a1(safeDIOverrides: __safeDI_App_A1_MockConfiguration) -> A1 {
+		            let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
+		            return A1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let a1: A1 = __safeDI_a1(safeDIOverrides: safeDIOverrides.a1)
+		        func __safeDI_b1(safeDIOverrides: __safeDI_App_B1_MockConfiguration) -> B1 {
+		            let x = Instantiator<X> {
+		                __safeDI_x(safeDIOverrides: safeDIOverrides.x)
+		            }
+		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let b1: B1 = __safeDI_b1(safeDIOverrides: safeDIOverrides.b1)
+		        return Root(a1: a1, b1: b1)
+		    }
 		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_BEDDA3C65C73F485 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `X` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_X_MockConfiguration: Sendable {
+		    public init(
+		        badge: (@Sendable (@escaping () -> any Api) -> Badge)? = nil,
+		        _ safeDIBuilder: (@Sendable (Badge) -> X)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            badge: badge,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var badge: (@Sendable (@escaping () -> any Api) -> Badge)? { __safeDI_storage.badge }
+		    /// Overrides how `X` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Badge) -> X)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            badge: (@Sendable (@escaping () -> any Api) -> Badge)?,
+		            safeDIBuilder: (@Sendable (Badge) -> X)?
+		        ) {
+		            self.badge = badge
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let badge: (@Sendable (@escaping () -> any Api) -> Badge)?
+		        let safeDIBuilder: (@Sendable (Badge) -> X)?
+		    }
+		}
+
+		extension X {
+		    static func __safeDI_init(badge: Badge, safeDIBuilder: (@Sendable (Badge) -> X)?) -> X {
+		        if let safeDIBuilder { safeDIBuilder(badge) } else { X(badge: badge) }
+		    }
+		}
+
+		/// Configuration for how `A1` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_A1_MockConfiguration {
+		    public init(
+		        x: __safeDI_App_X_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((sending X) -> A1)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            x: x,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var x: __safeDI_App_X_MockConfiguration { __safeDI_storage.x }
+		    /// Overrides how `A1` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((sending X) -> A1)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            x: __safeDI_App_X_MockConfiguration,
+		            safeDIBuilder: ((sending X) -> A1)?
+		        ) {
+		            self.x = x
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let x: __safeDI_App_X_MockConfiguration
+		        let safeDIBuilder: ((sending X) -> A1)?
+		    }
+		}
+
+		extension A1 {
+		    static func __safeDI_init(x: sending X, safeDIBuilder: ((sending X) -> A1)?) -> A1 {
+		        if let safeDIBuilder { safeDIBuilder(x) } else { A1(x: x) }
+		    }
+		}
+
+		/// Configuration for how `B1` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_B1_MockConfiguration {
+		    public init(
+		        x: __safeDI_App_X_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Instantiator<X>) -> B1)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            x: x,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var x: __safeDI_App_X_MockConfiguration { __safeDI_storage.x }
+		    /// Overrides how `B1` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<X>) -> B1)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            x: __safeDI_App_X_MockConfiguration,
+		            safeDIBuilder: ((Instantiator<X>) -> B1)?
+		        ) {
+		            self.x = x
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let x: __safeDI_App_X_MockConfiguration
+		        let safeDIBuilder: ((Instantiator<X>) -> B1)?
+		    }
+		}
+
+		extension B1 {
+		    static func __safeDI_init(x: Instantiator<X>, safeDIBuilder: ((Instantiator<X>) -> B1)?) -> B1 {
+		        if let safeDIBuilder { safeDIBuilder(x) } else { B1(x: x) }
+		    }
+		}
+		#endif
+		""" + "\n")
 	}
 
-	// MARK: Tests – a read no body binds
+	// MARK: Tests – an actor’s argument in a cycle
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesRoot_whenActorArgumentInsideSendableCycleReadsLocalNoBodyBinds() async throws {
+	mutating func mock_buildsActorsArgumentInFunctionOfItsOwn_whenActorStandsInsideSendableCycle() async throws {
 		// `Panel` builds itself again through a `SendableInstantiator`, a lazy cycle whose function is `@Sendable`, and the actor
-		// `Station`, whose argument `Badge` calls another module's public mock: the call reads a local of the actor's extraction
-		// that no statement of the cycle's slot binds. Spelled `nil`, the read compiled nowhere (line 374: "'nil' requires a
-		// contextual type"), so the layout fails and the mock is refused. Once the cycle's slot binds it, this test expects
-		// generated code.
+		// `Station`, whose argument `Badge` calls another module's public mock. The call is made in a function that takes its
+		// override, so nothing in the cycle reads a local of the function that builds the actor.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
 			import SafeDI
@@ -636,18 +828,212 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 			}
 			"""], dependencies: ["Feature"]),
 		]
-		do {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			Issue.record("Did not throw error!")
-		} catch let error as SafeDIToolMultiModuleTestError {
-			#expect(error.moduleName == "App")
-			#expect(Self.firstLineFromSourceFile(of: error) == "App.swift:3:1: error: SafeDI cannot yet generate code for `Panel`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Panel {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            panelBuilder: __safeDI_App_Panel_MockConfiguration = .init(),
+		            station: __safeDI_App_Station_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panelBuilder: panelBuilder,
+		                station: station
+		            )
+		        }
+
+		        public var panelBuilder: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panelBuilder }
+		        public var station: __safeDI_App_Station_MockConfiguration { __safeDI_storage.station }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panelBuilder: __safeDI_App_Panel_MockConfiguration,
+		                station: __safeDI_App_Station_MockConfiguration
+		            ) {
+		                self.panelBuilder = panelBuilder
+		                self.station = station
+		            }
+
+		            let panelBuilder: __safeDI_App_Panel_MockConfiguration
+		            let station: __safeDI_App_Station_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Panel {
+		        Panel.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Panel {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_panelBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
+		            let panelBuilder = SendableInstantiator<Panel> {
+		                __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Panel_MockConfiguration()))
+		            }
+		            let station: Station = __safeDI_station(safeDIOverrides: __safeDI_entered.configuration.station)
+		            return Panel.__safeDI_init(panelBuilder: panelBuilder, station: station, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_station(safeDIOverrides: __safeDI_App_Station_MockConfiguration) -> Station {
+		            let badge: Badge = __safeDI_badge(safeDIBuilder: safeDIOverrides.badge)
+		            return Station.__safeDI_init(badge: badge, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_badge(safeDIBuilder: (() -> Badge)?) -> Badge {
+		            _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder() } else { Badge.__safeDI_mock() }
+		        }
+		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
+		        let panelBuilder = SendableInstantiator<Panel> {
+		            __safeDI_panelBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_panelBuilder__overrides))
+		        }
+		        func __safeDI_badge_(safeDIBuilder: (() -> Badge)?) -> Badge {
+		            _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder() } else { Badge.__safeDI_mock() }
+		        }
+		        func __safeDI_station_(safeDIOverrides: __safeDI_App_Station_MockConfiguration) -> Station {
+		            let badge: Badge = __safeDI_badge_(safeDIBuilder: safeDIOverrides.badge)
+		            return Station.__safeDI_init(badge: badge, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let station: Station = __safeDI_station_(safeDIOverrides: safeDIOverrides.station)
+		        return Panel(panelBuilder: panelBuilder, station: station)
+		    }
 		}
+
+		extension Panel {
+		    public enum __safeDI_Panel_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Station` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Station_MockConfiguration: Sendable {
+		    public init(
+		        badge: (@Sendable () -> Badge)? = nil,
+		        _ safeDIBuilder: (@Sendable (sending Badge) -> Station)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            badge: badge,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var badge: (@Sendable () -> Badge)? { __safeDI_storage.badge }
+		    /// Overrides how `Station` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (sending Badge) -> Station)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            badge: (@Sendable () -> Badge)?,
+		            safeDIBuilder: (@Sendable (sending Badge) -> Station)?
+		        ) {
+		            self.badge = badge
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let badge: (@Sendable () -> Badge)?
+		        let safeDIBuilder: (@Sendable (sending Badge) -> Station)?
+		    }
+		}
+
+		extension Station {
+		    static func __safeDI_init(badge: sending Badge, safeDIBuilder: (@Sendable (sending Badge) -> Station)?) -> Station {
+		        if let safeDIBuilder { safeDIBuilder(badge) } else { Station(badge: badge) }
+		    }
+		}
+
+		/// Configuration for how `Panel` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Panel_MockConfiguration: Sendable {
+		    public init(
+		        station: __safeDI_App_Station_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Station) -> Panel)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            station: station,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var station: __safeDI_App_Station_MockConfiguration { __safeDI_storage.station }
+		    /// Overrides how `Panel` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Station) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            station: __safeDI_App_Station_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Station) -> Panel)?
+		        ) {
+		            self.station = station
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let station: __safeDI_App_Station_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Station) -> Panel)?
+		    }
+		}
+
+		extension Panel {
+		    static func __safeDI_init(panelBuilder: SendableInstantiator<Panel>, station: Station, safeDIBuilder: (@Sendable (SendableInstantiator<Panel>, Station) -> Panel)?) -> Panel {
+		        if let safeDIBuilder { safeDIBuilder(panelBuilder, station) } else { Panel(panelBuilder: panelBuilder, station: station) }
+		    }
+		}
+
+		nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		}
+		nonisolated final class __safeDI_SendablePlace: Sendable {
+		    let slot: Int
+		    let configured: any Sendable
+		    let above: __safeDI_SendablePlace?
+		    init(slot: Int, configured: any Sendable, above: __safeDI_SendablePlace?) {
+		        self.slot = slot
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		    var top: __safeDI_SendablePlace?
+		    func place(of slot: Int) -> __safeDI_SendablePlace? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed) -> __safeDI_SendableEntered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		            return __safeDI_SendableEntered<Handed>(configuration: found.configuration, top: place)
+		        }
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		}
+		#endif
+		""" + "\n")
 	}
 
 	// MARK: Tests – growth
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneath_whenChainBeneathSharedTypeGrows() async throws {
 		// `X`, the argument of the actor `A1`, is built by `B1` too, outside `A1`'s extraction, so `B1`'s body binds the locals
@@ -666,7 +1052,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		#expect(visits[1] - visits[0] == 1, "\(visits)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneathEachOutsideParent_whenOutsideParentsAndChainDouble() async throws {
 		// `B1` … `B<parents>` each build `X` outside the actor `A1`'s extraction. Every outside parent builds `X` through one
@@ -687,14 +1073,6 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// The first line of the error, from the name of the file it names on, so that it does not depend on where the checkout lives.
-	private static func firstLineFromSourceFile(of error: SafeDIToolMultiModuleTestError) -> String? {
-		guard let firstLine = "\(error.underlyingError)".split(separator: "\n").first,
-		      let fileStart = firstLine.range(of: "App.swift:")
-		else { return nil }
-		return String(firstLine[fileStart.lowerBound...])
-	}
 
 	/// `Root` builds `X` beneath the actor `A1` and beneath each of `B1` … `B<outsideParents>`, and `X` the chain `Link1` …
 	/// `Link<length>`.

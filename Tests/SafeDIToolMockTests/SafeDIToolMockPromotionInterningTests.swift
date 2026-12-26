@@ -141,10 +141,12 @@ struct SafeDIToolMockPromotionInterningTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_service() -> any Service {
-		            if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { DefaultService() }
+		        func __safeDI_service(safeDIBuilder: (() -> any Service)?) -> any Service {
+		            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 		        }
-		        let service = LazilyInstantiated<any Service>(__safeDI_service)
+		        let service = LazilyInstantiated<any Service> {
+		            __safeDI_service(safeDIBuilder: safeDIOverrides.service)
+		        }
 		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(service) } else { Child(service: service) }
 		        return Screen(service: service.instance, child: child)
 		    }

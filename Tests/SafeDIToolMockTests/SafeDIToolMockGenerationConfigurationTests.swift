@@ -1461,12 +1461,12 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Top {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
-		            let analytics: EventTracker = analytics // Declared as Mid.analytics
+		        func __safeDI_mid(analytics_above: Analytics, safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let analytics: EventTracker = analytics_above // Declared as Mid.analytics
 		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, child) } else { Mid(analytics: analytics, child: child) }
 		        }
-		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        let mid: Mid = __safeDI_mid(analytics_above: analytics, safeDIOverrides: safeDIOverrides.mid)
 		        return Top(analytics: analytics, mid: mid)
 		    }
 		}
@@ -1685,11 +1685,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    ) -> Screen {
 		        let fileLogger = if let safeDIBuilder = safeDIOverrides.fileLogger { safeDIBuilder() } else { FileLogger() }
 		        let header = if let safeDIBuilder = safeDIOverrides.header { safeDIBuilder(fileLogger) } else { Header(fileLogger: fileLogger) }
-		        func __safeDI_footer() -> Footer {
+		        func __safeDI_footer(safeDIBuilder: ((Logger?) -> Footer)?) -> Footer {
 		            let logger: Logger? = fileLogger // Declared as Footer.logger
-		            return if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(logger) } else { Footer(logger: logger) }
+		            return if let safeDIBuilder { safeDIBuilder(logger) } else { Footer(logger: logger) }
 		        }
-		        let footer: Footer = __safeDI_footer()
+		        let footer: Footer = __safeDI_footer(safeDIBuilder: safeDIOverrides.footer)
 		        return Screen(header: header, footer: footer)
 		    }
 		}

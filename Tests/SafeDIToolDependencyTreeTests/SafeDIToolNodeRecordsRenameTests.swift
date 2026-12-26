@@ -394,21 +394,17 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        @inline(never) func __safeDI_reader() -> Reader {
-			            let authToken: (any Auth)? = authToken.instance // Declared as Reader.authToken
+			        @inline(never) func __safeDI_reader(authToken_above: LazilyInstantiated<Secret?>) -> Reader {
+			            let authToken: (any Auth)? = authToken_above.instance // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
-			        let reader: Reader = __safeDI_reader()
+			        let reader: Reader = __safeDI_reader(authToken_above: authToken)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken_above: LazilyInstantiated<Secret?> { authToken })
+			            return Detail(authToken: authToken, reader: reader)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_reader() -> Reader {
-			                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                    return Reader(authToken: authToken)
-			                }
-			                let reader: Reader = __safeDI_reader()
-			                return Detail(authToken: authToken, reader: reader)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -445,17 +441,17 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken_above: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        @inline(never) func __safeDI_sub(authToken_above: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken_above // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_sub() -> Sub {
-			                    let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                    let reader = Reader(authToken: authToken)
-			                    return Sub(authToken: authToken, reader: reader)
-			                }
-			                let sub: Sub = __safeDI_sub()
-			                return Detail(authToken: authToken, sub: sub)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -1895,22 +1891,24 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(nil) } else { Store(cache: nil) }
-		        func __safeDI_cache(safeDIOverrides: ((Store?) -> Cache)?) -> Cache {
+		        func __safeDI_cache(safeDIBuilder: ((Store?) -> Cache)?) -> Cache {
 		            let storeIfAny: Store? = store // Declared as Cache.storeIfAny
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
+		            return if let safeDIBuilder { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
 		        }
-		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
-		        let __safeDI_sessionBuilder__overrides = safeDIOverrides.sessionBuilder
-		        @Sendable nonisolated func __safeDI_cache_(safeDIOverrides: ((Store?) -> Cache)?) -> Cache {
+		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
+		        @Sendable nonisolated func __safeDI_cache_(safeDIBuilder: ((Store?) -> Cache)?) -> Cache {
 		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
+		            return if let safeDIBuilder { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
 		        }
-		        @Sendable nonisolated func __safeDI_sessionBuilder() -> Session {
-		            let cache: Cache = __safeDI_cache_(safeDIOverrides: __safeDI_sessionBuilder__overrides.cache)
-		            let store = if let safeDIBuilder = __safeDI_sessionBuilder__overrides.store { safeDIBuilder(cache) } else { Store(cache: cache) }
-		            return if let safeDIBuilder = __safeDI_sessionBuilder__overrides.safeDIBuilder { safeDIBuilder(store, cache) } else { Session(store: store, cache: cache) }
+		        @Sendable nonisolated func __safeDI_sessionBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		            let cache: Cache = __safeDI_cache_(safeDIBuilder: safeDIOverrides.cache)
+		            let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(cache) } else { Store(cache: cache) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(store, cache) } else { Session(store: store, cache: cache) }
 		        }
-		        let sessionBuilder = SendableInstantiator<Session>(__safeDI_sessionBuilder)
+		        let __safeDI_sessionBuilder__overrides = safeDIOverrides.sessionBuilder
+		        let sessionBuilder = SendableInstantiator<Session> {
+		            __safeDI_sessionBuilder(safeDIOverrides: __safeDI_sessionBuilder__overrides)
+		        }
 		        return Root(cache: cache, sessionBuilder: sessionBuilder, store: store)
 		    }
 		}

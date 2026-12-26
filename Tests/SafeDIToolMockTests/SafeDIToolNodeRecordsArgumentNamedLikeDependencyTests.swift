@@ -123,10 +123,99 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
-		        func __safeDI_leaf() -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder { safeDIBuilder(safeDIOverrides.leaf.name, shared, safeDIOverrides.leaf.count) } else { Leaf.mock(name: safeDIOverrides.leaf.name, shared: shared, count: safeDIOverrides.leaf.count) }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name, shared, safeDIOverrides.count) } else { Leaf.mock(name: safeDIOverrides.name, shared: shared, count: safeDIOverrides.count) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		        return Root(leaf: leaf)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesReceivedDependencyToOptionalArgument_whenMockOnlyMockTakesNothingButDependencysLabel() async throws {
+		// Nothing of the type's configuration is a field here, so a call that left the argument out would build `Leaf` with a
+		// `Shared` of its own.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init(shared: Shared) {
+				        self.shared = shared
+				    }
+
+				    @Received let shared: Shared
+				}
+
+				@Instantiable(mockOnly: true)
+				extension Leaf {
+				    public static func mock(shared: Shared? = nil) -> Leaf {
+				        Leaf(shared: shared ?? Shared())
+				    }
+				}
+
+				@Instantiable
+				public final class Shared: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shared: (() -> Shared)? = nil,
+		            leaf: ((Shared?) -> Leaf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shared: shared,
+		                leaf: leaf
+		            )
+		        }
+
+		        var shared: (() -> Shared)? { __safeDI_storage.shared }
+		        var leaf: ((Shared?) -> Leaf)? { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shared: (() -> Shared)?,
+		                leaf: ((Shared?) -> Leaf)?
+		            ) {
+		                self.shared = shared
+		                self.leaf = leaf
+		            }
+
+		            let shared: (() -> Shared)?
+		            let leaf: ((Shared?) -> Leaf)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(shared) } else { Leaf.mock(shared: shared) }
 		        return Root(leaf: leaf)
 		    }
 		}

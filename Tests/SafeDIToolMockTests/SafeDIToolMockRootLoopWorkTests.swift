@@ -33,6 +33,7 @@ import Testing
 /// Each test pins, step by step, what one more root adds: work(R + 1) − work(R). A root its world decides clean is
 /// named from its top graph and answers its erased instantiators from the columns, so those steps add t; the steps that
 /// still add t + c·S, the same for every R, walk the promoted scope's tree or a world built whole for the tree's checks.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	// MARK: Initialization
 
@@ -151,7 +152,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		])
 	}
 
-	@Test(arguments: [2, 4, 8], [4, 16])
+	@Test(.mocksFromNodeRecords, arguments: [2, 4, 8], [4, 16])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {
 		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
@@ -210,7 +211,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// from that fold.
 	}
 
-	@Test(arguments: [2, 4, 8], [4, 16])
+	@Test(.mocksFromNodeRecords, arguments: [2, 4, 8], [4, 16])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPinThroughColumnsPerAddedMockRoot_whenRequiredReceiveTwoLevelsIntoSharedChainPinsReceiveAbove(rootCount: Int, chainLength: Int) async throws {
 		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, pinsReceiveTwoLevelsAbove: true)

@@ -26,6 +26,7 @@ import Testing
 
 /// The module's pass of one builder per mocked type: which rows a mocked type's extension builds once (its home), with the
 /// parameters the home takes, and which rows every world keeps as a local function, and why.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	// MARK: Initialization
 
