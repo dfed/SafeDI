@@ -3497,10 +3497,10 @@ struct TypeFactsGraph: Sendable {
 	/// entered where its tree reaches a hole, unless a call above every route to it takes the same fill beneath one of its
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
-	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). A fact of the
-	/// parent's type in one tree, so every declaration of it there starts its children in one order. The graph's trees share
-	/// no node, and what one says of a type says nothing of another's.
+	/// left. Of the children that hold one, those that reach it only through the parent, built again further around a cycle,
+	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). A fact of the parent's
+	/// type in one tree, so every declaration of it there starts its children in one order. The graph's trees share no node,
+	/// and what one says of a type says nothing of another's.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
@@ -3573,7 +3573,7 @@ struct TypeFactsGraph: Sendable {
 			let property: Int32
 		}
 		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
-			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
+			nodes[node].key.leaf == .hole ? nil : typeInTree(builtBy: node)
 		}
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {

@@ -33,9 +33,8 @@
 /// the order 2.4.6 builds them in, also where the way goes through a fill (`TypeFactsGraph.declarationsByValue`).
 ///
 /// It turns the ways around, so that they lead from the places, and finds the dominators of each build once. The declarations
-/// that build one type for one property count as one build, since a call of a library builds a type of the cycle under a
-/// declaration of its own. The builds of one type for two properties stay apart: a type that opens itself again, beside a place
-/// of its own, reaches that place without the first build, so its builder and the place keep their declared order. The work
+/// that build one type count as one build, whatever property they build it for: a call of a library builds a type of the cycle
+/// under a declaration of its own, and a library may enter the cycle at that type under a label of its own as well. The work
 /// grows with the declarations and the ways between them.
 struct BuildsOnEveryWayToPlaces {
 	/// - Parameters:

@@ -223,7 +223,7 @@ enum SiblingOrder {
 		/// The instance the child's declaration offers by value (`declaredLazilyInstantiatedInstanceProperty`), or -1.
 		let instance: Int32
 		/// The child's node, whose union facts it reads.
-		let node: Int32
+		var node: Int32
 		let isAlias: Bool
 		let isErasedAlias: Bool
 		/// For an alias received only if available, the world's ID of its fulfilling property, or -1.
@@ -251,8 +251,8 @@ enum SiblingOrder {
 	enum Start: Int, Comparable, CaseIterable {
 		/// In the order declared, before every child that leads to a place.
 		case withSiblings
-		/// After those: a child whose tree meets a place only past the type that declares the child, built again for the same
-		/// property, further around a cycle, and only through a fill of another library's place.
+		/// After those: a child whose tree meets a place only past the type that declares the child, built again further
+		/// around a cycle, and only through a fill of another library's place.
 		case afterSiblings
 		/// Last: a child that holds a place or leads to one.
 		case last
@@ -280,7 +280,8 @@ enum SiblingOrder {
 		var readOutsideTheirLoop = Set<Int>()
 	}
 
-	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Result {
+	/// - Parameter waits: By a child's property, the siblings it waits on besides those its own tree reads, by theirs.
+	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts, waits: [Int32: Set<Int32>] = [:]) -> Result {
 		var result = Result()
 		let graph = siblingGraph(of: children, receives: receives, facts: facts)
 		let found = loops(of: children, graph: graph, facts: facts)
@@ -313,6 +314,18 @@ enum SiblingOrder {
 			membersByUnit[unitByIndex[index], default: []].append(index)
 		}
 		var dependencies = graph.dependencies
+		if !waits.isEmpty {
+			let indexByProperty = Dictionary(graph.siblings.lazy.map { ($0.property, $0.index) }, uniquingKeysWith: { first, _ in first })
+			for index in children.indices {
+				guard let properties = waits[children[index].property] else { continue }
+				let siblings = properties.compactMap { indexByProperty[$0] }.filter { $0 != index && !dependencies[index].contains($0) }.sorted()
+				GenerationWork.record(1 + properties.count, by: .orderingSiblings)
+				// Two siblings that wait on each other, each at another declaration of the type, keep the order that the first finds.
+				for sibling in siblings where !reaches(index, from: sibling, dependencies) {
+					dependencies[index].insert(sibling)
+				}
+			}
+		}
 		if !membersByUnit.isEmpty {
 			var unitDependencies = children.indices.map { _ in Set<Int>() }
 			for index in children.indices {

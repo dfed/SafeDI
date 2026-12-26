@@ -288,6 +288,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
+	/// The same loop, which the library enters at the type whose place the loop goes through as well. Each type is then built by
+	/// two declarations, and ordering its children by what both read takes the same work for each further type of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_ordersChildrenInWorkThatGrowsWithTheLoop_whenLibraryEntersLoopAtTwoTypes() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			try await work.append(countedWork(of: Self.loopOfPages(size: size, isEnteredAtScreen: true)))
+		}
+		#expect(work.map { $0[.orderingSiblings, default: 0] } == [657, 1_209, 2_313])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
+	}
+
 	/// The same loop without a fill: no property is built before the places beside it, so nothing is looked for.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -559,8 +573,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 
 	/// A library type, `Shelf`, that enters a loop of `size` pages, each of which declares a place, a builder of the next page and
 	/// one of the library type `Door`, which builds the first page again. The last page builds `Screen`, a library type of another
-	/// module, instead, whose place the first page fills.
-	private static func loopOfPages(size: Int) -> [ModuleFixture] {
+	/// module, instead, whose place the first page fills. `Shelf` builds `Screen` too where `isEnteredAtScreen`.
+	private static func loopOfPages(size: Int, isEnteredAtScreen: Bool = false) -> [ModuleFixture] {
 		let door = "@Instantiated let page0Builder: SendableInstantiator<Page0>"
 		return [
 			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
@@ -569,7 +583,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			]),
 			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
 				placeProtocol("Badge"),
-				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
+				(isEnteredAtScreen ? "import Base\n\n" : "") + seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [door] + (isEnteredAtScreen ? ["@Instantiated let screenBuilder: SendableInstantiator<Screen>"] : []), conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
 			] + (0..<size).map { index in
 				let next = index + 1 < size ? "@Instantiated let page\(index + 1)Builder: SendableInstantiator<Page\(index + 1)>" : "@Instantiated let screenBuilder: SendableInstantiator<Screen>"

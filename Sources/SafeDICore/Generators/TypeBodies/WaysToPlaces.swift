@@ -73,7 +73,7 @@ struct WaysToPlaces {
 		self.leadsToPlace = leadsToPlace
 		self.ways = ways
 		self.holdsPlace = holdsPlace
-		builds = declarations.graph.nodes.map { Build(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
+		builtTypes = declarations.graph.nodes.map(\.scope.instantiable.concreteInstantiable)
 		declarationsByValue = declarations.declarationsByValue()
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
 		loopsWithSendableWay = Set(sendableEdges.lazy.filter { [loops] in loops[$0.parent] == loops[$0.child] }.map { [loops] in loops[$0.parent] })
@@ -95,15 +95,8 @@ struct WaysToPlaces {
 	private let ways: [[Way]]
 	/// Whether each declaration is an open place. A call of a library that passes one on starts in no particular place.
 	private let holdsPlace: [Bool]
-	/// The type a declaration builds and the property it builds it for, a lazily instantiated one as the constant it stands for;
-	/// `nil` for a root.
-	private struct Build: Hashable {
-		let type: TypeDescription
-		let property: Property?
-	}
-
-	/// What each declaration builds.
-	private let builds: [Build]
+	/// The type each declaration builds.
+	private let builtTypes: [TypeDescription]
 
 	/// For each declaration, the one it is the same as where a build closes a cycle: a lazily instantiated property is built
 	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`).
@@ -111,7 +104,7 @@ struct WaysToPlaces {
 
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
-	/// one only through the type itself, built again for the same property further around a loop, start before the others where
+	/// one only through the type itself, built again further around a loop, start before the others where
 	/// the way there goes through a fill.
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
@@ -163,13 +156,13 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
+		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builtTypes[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
 				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
 				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
-				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
+				properties[builtTypes[declaration], default: [:]][property] = max(start, properties[builtTypes[declaration]]?[property] ?? start)
 			}
 		}
 		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
