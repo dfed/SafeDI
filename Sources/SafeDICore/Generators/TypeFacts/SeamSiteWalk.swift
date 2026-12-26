@@ -793,7 +793,7 @@ struct SeamSiteWalk {
 						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
 						var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 						for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
-							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)
+							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex, along: route)
 							// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 							// scope of the answer's level declares it.
 							if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
