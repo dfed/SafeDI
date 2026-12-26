@@ -232,10 +232,10 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 	mutating func generate_buildsEachModulesMockScopesOnce_whenRunCallsTwoPublicMocksOfForeignModule() async throws {
 		// `Feature` declares the public mocks `Alpha` and `Beta`, whose trees build its internal `Store`, and its
 		// configuration adds `Vendor`'s directory, which `Feature`'s callers cannot see. `Feature`'s run builds its mock
-		// scopes once for its mocks, once for the plans of both public mocks, and once over its callers' view for each
-		// public mock. `App`'s mock calls both public mocks, so its run computes `Feature`'s plans in one call, which builds
-		// `Feature`'s mock scopes once for both. Each of those generators proves its declarations' access once: `Feature`'s
-		// run over its own and over its callers' view for each public mock, and `App`'s run over its own and `Feature`'s.
+		// scopes once for its mocks and once over its callers' view for both public mocks, whose plans come from the facts of
+		// the types and build none. `App`'s mock calls both public mocks, so its run computes `Feature`'s plans in one call,
+		// which builds `Feature`'s mock scopes once for both. Each of those generators proves its declarations' access once:
+		// `Feature`'s run over its own view and over its callers' view, and `App`'s run over its own and `Feature`'s.
 		let layers = try await Self.countLayers {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: [
@@ -262,8 +262,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 		#expect(layers == [
 			"Feature: frozen scope map": 1,
 			"App: frozen scope map": 1,
-			"Feature: mock scopes of Feature": 4,
-			"Feature: access proof of Feature": 3,
+			"Feature: mock scopes of Feature": 2,
+			"Feature: access proof of Feature": 2,
 			"App: mock scopes of App": 1,
 			"App: mock scopes of Feature": 1,
 			"App: access proof of Feature": 1,
