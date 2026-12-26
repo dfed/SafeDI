@@ -4248,6 +4248,29 @@ struct FillsOfCall {
 		return bindingIDsByEdge
 	}
 
+	/// The positions of the edges of the fills that are errors, because their tree reads a label they are not handed
+	/// (`ScopeRecord.labelsNotHandedToFillBySite`). One fill serves every place of a case, so what holds for one of them holds
+	/// for all.
+	/// - Parameter fillReads: Whether the tree of an edge's fill requires one of `labels` from above it, or reads one other than
+	///   `ownLabel` only if available.
+	func edgesOfRefusedFills(fillReads: (_ labels: Set<String>, _ edge: Int32, _ ownLabel: String) -> Bool) -> [Int32] {
+		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
+		guard !labelsNotHandedToFillBySite.isEmpty else { return [] }
+		var refusedCaseKeys = Set<String>()
+		for (edge, hole) in fillEdges {
+			// A fill that reads the place it builds only if available is handed `nil` for it, as inline, and is made.
+			if let labels = labelsNotHandedToFillBySite[hole.site], fillReads(labels, edge, hole.property.label) {
+				refusedCaseKeys.insert(hole.fillCaseKey)
+			}
+		}
+		return refusedCaseKeys.isEmpty ? [] : fillEdges.filter { refusedCaseKeys.contains($0.hole.fillCaseKey) }.map(\.edge)
+	}
+
+	/// The positions of the edges of the fills whose places may stay `nil` (`ScopeRecord.sitesThatMayStayNil`).
+	var edgesOfPlacesThatMayStayNil: [Int32] {
+		fillEdges.filter { scope.sitesThatMayStayNil.contains($0.hole.site) }.map(\.edge)
+	}
+
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
 	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
 	/// it, along the edges that are no fills; the call's dispatchers are those the walk's store made for its record.
