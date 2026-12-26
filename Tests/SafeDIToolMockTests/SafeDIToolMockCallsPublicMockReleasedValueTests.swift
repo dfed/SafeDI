@@ -1875,6 +1875,50 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Which builders `mock()` takes follows from the fills alone, in either property order. The program names every parameter
+	/// of `mock()`, so it doesn’t compile where there is one more or one fewer.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilderAlone_whenLoopOfFillsIsEnteredAtTwoMocks(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesBuildersInEitherPropertyOrder,
+			order: order,
+			printed: #"""
+			Fair.mock: Fair 1
+			  booth: Booth 2
+			    menu: Pantry 3
+			      kiosk: Kiosk 4
+			        stock: Sample 5
+			  kioskBuilder(): Kiosk 6
+			    stock: Sample 7
+			"""#,
+		)
+	}
+
+	/// A public mock called beneath its own `Sendable` builder is handed the `Sendable` builder of a value its fill builds, also
+	/// where another call fills the place that leads back to it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOnSendableBuilder_whenCallsOwnFillClosesLoopThroughAnotherCallsFill(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOfOtherPublicMocksPlaceClosesLoop,
+			order: order,
+			printed: #"""
+			Port.mock: Port 1
+			  ferry(): Ferry 2
+			    cargo: Crate 3
+			    crew: Team 4
+			      pierBuilder(): Pier 5
+			        chart: Sketch 6 ink=plain
+			        ferryBuilder(): Ferry 7
+			          cargo: Crate 8
+			          crew: Team 9
+			            pierBuilder(): Pier 10
+			              chart: Sketch 11 ink=sendable
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

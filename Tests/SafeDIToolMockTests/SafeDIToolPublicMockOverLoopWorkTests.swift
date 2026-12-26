@@ -422,6 +422,74 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(workByLoopCount == [2: 204, 4: 420, 8: 852])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_foldsFillSendabilityNoFasterThanPairsOfLoopsAndPlaces_whenFillsOfCalledMocksFormChainOfLoops() async throws {
+		// `Root` calls `Screen0`, a public mock of `Feature` whose stock `Depot0` fills. `Depot0` builds `Screen0` again and enters
+		// the next loop, both at its screen and at its depot. What a loop’s fills refer to is worked out once per loop. A
+		// place that is filled on two ways is handed up the chain past both, so what is read still grows with the pairs of a
+		// loop and a place beneath it: about 3.4 times the steps for twice the loops. SafeDI 2.4.6 walks every way through
+		// this chain, and doesn’t finish eight loops in 20 seconds.
+		var workByLoopCount = [Int: Int]()
+		for loopCount in [2, 4, 8] {
+			let feature = (0..<loopCount).map { index in
+				"""
+				public protocol Stock\(index): Sendable {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen\(index): Instantiable, @unchecked Sendable {
+				    init(stock\(index): any Stock\(index)) {
+				        self.stock\(index) = stock\(index)
+				    }
+
+				    @Instantiated public let stock\(index): any Stock\(index)
+				}
+				"""
+			}
+			let depots = (0..<loopCount).map { index in
+				let nextLoop = index + 1 < loopCount ? [("screen\(index + 1)", "Screen\(index + 1)"), ("depot\(index + 1)Builder", "Instantiator<Depot\(index + 1)>")] : []
+				let properties = [("screen\(index)Builder", "SendableInstantiator<Screen\(index)>")] + nextLoop
+				return """
+				@Instantiable(fulfillingAdditionalTypes: [Stock\(index).self])
+				public final class Depot\(index): Instantiable, Stock\(index), @unchecked Sendable {
+				    public init(\(properties.map { "\($0.0): \($0.1)" }.joined(separator: ", "))) {
+				\(properties.map { "        self.\($0.0) = \($0.0)" }.joined(separator: "\n"))
+				    }
+
+				\(properties.map { "    @Instantiated public let \($0.0): \($0.1)" }.joined(separator: "\n"))
+				}
+				"""
+			}
+			let root = """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(screen0: Screen0, depot0Builder: Instantiator<Depot0>) {
+			        self.screen0 = screen0
+			        self.depot0Builder = depot0Builder
+			    }
+
+			    @Instantiated public let screen0: Screen0
+			    @Instantiated public let depot0Builder: Instantiator<Depot0>
+			}
+			"""
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+						ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: (depots + [root]).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+					],
+					integration: .moduleInfo,
+					// Only the counted work is checked.
+					compileVerification: .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .foldingFillSendability }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByLoopCount == [2: 516, 4: 1_676, 8: 5_868])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

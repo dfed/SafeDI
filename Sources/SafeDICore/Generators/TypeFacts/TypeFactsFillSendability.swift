@@ -46,6 +46,10 @@
 /// call already passes, and so refers to its keys alone. A fill edge of a call inside a call that passes the same key's
 /// fill, one the walk has open, is that fill built again, so it takes the column of the outermost such call, decided
 /// when that call is finished. Held only while the graph is built.
+///
+/// The first walk of a loop ends at the calls and builder functions that are open where it enters the loop, so a node of
+/// the loop then holds less than its subtree refers to where a later path enters the loop at it. Such a path reads what the
+/// whole loop refers to (`LoopSummaries`), so that no order of the paths decides.
 enum TypeFactsFillSendability {
 	/// A fill a call passes: the edge it is passed along, its key, and whether the seam takes it `@Sendable`.
 	struct Fill {
@@ -115,6 +119,134 @@ enum TypeFactsFillSendability {
 		let node: Int32
 		let fills: [Fill]
 		let dispatchers: [Dispatcher]
+
+		/// The key of each of its fills and dispatchers, once.
+		var keys: Set<Int32> {
+			Set(fills.map(\.key) + dispatchers.map(\.key))
+		}
+	}
+
+	/// The keys of the fills and dispatchers a subtree refers to.
+	private struct Summary {
+		var referenced = Set<Int32>()
+		/// Those some reference to which is made inside a `@Sendable` function.
+		var referencedFromSendableFunction = Set<Int32>()
+	}
+
+	/// What the nodes of each loop of a graph refer to, wherever the loop is entered: every node of a loop reaches every
+	/// other, and what they reach beyond it. A fill's edge is a step of a loop like any other here. Each node, edge and
+	/// call is read once, and each key once for each edge that leaves a component and each fill passed for it. A key that no
+	/// call above a component has is dropped there.
+	private struct LoopSummaries {
+		init(graph: OrderedGraph<TypeFactsDeclaration>, opensSendableFunction: [Bool], calls: [Call], callByNode: [Int32], work: inout Int) {
+			// A component is numbered after every component it reaches.
+			componentByNode = ScopeGenerator.stronglyConnectedComponents(of: graph.nodes.indices.map { Set(graph.edges(from: $0).map(Int.init)) })
+			var nodesByComponent = [[Int]](repeating: [], count: (componentByNode.max() ?? -1) + 1)
+			for (node, component) in componentByNode.enumerated() {
+				nodesByComponent[component].append(node)
+			}
+			work += graph.nodes.count + graph.edgeCount
+			// The last component of each tree with a call that has each key: none after it, so none above it, has one. Trees that
+			// share nodes count as one.
+			struct KeyOfTree: Hashable {
+				let tree: Int32
+				let key: Int32
+			}
+			func keyOfTree(_ key: Int32, node: Int) -> KeyOfTree {
+				KeyOfTree(tree: graph.nodes[graph.rootsShareNodes ? 0 : node].key.tree, key: key)
+			}
+			var lastComponentByKey = [KeyOfTree: Int]()
+			for call in calls {
+				for key in call.keys {
+					let component = componentByNode[Int(call.node)]
+					lastComponentByKey[keyOfTree(key, node: Int(call.node)), default: component] = max(component, lastComponentByKey[keyOfTree(key, node: Int(call.node)), default: component])
+				}
+			}
+			var summaries = [Summary]()
+			summaries.reserveCapacity(nodesByComponent.count)
+			// The same without the keys no call above the component has.
+			var summariesForAbove = [Summary]()
+			summariesForAbove.reserveCapacity(nodesByComponent.count)
+			for (component, nodes) in nodesByComponent.enumerated() {
+				var summary = Summary()
+				var isSendable = nodes.contains { opensSendableFunction[$0] }
+				// What each key of the component's calls stands for, as a call's own worklist reads it: the fills passed for it
+				// and the keys its dispatcher hands on to.
+				var targetsByKey = [Int32: [Int]]()
+				var handedOnByKey = [Int32: [Int32]]()
+				for node in nodes {
+					if callByNode[node] >= 0 {
+						let call = calls[Int(callByNode[node])]
+						for fill in call.fills {
+							summary.referenced.insert(fill.key)
+							if fill.holeIsSendable {
+								summary.referencedFromSendableFunction.insert(fill.key)
+							}
+							targetsByKey[fill.key, default: []].append(componentByNode[Int(graph.edgeTargets[Int(fill.edge)])])
+						}
+						for dispatcher in call.dispatchers {
+							summary.referenced.insert(dispatcher.key)
+							if dispatcher.isSendableFamily {
+								summary.referencedFromSendableFunction.insert(dispatcher.key)
+							}
+							handedOnByKey[dispatcher.key, default: []] += dispatcher.targets
+							summary.referenced.formUnion(dispatcher.targets)
+						}
+						work += call.fills.count + call.dispatchers.count
+					}
+					for target in graph.edges(from: node) where componentByNode[Int(target)] != component {
+						let beneath = summariesForAbove[componentByNode[Int(target)]]
+						summary.referenced.formUnion(beneath.referenced)
+						summary.referencedFromSendableFunction.formUnion(beneath.referencedFromSendableFunction)
+						work += beneath.referenced.count
+					}
+				}
+				// A fill referred to inside a `@Sendable` function builds its tree in one, so what its tree refers to is
+				// referred to inside one too: where its tree is in the loop, that is all the loop refers to.
+				var keysToVisit = isSendable ? [] : Array(summary.referencedFromSendableFunction)
+				while !isSendable, let key = keysToVisit.popLast() {
+					var references = Set(handedOnByKey[key] ?? [])
+					for target in targetsByKey[key] ?? [] {
+						if target == component {
+							isSendable = true
+						} else {
+							references.formUnion(summariesForAbove[target].referenced)
+						}
+					}
+					work += 1 + references.count
+					for reference in references where summary.referencedFromSendableFunction.insert(reference).inserted {
+						keysToVisit.append(reference)
+					}
+				}
+				if isSendable {
+					summary.referencedFromSendableFunction = summary.referenced
+				}
+				summaries.append(summary)
+				func isReadAbove(_ key: Int32) -> Bool {
+					lastComponentByKey[keyOfTree(key, node: nodes[0])].map { $0 > component } ?? false
+				}
+				work += summary.referenced.count
+				summary.referenced = summary.referenced.filter(isReadAbove)
+				summary.referencedFromSendableFunction = summary.referencedFromSendableFunction.filter(isReadAbove)
+				summariesForAbove.append(summary)
+			}
+			self.summaries = summaries
+			self.summariesForAbove = summariesForAbove
+			isLoop = nodesByComponent.map { $0.count > 1 }
+		}
+
+		/// What `node`'s subtree refers to that `reader`, which leads to it, can meet; `nil` for a node on no loop, whose first
+		/// walk finds it.
+		func summary(of node: Int, readFrom reader: Int) -> Summary? {
+			let component = componentByNode[node]
+			guard isLoop[component] else { return nil }
+			return component == componentByNode[reader] ? summaries[component] : summariesForAbove[component]
+		}
+
+		private let componentByNode: [Int]
+		private let isLoop: [Bool]
+		private let summaries: [Summary]
+		private let summariesForAbove: [Summary]
 	}
 
 	/// What the fold finds: of each fill, and of each node.
@@ -153,14 +285,7 @@ enum TypeFactsFillSendability {
 		/// Adds `count` for each key of the calls of `tree`.
 		func countKeys(ofCallsIn tree: ArraySlice<Call>, adding count: Int32) {
 			for call in tree {
-				var keys = Set<Int32>()
-				for fill in call.fills {
-					keys.insert(fill.key)
-				}
-				for dispatcher in call.dispatchers {
-					keys.insert(dispatcher.key)
-				}
-				for key in keys {
+				for key in call.keys {
 					callCountByKey[Int(key)] += count
 				}
 			}
@@ -183,6 +308,17 @@ enum TypeFactsFillSendability {
 		var openCallCountByKey = [Int32](repeating: 0, count: keyCount)
 		var edgesAwaitingOutermostCallByKey = [[Int32]](repeating: [], count: keyCount)
 		var work = 0
+		// What the loops of the graph refer to, found where the walk first asks.
+		var foundLoopSummaries: LoopSummaries?
+		func readLoopSummaries() -> LoopSummaries {
+			if let foundLoopSummaries {
+				return foundLoopSummaries
+			} else {
+				let loopSummaries = LoopSummaries(graph: graph, opensSendableFunction: opensSendableFunction, calls: calls, callByNode: callByNode, work: &work)
+				foundLoopSummaries = loopSummaries
+				return loopSummaries
+			}
+		}
 
 		struct Frame {
 			let node: Int
@@ -271,9 +407,10 @@ enum TypeFactsFillSendability {
 							addOwnKeys(of: calls[Int(callByNode[target])], to: &frames[frames.count - 1])
 						}
 					default:
-						frames[frames.count - 1].referenced.formUnion(referenced[target])
-						frames[frames.count - 1].referencedFromSendableFunction.formUnion(referencedFromSendableFunction[target])
-						work += referenced[target].count
+						let summary = (calls.isEmpty ? nil : readLoopSummaries().summary(of: target, readFrom: node)) ?? Summary(referenced: referenced[target], referencedFromSendableFunction: referencedFromSendableFunction[target])
+						frames[frames.count - 1].referenced.formUnion(summary.referenced)
+						frames[frames.count - 1].referencedFromSendableFunction.formUnion(summary.referencedFromSendableFunction)
+						work += summary.referenced.count
 					}
 					continue
 				}
@@ -303,6 +440,10 @@ enum TypeFactsFillSendability {
 						let target = Int(graph.edgeTargets[Int(fill.edge)])
 						if state[target] == 2 {
 							referencesByKey[fill.key, default: []].formUnion(referenced[target])
+						} else if openCallCountByKey[Int(fill.key)] == 1 {
+							// No enclosing call passes this fill, though its tree goes on above the call: the fill of another
+							// call's place built that tree there, and this call's fill builds it anew.
+							referencesByKey[fill.key, default: []].formUnion(readLoopSummaries().summary(of: target, readFrom: node)?.referenced ?? [])
 						}
 					}
 					for dispatcher in call.dispatchers {
