@@ -225,26 +225,24 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		    ) -> Root {
 		        let v3_Q_Q: Q? = safeDIOverrides.v3_Q
 		        let v4: R? = safeDIOverrides.v4
-		        func __safeDI_v3(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
+		        func __safeDI_v3(safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
 		            let v3: Q? = v3_Q_Q
-		            let v4: R? = v4_above
 		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
 		        }
 		        func __safeDI_v1(safeDIOverrides: T4.SafeDIMockConfiguration) -> T4 {
 		            let v3 = Instantiator<T5> {
-		                __safeDI_v3(v4_above: v4, safeDIBuilder: safeDIOverrides.v3)
+		                __safeDI_v3(safeDIBuilder: safeDIOverrides.v3)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3) } else { T4(v3: v3) }
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
-		        @Sendable nonisolated func __safeDI_v2(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
+		        @Sendable nonisolated func __safeDI_v2(safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
 		            let v3: Q? = v3_Q_Q
-		            let v4: R? = v4_above
 		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
 		        }
 		        @Sendable nonisolated func __safeDI_v3_(v3: T4?, safeDIOverrides: T3.SafeDIMockConfiguration) -> T3 {
 		            let v2 = LazilyInstantiated<T5> {
-		                __safeDI_v2(v4_above: v4, safeDIBuilder: safeDIOverrides.v2)
+		                __safeDI_v2(safeDIBuilder: safeDIOverrides.v2)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3, v2) } else { T3(v3: v3, v2: v2) }
 		        }

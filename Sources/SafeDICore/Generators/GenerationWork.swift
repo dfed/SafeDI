@@ -720,6 +720,10 @@ public struct GenerationWork: Sendable {
 		/// Finding the places of other modules' public mocks that a module's mocks build inline (`MockInlinePlaces`): each
 		/// body and each property it binds, and each body for each kind of place that it leads to.
 		case findingInlinePlacesOfMockTypes
+		/// Finding the mocks of which a type reads a value only if available from the mocked type itself in one place and from
+		/// a nearer declaration in another (`MockUnprovidedValues`), once per module: each body, each row, each read, what each
+		/// call hands, and, where a value is read so, each body, call and row again for every 64 such reads.
+		case findingMockValuesAnsweredApart
 		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
 		case findingPlacesOfMockTypes
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
@@ -740,8 +744,9 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
 		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
-		/// find the builders such functions make themselves, by a function beside them or one they are handed. It grows with what the root writes.
+		/// root writes, each row a call hands on, and each read of a row that may capture the root's value. Where a function
+		/// constructs an `actor`, also each call and row once more, to find the builders such functions make themselves, by a
+		/// function beside them or one they are handed. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
