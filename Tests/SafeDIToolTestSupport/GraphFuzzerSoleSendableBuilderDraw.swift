@@ -22,21 +22,24 @@ import Foundation
 import Testing
 
 /// The draw of a public mock that takes two builders for one place, a plain one and a `Sendable` one, where a test passes
-/// neither, one alone or both. `House` has the mock and opens `Hall`, whose `lamp` nothing builds. A `Sendable` builder leads
-/// from `Hall` back to `House`, on its own or through `Porch`, so the first `Hall` may stand outside every `@Sendable`
-/// function and each later one stands in one. One to three `Wing`s of `House` lead back to it beside `Hall`.
+/// neither, one alone or both. `House` has the mock and opens `Hall`, whose `lamp` nothing builds, or whose `Room` holds that
+/// lamp beside a way back of its own. A `Sendable` builder leads from `Hall` back to `House`, on its own or through `Porch`,
+/// so the first `Hall` may stand outside every `@Sendable` function and each later one stands in one. One to three `Wing`s of
+/// `House` lead back to it beside `Hall`.
 ///
-/// The probes walk three rounds of the loop and read the name of the lamp in each round's hall. The code that builds a
+/// The probes walk three rounds of the loop and read the name of each round's lamp. The code that builds a
 /// round decides which builder fills it: plain code builds the first, and reads the plain builder, or the `Sendable` one
 /// where the test passes that alone. A `@Sendable` function builds every later one, and can call the `Sendable` builder
 /// alone. A running app whose types fill both places gives the same. SafeDI 2.4.6's mock reads the plain builder in no
-/// round of any of these graphs.
+/// round of any of these graphs, and in a graph with a `Room` neither does the current one, whichever order the types
+/// declare their properties in: there a mock keeps what 2.4.6's hands its tests.
 ///
 /// Every type's name starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
 /// Cells not drawn, each with its reason:
+/// - A place deeper than a child of `Hall`: a type built by value between the two hands on what `Hall` hands `Room`.
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation.
 /// - A required place: a caller has to pass every builder of one, so no test can leave the plain one out.
 /// - No `Wing`: without a type that leads back beside `Hall`, `mock()` takes no plain builder in half of the graphs, so there
@@ -59,6 +62,8 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 		let hasPorch: Bool
 		/// How many `Wing`s `House` holds.
 		let wingCount: Int
+		/// Whether a `Room` that `Hall` builds by value holds the lamp, rather than `Hall` itself.
+		let hasRoom: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 
@@ -74,6 +79,7 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 			hallEdge: random.element(of: [.value, .instantiator]),
 			hasPorch: random.percentChance(50),
 			wingCount: random.element(of: Array(1...3)),
+			hasRoom: random.percentChance(50),
 			isReversed: random.percentChance(50),
 		)
 	}
@@ -97,16 +103,18 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 		}
 		let tour = Edge.sendableInstantiator.spelling(of: "\(prefix)Tour")
 		let wings = (0..<draw.wingCount).map { "Wing\($0)" }
+		let lamp = ("@Instantiated(onlyIfAvailable: true)", "lamp", "(any \(prefix)Lamp)?")
 		let declarations = [
 			type("House", attribute: "@Instantiable(generateMock: .public)", wings.map { ("@Instantiated", $0.lowercased(), "\(prefix)\($0)") } + [
 				("@Instantiated", "hall", draw.hallEdge.spelling(of: "\(prefix)Hall")),
 			]),
 			type("Hall", [
-				("@Instantiated(onlyIfAvailable: true)", "lamp", "(any \(prefix)Lamp)?"),
+				draw.hasRoom ? ("@Instantiated", "room", "\(prefix)Room") : lamp,
 				draw.hasPorch ? ("@Instantiated", "porch", Edge.sendableInstantiator.spelling(of: "\(prefix)Porch")) : ("@Instantiated", "tour", tour),
 			]),
 			type("Tour", [("@Instantiated", "house", "\(prefix)House")]),
-		] + (draw.hasPorch ? ["Porch"] : []).map { type($0, [("@Instantiated", "tour", tour)]) }
+		] + (draw.hasRoom ? [type("Room", [lamp, ("@Instantiated", "tour", tour)])] : [])
+			+ (draw.hasPorch ? ["Porch"] : []).map { type($0, [("@Instantiated", "tour", tour)]) }
 			+ wings.map { type($0, [("@Instantiated", "tour", tour)]) }
 		let source = """
 		import SafeDI
@@ -123,7 +131,7 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": source])]
 	}
 
-	/// The probes of `draw`'s graph, each reading the name of the lamp in the halls of three rounds of the loop.
+	/// The probes of `draw`'s graph, each reading the name of the lamp of three rounds of the loop.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let rounds = 0..<3
@@ -137,10 +145,11 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 				[
 					"let house\(round) = " + (round == 0 ? "\(prefix)House.mock(\(arguments))" : "hall\(round - 1)\(draw.hasPorch ? ".porch.instantiate()" : "").tour.instantiate().house"),
 					"let hall\(round) = house\(round).hall\(draw.hallEdge.step)",
-					"let lamp\(round): String = (hall\(round).lamp as? \(prefix)PassedLamp)?.name ?? \"nil\"",
+					"let lamp\(round): String = (hall\(round)\(draw.hasRoom ? ".room" : "").lamp as? \(prefix)PassedLamp)?.name ?? \"nil\"",
 				]
 			} + ["return [\(rounds.map { "lamp\($0)" }.joined(separator: ", "))].joined(separator: \" \")"]
-			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: rounds.map { ($0 == 0 ? plain ?? sendable : sendable) ?? "nil" }.joined(separator: " "))
+			let isPlainRead = !draw.hasRoom
+			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: rounds.map { ($0 == 0 && isPlainRead ? plain ?? sendable : sendable) ?? "nil" }.joined(separator: " "))
 		}
 		return [
 			probe("neither"),

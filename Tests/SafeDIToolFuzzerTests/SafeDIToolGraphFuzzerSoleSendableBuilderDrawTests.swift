@@ -47,6 +47,9 @@ struct SafeDIToolGraphFuzzerSoleSendableBuilderDrawTests {
 			for hasPorch in [false, true] {
 				#expect(draws.count { $0.hasPorch == hasPorch } >= Self.floor, "porch \(hasPorch), reversed \(isReversed)")
 			}
+			for hasRoom in [false, true] {
+				#expect(draws.count { $0.hasRoom == hasRoom } >= Self.floorOfRoom, "room \(hasRoom), reversed \(isReversed)")
+			}
 			for wingCount in 1...3 {
 				#expect(draws.count { $0.wingCount == wingCount } >= Self.floor, "\(wingCount) wings, reversed \(isReversed)")
 			}
@@ -60,7 +63,8 @@ struct SafeDIToolGraphFuzzerSoleSendableBuilderDrawTests {
 	func outcomes_pass_forEverySeed() async throws {
 		// In the declared order, a graph with a porch beside two or more wings gets `nil` in the first round where `mock()` hands
 		// that round's place no `Sendable` builder set alone. In the other order, it loses a plain one where the mock's own
-		// code reads the first round's level through the `Sendable` builder.
+		// code reads the first round's level through the `Sendable` builder. In the reversed order, a graph with a room reads the
+		// plain one in the first round where a member that takes a value leads to `Room` from what `Hall` is handed itself.
 		let draws = Self.seeds.map(GraphFuzzerSoleSendableBuilderDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws.map(GraphFuzzerSoleSendableBuilderDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
@@ -72,5 +76,6 @@ struct SafeDIToolGraphFuzzerSoleSendableBuilderDrawTests {
 
 	private static let seeds = Array(UInt64(0)..<72)
 	private static let floor = 6
+	private static let floorOfRoom = 10
 	private static let floorOfPorchBesideWings = 10
 }
