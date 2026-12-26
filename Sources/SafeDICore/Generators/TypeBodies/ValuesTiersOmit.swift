@@ -27,8 +27,9 @@ extension TypeBodies {
 	/// declaration gives the value where it is of the parameter's type, or a lazy wrapper of it, and is bound before what leads
 	/// to the call. A call inside a library's place is not judged: its ways end at the level the place is filled in.
 	///
-	/// Whether any value is dropped is asked once per omitted parameter, for the calls of every root together. Only a module
-	/// that drops one, and so reports an error, looks for it root by root.
+	/// Whether any value is dropped is asked once per omitted parameter, for the calls of every root together, among the types
+	/// that some root builds outside every library's place. Whatever builds a type that provides a value builds the call beneath
+	/// it, so a value found there is one that a root drops: only a module that reports an error looks root by root.
 	/// - Parameters:
 	///   - signatures: The signature of the library type each root is, by the root's position; `nil` for any other root.
 	///   - isReadableFile: Whether the run can read a file a declaration records.
@@ -60,13 +61,14 @@ extension TypeBodies {
 		for omission in omissions {
 			callsByRead[omission.read, default: []].append(omission.body)
 		}
+		let reachedByAnyRoot = typesReached(from: roots)
 		let readsWithProvider = Set(callsByRead.filter { read, calls in
-			!providers(of: read, forCalls: calls, callers: callers, signatureByRootBody: signatureByRootBody).isEmpty
+			!providers(of: read, forCalls: calls, callers: callers, within: reachedByAnyRoot, signatureByRootBody: signatureByRootBody).isEmpty
 		}.keys)
 		guard !readsWithProvider.isEmpty else { return [:] }
 		var omissionsByRoot = [Int: [ScopeGenerator.SeamTierOmission]]()
 		for (position, root) in roots.enumerated() {
-			let reached = typesReached(from: root)
+			let reached = typesReached(from: [root])
 			for omission in omissions where readsWithProvider.contains(omission.read) {
 				for provider in providers(of: omission.read, forCalls: [omission.body], callers: callers, within: reached, signatureByRootBody: signatureByRootBody) {
 					// Where the module refers to what leads to the call is read only where the provider's file can't be.
@@ -122,9 +124,9 @@ extension TypeBodies {
 		var receivers = [SeamSignature.Receiver]()
 	}
 
-	/// What gives the calls whose bodies are `calls` a value for `read`, on every way to them through `callers`, of `reached`
-	/// alone where it is given: each body above them visited once.
-	private func providers(of read: Property, forCalls calls: [Int], callers: [[Caller]], within reached: Set<Int>? = nil, signatureByRootBody: [Int: SeamSignature]) -> [OmittedValueProvider] {
+	/// What gives the calls whose bodies are `calls` a value for `read`, on every way to them through `callers` of `reached`:
+	/// each body above them visited once.
+	private func providers(of read: Property, forCalls calls: [Int], callers: [[Caller]], within reached: Set<Int>, signatureByRootBody: [Int: SeamSignature]) -> [OmittedValueProvider] {
 		var providers = [OmittedValueProvider]()
 		// What each body met declares under the label, found once, however many of its calls lead to `calls`.
 		var declarationByBody = [Int: OmittedValueDeclaration]()
@@ -133,7 +135,7 @@ extension TypeBodies {
 		var toVisit = calls
 		var steps = 0
 		while let visitedBody = toVisit.popLast() {
-			for (caller, spot) in callers[visitedBody] where reached?.contains(caller) != false {
+			for (caller, spot) in callers[visitedBody] where reached.contains(caller) {
 				steps += 1
 				let body = bodies[caller]
 				let declaration: OmittedValueDeclaration
@@ -214,10 +216,10 @@ extension TypeBodies {
 		return locations.uniqued()
 	}
 
-	/// The bodies of types the root whose body is `root` builds outside every library's place, its own included.
-	private func typesReached(from root: Int) -> Set<Int> {
-		var reached: Set = [root]
-		var toVisit = [root]
+	/// The bodies of types that the roots whose bodies are `rootBodies` build outside every library's place, their own included.
+	private func typesReached(from rootBodies: [Int]) -> Set<Int> {
+		var reached = Set(rootBodies)
+		var toVisit = rootBodies
 		var steps = 0
 		while let body = toVisit.popLast() {
 			for call in bodies[body].calls {
