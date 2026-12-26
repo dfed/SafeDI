@@ -270,9 +270,158 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [16, 32, 64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_opensAsManyFilesAsWithoutProjections_whenEveryLibraryOfAChainPassesUpAPlace(libraryCount: Int) async throws {
+		// The first library leaves a place open and each above it passes it up, so each from the third on needs the files beneath
+		// it whole. It learns so from the library it lists, before it opens a projection of any: a run opened one per library
+		// beneath it. The second lists the library that declares the place, and reads what is further down by its projection.
+		let modules = Self.chain(ofLibraries: libraryCount, passingUpPlacesOf: { $0 == 0 })
+		let fromFiles = try await pathsOpened(by: modules, writesModuleProjections: false)
+		let fromProjections = try await pathsOpened(by: modules, writesModuleProjections: true)
+		#expect(!fromFiles.isEmpty)
+		#expect(fromProjections.count == fromFiles.count)
+		#expect(fromProjections.filter { $0.hasSuffix(".safedi_projection") } == ["Base.safedi_projection"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceOpen_whenLibraryTwoAndThreeModulesFurtherDownDeclaresIt() async throws {
+		// `Library2` and `Library3` list only the library right beneath them, whose own file says that it calls a library type
+		// that takes a builder: each still passes `Library0`'s place up, and the app above fills it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.chain(ofLibraries: 4, passingUpPlacesOf: { $0 == 0 }),
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			viewsReferToModules: true,
+			writesModuleTypes: true,
+			writesModuleProjections: true,
+			filesToDelete: &filesToDelete,
+		)
+		for moduleName in ["Library0", "Library1", "Library2", "Library3"] {
+			let moduleInfoFile = try #require(try output.modules[moduleName]?.moduleInfoFile)
+			let signatures = try moduleInfoFile.seamSignaturesReadBack
+			#expect(signatures.map { $0.signature?.holes.map(\.instantiatedType.asSource) } == [["Gadget"]], "\(moduleName)")
+		}
+		#expect(try output.modules["Library0"]?.moduleInfoFile?.typesOfCalledSeamsTakingABuilder == [])
+		#expect(try output.modules["Library3"]?.moduleInfoFile?.typesOfCalledSeamsTakingABuilder.map(\.asSource) == ["Screen2"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameFilesAboveTheLibraryItChanges_whenEverySecondLibraryOfAChainLeavesAPlaceOpen() async throws {
+		// Each second library leaves a place open, which the one above it fills, so a run reaches no place further down and
+		// reads each library it does not list by its projection, which an edit inside that library leaves as it was.
+		let directoryName = UUID().uuidString
+		var filesByRun = [[String: Data]]()
+		var unusedInputs = [String]()
+		for changedLibrary in [nil, 0, 1] {
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.chainFillingEachSecondLibrarysPlace(ofLibraries: 6, addingInternalTypeTo: changedLibrary),
+				integration: .moduleInfo,
+				modulesBeneath: { $0 },
+				viewsReferToModules: true,
+				writesModuleTypes: true,
+				writesModuleProjections: true,
+				fixtureDirectoryName: directoryName,
+				filesToDelete: &filesToDelete,
+			)
+			filesByRun.append(try output.moduleNames.reduce(into: [:]) { files, moduleName in
+				files[moduleName] = try Data(contentsOf: URL(fileURLWithPath: #require(output.modules[moduleName]?.moduleInfoOutputPath)))
+			})
+			unusedInputs = try #require(output.modules["Library5"]?.unusedInputs).map { URL(fileURLWithPath: $0).lastPathComponent }
+		}
+		#expect(filesByRun[0].filter { filesByRun[1][$0.key] != $0.value }.keys.sorted() == ["Library0"])
+		#expect(filesByRun[0].filter { filesByRun[2][$0.key] != $0.value }.keys.sorted() == ["Library1"])
+		// `Library5` opened no `.safedi` but that of `Library4`, which it lists.
+		#expect(unusedInputs.filter { $0.hasSuffix(".safedi") } == ["Library0.safedi", "Library1.safedi", "Library2.safedi", "Library3.safedi"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheFilesAfterTheProjections_whenALibraryReachesASeamThatTakesABuilderThroughAPlainTypeOfAnotherModule() async throws {
+		// `Middle`'s seam builds `Feature`'s `Shell` itself, which builds `Deep`'s seam: `Middle` names the seams its trees
+		// call, and `App` finds that one only in `Feature`'s projection, so it opens the projections and then the files.
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: ["public struct Gadget {\n    public init() {}\n}\n"]),
+			ModuleFixture(name: "Deep", packageName: "Deep", swiftFileContent: ["import Base\n\n" + seamFixtureType(named: "DeepFlow", isSeam: true, declarations: ["@Instantiated let gadget: Gadget"])], dependencies: ["Base"]),
+			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "Shell", declarations: ["@Instantiated let deepFlow: DeepFlow"])], dependencies: ["Deep"]),
+			ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Deep\nimport Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: ["@Instantiated let shell: Shell"])], dependencies: ["Deep", "Feature"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+				"import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: Self.appDeclarations),
+				Self.gadgetExtension,
+			], dependencies: ["Middle", "Base"]),
+		]
+		let fromFiles = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleTypes: true, filesToDelete: &filesToDelete)
+		let fromProjections = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: { $0 }, viewsReferToModules: true, writesModuleTypes: true, writesModuleProjections: true, filesToDelete: &filesToDelete)
+		#expect(fromProjections.modules["App"]?.generatedFiles == fromFiles.modules["App"]?.generatedFiles)
+		#expect(fromProjections.modules["App"]?.generateOutput?.followsDiscardedRunThatReadProjections == false)
+		#expect(fromProjections.modules["App"]?.unusedInputs?.contains { $0.hasSuffix("Deep.safedi") } == false)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The name of each file of another module that a run of `modules` opens, once for each time it does, sorted.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func pathsOpened(by modules: [ModuleFixture], writesModuleProjections: Bool) async throws -> [String] {
+		let (paths, continuation) = AsyncStream<String>.makeStream()
+		_ = try await ModuleInfoOpenObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				modulesBeneath: { $0 },
+				viewsReferToModules: true,
+				writesModuleTypes: true,
+				writesModuleProjections: writesModuleProjections,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var names = [String]()
+		for await path in paths {
+			names.append(URL(fileURLWithPath: path).lastPathComponent)
+		}
+		return names.sorted()
+	}
+
+	/// Libraries that each call the one beneath, listing it alone, and an app above that fills the place of each that
+	/// `declaresPlace` names, whose type `Base` declares and no library makes `@Instantiable`.
+	private static func chain(ofLibraries libraryCount: Int, passingUpPlacesOf declaresPlace: (Int) -> Bool) -> [ModuleFixture] {
+		[ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: ["public struct Gadget {\n    public init() {}\n}\n"])]
+			+ (0..<libraryCount).map { index in
+				let declarations = (index > 0 ? ["@Instantiated let screen\(index - 1): Screen\(index - 1)"] : []) + (declaresPlace(index) ? ["@Instantiated let gadget: Gadget"] : [])
+				let importedModules = (index > 0 ? ["Library\(index - 1)"] : []) + (declaresPlace(index) ? ["Base"] : [])
+				return ModuleFixture(name: "Library\(index)", packageName: "Library\(index)", swiftFileContent: [importedModules.map { "import \($0)\n" }.joined() + "\n" + seamFixtureType(named: "Screen\(index)", isSeam: true, declarations: declarations)], dependencies: importedModules)
+			}
+			+ [ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+				"import Library\(libraryCount - 1)\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen\(libraryCount - 1): Screen\(libraryCount - 1)"]),
+				gadgetExtension,
+			], dependencies: ["Library\(libraryCount - 1)", "Base"])]
+	}
+
+	/// Libraries that each call the one beneath, listing it and the module of its place alone: each even one leaves a place of a
+	/// type of its own open, and the one above it declares that type `@Instantiable`, so it fills the place.
+	private static func chainFillingEachSecondLibrarysPlace(ofLibraries libraryCount: Int, addingInternalTypeTo changedLibrary: Int?) -> [ModuleFixture] {
+		(0..<libraryCount).map { index in
+			let isOpen = index.isMultiple(of: 2)
+			let declarations = (index > 0 ? ["@Instantiated let screen\(index - 1): Screen\(index - 1)"] : []) + (isOpen ? ["@Instantiated let part\(index): Part\(index)"] : [])
+			let imports = index > 0 ? "import Library\(index - 1)\n\n" : ""
+			let extras = isOpen
+				? ["public struct Part\(index) {\n    public init() {}\n}\n"]
+				: ["\(imports)@Instantiable\nextension Part\(index - 1): Instantiable {\n    public static func instantiate() -> Part\(index - 1) {\n        Part\(index - 1)()\n    }\n}\n"]
+			return ModuleFixture(
+				name: "Library\(index)",
+				packageName: "Library\(index)",
+				swiftFileContent: [imports + seamFixtureType(named: "Screen\(index)", isSeam: true, declarations: declarations)] + extras + (index == changedLibrary ? [internalRow] : []),
+				dependencies: index > 0 ? ["Library\(index - 1)"] : [],
+			)
+		}
+	}
+
+	private static let gadgetExtension = "import Base\n\n@Instantiable\nextension Gadget: Instantiable {\n    public static func instantiate() -> Gadget {\n        Gadget()\n    }\n}\n"
 
 	/// The bytes of each module's `.safedi`, projection and generated file, by file name, from a run in the fixture
 	/// directory named `directoryName`.
@@ -362,7 +511,7 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 			ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: middleDeclarations)], dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
 				"import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: appDeclarations),
-				"import Base\n\n@Instantiable\nextension Gadget: Instantiable {\n    public static func instantiate() -> Gadget {\n        Gadget()\n    }\n}\n",
+				gadgetExtension,
 			], dependencies: ["Middle", "Base"]),
 		]
 	}
