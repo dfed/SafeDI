@@ -2800,132 +2800,58 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Garden {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?, sharedWalkKey: Int? = nil) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                let wordOfWalkKey = sharedWalkKey.map { $0 >> 6 } ?? -1
-		                let bitOfWalkKey: UInt64 = sharedWalkKey.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0) | (wordOfWalkKey == 0 ? bitOfWalkKey : 0)
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_crown(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Crown_MockConfiguration>) -> Crown {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.drop))
+		            let growingBuilder = ErasedInstantiator<(), any Growing> {
+		                __safeDI_growingBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            var isLeftOut = false
-		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false, sharedWalkKey: Int? = nil) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                let leftOut = ownFieldLeftOut || sharedWalkKey.flatMap { top?.has($0) } == true || self.isLeftOut
-		                if leftOut, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top, sharedWalkKey: sharedWalkKey))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top, sharedWalkKey: sharedWalkKey), isLeftOut: leftOut)
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        @Sendable nonisolated func __safeDI_crown(__safeDI_entered: __safeDI_Entered<__safeDI_Crown_MockConfiguration>) -> Crown {
-		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? __safeDI_Drop_MockConfiguration() : __safeDI_entered.configuration.drop))
-		            let growingBuilder = ErasedInstantiator<(), any Growing> { __safeDI_growingBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(5, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true)) }
 		            return Crown.__safeDI_init(drop: drop, growingBuilder: growingBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_drop(__safeDI_entered: __safeDI_Entered<__safeDI_Drop_MockConfiguration>) -> Drop {
-		            let acornBuilder = SendableInstantiator<Acorn> { __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true)) }
-		            let otherCrownBuilder = Instantiator<Crown> { __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6)) }
+		        func __safeDI_drop(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Drop_MockConfiguration>) -> Drop {
+		            let acornBuilder = SendableInstantiator<Acorn> {
+		                __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true))
+		            }
+		            let otherCrownBuilder = Instantiator<Crown> {
+		                __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6))
+		            }
 		            return Drop.__safeDI_init(acornBuilder: acornBuilder, otherCrownBuilder: otherCrownBuilder, size: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.size(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_acornBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
-		            let branch: Branch = __safeDI_branch(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_Branch_MockConfiguration(), ownFieldLeftOut: true))
-		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: nil)
+		        func __safeDI_growingBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
+		            let branch: Branch = __safeDI_branch_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(5, __safeDI_entered.configuration.branch))
+		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_branch(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
-		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_Drop_MockConfiguration(), ownFieldLeftOut: true))
-		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6))
-		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
+		        func __safeDI_branch_(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Branch_MockConfiguration>) -> Branch {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.drop))
+		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.crown, sharedWalkKey: 6, withoutOverrides: __safeDI_Crown_MockConfiguration()))
+		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_growingBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> any Growing {
-		            let branch: Branch = __safeDI_branch_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_Branch_MockConfiguration(), ownFieldLeftOut: true))
-		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: nil)
+		        @Sendable nonisolated func __safeDI_acornBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
+		            let branch: Branch = __safeDI_branch(__safeDI_entered: __safeDI_entered.enteringFieldFirst(5, __safeDI_entered.configuration.branch))
+		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_branch_(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
-		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_Drop_MockConfiguration(), ownFieldLeftOut: true))
-		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6))
-		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
+		        @Sendable nonisolated func __safeDI_branch(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Branch_MockConfiguration>) -> Branch {
+		            let drop: Drop = __safeDI_drop_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.drop))
+		            let crown: Crown = __safeDI_otherCrownBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.crown, sharedWalkKey: 6, withoutOverrides: __safeDI_Crown_MockConfiguration()))
+		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.crown, sharedWalkKey: 6))
+		        @Sendable nonisolated func __safeDI_drop_(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Drop_MockConfiguration>) -> Drop {
+		            let acornBuilder = SendableInstantiator<Acorn> {
+		                __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true))
+		            }
+		            let otherCrownBuilder = Instantiator<Crown> {
+		                __safeDI_otherCrownBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6))
+		            }
+		            return Drop.__safeDI_init(acornBuilder: acornBuilder, otherCrownBuilder: otherCrownBuilder, size: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.size(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_otherCrownBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Crown_MockConfiguration>) -> Crown {
+		            let drop: Drop = __safeDI_drop_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.drop))
+		            let growingBuilder = ErasedInstantiator<(), any Growing> {
+		                __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true))
+		            }
+		            return Crown.__safeDI_init(drop: drop, growingBuilder: growingBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(0, safeDIOverrides.crown, sharedWalkKey: 6, withoutOverrides: __safeDI_Crown_MockConfiguration()))
 		        return Garden(crown: crown)
 		    }
 		}
@@ -3325,114 +3251,58 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Garden {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_crown(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Crown_MockConfiguration>) -> Crown {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.drop))
+		            let otherAcornBuilder = Instantiator<Acorn> {
+		                __safeDI_otherAcornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_Acorn_MockConfiguration(), nearestOfType: true))
 		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            var isLeftOut = false
-		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        @Sendable nonisolated func __safeDI_crown(__safeDI_entered: __safeDI_Entered<__safeDI_Crown_MockConfiguration>) -> Crown {
-		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_Drop_MockConfiguration() : __safeDI_entered.configuration.drop))
-		            let otherAcornBuilder = Instantiator<Acorn> { __safeDI_otherAcornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(5, __safeDI_Acorn_MockConfiguration(), nearestOfType: true)) }
 		            return Crown.__safeDI_init(drop: drop, otherAcornBuilder: otherAcornBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_drop(__safeDI_entered: __safeDI_Entered<__safeDI_Drop_MockConfiguration>) -> Drop {
-		            let acornBuilder = SendableInstantiator<Acorn> { __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_Acorn_MockConfiguration(), nearestOfType: true)) }
-		            let otherCrownBuilder = Instantiator<Crown> { __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.entering(4, __safeDI_Crown_MockConfiguration(), nearestOfType: true)) }
+		        func __safeDI_drop(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Drop_MockConfiguration>) -> Drop {
+		            let acornBuilder = SendableInstantiator<Acorn> {
+		                __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(3, __safeDI_Acorn_MockConfiguration(), nearestOfType: true))
+		            }
+		            let otherCrownBuilder = Instantiator<Crown> {
+		                __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.entering(4, __safeDI_Crown_MockConfiguration(), nearestOfType: true))
+		            }
 		            return Drop.__safeDI_init(acornBuilder: acornBuilder, otherCrownBuilder: otherCrownBuilder, size: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.size(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_acornBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
-		            let branch: Branch = __safeDI_branch(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_Branch_MockConfiguration()))
-		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: nil)
+		        func __safeDI_otherAcornBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
+		            let branch: Branch = __safeDI_branch_(__safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.branch))
+		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_branch(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
-		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Drop_MockConfiguration()))
-		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Crown_MockConfiguration(), nearestOfType: true))
-		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
+		        func __safeDI_branch_(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Branch_MockConfiguration>) -> Branch {
+		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.drop))
+		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.crown, nearestOfType: true))
+		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_otherAcornBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
-		            let branch: Branch = __safeDI_branch_(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_Branch_MockConfiguration()))
-		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: nil)
+		        @Sendable nonisolated func __safeDI_acornBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
+		            let branch: Branch = __safeDI_branch(__safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.branch))
+		            return Acorn.__safeDI_init(branch: branch, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_branch_(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
-		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Drop_MockConfiguration()))
-		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Crown_MockConfiguration(), nearestOfType: true))
-		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
+		        @Sendable nonisolated func __safeDI_branch(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Branch_MockConfiguration>) -> Branch {
+		            let drop: Drop = __safeDI_drop_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.drop))
+		            let crown: Crown = __safeDI_otherCrownBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.crown, nearestOfType: true))
+		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.crown, nearestOfType: true))
+		        @Sendable nonisolated func __safeDI_drop_(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Drop_MockConfiguration>) -> Drop {
+		            let acornBuilder = SendableInstantiator<Acorn> {
+		                __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(3, __safeDI_Acorn_MockConfiguration(), nearestOfType: true))
+		            }
+		            let otherCrownBuilder = Instantiator<Crown> {
+		                __safeDI_otherCrownBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(4, __safeDI_Crown_MockConfiguration(), nearestOfType: true))
+		            }
+		            return Drop.__safeDI_init(acornBuilder: acornBuilder, otherCrownBuilder: otherCrownBuilder, size: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.size(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_otherCrownBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_Crown_MockConfiguration>) -> Crown {
+		            let drop: Drop = __safeDI_drop_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.drop))
+		            let otherAcornBuilder = Instantiator<Acorn> {
+		                __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_Acorn_MockConfiguration(), nearestOfType: true))
+		            }
+		            return Crown.__safeDI_init(drop: drop, otherAcornBuilder: otherAcornBuilder, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.crown, nearestOfType: true))
 		        return Garden(crown: crown)
 		    }
 		}
@@ -4102,22 +3972,27 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
-		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration())) }
-		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
-		            let __safeDI_leafBuilder__isLeftOut = __safeDI_entered.isLeftOut
-		            let leafBuilder = SendableInstantiator<Leaf> {
-		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: __safeDI_leafBuilder__isLeftOut)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leafBuilder) } else { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) }
+		            let __safeDI_leafBuilder__places = __safeDI_entered.isLeftOut ? __safeDI_enteredSendable.leavingOut : __safeDI_enteredSendable
+		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
+		            let leafBuilder = SendableInstantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_entered: __safeDI_leafBuilder__places.passing(__safeDI_leafBuilder__overrides))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leafBuilder) } else { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
-		            if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Leaf(count: safeDIOverrides.count()) }
+		        @Sendable nonisolated func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count()) } else { Leaf(count: __safeDI_entered.configuration.count()) }
 		        }
-		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder)) }
+		        let screenBuilder = Instantiator<Screen> {
+		            __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder))
+		        }
 		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		        let leafBuilder = SendableInstantiator<Leaf> {
-		            __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: false)
+		            __safeDI_leafBuilder(__safeDI_entered: __safeDI_enteredSendable.passing(__safeDI_leafBuilder__overrides))
 		        }
 		        return Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder)
 		    }
@@ -4274,121 +4149,36 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        plugApiSendableBuilder: (@Sendable () -> any PlugApi)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RingHost {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_plug(safeDIBuilder: ((@escaping () -> any PlugApi) -> Plug)?) -> Plug {
+		            _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module DependentModule into DependentModule: under Bazel, add DependentModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let plugApiBuilder { plugApiBuilder() } else if let plugApiSendableBuilder { plugApiSendableBuilder() } else { PlugImpl() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiBuilder.map { .init(__safeDI_noScope: $0) } ?? plugApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder()) }
 		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
+		        func __safeDI_plugApiBuilder() -> Plug.SafeDIMockScope_PlugApi.__safeDI_Builder<any PlugApi> {
+		            .init(plugApi: { _ in PlugImpl() })
 		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            var isLeftOut = false
-		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		                return found.configuration
+		        @Sendable nonisolated func __safeDI_ringBuilder(__safeDI_entered: __safeDI_SendableEntered<Ring.SafeDIMockConfiguration>) -> Ring {
+		            let plug: Plug = __safeDI_plug_(safeDIBuilder: __safeDI_entered.configuration.plug)
+		            let ringBuilder = SendableInstantiator<Ring> {
+		                __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        @Sendable nonisolated func __safeDI_ringBuilder(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {
-		            func __safeDI_plug() -> Plug {
-		                func __safeDI_plugApiBuilder_Plug_plugApi() -> any PlugApi {
-		                    let plugApi: any PlugApi = PlugImpl()
-		                    return plugApi
-		                }
-		                func __safeDI_plugApiBuilder_Plug() -> Plug.SafeDIMockScope_PlugApi.__safeDI_Builder<any PlugApi> {
-		                    .init(plugApi: { _ in __safeDI_plugApiBuilder_Plug_plugApi() })
-		                }
-		                _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module DependentModule into DependentModule: under Bazel, add DependentModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return if let safeDIBuilder = __safeDI_entered.configuration.plug { safeDIBuilder({ if let plugApiSendableBuilder { plugApiSendableBuilder() } else { __safeDI_plugApiBuilder_Plug_plugApi() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_Plug()) }
-		            }
-		            let plug: Plug = __safeDI_plug()
-		            let ringBuilder = SendableInstantiator<Ring> { __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if __safeDI_entered.isLeftOut { Ring(plug: plug, ringBuilder: ringBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(plug, ringBuilder) } else { Ring(plug: plug, ringBuilder: ringBuilder) }
-		        }
-		        func __safeDI_ring(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {
-		            func __safeDI_plug() -> Plug {
-		                func __safeDI_plugApiBuilder_Plug_plugApi() -> any PlugApi {
-		                    let plugApi: any PlugApi = PlugImpl()
-		                    return plugApi
-		                }
-		                func __safeDI_plugApiBuilder_Plug() -> Plug.SafeDIMockScope_PlugApi.__safeDI_Builder<any PlugApi> {
-		                    .init(plugApi: { _ in __safeDI_plugApiBuilder_Plug_plugApi() })
-		                }
-		                _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module DependentModule into DependentModule: under Bazel, add DependentModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return if let safeDIBuilder = __safeDI_entered.configuration.plug { safeDIBuilder({ if let plugApiBuilder { plugApiBuilder() } else { __safeDI_plugApiBuilder_Plug_plugApi() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_Plug()) }
-		            }
-		            let plug: Plug = __safeDI_plug()
-		            let ringBuilder = SendableInstantiator<Ring> { __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(plug, ringBuilder) } else { Ring(plug: plug, ringBuilder: ringBuilder) }
 		        }
-		        let ring: Ring = __safeDI_ring(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.ring))
+		        @Sendable nonisolated func __safeDI_plug_(safeDIBuilder: ((@escaping () -> any PlugApi) -> Plug)?) -> Plug {
+		            _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module DependentModule into DependentModule: under Bazel, add DependentModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let plugApiSendableBuilder { plugApiSendableBuilder() } else { PlugImpl() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_()) }
+		        }
+		        @Sendable nonisolated func __safeDI_plugApiBuilder_() -> Plug.SafeDIMockScope_PlugApi.__safeDI_Builder<any PlugApi> {
+		            .init(plugApi: { _ in PlugImpl() })
+		        }
+		        func __safeDI_ring(__safeDI_entered: __safeDI_SendableEntered<Ring.SafeDIMockConfiguration>) -> Ring {
+		            let plug: Plug = __safeDI_plug(safeDIBuilder: __safeDI_entered.configuration.plug)
+		            let ringBuilder = SendableInstantiator<Ring> {
+		                __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(plug, ringBuilder) } else { Ring(plug: plug, ringBuilder: ringBuilder) }
+		        }
+		        let ring: Ring = __safeDI_ring(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.ring))
 		        return RingHost(ring: ring)
 		    }
 		}

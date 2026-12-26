@@ -135,11 +135,11 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Holder {
 		        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
-		            let shareApi: ShareApi = __safeDI_shareApi()
+		            let shareApi: ShareApi = __safeDI_shareApi(safeDIOverrides: __safeDI_Feature_ShareService_MockConfiguration())
 		            return Ticker.__safeDI_init(shareApi: shareApi, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_shareApi() -> ShareApi {
-		            return ShareService.__safeDI_mock(shareName: nil, safeDIBuilder: nil)
+		        func __safeDI_shareApi(safeDIOverrides: __safeDI_Feature_ShareService_MockConfiguration) -> ShareApi {
+		            ShareService.__safeDI_mock(shareName: nil, safeDIBuilder: nil)
 		        }
 		        func __safeDI_shareService(safeDIOverrides: __safeDI_Feature_ShareService_MockConfiguration) -> ShareService {
 		            let tickerBuilder = Instantiator<Ticker> {
@@ -613,13 +613,14 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Node {
-		        let __safeDI_leafBuilder__leafBuilder_reader_safeDIBuilder = safeDIOverrides.leafBuilder.reader
-		        let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-		            let reader = if let safeDIBuilder = __safeDI_leafBuilder__leafBuilder_reader_safeDIBuilder { safeDIBuilder() } else { Reader() }
-		            return Leaf.__safeDI_init(reader: reader, safeDIBuilder: __safeDI_leafBuilder__safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: __safeDI_Feature_Leaf_MockConfiguration) -> Leaf {
+		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder() } else { Reader() }
+		            return Leaf.__safeDI_init(reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
+		        let leafBuilder = SendableInstantiator<Leaf> {
+		            __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides)
+		        }
 		        return Node(leafBuilder: leafBuilder)
 		    }
 		}
@@ -765,16 +766,18 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Node {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        let __safeDI_nodeBuilder__nodeBuilder_token_safeDIBuilder = safeDIOverrides.nodeBuilder.token
-		        let __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder = safeDIOverrides.nodeBuilder.link
-		        let __safeDI_nodeBuilder__safeDIBuilder = safeDIOverrides.nodeBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_nodeBuilder() -> Node {
-		            let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
-		            let token = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_token_safeDIBuilder { safeDIBuilder() } else { Token() }
-		            let link = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder { safeDIBuilder(nodeBuilder) } else { Link(nodeBuilder: nodeBuilder) }
-		            return Node.__safeDI_init(token: token, link: link, safeDIBuilder: __safeDI_nodeBuilder__safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_nodeBuilder(nodeBuilder: SendableInstantiator<Node>, safeDIOverrides: __safeDI_Feature_Node_MockConfiguration) -> Node {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(nodeBuilder) } else { Link(nodeBuilder: nodeBuilder) }
+		            return Node.__safeDI_init(token: token, link: link, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+		        let __safeDI_nodeBuilder__overrides = safeDIOverrides.nodeBuilder
+		        @Sendable nonisolated func __safeDI_make_nodeBuilder() -> SendableInstantiator<Node> {
+		            if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node> {
+		                __safeDI_nodeBuilder(nodeBuilder: __safeDI_make_nodeBuilder(), safeDIOverrides: __safeDI_nodeBuilder__overrides)
+		            } }
+		        }
+		        let nodeBuilder = __safeDI_make_nodeBuilder()
 		        let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(nodeBuilder) } else { Link(nodeBuilder: nodeBuilder) }
 		        return Node(token: token, link: link)
 		    }

@@ -94,11 +94,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		    ) -> AlphaScreen {
 		        let ticket: Ticket? = safeDIOverrides.ticket
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+		            let card: Card = __safeDI_card(safeDIBuilder: safeDIOverrides.card)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(card) } else { Panel(card: card) }
 		        }
-		        func __safeDI_card(safeDIOverrides: ((Ticket?) -> Card)?) -> Card {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(ticket) } else { Card(ticket: ticket) }
+		        func __safeDI_card(safeDIBuilder: ((Ticket?) -> Card)?) -> Card {
+		            if let safeDIBuilder { safeDIBuilder(ticket) } else { Card(ticket: ticket) }
 		        }
 		        func __safeDI_shell(safeDIOverrides: Shell.SafeDIMockConfiguration) -> Shell {
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -151,12 +151,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		    ) -> BetaScreen {
 		        let ticket_Ticket: Ticket? = safeDIOverrides.ticket_Ticket
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+		            let card: Card = __safeDI_card(safeDIBuilder: safeDIOverrides.card)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(card) } else { Panel(card: card) }
 		        }
-		        func __safeDI_card(safeDIOverrides: ((Ticket?) -> Card)?) -> Card {
+		        func __safeDI_card(safeDIBuilder: ((Ticket?) -> Card)?) -> Card {
 		            let ticket: Ticket? = ticket_Ticket
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(ticket) } else { Card(ticket: ticket) }
+		            return if let safeDIBuilder { safeDIBuilder(ticket) } else { Card(ticket: ticket) }
 		        }
 		        func __safeDI_shell(safeDIOverrides: Shell.SafeDIMockConfiguration) -> Shell {
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -213,20 +213,28 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> AlphaScreen {
-			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
-			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
-			        }
-			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
-			        }
 			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            let section: Section = Section.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.section)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
 			        }
 			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return AlphaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Holder {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			        let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			    }
+			}
+
+			extension Section {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			        let holder: Holder = Holder.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.holder)
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
 			    }
 			}
 			#endif
@@ -261,16 +269,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> BetaScreen {
-			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
-			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
-			        }
-			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
-			        }
 			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            let section: Section = Section.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.section)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
 			        }
 			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -479,18 +479,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		        holeRouteServiceBuilder: @escaping () -> any HoleRouteService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HoleSeam {
-		        func __safeDI_holeRouteModel() -> HoleRouteModel {
-		            let holeRouteService: any HoleRouteService = holeRouteServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.holeRouteModel { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
+		        let __safeDI_holeRouteService: () -> any HoleRouteService = { holeRouteServiceBuilder() }
+		        func __safeDI_holeRouteModel(safeDIBuilder: ((any HoleRouteService) -> HoleRouteModel)?) -> HoleRouteModel {
+		            let holeRouteService = __safeDI_holeRouteService()
+		            return if let safeDIBuilder { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
 		        }
-		        let holeRouteModel: HoleRouteModel = __safeDI_holeRouteModel()
-		        func __safeDI_holeRouteModelBuilder(safeDIOverrides: ((any HoleRouteService) -> HoleRouteModel)?) -> HoleRouteModel {
-		            let holeRouteService: any HoleRouteService = holeRouteServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(holeRouteService) } else { HoleRouteModel(holeRouteService: holeRouteService) }
-		        }
+		        let holeRouteModel: HoleRouteModel = __safeDI_holeRouteModel(safeDIBuilder: safeDIOverrides.holeRouteModel)
 		        func __safeDI_holeRouteDesk(safeDIOverrides: HoleRouteDesk.SafeDIMockConfiguration) -> HoleRouteDesk {
 		            let holeRouteModelBuilder = Instantiator<HoleRouteModel> {
-		                __safeDI_holeRouteModelBuilder(safeDIOverrides: safeDIOverrides.holeRouteModelBuilder)
+		                __safeDI_holeRouteModel(safeDIBuilder: safeDIOverrides.holeRouteModelBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holeRouteModelBuilder) } else { HoleRouteDesk(holeRouteModelBuilder: holeRouteModelBuilder) }
 		        }

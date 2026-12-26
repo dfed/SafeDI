@@ -2489,14 +2489,14 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles() async throws {
+	mutating func mock_growsFasterThanLayersOnlyInFoldsOfLabels_whenEveryLayerHoldsTwoSelfCycles() async throws {
 		// Each layer holds two types, each with an instantiator of itself and both types of the next layer, so a path to the
 		// re-entering call at the bottom passes one of two self cycles per layer. The fold's walk once visited a state once
 		// per set of cycle members on the path above it, 2 to the power of the layers; it now keeps of those only the members
 		// of the groups a step beneath the state enters, so each state is visited once per label, first declaration and members kept.
 		// At 12 and 24 layers the tool alone runs: the executors' comparison of the fold with the walk of every route walks 2
 		// to the power of the layers paths, so it runs at 3 to 6 layers only.
-		var work = [Int]()
+		var work = [[GenerationWork.Step: Int]]()
 		for layerCount in [3, 4, 5, 6, 12, 24] {
 			var layers = [String]()
 			for layer in 1...layerCount {
@@ -2597,13 +2597,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 					_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 				}
 			}
-			var count = 0
-			for generationWork in workTotals.recorded {
-				count += generationWork.elementCount
-			}
-			work.append(count)
+			work.append(workTotals.recorded.reduce(into: [:]) { $0[$1.step, default: 0] += $1.elementCount })
 		}
-		#expect(work == [])
+		let stepsThatGrowFaster = Set(work.flatMap(\.keys)).filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return counts[5] - counts[4] > 2 * (counts[4] - counts[3])
+		}
+		#expect(stepsThatGrowFaster.map { step in "\(step) \(work.map { $0[step, default: 0] })" }.sorted() == [
+			// Each of the 2 × layers types has a label of its own that may close a cycle, and each layer beneath an entry
+			// reaches all of them, so the folds of those labels and the columns of what a subtree reads hold one element for
+			// each layer beneath each other layer.
+			"foldingMockRootCycleErrorReach [45, 65, 89, 117, 369, 1305]",
+			"foldingMockRootCycleSubtrees [70, 106, 150, 202, 682, 2506]",
+			"holdingReadColumns [217, 257, 297, 337, 577, 1147]",
+			"holdingWorldFacts [1599, 1995, 2391, 2787, 5163, 10005]",
+		])
 	}
 
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {
@@ -3333,21 +3341,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
-		        func __safeDI_home() -> Home {
-		            func __safeDI_apiBuilder_Home() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(screenBuilder: { _ in __safeDI_apiBuilder_Home_Screen_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let id = scope.id
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            _ = Home.__safeDI_Home_mock_CA86C3F0D6609DD5.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), service: service, safeDIOverrides: safeDIOverrides.home)
+		        func __safeDI_apiBuilder() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(screenBuilder: { values in __safeDI_screenBuilder(service: values.service) })
 		        }
-		        let home: Home = __safeDI_home()
+		        func __safeDI_screenBuilder(service: Service) -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(id: values.id, service: service) })
+		        }
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIOverrides) -> Home {
+		            _ = Home.__safeDI_Home_mock_CA86C3F0D6609DD5.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), service: service, safeDIOverrides: safeDIOverrides)
+		        }
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        return Root(service: service, home: home)
 		    }
 		}

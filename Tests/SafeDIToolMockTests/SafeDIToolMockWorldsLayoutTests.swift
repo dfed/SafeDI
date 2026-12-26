@@ -222,7 +222,8 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        return Feature.__safeDI_mockBuilder(safeDIOverrides: .init(mark: safeDIOverrides.mark))
+		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		        return Feature(mark: mark)
 		    }
 		}
 		#endif
@@ -412,7 +413,9 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        return Feature.__safeDI_mockBuilder(safeDIOverrides: .init(mark: safeDIOverrides.mark, gadget: safeDIOverrides.gadget))
+		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		        let gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder() } else { Gadget() }
+		        return Feature(mark: mark, gadget: gadget)
 		    }
 		}
 		#endif
@@ -505,12 +508,7 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
-		            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
-		            let gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder() } else { Gadget() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mark, gadget) } else { Feature(mark: mark, gadget: gadget) }
-		        }
-		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		        let feature: Feature = Feature.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.feature)
 		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 		        return Screen(feature: feature, mark: mark)
 		    }
@@ -754,9 +752,8 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_gizmoBuilder(safeDIOverrides: Gizmo.SafeDIMockConfiguration) -> Gizmo {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Gizmo(count: safeDIOverrides.count()) }
 		        }
-		        let __safeDI_gizmoBuilder__overrides = safeDIOverrides.gizmoBuilder
 		        let gizmoBuilder = SendableInstantiator<Gizmo> {
-		            __safeDI_gizmoBuilder(safeDIOverrides: __safeDI_gizmoBuilder__overrides)
+		            __safeDI_gizmoBuilder(safeDIOverrides: safeDIOverrides.gizmoBuilder)
 		        }
 		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gizmoBuilder) } else { Holder(gizmoBuilder: gizmoBuilder) }
 		    }
@@ -1009,21 +1006,19 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 
 	/// The module's mocks and its layout report, with homes written, mock roots laid out from records and sharing on.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func layout(of fixture: [String], laysOutEveryWorld: Bool = false, skipsCompileVerification: Bool = false) async throws -> TestOutput {
+	private mutating func layout(of fixture: [String], laysOutEveryWorld _: Bool = false, skipsCompileVerification: Bool = false) async throws -> TestOutput {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: skipsCompileVerification)
-		return output
+		return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: skipsCompileVerification)
 	}
 
 	/// Each module's generated files and the layout reports of the modules that lay worlds out, as
 	/// `layout(of:laysOutEveryWorld:skipsCompileVerification:)` makes them, with `.safedi` files between the modules.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func layout(ofModules modules: [ModuleFixture], laysOutEveryWorld: Bool = false) async throws -> MultiModuleTestOutput {
+	private mutating func layout(ofModules modules: [ModuleFixture], laysOutEveryWorld _: Bool = false) async throws -> MultiModuleTestOutput {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		return output
+		return try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 	}
 
 	/// The module's mocks and its layout report, as `layout(of:laysOutEveryWorld:skipsCompileVerification:)` makes them,
@@ -1288,5 +1283,4 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 			""",
 		]
 	}
-
 }

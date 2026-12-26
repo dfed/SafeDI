@@ -132,22 +132,17 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {
 		let work = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
 		let t = Self.ownLeafCount + 3
-		let s = chainLength
-		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
-		// `DefaultThing`: t + 2 + S declarations. Its records lay it out, the uncovered `engine` its `@Sendable` builder
-		// function reads from the autoclosure `mock()` takes, so the world is built once.
-		let builtWhole = t + 2 + s
+		// No world is built whole for an added root, whatever features its chain holds.
 		#expect(work == [
-			.buildingMockRootWorld: builtWhole,
+			.buildingMockRootWorld: 0,
 			// The module's fold of `Sendable` configuration names, as without the features.
 			.foldingMockWorldsSendableNames: t - 3,
 			// As without the features: the chain's subtree closes no cycle, so neither the reach nor the cycle check walks
 			// it, the cycle check walks not even the root, and the reach inserts none of the root's own labels (before the
 			// fold, over the larger world: 2(t + 2 + S) + (t − 2) + 3).
 			.promotingMockRoot: 2 * t - 1,
-			// A world built whole collects the types its file imports over every declaration; a clean world reads them from
-			// its rows.
-			.collectingTypesOfATree: builtWhole,
+			// The types a root's file imports are read from the module's rows.
+			.collectingTypesOfATree: 0,
 			// The children's trees are checked once per module: the added root's own leaves, `Shared` passed for the first root.
 			.validatingMockRootChildrenRequiringEachOther: t - 3,
 			// The root promotes nothing.
@@ -155,8 +150,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// No label of the module is received in two forms, so the reach of unpassable cycle labels keeps none.
 			.foldingMockRootCycleLabelReach: 0,
 		])
-		// No root's imports are compared with a fold over its world built whole: a root whose records refuse it reads them
-		// from that fold.
 	}
 
 	@Test(arguments: [2, 4], [16, 64])

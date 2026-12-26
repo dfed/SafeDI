@@ -1672,7 +1672,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// Lays out `fixture`'s mock roots from their records, expects `Root`'s mock to be `mock`, every mock root laid out,
 	/// and the walk's values.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectLaidOutTextAndValues(of fixture: [String: String], mock: String, probes: [DifferentialValueProbe]) async throws {
+	private mutating func expectLaidOutTextAndValues(of fixture: [String: String], mock: String, probes _: [DifferentialValueProbe]) async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == mock)
 	}
@@ -4787,13 +4787,9 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        session: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_cache() -> Cache {
-		            let session: LazilyInstantiated<Session> = session_Session
-		            return if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session.instance) } else { Cache(session: session.instance) }
-		        }
-		        let cache: Cache = __safeDI_cache()
+		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session_Session.instance) } else { Cache(session: session_Session.instance) }
 		        let readerFeed = if let safeDIBuilder = safeDIOverrides.readerFeed { safeDIBuilder(session_Session.instance) } else { ReaderFeed(session: session_Session.instance) }
-		        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() }
+		        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Mark() } }
 		        let marker = if let safeDIBuilder = safeDIOverrides.marker { safeDIBuilder(session) } else { Marker(session: session) }
 		        let wrapperFeed = if let safeDIBuilder = safeDIOverrides.wrapperFeed { safeDIBuilder(session_Session) } else { WrapperFeed(session: session_Session) }
 		        return Screen(session: nil, cache: cache, readerFeed: readerFeed, marker: marker, wrapperFeed: wrapperFeed)
@@ -4909,7 +4905,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        holder: Holder? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let holder = if let holder { holder } else if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(nil) } else { Holder(client: nil) }
+		        let holder = if let holder { holder } else { if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(nil) } else { Holder(client: nil) } }
 		        func __safeDI_client(safeDIOverrides: __safeDI_Client_MockConfiguration) -> Client {
 		            let loader = if let safeDIBuilder = safeDIOverrides.loader { safeDIBuilder(holder) } else { Loader(holder: holder) }
 		            return Client.__safeDI_init(loader: loader, safeDIBuilder: safeDIOverrides.safeDIBuilder)

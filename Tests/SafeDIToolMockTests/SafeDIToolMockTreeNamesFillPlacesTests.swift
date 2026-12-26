@@ -106,26 +106,22 @@ struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 		        widgetBuilder: (() -> Widget)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_widgetBuilder_Screen_widget() -> Widget {
-		                func __safeDI_widget() -> AppWidget {
-		                    @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-		                        let gadget: Gadget = gadgetSendableBuilder()
-		                        return Panel(gadget: gadget)
-		                    }
-		                    let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
-		                    return AppWidget(panelBuilder: panelBuilder)
-		                }
-		                let widget: Widget = __safeDI_widget()
-		                return widget
-		            }
-		            func __safeDI_widgetBuilder_Screen() -> Screen.SafeDIMockScope_Widget.__safeDI_Builder<Widget> {
-		                .init(widget: { _ in __safeDI_widgetBuilder_Screen_widget() })
-		            }
-		            _ = Screen.__safeDI_Screen_mock_47EBF4D397F57F27.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder({ if let widgetBuilder { widgetBuilder() } else { __safeDI_widgetBuilder_Screen_widget() } }) } else { Screen.__safeDI_mock(widgetBuilder: widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_Screen()) }
+		        func __safeDI_widgetBuilder() -> Screen.SafeDIMockScope_Widget.__safeDI_Builder<Widget> {
+		            .init(widget: { _ in __safeDI_widget() })
 		        }
-		        let screen: Screen = __safeDI_screen()
+		        func __safeDI_widget() -> AppWidget {
+		            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		            return AppWidget(panelBuilder: panelBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
+		            let gadget = gadgetSendableBuilder()
+		            return Panel(gadget: gadget)
+		        }
+		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Widget) -> Screen)?) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_47EBF4D397F57F27.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let widgetBuilder { widgetBuilder() } else { __safeDI_widget() } }) } else { Screen.__safeDI_mock(widgetBuilder: widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder()) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
 		        return Root(screen: screen)
 		    }
 		}

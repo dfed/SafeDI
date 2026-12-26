@@ -207,7 +207,7 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		    ) -> Root {
 		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, safeDIOverrides.`default`, safeDIOverrides.`init`()) } else { Child(leaf: leaf, default: safeDIOverrides.`default`, init: safeDIOverrides.`init`()) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, safeDIOverrides.default, safeDIOverrides.`init`()) } else { Child(leaf: leaf, default: safeDIOverrides.default, init: safeDIOverrides.`init`()) }
 		        }
 		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
@@ -581,5 +581,4 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		}
 		""",
 	]
-
 }

@@ -599,21 +599,20 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		    ) -> Dashboard {
 		        let __safeDI_engine = engine
 		        let radio: Radio? = safeDIOverrides.radio
-		        @Sendable nonisolated func __safeDI_carBuilder(safeDIOverrides: (@Sendable (Engine, Radio?) -> Car)?) -> Car {
+		        @Sendable nonisolated func __safeDI_carBuilder(safeDIBuilder: ((Engine, Radio?) -> Car)?) -> Car {
 		            let engine = __safeDI_engine()
-		            let radio: Radio? = nil
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
+		            return if let safeDIBuilder { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
 		        }
-		        func __safeDI_car(safeDIOverrides: ((Engine, Radio?) -> Car)?) -> Car {
+		        func __safeDI_car(safeDIBuilder: ((Engine, Radio?) -> Car)?) -> Car {
 		            let engine = __safeDI_engine()
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
+		            return if let safeDIBuilder { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
 		        }
 		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
-		            let __safeDI_carBuilder__safeDIBuilder = safeDIOverrides.carBuilder
+		            let __safeDI_carBuilder__overrides = safeDIOverrides.carBuilder
 		            let carBuilder = SendableInstantiator<Car> {
-		                __safeDI_carBuilder(safeDIOverrides: __safeDI_carBuilder__safeDIBuilder)
+		                __safeDI_carBuilder(safeDIBuilder: __safeDI_carBuilder__overrides)
 		            }
-		            let car: Car = __safeDI_car(safeDIOverrides: safeDIOverrides.car)
+		            let car: Car = __safeDI_car(safeDIBuilder: safeDIOverrides.car)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(carBuilder, car) } else { Garage(carBuilder: carBuilder, car: car) }
 		        }
 		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
@@ -931,5 +930,4 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	    public var marker = "built"
 	}
 	"""
-
 }

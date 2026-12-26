@@ -131,24 +131,22 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_x(__safeDI_x__safeDIBuilder: (@Sendable (Leaf) -> X)?, safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
+		        @Sendable nonisolated func __safeDI_x(safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_x__safeDIBuilder)
+		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_a1(safeDIOverrides: __safeDI_A1_MockConfiguration) -> A1 {
-		            let __safeDI_x__safeDIBuilder = safeDIOverrides.x.safeDIBuilder
 		            let __safeDI_x__overrides = safeDIOverrides.x
 		            let x = SendableInstantiator<X> {
-		                __safeDI_x(__safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder, safeDIOverrides: __safeDI_x__overrides)
+		                __safeDI_x(safeDIOverrides: __safeDI_x__overrides)
 		            }
 		            return A1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let a1: A1 = __safeDI_a1(safeDIOverrides: safeDIOverrides.a1)
 		        func __safeDI_b1(safeDIOverrides: __safeDI_B1_MockConfiguration) -> B1 {
-		            let __safeDI_x__safeDIBuilder = safeDIOverrides.x.safeDIBuilder
 		            let __safeDI_x__overrides = safeDIOverrides.x
 		            let x = SendableInstantiator<X> {
-		                __safeDI_x(__safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder, safeDIOverrides: __safeDI_x__overrides)
+		                __safeDI_x(safeDIOverrides: __safeDI_x__overrides)
 		            }
 		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -256,25 +254,18 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_x(__safeDI_x__safeDIBuilder: (@Sendable (Leaf) -> X)?, __safeDI_x__a1_x_leaf_safeDIBuilder: (@Sendable () -> Leaf)?) -> X {
-		            let leaf = if let safeDIBuilder = __safeDI_x__a1_x_leaf_safeDIBuilder { safeDIBuilder() } else { Leaf() }
-		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_x__safeDIBuilder)
+		        func __safeDI_x(safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_a1(safeDIOverrides: __safeDI_A1_MockConfiguration) -> A1 {
-		            let __safeDI_x__a1_x_leaf_safeDIBuilder = safeDIOverrides.x.leaf
-		            let __safeDI_x__safeDIBuilder = safeDIOverrides.x.safeDIBuilder
-		            let x: X = __safeDI_x(__safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder, __safeDI_x__a1_x_leaf_safeDIBuilder: __safeDI_x__a1_x_leaf_safeDIBuilder)
+		            let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
 		            return A1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let a1: A1 = __safeDI_a1(safeDIOverrides: safeDIOverrides.a1)
-		        func __safeDI_x_(safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
-		            let __safeDI_x__a1_x_leaf_safeDIBuilder = safeDIOverrides.leaf
-		            let leaf = if let safeDIBuilder = __safeDI_x__a1_x_leaf_safeDIBuilder { safeDIBuilder() } else { Leaf() }
-		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
-		        }
 		        func __safeDI_b1(safeDIOverrides: __safeDI_B1_MockConfiguration) -> B1 {
 		            let x = Instantiator<X> {
-		                __safeDI_x_(safeDIOverrides: safeDIOverrides.x)
+		                __safeDI_x(safeDIOverrides: safeDIOverrides.x)
 		            }
 		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -381,20 +372,17 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_a2(__safeDI_a2__safeDIBuilder: (@Sendable (X) -> A2)?, __safeDI_a2__a1_a2_x_safeDIBuilder: (@Sendable () -> X)?) -> A2 {
-		            let x = if let safeDIBuilder = __safeDI_a2__a1_a2_x_safeDIBuilder { safeDIBuilder() } else { X() }
-		            return A2.__safeDI_init(x: x, safeDIBuilder: __safeDI_a2__safeDIBuilder)
+		        func __safeDI_a2(safeDIOverrides: __safeDI_A2_MockConfiguration) -> A2 {
+		            let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
+		            return A2.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_a1(safeDIOverrides: __safeDI_A1_MockConfiguration) -> A1 {
-		            let __safeDI_a2__a1_a2_x_safeDIBuilder = safeDIOverrides.a2.x
-		            let __safeDI_a2__safeDIBuilder = safeDIOverrides.a2.safeDIBuilder
-		            let a2: A2 = __safeDI_a2(__safeDI_a2__safeDIBuilder: __safeDI_a2__safeDIBuilder, __safeDI_a2__a1_a2_x_safeDIBuilder: __safeDI_a2__a1_a2_x_safeDIBuilder)
+		            let a2: A2 = __safeDI_a2(safeDIOverrides: safeDIOverrides.a2)
 		            return A1.__safeDI_init(a2: a2, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let a1: A1 = __safeDI_a1(safeDIOverrides: safeDIOverrides.a1)
 		        func __safeDI_b1(safeDIOverrides: __safeDI_B1_MockConfiguration) -> B1 {
-		            let __safeDI_a2__a1_a2_x_safeDIBuilder = safeDIOverrides.x
-		            let x = if let safeDIBuilder = __safeDI_a2__a1_a2_x_safeDIBuilder { safeDIBuilder() } else { X() }
+		            let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
 		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let b1: B1 = __safeDI_b1(safeDIOverrides: safeDIOverrides.b1)
@@ -500,31 +488,26 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_a1__a1_a2_safeDIBuilder = safeDIOverrides.a1.a2.safeDIBuilder
-		        let __safeDI_a1__a1_a2_x_safeDIBuilder = safeDIOverrides.a1.a2.x.safeDIBuilder
-		        let __safeDI_a1__a1_a2_x_title = safeDIOverrides.a1.a2.x.title
-		        let __safeDI_a1__safeDIBuilder = safeDIOverrides.a1.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_a2() -> A2 {
-		            let __safeDI_x__safeDIBuilder = __safeDI_a1__a1_a2_x_safeDIBuilder
-		            let __safeDI_x__a1_a2_x_title = __safeDI_a1__a1_a2_x_title
-		            let x: X = __safeDI_x(__safeDI_x__a1_a2_x_title: __safeDI_x__a1_a2_x_title, __safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder)
-		            return A2.__safeDI_init(x: x, safeDIBuilder: __safeDI_a1__a1_a2_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_a2(safeDIOverrides: __safeDI_A2_MockConfiguration) -> A2 {
+		            let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
+		            return A2.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_x(__safeDI_x__a1_a2_x_title: @escaping @Sendable () -> String?, __safeDI_x__safeDIBuilder: (@Sendable (String) -> X)?) -> X {
-		            return X.__safeDI_init(title: __safeDI_x__a1_a2_x_title(), safeDIBuilder: __safeDI_x__safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_x(safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
+		            X.__safeDI_init(title: safeDIOverrides.title(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_a1() -> A1 {
-		            let a2: A2 = __safeDI_a2()
-		            return A1.__safeDI_init(a2: a2, safeDIBuilder: __safeDI_a1__safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_a1(safeDIOverrides: __safeDI_A1_MockConfiguration) -> A1 {
+		            let a2: A2 = __safeDI_a2(safeDIOverrides: safeDIOverrides.a2)
+		            return A1.__safeDI_init(a2: a2, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let a1 = SendableInstantiator<A1>(__safeDI_a1)
-		        func __safeDI_x_(__safeDI_x__a1_a2_x_title: @escaping @Sendable () -> String?, __safeDI_x__safeDIBuilder: (@Sendable (String) -> X)?) -> X {
-		            return X.__safeDI_init(title: __safeDI_x__a1_a2_x_title(), safeDIBuilder: __safeDI_x__safeDIBuilder)
+		        let __safeDI_a1__overrides = safeDIOverrides.a1
+		        let a1 = SendableInstantiator<A1> {
+		            __safeDI_a1(safeDIOverrides: __safeDI_a1__overrides)
+		        }
+		        func __safeDI_x_(safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
+		            X.__safeDI_init(title: safeDIOverrides.title(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_b1(safeDIOverrides: __safeDI_B1_MockConfiguration) -> B1 {
-		            let __safeDI_x__safeDIBuilder = safeDIOverrides.x.safeDIBuilder
-		            let __safeDI_x__a1_a2_x_title = safeDIOverrides.x.title
-		            let x: X = __safeDI_x_(__safeDI_x__a1_a2_x_title: __safeDI_x__a1_a2_x_title, __safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder)
+		            let x: X = __safeDI_x_(safeDIOverrides: safeDIOverrides.x)
 		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let b1: B1 = __safeDI_b1(safeDIOverrides: safeDIOverrides.b1)
@@ -1036,5 +1019,4 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }
