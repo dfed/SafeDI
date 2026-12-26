@@ -245,7 +245,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		// `Root`'s mock calls `Feed`'s public mock of `Screen`, whose `service` `DefaultService` fills. Beneath the fill are two
 		// loops, of `First` with `Second` and with `Third`, which both declare `tag`, and `First` calls the mock again, whose
 		// fill receives `tag`. That call enters the fill it is beneath again, so no type of the loops has `tag` among what its
-		// subtree receives, yet a body of a loop reads it, so the bodies are walked.
+		// subtree receives, yet a body of a loop reads it, so the bodies are walked,
+		// and once more beneath the fill, which builds `First` and `Second` again.
 		let workTotals = GenerationWorkTotals()
 		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await executeSafeDIToolMultiModuleTest(
@@ -357,7 +358,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 34)
+		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 60)
 	}
 
 	// MARK: Private
