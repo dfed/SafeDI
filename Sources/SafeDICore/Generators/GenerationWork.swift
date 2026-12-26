@@ -680,11 +680,7 @@ public struct GenerationWork: Sendable {
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
 		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there.
-		///
-		/// And finding whether a level that a type hands on to its own next round there holds such a value
-		/// (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's levels for each label its level holds, and
-		/// each body on such a way with its calls, once, and each read there for each label. No step where a library fills no
-		/// other's place.
+		/// No step where a library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels()`):
 		/// each of its levels and their cases, once for each call record of a library type that lacks a value on the way to a

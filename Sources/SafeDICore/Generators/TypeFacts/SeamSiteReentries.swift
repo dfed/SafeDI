@@ -198,16 +198,7 @@ extension SeamAssembledPlaces {
 		if let siteProperty {
 			let owner = world.graph.nodes[Int(world.declaration(of: hole.level.variant))].scope.instantiable
 			let holeType = SeamSignature.Hole.holeType(of: siteProperty, declaredBy: owner.dependencies.first { $0.property == siteProperty })
-			let labelsHeld = Set(answers.fields.map(\.property.label))
 			for loop in memo.loopsThroughFills(handing: siteSendableDepth > 0 ? .sendableLevel : .plainLevel, along: frameVariants.map { $0.map(world.declaration) }, toPlacesOf: [holeType], in: world) {
-				// A level that holds one of the values, bound above the loop or handed to the seam itself, isn't handed on: from
-				// the second round on, the place is `nil` there or the seam is an error
-				// (`TypeBodies.handNoLevelOfAnEarlierRound()`).
-				let isLeftNil = holeType.builtType.isOptional && loop.declarationsBetween.contains { between in
-					let label = between.property.label
-					return label != siteLabel && labelsHeld.contains(label) && (answers.nearest[label]?.position ?? -1) < loop.frame
-				}
-				guard !isLeftNil else { continue }
 				append(loop.declarationsBetween, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 			}
 		}

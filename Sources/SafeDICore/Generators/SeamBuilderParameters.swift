@@ -712,11 +712,6 @@ extension DependencyTreeGenerator {
 					let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: call.isInSendableFunction || hole.isSendable ? .sendableLevel : .plainLevel)
 					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) where closedOnScope.handedThroughFill == nil || closedOnScope.handedThroughFill == place {
 						work += closedOnScope.declarationsBetween.count
-						// Here too, a level that holds one of the values isn't handed on, and leaves the place `nil`.
-						let isLeftNil = closedOnScope.handedThroughFill != nil && hole.holeType.builtType.isOptional && closedOnScope.declarationsBetween.contains { between in
-							fieldsHandedOn.contains { $0.property.label == between.property.label } && !labelsBoundInsideFunction.contains(between.property.label)
-						}
-						guard !isLeftNil else { continue }
 						additions[index].add(cycleReentryDeclarations: closedOnScope.declarationsBetween.compactMap { between in
 							guard between.property.label != hole.property.label,
 							      !labelsBoundInsideFunction.contains(between.property.label),

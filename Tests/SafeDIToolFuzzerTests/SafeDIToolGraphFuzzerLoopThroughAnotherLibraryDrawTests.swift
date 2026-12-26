@@ -71,8 +71,10 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			#expect(draws.count { $0.paneReadsLamp == isDrawn } >= 10, "pane reads the lamp \(isDrawn)")
 			#expect(draws.count { $0.passageHoldsWindow == isDrawn } >= 10, "passage holds a window \(isDrawn)")
 			#expect(draws.count { $0.roomHoldsSkylight == isDrawn } >= 10, "room holds a second window \(isDrawn)")
-			// The shape whose later rounds were handed the root’s lamp, here with a pane that reads none.
-			#expect(draws.count { $0.readingEarlierLamp != nil && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "root’s lamp in the level’s stead, window only if available \(isDrawn)")
+			// The shapes whose later rounds would be handed the older lamp, here with a pane that reads none.
+			for rootMakesLamp in [false, true] {
+				#expect(draws.count { $0.readingEarlierLamp != nil && $0.rootMakesLamp == rootMakesLamp && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "older lamp made by the root \(rootMakesLamp), window only if available \(isDrawn)")
+			}
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
 			for maker in GraphFuzzerLoopThroughAnotherLibraryDraw.MakerOfLamp.allCases {
 				#expect(draws.contains { $0.doorIsSendable == isDrawn && $0.makerOfLamp == maker }, "\(maker), Sendable door \(isDrawn)")
@@ -94,7 +96,7 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 		}
 	}
 
-	/// Where the root makes the older lamp and the way round another, a pane that reads the lamp is refused in every form of the
+	/// Where `House` or the root makes the older lamp and the way round another, a pane that reads the lamp is refused in every form of the
 	/// window. The same graph with a pane that reads none passes above.
 	@Test
 	func generate_refusesTheGraph_whenThePaneReadsTheLampThatTheWayRoundMakesAnew() async throws {
@@ -105,7 +107,7 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			}
 		}
 		let draws = (UInt64(0)..<Self.floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).readingEarlierLamp }
-		#expect(draws.count >= 10)
+		#expect(draws.count >= 15)
 		var refusedSeeds = [UInt64]()
 		for draw in draws {
 			do {
