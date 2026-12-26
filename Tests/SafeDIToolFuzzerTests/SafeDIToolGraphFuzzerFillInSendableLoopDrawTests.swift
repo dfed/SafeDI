@@ -170,8 +170,8 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 	}
 
 	/// The same graphs where the fill receives the note only if available. Where `Caller` opens a row with a `Sendable` builder
-	/// of its own too, the function that makes its fill was taken for the `@Sendable` one of the loop, and SafeDI refused most
-	/// seeds.
+	/// of its own too, the function that makes its fill was taken for the `@Sendable` one of the loop, and SafeDI refused a
+	/// fifth of the seeds.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_whenFillLeadsBackTwoWaysAndReceivesNoteOnlyIfAvailable() async throws {
