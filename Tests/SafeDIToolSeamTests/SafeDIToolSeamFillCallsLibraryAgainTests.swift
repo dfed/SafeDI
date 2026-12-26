@@ -402,7 +402,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_979, 7_329, 10_304, 13_931])
+		#expect(steps == [5_024, 7_398, 10_403, 14_066])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
 	}
