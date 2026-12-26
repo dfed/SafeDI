@@ -1,5 +1,0 @@
-kind matrix
-set timing10
-texts 20
-limit 5400
-asked 2026-12-26T10:12:17Z
