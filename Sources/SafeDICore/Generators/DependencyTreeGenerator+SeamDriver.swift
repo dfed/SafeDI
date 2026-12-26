@@ -884,7 +884,7 @@ extension DependencyTreeGenerator {
 			},
 		)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
-		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
+		let processorCount = SeamSignatureObservation.processorCount ?? ProcessInfo.processInfo.activeProcessorCount
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
 		var settledComponents = [Int: SettledSeamComponent]()
@@ -921,12 +921,14 @@ extension DependencyTreeGenerator {
 				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills)
 			}
-			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share: the
-			// components read the shared scopes and records and write nothing of one another's. Measured on Linux with four
-			// processors against settling in turn the levels whose components reach mostly the same types: 50 seams over one
-			// tree of 400 types took 0.75 s of wall time against 1.98 s, ten layers of four seams each reaching the layers
-			// beneath it (N5i-10) 0.44 s against 0.68 s at 1.22 times the CPU, at the same peak memory.
-			let taskCount = min(width, inputs.count)
+			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share, where the
+			// components have enough to go through for each task (`stepsPerTask`): they read the shared scopes and records and
+			// write nothing of one another's. Measured on Linux with four processors against settling in turn the levels whose
+			// components reach mostly the same types: 50 seams over one tree of 400 types took 0.75 s of wall time against
+			// 1.98 s, ten layers of four seams each reaching the layers beneath it (N5i-10) 0.44 s against 0.68 s at 1.22 times
+			// the CPU, at the same peak memory.
+			let stepCount = inputs.reduce(0) { $0 + $1.stepCount }
+			let taskCount = min(SeamSignatureObservation.width ?? min(processorCount, max(1, stepCount / Self.stepsPerTask)), inputs.count)
 			SeamSignatureObservation.observesLevels?(SeamSignatureLevel(componentCount: inputs.count, taskCount: taskCount))
 			let settledInputs: [SettledSeamComponent]
 			if taskCount <= 1 {
@@ -986,6 +988,12 @@ extension DependencyTreeGenerator {
 		/// Whether the component calls a library type with a place whose fulfilling type its own trees don't reach, so that it
 		/// passes the place on. Beside a component that reaches the type it would fill it, so it settles alone.
 		let passesOnWhatAnotherFills: Bool
+		/// What the component's passes go through: the types its trees reach, and the places of the library types they call. No
+		/// step takes less than one of either, and a component that reaches a hundred types counts as much as fifty that
+		/// reach two each.
+		var stepCount: Int {
+			knownSeamRoots.values.reduce(plan.reachableTypeDescriptions.count) { $0 + ($1?.signature.holes.count ?? 0) }
+		}
 	}
 
 	/// What every component of one computation reads alike.
@@ -1022,6 +1030,12 @@ extension DependencyTreeGenerator {
 	/// How many components a task settles together: enough that what a step's code costs to load is shared, and few enough
 	/// that what the steps hold for a group at once stays small beside the module's declarations.
 	private static let settledTogether = 64
+
+	/// How many of the steps its components take (`SeamComponentInput.stepCount`) are worth a further task for a level. Each
+	/// task numbers the names, types and properties it meets in tables of its own, whatever another task numbered, so tasks
+	/// with a few small library types each worked mostly on their tables: ten tasks took 10% more steps than one for 16
+	/// library types that reach eight types each.
+	private static let stepsPerTask = 64
 
 	/// `inputs`, one task's components of a level, in groups that settle together (`settle(_:context:baseFrozenScopeMap:)`),
 	/// in the order given.
@@ -2621,9 +2635,12 @@ public enum SeamSignatureObservation {
 	/// (`DependencyTreeGenerator.confirmingPassFindsNothingNew`), after running that pass anyway as every second pass runs:
 	/// the two must find the same signature. The tool generates from the first pass's either way.
 	@TaskLocal public static var confirmsSkippedPasses: TaskLocalFunction<@Sendable (SkippedConfirmingPass) -> Void>?
-	/// When set, how many tasks settle one level of a module's seam components, or write a module's roots, at once, in
-	/// place of the processor count, so that a test runs them on one task or on several whatever machine runs it.
+	/// When set, how many tasks settle one level of a module's seam components, however few types they reach, or write a
+	/// module's roots, at once, in place of the processor count, so that a test runs them on one task or on several whatever machine runs it.
 	@TaskLocal public static var width: Int?
+	/// When set, how many processors the settling of a module's seam components counts on in place of the machine's, so that
+	/// a test sees how many tasks the tool splits a level over on a machine with that many.
+	@TaskLocal public static var processorCount: Int?
 	/// Called, when set, for each level of a module's seam components, in level order, with how many tasks settle it.
 	@TaskLocal public static var observesLevels: TaskLocalFunction<@Sendable (SeamSignatureLevel) -> Void>?
 }

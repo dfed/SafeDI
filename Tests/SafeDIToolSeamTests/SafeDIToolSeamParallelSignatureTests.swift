@@ -343,7 +343,7 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 		let modules = FrozenApp(seed: app, from: libraryOwnTreeFrozenApps.merging(libraryOwnTreeFrozenBlockers) { production, _ in production })
 			.modules(reversed: reversed, addedFiles: { ["LibrariesBeside.swift": Self.librariesOnFourLevels(of: $0)] })
 		var generatedByTaskCount = [Int: [String: [String: String]]]()
-		for taskCount in [1, 2, 4, 18] {
+		for taskCount in [1, 2, 4, 10, 18] {
 			let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}

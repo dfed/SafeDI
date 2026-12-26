@@ -82,6 +82,31 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		#expect(made == expected)
 	}
 
+	/// Each task that settles library types numbers the names, types and properties it meets for itself, so a level is split
+	/// only where its library types have enough to go through. What ten tasks take on top of one stays small, and the code is
+	/// the same.
+	@Test(arguments: LevelOfLibraryTypes.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_takesAboutAsManyStepsOnTenProcessorsAsOnOne_whenLibraryTypesShareWhatTheyBuild(level: LevelOfLibraryTypes) async throws {
+		var stepsByProcessorCount = [Int]()
+		var generatedFiles = [[String: [String: String]]]()
+		for processorCount in [1, 4, 10] {
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await SeamSignatureObservation.$processorCount.withValue(processorCount) {
+				try await GenerationWork.$observer.withValue(totals.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: level.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+			}
+			stepsByProcessorCount.append(totals.recorded.map(\.elementCount).reduce(0, +))
+			generatedFiles.append(output.modules.mapValues(\.generatedFiles))
+		}
+		#expect(stepsByProcessorCount.allSatisfy { $0 * 100 <= stepsByProcessorCount[0] * (100 + level.percentOnTop) }, "\(stepsByProcessorCount)")
+		#expect(generatedFiles[1] == generatedFiles[0])
+		#expect(generatedFiles[2] == generatedFiles[0])
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSameValuesAsOneModule_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool, reversed: Bool) async throws {
@@ -93,6 +118,50 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 			probe: app.probe,
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	/// The library types that one level of a module's signature computation holds.
+	enum LevelOfLibraryTypes: String, CaseIterable, CustomTestStringConvertible {
+		/// Sixteen that each call one library and fill its place, eight types each.
+		case fewTypesEach
+		/// The same, with what fills the place in the app.
+		case fewTypesEachPassingThePlaceUp
+		/// Fifty that each build one tree of 100 types.
+		case manyTypesEach
+
+		var testDescription: String {
+			rawValue
+		}
+
+		/// How many percent of one task's steps ten tasks may take on top. Fifty library types over one shared tree keep a task
+		/// for each processor, since that takes a third off the time they take, and each task goes through the shared tree’s
+		/// names, types and properties once: at most the number of tasks times the shared tree.
+		var percentOnTop: Int {
+			switch self {
+			case .fewTypesEach, .fewTypesEachPassingThePlaceUp: 3
+			case .manyTypesEach: 6
+			}
+		}
+
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+		var modules: [ModuleFixture] {
+			switch self {
+			case .fewTypesEach:
+				return SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: true).modules(reversed: false)
+			case .fewTypesEachPassingThePlaceUp:
+				return SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: false).modules(reversed: false)
+			case .manyTypesEach:
+				let parts = (0..<100).map { (part: Int) -> String in
+					let children = ((2 * part + 1)...(2 * part + 2)).filter { child in child < 100 }
+					let declarations = children.map { child in "@Instantiated let part\(child): Part\(child)" }
+					return seamFixtureType(named: "Part\(part)", isFinalClass: true, declarations: declarations)
+				}
+				let libraryTypes = (0..<50).map { (number: Int) -> String in
+					seamFixtureType(named: "Shelf\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let part0: Part0"])
+				}
+				return [ModuleFixture(name: "Shelves", packageName: "Shop", swiftFileContent: parts + libraryTypes, dependencies: [])]
+			}
+		}
 	}
 
 	// MARK: Private
@@ -133,7 +202,7 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	/// `Canvas` of the lowest library declares a place for a `Paint`, which `Board` of the middle library passes up. The top
 	/// library's `Wall`s fill it, or pass it up to the app, with an `Oil` that builds a `Pigment` and receives a `Shade`: the
 	/// `Wall`'s own, or the one the app hands the `Wall`s.
-	private static func app(topLibraryTypeCount: Int, fillsInTopLibrary: Bool) -> LibraryOwnTreeApp {
+	fileprivate static func app(topLibraryTypeCount: Int, fillsInTopLibrary: Bool) -> LibraryOwnTreeApp {
 		func type(_ name: String, arguments: String? = nil, conformances: String = "", _ declarations: [String] = []) -> String {
 			seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: conformances)
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable\(arguments.map { "(\($0))" } ?? "")\n")
