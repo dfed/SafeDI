@@ -45,6 +45,16 @@ extension PlaceRecord {
 			record.property
 		}
 	}
+
+	/// The property the place declares under `label`: its own, or, for a place written as text, one of the others it binds.
+	func property(boundAs label: String) -> Property? {
+		switch self {
+		case .built, .closer:
+			boundProperty
+		case let .alias(record):
+			record.property(boundAs: label)
+		}
+	}
 }
 
 /// A read a construction or a call makes: the argument it passes, the label it reads, the property its receiver declares,
@@ -554,6 +564,11 @@ struct AliasPlaceRecord: Sendable {
 
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings: [Property]
+
+	/// The property the text binds under `label`: `property`, or one of `otherBindings`.
+	func property(boundAs label: String) -> Property? {
+		property.label == label ? property : otherBindings.first { $0.label == label }
+	}
 
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter

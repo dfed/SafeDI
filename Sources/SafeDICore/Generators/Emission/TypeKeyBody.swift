@@ -447,10 +447,9 @@ struct TypeKeyLayout {
 	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
 	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
 	var hidesDeclarationsAboveLaterOnes = false
-	/// Whether the layout is a production root's (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`) or a
-	/// seam's own tree's (`DependencyTreeGenerator.laidOutSeamRootCode(of:seamRoot:nodeRecords:)`), not a mock's or a
-	/// filled call's: it decides the deliberate gap of a mock's layout, how a rename of a class's own parameter is typed
-	/// (`computeParameterTypes()`).
+	/// Whether the layout is a production root's or a seam's own tree's, neither of which is laid out here any more
+	/// (`TypeBodies` writes both), not a mock's or a filled call's: it decides the deliberate gap of a mock's layout, how a
+	/// rename of a class's own parameter is typed (`computeParameterTypes()`).
 	var readsInstancesThroughTakenWrappers = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
@@ -475,6 +474,9 @@ struct TypeKeyLayout {
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
 	/// A function a place written as text declares is `nil`: no closer's function resolves to it, or past it.
 	var declaredFunctionsByBody = [Int: [String: DeclaredFunction?]]()
+	/// The children of each body the walk is reading, by body: a look-up that finds a declaration before the walk reaches it
+	/// reads its record there (`property(declaredAt:inBody:label:)`).
+	var childrenBeingRead = [Int: ChildrenBeingRead]()
 	/// The closing statements that call each body's function: their body and their index in it.
 	var closersByTarget = [Int: [(body: Int, index: Int)]]()
 	/// What each closing statement passes each label it passes, by its body and index (`recordCloser(_:at:closing:)`).
