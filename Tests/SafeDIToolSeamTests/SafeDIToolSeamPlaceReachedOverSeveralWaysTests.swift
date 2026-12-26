@@ -212,6 +212,37 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app("builder-and-its-siblings-built-by-the-app"), reversed: reversed)
 	}
 
+	/// The menu follows both the header and the footer, since it receives each only if available, and each leads to the place.
+	/// Receiving one of them alone some other way would change nothing, so the one error names both.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesEverySiblingTheValuesTypeReceivesOnlyIfAvailable_whenSeveralLeadToThePlaceBeforeTheValueIsMade(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.menuAmongWaysApp(menuReceives: ["header", "footer"]), reversed: reversed)
+		let named = reversed ? "`footer` and `header`" : "`header` and `footer`"
+		#expect(diagnostics == """
+		App.swift:9:5: error: `LiveLogger` receives `menu: Menu`, which `Screen`’s dependency tree builds after \(named), since `Menu` receives \(named) only if available, so SafeDI does not hand it to the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`). Receive \(named) on `Menu` some other way, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		Library.swift:\(reversed ? 13 : 11):5: note: `Screen` declares `menu: Menu` here.
+		""")
+	}
+
+	/// The header leads to the place too, but the menu does not receive it, so the advice leaves it out.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesOutSiblingTheValuesTypeDoesNotReceive_whenItLeadsToThePlaceToo() async throws {
+		let diagnostics = try await diagnostics(of: Self.menuAmongWaysApp(menuReceives: ["footer"]), reversed: false)
+		#expect(diagnostics == """
+		App.swift:9:5: error: `LiveLogger` receives `menu: Menu`, which `Screen`’s dependency tree builds after `footer`, since `Menu` receives `footer` only if available, so SafeDI does not hand it to the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`). Receive `footer` on `Menu` some other way, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		Library.swift:11:5: note: `Screen` declares `menu: Menu` here.
+		""")
+	}
+
+	/// What that advice asks for: the menu receives neither the header nor the footer.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValue_whenItsTypeReceivesNoneOfTheSiblingsTheErrorNames(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.menuAmongWaysApp(menuReceives: []), reversed: reversed)
+	}
+
 	/// A way that builds the library again calls its initializer, whose places have ways of their own, and a place’s fill
 	/// closes no cycle on the place it fills: neither is a way to the place that the fill could repeat.
 	@Test(arguments: ["library-built-again-beneath-itself-and-by-the-fill", "owner-of-the-place-built-again-by-the-fill"], [false, true])
@@ -692,6 +723,90 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 		\(type("Root", attributes: "@Instantiable(isRoot: true)", ["@Instantiated public let screen: Screen"]))
 		"""
+	}
+
+	/// A screen whose header and footer each lead to the badge’s place, and a menu that receives those of `menuReceives` only
+	/// if available, which the app’s logger receives.
+	private static func menuAmongWaysApp(menuReceives siblings: [String]) -> LibraryOwnTreeApp {
+		func way(_ name: String) -> String {
+			"""
+			@Instantiable
+			public final class \(name): Instantiable {
+			    public init(badge: Badge) {
+			        self.badge = badge
+			    }
+
+			    @Instantiated public let badge: Badge
+			}
+			"""
+		}
+		return LibraryOwnTreeApp(
+			name: "menu-among-ways",
+			text: """
+			// module: Library package: shop
+			public protocol Logger: AnyObject {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+			    public init(menu: Menu, header: Header, footer: Footer) {
+			        self.menu = menu
+			        self.header = header
+			        self.footer = footer
+			    }
+
+			    @Instantiated public let menu: Menu
+			    @Instantiated public let header: Header
+			    @Instantiated public let footer: Footer
+			}
+
+			\(way("Header"))
+
+			\(way("Footer"))
+
+			@Instantiable
+			public final class Menu: Instantiable {
+			    public init(\(siblings.map { "\($0): \($0.capitalized)?" }.joined(separator: ", "))) {
+			\(siblings.map { "        self.\($0) = \($0)" }.joined(separator: "\n"))
+			    }
+
+			\(siblings.map { "    @Received(onlyIfAvailable: true) let \($0): \($0.capitalized)?" }.joined(separator: "\n"))
+			}
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(logger: any Logger) {
+			        self.logger = logger
+			    }
+
+			    @Instantiated public let logger: any Logger
+			}
+
+			// module: App package: shop
+			import Library
+
+			@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+			public final class LiveLogger: Instantiable, Logger {
+			    public init(menu: Menu) {
+			        self.menu = menu
+			    }
+
+			    @Received public let menu: Menu
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated public let screen: Screen
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
 	}
 
 	/// A garage builds a car and a rack. The library of motors fills the car’s place and leaves one of its own open, which the

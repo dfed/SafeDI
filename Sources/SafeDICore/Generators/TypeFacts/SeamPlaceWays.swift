@@ -204,6 +204,20 @@ struct SeamPlaceWays {
 		}.map(\.declared)
 	}
 
+	/// The properties `type` receives only if available, under another label or its own, each with its optional type unwrapped.
+	func propertiesReceivedOnlyIfAvailable(by type: TypeDescription) -> Set<Property> {
+		Set((instantiable(fulfilling: type)?.dependencies ?? []).compactMap { dependency in
+			switch dependency.source {
+			case .received(onlyIfAvailable: true):
+				dependency.property.asUnwrappedProperty
+			case let .aliased(fulfillingProperty, _, onlyIfAvailable: true):
+				fulfillingProperty.asUnwrappedProperty
+			case .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false), .instantiated, .forwarded:
+				nil
+			}
+		})
+	}
+
 	/// The place that `declaredPath`, a way to the place of `hole`, leads to. A property that some ways reach inside a
 	/// `@Sendable` function and others outside one is a place in each of the library's two scope enums, under one owner and
 	/// label: the one an error names is of the enum its way leads through. `hole` where the library has no other.
@@ -478,15 +492,13 @@ struct SeamPlaceWays {
 		guard let (toDeclaration, built, onward) = latest?.shortest else { return nil }
 		if let onward = onward.way(to: place) {
 			return toDeclaration + onward
-		}
-		let longerWays = latest?.longerWaysOnward ?? waysOnward(from: built, inTreeOf: start, avoiding: [declaration])
-		latest?.longerWaysOnward = longerWays
-		if let onward = longerWays.way(to: place),
-		   let clear = walk(from: [start], inTreeOf: start, avoiding: Set(onward.map(\.identity)).union([declaration]), until: { !$0.isPlace && $0.identity == declaration && builtInTree(by: $0, of: start) == built }).wayToEnd
-		{
-			return clear + onward
 		} else {
-			return nil
+			let longerWays = latest?.longerWaysOnward ?? waysOnward(from: built, inTreeOf: start, avoiding: [declaration])
+			latest?.longerWaysOnward = longerWays
+			guard let onward = longerWays.way(to: place),
+			      let clear = walk(from: [start], inTreeOf: start, avoiding: Set(onward.map(\.identity)).union([declaration]), until: { !$0.isPlace && $0.identity == declaration && builtInTree(by: $0, of: start) == built }).wayToEnd
+			else { return nil }
+			return clear + onward
 		}
 	}
 

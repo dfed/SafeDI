@@ -2598,15 +2598,18 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		/// The finding with `siblingsLeadingToPlaces`, where its message names them.
 		private func namingSiblings(readFrom placeWays: SeamPlaceWays) -> FillFinding {
-			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
-			      ScopeGenerator.isBuilder(declaration.property),
-			      !declaration.isBuildableAboveSeam,
-			      !declaration.holdsPlaceFilledElsewhere,
-			      declaration.builtAfter != nil
-			else { return self }
+			guard case let .declarationBoundAfterSite(_, declaration, _) = kind, declaration.builtAfter != nil else { return self }
+			var siblings: [SeamSignature.Hole.DeclaredProperty] {
+				namedPlaces.flatMap { placeWays.properties(of: declaration.declaringType, leadingTo: $0) }
+			}
 			var finding = self
-			finding.siblingsLeadingToPlaces = Self.inDeclarationOrder(namedPlaces.flatMap { placeWays.properties(of: declaration.declaringType, leadingTo: $0) })
-				.filter { $0.property != declaration.property }
+			if case let .receivesPathScopeOnlyIfAvailable(type) = declaration.reason {
+				// Each of them makes the declaration follow the place's way, so receiving one alone some other way changes nothing.
+				let received = placeWays.propertiesReceivedOnlyIfAvailable(by: type)
+				finding.siblingsLeadingToPlaces = Self.inDeclarationOrder(siblings.filter { received.contains($0.property.asUnwrappedProperty) })
+			} else if ScopeGenerator.isBuilder(declaration.property), !declaration.isBuildableAboveSeam, !declaration.holdsPlaceFilledElsewhere {
+				finding.siblingsLeadingToPlaces = Self.inDeclarationOrder(siblings.filter { $0.property != declaration.property })
+			}
 			return finding
 		}
 
@@ -2851,6 +2854,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				let noteVerb = declaration.parameterTakingType == nil && !isAlias && !declaration.isBoundFromCallersArgument ? "declares" : "receives"
 				let declarationNote = SourceDiagnostic(severity: .note, location: declaration.declarationLocation, message: "`\(declaration.declaringType.asSource)` \(noteVerb) `\(declaration.property.asSource)` here.")
 				let pathScope = "`\(declaration.builtAfter?.label ?? "")`"
+				let pathScopes = siblingsLeadingToPlaces.isEmpty ? pathScope : listed(siblingsLeadingToPlaces.map { "`\($0.property.label)`" })
 				// An instantiator the seam's tree builds after the site can move above the seam, or beside the place.
 				var remedies = [String]()
 				if ScopeGenerator.isBuilder(declaration.property) {
@@ -2938,7 +2942,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				case let .boundByPassingUpSeam(seam, _, _):
 					boundByPassingUpSeamMessage(seam: seam)
 				case let .receivesPathScopeOnlyIfAvailable(type):
-					"`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which \(builderOfDeclaration(declaration)) builds after \(pathScope), since `\(type.asSource)` receives \(pathScope) only if available, so SafeDI does not hand it to \(namedBuilders). Receive \(pathScope) on `\(type.asSource)` some other way, or \(fulfillRemedy(seamModule))."
+					"`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which \(builderOfDeclaration(declaration)) builds after \(pathScopes), since `\(type.asSource)` receives \(pathScopes) only if available, so SafeDI does not hand it to \(namedBuilders). Receive \(pathScopes) on `\(type.asSource)` some other way, or \(fulfillRemedy(seamModule))."
 				case let .requiresOtherCarrier(type, carrier):
 					"`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which \(builderOfDeclaration(declaration)) builds after \(pathScope), since `\(type.asSource)` requires `\(carrier.label)`, which carries another builder, so SafeDI does not hand it to \(namedBuilders). Declare `\(declaration.property.label)` before \(pathScope) in `\(declaration.declaringType.asSource)`, or \(fulfillRemedy(seamModule))."
 				case .other, .instantiatorBuildingSite:
