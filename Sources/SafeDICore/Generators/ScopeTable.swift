@@ -660,7 +660,7 @@ struct FrozenScopeMap {
 			var holeArguments = [ScopeRecord.HoleArgument]()
 			var fillingTypes = [TypeDescription]()
 			for hole in scope.seamCall?.holes ?? [] {
-				if let key = fulfillingKey(hole), let fillScope = passScopeMap[key], let fillID = frozenScopeMap.table.id(forKey: key) {
+				if scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] == nil, let key = fulfillingKey(hole), let fillScope = passScopeMap[key], let fillID = frozenScopeMap.table.id(forKey: key) {
 					holeArguments.append(.fill(hole, fillID, frozenScopeMap.fillContext(of: hole)))
 					fillingTypes.append(fillScope.instantiable.concreteInstantiable)
 				} else {
@@ -706,7 +706,7 @@ struct FrozenScopeMap {
 				}
 			}
 			for hole in scope.seamCall?.holes ?? [] {
-				if let key = fulfillingKey(hole), let fillScope = passScopeMap[key] {
+				if scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] == nil, let key = fulfillingKey(hole), let fillScope = passScopeMap[key] {
 					stack.append(fillScope)
 				}
 			}
