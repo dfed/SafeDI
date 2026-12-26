@@ -144,6 +144,9 @@ struct RootReads {
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
+	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
+	/// so that asking for them visits no row again.
+	private(set) var forwardedPositionsCaptured = Set<Int>()
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
 	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
@@ -303,6 +306,7 @@ struct RootReads {
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
 		}
+		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		findRootValues()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
@@ -583,6 +587,9 @@ struct RootReads {
 				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 				rows[row].itemStoodInFor = itemStoodInFor
+				if isForwarded {
+					forwardedPositionsCaptured.insert(value - root.items.count)
+				}
 			}
 		}
 	}

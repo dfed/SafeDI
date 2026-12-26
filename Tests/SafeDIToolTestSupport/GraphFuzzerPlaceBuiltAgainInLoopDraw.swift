@@ -36,6 +36,8 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What builds a `Card` outside the loop, and whether `Card` is a library type itself: drawn (`Entrance`, `cardIsSeam`).
+/// - Two parents: always, as a fact of the shape, so it isn't drawn. `Card` has a parent in the loop, `Page`, and one outside
+///   it; a `Card` with one parent is no place that a loop builds again and that is also reached outside the loop.
 /// - Declaration order: drawn, of `Page`'s two properties and of those of the type outside the loop.
 /// - How the value is read: drawn, required or only if available.
 /// - How the loop's types and the `Card` outside it are held: drawn, plain and `Sendable` builders; the `Card` also by value.
