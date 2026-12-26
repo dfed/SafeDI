@@ -1,1 +1,1 @@
-running 3: 3 parts, 0 macbuilds, 0 values; matrix texts; fuzzer suite 8105071fd9b5; shared build 60e5127aff4ee0d049cebe6a61443fde58112459-release; load 20/30/42 on 18 cores
+running 3: 3 parts, 0 macbuilds, 0 values; matrix texts; matrix texts; fuzzer suite 8105071fd9b5; shared build 60e5127aff4ee0d049cebe6a61443fde58112459-release; load 32/31/42 on 18 cores
