@@ -2859,6 +2859,207 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Nothing builds the lamp. `mock()` takes a lazy one for `Page`, which instantiates it, and a lamp for `Banner`, which
+	/// receives it. `Drawer` is beneath `Page` and gets that one’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachTypeItsOwnLazyValue_whenTypeBesideReaderInstantiatesIt(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "page", "Page"),
+					("@Instantiated", "banner", "Banner"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "lamp", "LazilyInstantiated<Lamp>"),
+					("@Instantiated", "drawer", "Drawer"),
+				]),
+				FixtureType("Drawer", properties: [
+					("@Received", "lamp", "LazilyInstantiated<Lamp>"),
+				]),
+				FixtureType("Banner", properties: [
+					("@Received", "lamp", "LazilyInstantiated<Lamp>"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let screen = Screen.mock(lamp_Lamp: Lamp("received"), lamp: .init { Lamp("instantiated") })
+			print(screen.page.lamp.instance.name, screen.page.drawer.lamp.instance.name, screen.banner.lamp.instance.name)
+			""",
+			printed: """
+			instantiated instantiated received
+			""",
+		)
+	}
+
+	/// `Drawer` receives the lamp itself, and gets that of the lazy one its owner `Page` declares, as in an app. 2.4.6 hands it
+	/// what the mock takes for `Banner`, which `Page` hides.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsTypeBeneathInstanceOfNearestLazyValue_whenMockTakesLampForOthersToo(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "page", "Page"),
+					("@Instantiated", "banner", "Banner"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "lamp", "LazilyInstantiated<Lamp>"),
+					("@Instantiated", "drawer", "Drawer"),
+				]),
+				FixtureType("Drawer", properties: [
+					("@Received", "lamp", "Lamp"),
+				]),
+				FixtureType("Banner", properties: [
+					("@Received", "lamp", "LazilyInstantiated<Lamp>"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let screen = Screen.mock(lamp_Lamp: Lamp("received"), lamp: .init { Lamp("instantiated") })
+			print(screen.page.lamp.instance.name, screen.page.drawer.lamp.name, screen.banner.lamp.instance.name)
+			""",
+			printed: """
+			instantiated instantiated received
+			""",
+		)
+	}
+
+	/// `Screen` receives the lazy lamp that `Page` instantiates under the same label. What `Screen` builds beside `Page` reads
+	/// that of `Screen`, lazily or not.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderValueOfMockedType_whenTypeBesideItInstantiatesSameLazyValue(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Received", "lamp", "LazilyInstantiated<Lamp>"),
+					("@Instantiated", "page", "Page"),
+					("@Instantiated", "banner", "Banner"),
+					("@Instantiated", "footer", "Footer"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "lamp", "LazilyInstantiated<Lamp>"),
+				]),
+				FixtureType("Banner", properties: [
+					("@Received", "lamp", "LazilyInstantiated<Lamp>"),
+				]),
+				FixtureType("Footer", properties: [
+					("@Received", "lamp", "Lamp"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let screen = Screen.mock(lamp: Lamp("received"), lamp_LazilyInstantiated__Lamp: .init { Lamp("instantiated") })
+			print(screen.lamp.instance.name, screen.page.lamp.instance.name, screen.banner.lamp.instance.name, screen.footer.lamp.name)
+			""",
+			printed: """
+			received instantiated received received
+			""",
+		)
+	}
+
+	/// `Banner` reads the lazy lamp only if available. The lamp that `Footer` receives is available to it, and the lazy one of
+	/// `Page` is not.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalLazyReadValueOthersReceive_whenTypeBesideItInstantiatesLazyValue(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "page", "Page"),
+					("@Instantiated", "banner", "Banner"),
+					("@Instantiated", "footer", "Footer"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "lamp", "LazilyInstantiated<Lamp>"),
+				]),
+				FixtureType("Banner", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "LazilyInstantiated<Lamp>?"),
+				]),
+				FixtureType("Footer", properties: [
+					("@Received", "lamp", "Lamp"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let screen = Screen.mock(lamp_Lamp: Lamp("received"), lamp: .init { Lamp("instantiated") })
+			print(screen.page.lamp.instance.name, screen.banner.lamp?.instance.name ?? "nil", screen.footer.lamp.name)
+			""",
+			printed: """
+			instantiated received received
+			""",
+		)
+	}
+
+	/// `Screen` is forwarded an optional lamp, which `Footer` requires. `Banner`, which the mock builds too, reads the lamp lazily
+	/// only if available, and gets the one a test sets for it and never the forwarded one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalLazyReadOverrideAlone_whenMockedTypeIsForwardedOptionalLamp(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Received", "banner", "Banner"),
+					("@Received", "footer", "Footer"),
+				]),
+				FixtureType("Banner", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "LazilyInstantiated<Lamp>?"),
+				]),
+				FixtureType("Footer", properties: [
+					("@Received", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(lamp: Lamp("forwarded")), Screen.mock(lamp: nil, safeDIOverrides: .init(lamp_LazilyInstantiated__Lamp: Lamp("set"))), Screen.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_LazilyInstantiated__Lamp: Lamp("set")))] {
+			    print([screen.lamp, screen.banner.lamp?.instance, screen.footer.lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["forwarded", "nil", "forwarded"]
+			["nil", "set", "nil"]
+			["forwarded", "set", "forwarded"]
+			"""#,
+		)
+	}
+
+	/// `Screen` instantiates an optional bulb, which `Banner` receives, and the mock builds another for `Footer`, which receives
+	/// it as it is. The mock offers an override for each.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesOverridesOfBothForms_whenPublicMocksTypeInstantiatesOptionalFormOfReceivedValue(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "bulb", "Bulb?"),
+					("@Received", "banner", "Banner"),
+					("@Received", "footer", "Footer"),
+				]),
+				FixtureType("Banner", properties: [
+					("@Received", "bulb", "Bulb?"),
+				]),
+				FixtureType("Footer", properties: [
+					("@Received", "bulb", "Bulb"),
+				]),
+				FixtureType("Bulb", properties: [
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(bulb_Bulb_Optional: .init(name: "optional"))), Screen.mock(safeDIOverrides: .init(bulb_Bulb: .init(name: "required")))] {
+			    print([screen.bulb, screen.banner.bulb, screen.footer.bulb].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["own", "own", "own"]
+			["optional", "optional", "own"]
+			["own", "own", "required"]
+			"""#,
+		)
+	}
+
 	/// Nothing in the module builds `Found`, which isn’t `Sendable`. `Wish` receives the one a test sets, and the `@Sendable`
 	/// functions that build `Vault` and what it builds don’t capture it, as from published SafeDI 2.4.6.
 	@Test(arguments: [false, true])

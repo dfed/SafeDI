@@ -2361,16 +2361,23 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Marks each value that a type instantiates and nothing in the module builds, where some type declares a lazy wrapper of
-	/// the label that would give it as an instance (`TypeBody.ReadValue.isTakenForItself`). The work grows with what the
-	/// bodies declare and read.
+	/// the label that would give it as an instance, or a mock has another value of the same label and type
+	/// (`TypeBody.ReadValue.isTakenForItself`). The work grows with what the bodies declare and read.
 	private mutating func takeValuesBesideLazyWrappers() {
 		let instances = Set(bodies.lazy.flatMap { body in
 			(body.items.map(\.property) + body.forwarded).compactMap { property in
 				property.typeDescription.lazilyInstantiatedInstanceType.map { Property(label: property.label, typeDescription: $0).asUnwrappedProperty }
 			}
 		})
-		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count + $1.forwarded.count + $1.reads.count }, by: .answeringReadsFromAbove)
-		guard !instances.isEmpty else { return }
+		var valuesHeldTwice = Set<Property>()
+		for body in bodies where body.isRoot {
+			var held = Set<Property>()
+			for value in body.forwarded where !held.insert(value.asUnwrappedProperty).inserted {
+				valuesHeldTwice.insert(value.asUnwrappedProperty)
+			}
+		}
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count + 2 * $1.forwarded.count + $1.reads.count }, by: .answeringReadsFromAbove)
+		guard !instances.isEmpty || !valuesHeldTwice.isEmpty else { return }
 		for index in bodies.indices {
 			// What a library's call or a level reads is no dependency of a type.
 			guard case .type = bodies[index].kind else { continue }
@@ -2378,7 +2385,7 @@ struct TypeBodies: Sendable {
 				var value = values[Int(bodies[index].reads[read].value)]
 				// At a place that a public mock leaves open, the type also reads for its caller what the place may read.
 				let taken = bodies[index].scope.instantiable.dependencies[Int(bodies[index].reads[read].dependency)].property
-				guard value.property.label == taken.label, instances.contains(value.property) else { continue }
+				guard value.property.label == taken.label, instances.contains(value.property) || valuesHeldTwice.contains(value.property) else { continue }
 				value.isTakenForItself = true
 				bodies[index].reads[read].value = self.index(of: value)
 			}

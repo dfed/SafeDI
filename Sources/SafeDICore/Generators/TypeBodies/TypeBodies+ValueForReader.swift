@@ -32,6 +32,9 @@ extension TypeBody {
 		case overrideOfOnlyIfAvailable
 		/// `mock()` takes the value for types beneath the mocked type, which require it.
 		case takenForTypesBeneath
+		/// `mock()` takes the value for the types beneath the mocked type that instantiate it, where nothing in the module
+		/// builds it. It may hold another of the same label and type for those that receive it.
+		case takenForInstantiatingType
 		/// The mock makes the value for types beneath the mocked type.
 		case madeForTypesBeneath
 
@@ -39,7 +42,7 @@ extension TypeBody {
 		var isOverride: Bool {
 			switch self {
 			case .declaredByTypeBehindOverride, .overrideOfOnlyIfAvailable: true
-			case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
+			case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 			}
 		}
 
@@ -47,7 +50,7 @@ extension TypeBody {
 		var isNearerThanReadsOfType: Bool {
 			switch self {
 			case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded: true
-			case .overrideOfOnlyIfAvailable, .takenForTypesBeneath, .madeForTypesBeneath: false
+			case .overrideOfOnlyIfAvailable, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 			}
 		}
 	}
@@ -92,6 +95,9 @@ extension TypeBodies {
 	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
 	/// wrapper stands before the read.
 	///
+	/// `mock()` may take one value for the types that instantiate it, where nothing builds it, and hold another of the same
+	/// label and type for those that receive it. Each reads its own.
+	///
 	/// A read past a type that instantiates the value only if available, where nothing builds it, finds an override of `mock()`
 	/// alone. An argument of `mock()`, and what the mock makes for a type that names what fulfills it, stay above that type, as
 	/// in an app, where the type’s own `nil` hides them.
@@ -106,7 +112,7 @@ extension TypeBodies {
 			bindings = body.isRoot && !(body.isPublicMock && value.isHiddenFromReader) ? bindings.filter { binding in
 				switch origin(of: binding, in: body) {
 				case .overrideOfOnlyIfAvailable: true
-				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
+				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 				}
 			} : []
 		}
@@ -126,15 +132,16 @@ extension TypeBodies {
 			}
 			guard let form = givenForm else { return nil }
 			let isWrapper = form.contains(.isLazy)
-			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
+			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 5 : 6
 			return switch origin(of: binding, in: body) {
 			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
 			case .declaredByType, .declaredByTypeBehindOverride: 1
 			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
+			case .takenForInstantiatingType: isWrapper ? rankOfWrapper : value.isTakenForItself ? 0 : 4
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
 			}
 		}
-		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
+		return (0...6).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	private static func property(of binding: Binding, in body: TypeBody) -> Property {
@@ -168,7 +175,7 @@ extension TypeBodies {
 					guard !held.passesUnprovided, !Self.isHidden(held, by: neededByType) else { continue }
 					if case let .row(above) = answer {
 						callersByRow[called, default: []].append(RowOfBody(body: index, row: Int(above)))
-					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable, case let .forwarded(position) = answer, body.nameHandedOn(of: body.forwarded[Int(position)]) != held.property.label {
+					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable, case let .forwarded(position) = answer, body.name(ofForwarded: Int(position), isHandedOn: true) != held.property.label {
 						let value = held.property
 						overridesByRow[called, default: []].append((index, value.instanceOrValue))
 					}
