@@ -652,6 +652,8 @@ struct SeamSiteWalk {
 		// What the calls inside each fill that pass an enclosing call's fill again leave uncarried in their copies of its
 		// place, by the reused fill and label, in the order the walk reaches the calls.
 		var hiddenCopiesByFill = [Int32: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		// The holes those were read from: many routes lead to calls that pass a fill for one hole.
+		var holesReadByFill = [Int32: Set<ObjectIdentifier>]()
 		// By fill and label, what the seam's tree declares outside the `@Sendable` function in which a call beneath the fill enters
 		// it again, through a seam that doesn't pass the label: the first round reads it, and no later one can.
 		var outsideReenteredFills = [Int32: [String: SeamSignature.Hole.UncarriedDeclaration]]()
@@ -865,8 +867,10 @@ struct SeamSiteWalk {
 					presentingCalls.append(PresentingCall(order: walk.route.map(\.level.edge), hole: hole, boundOnPath: boundOnPath, fillContexts: fillContexts(along: walk.route)))
 				}
 			case let .reenteringCall(_, reusedFill):
-				for declaration in walk.reenteredHole?.uncarriedDeclarations ?? [] {
-					hiddenCopiesByFill[reusedFill, default: [:]][declaration.property.label, default: []].append(declaration)
+				if let hole = walk.reenteredHole, holesReadByFill[reusedFill, default: []].insert(hole.identity).inserted {
+					for declaration in hole.uncarriedDeclarations {
+						hiddenCopiesByFill[reusedFill, default: [:]][declaration.property.label, default: []].append(declaration)
+					}
 				}
 				guard let reentered = walk.reenteredPlace, let reenteredHole = reentered.hole, let (entry, fillEntered) = walk.lastFillOnRoute(buildingTheSameAs: reusedFill) else { break }
 				// What the entry's own fill builds stands inside the function the fill opens.
