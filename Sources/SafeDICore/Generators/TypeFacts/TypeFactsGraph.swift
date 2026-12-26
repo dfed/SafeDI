@@ -1506,7 +1506,7 @@ struct TypeFactsGraph: Sendable {
 		// every edge opens no `@Sendable` function marks nothing, and neither does one whose seeds call no variant yet.
 		let mayMark = variants.count > 0 && !graph.rootsShareNodes && edgeOpens.contains { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }
 		let closingCalls = !mayMark ? nil : ClosingCalls(of: variants, in: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCalls.map { closingCallSendableMarks(of: $0, rootVariants: seeds == nil ? variants.seedVariants.map(Int.init) : [0]) } ?? ([Bool](repeating: false, count: variants.count), false)
+		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCalls.map { closingCallSendableMarks(of: $0, rootVariants: seeds == nil ? variants.seedVariants.map(Int.init) : [0], entersLoopWithSendableWay: callsEnteringLoops(of: $0)) } ?? ([Bool](repeating: false, count: variants.count), false)
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -3811,7 +3811,11 @@ struct TypeFactsGraph: Sendable {
 
 		/// The variant each edge of `variant`'s node calls, at the calls' positions in `opensSendableFunction`.
 		func callees(of variant: Int) -> ArraySlice<Int32> {
-			callees[Int(callOffsets[variant])..<Int(callOffsets[variant + 1])]
+			callees[positions(ofCallsBy: variant)]
+		}
+
+		func positions(ofCallsBy variant: Int) -> Range<Int> {
+			Int(callOffsets[variant])..<Int(callOffsets[variant + 1])
 		}
 
 		/// By call, whether it opens a `@Sendable` function of its own.
@@ -3824,8 +3828,9 @@ struct TypeFactsGraph: Sendable {
 		let isFill: [Bool]
 		/// The variants one function serves, each group's together.
 		let oneFunctionGroups: [[Int]]
+		/// By call, the variant it calls, each variant's calls together.
+		let callees: [Int32]
 		private let callOffsets: [Int32]
-		private let callees: [Int32]
 	}
 
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`. That happens when the call is
@@ -3855,17 +3860,22 @@ struct TypeFactsGraph: Sendable {
 	/// or a public mock filled here is called again beneath its own fill, not handed the function above it (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
 	///
 	/// The entries of loops with a `@Sendable` function on some way around are marked before the walk
-	/// (`marksOfLoopsEntered(by:)`), which can miss them.
+	/// (`callsEnteringLoops(of:)`), which can miss them.
 	///
 	/// Every variant of a group one function serves (`ClosingCalls.oneFunctionGroups`) shares the mark, and the walk runs again while
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it.
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of calls: ClosingCalls, rootVariants: [Int]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
+	///
+	/// - Parameter entersLoopWithSendableWay: By call, whether it enters such a loop (`callsEnteringLoops(of:)`).
+	static func closingCallSendableMarks(of calls: ClosingCalls, rootVariants: [Int], entersLoopWithSendableWay: [Bool]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
 		// one does, so no caller asks where none does.
-		var marks = marksOfLoopsEntered(by: calls)
+		var marks = [Bool](repeating: false, count: calls.variantCount)
+		for (callee, entersLoop) in zip(calls.callees, entersLoopWithSendableWay) where entersLoop {
+			marks[Int(callee)] = true
+		}
 		// The trees of one world share no declaration (`TypeFactsDeclaration.Key.tree`), so what the walks of one tree tell the
 		// next step or the next round is kept for that tree alone: a library type's marks never follow the library types it is
 		// settled with.
@@ -4127,37 +4137,44 @@ struct TypeFactsGraph: Sendable {
 		return (marks, zip(dropsClosingOfVariantMetAgain, someCallOpensSendableFunction).contains { $0 && $1 })
 	}
 
-	/// Per variant, whether a call from outside a loop enters the loop at it and some way around the loop goes through a
-	/// `@Sendable` function. A closing call inside that function, or inside one that it makes `@Sendable`, then reaches the
-	/// call. A walk that meets the loop on several paths can miss this at every entry but the first, so which entries it
-	/// marks would follow the order of the calls.
+	/// By call, whether it enters a loop from outside and some way around the loop goes through a `@Sendable` function. A
+	/// closing call inside that function, or inside one that it makes `@Sendable`, then reaches the callee. A walk that
+	/// meets the loop on several paths can miss this at every entry but the first, so which entries it marks would follow
+	/// the order of the calls.
 	///
 	/// Loops are of cycle identities, since the call that closes one can be of another variant than the one it closes on. A
-	/// call of a fill is on no loop: what is beneath the fill closes on nothing above it. Every call is read a fixed number of
-	/// times (`GenerationWork.Step.findingLoopsEnteredWithSendableWay`).
-	private static func marksOfLoopsEntered(by calls: ClosingCalls) -> [Bool] {
-		var marks = [Bool](repeating: false, count: calls.variantCount)
-		var callsOutsideFills = [(callerIdentity: Int, calleeIdentity: Int, callee: Int, opensSendableFunction: Bool)]()
+	/// call of a fill is on no loop: what is beneath the fill closes on nothing above it. A loop is the same in every tree
+	/// that enters it, since a tree holds all that its variants call, so a world whose trees share variants is read once for
+	/// all of them, every call a fixed number of times (`GenerationWork.Step.findingLoopsEnteredWithSendableWay`). Which
+	/// variants are entered is each tree's own: it reads the answers of the calls it holds.
+	static func callsEnteringLoops(of calls: ClosingCalls) -> [Bool] {
 		var calledByIdentity = [Set<Int>](repeating: [], count: calls.identityCount)
+		var callerIdentityByCall = [Int]()
+		callerIdentityByCall.reserveCapacity(calls.callees.count)
+		func isOutsideFills(_ callee: Int32) -> Bool {
+			!calls.isFill[Int(callee)]
+		}
 		for variant in 0..<calls.variantCount {
-			let callees = calls.callees(of: variant)
 			let callerIdentity = Int(calls.identityByVariant[variant])
-			for (position, calleeID) in zip(callees.indices, callees) where !calls.isFill[Int(calleeID)] {
-				let calleeIdentity = Int(calls.identityByVariant[Int(calleeID)])
-				calledByIdentity[callerIdentity].insert(calleeIdentity)
-				callsOutsideFills.append((callerIdentity, calleeIdentity, Int(calleeID), calls.opensSendableFunction[position]))
+			for callee in calls.callees(of: variant) {
+				callerIdentityByCall.append(callerIdentity)
+				if isOutsideFills(callee) {
+					calledByIdentity[callerIdentity].insert(Int(calls.identityByVariant[Int(callee)]))
+				}
 			}
 		}
-		GenerationWork.record(calls.variantCount + callsOutsideFills.count, by: .findingLoopsEnteredWithSendableWay)
+		GenerationWork.record(calls.variantCount + calls.callees.count, by: .findingLoopsEnteredWithSendableWay)
 		let loopByIdentity = ScopeGenerator.stronglyConnectedComponents(of: calledByIdentity)
+		func isOnLoop(_ call: Int) -> Bool {
+			loopByIdentity[callerIdentityByCall[call]] == loopByIdentity[Int(calls.identityByVariant[Int(calls.callees[call])])]
+		}
 		var loopsWithSendableWay = Set<Int>()
-		for call in callsOutsideFills where call.opensSendableFunction && loopByIdentity[call.callerIdentity] == loopByIdentity[call.calleeIdentity] {
-			loopsWithSendableWay.insert(loopByIdentity[call.calleeIdentity])
+		for (call, callee) in calls.callees.enumerated() where calls.opensSendableFunction[call] && isOutsideFills(callee) && isOnLoop(call) {
+			loopsWithSendableWay.insert(loopByIdentity[callerIdentityByCall[call]])
 		}
-		for call in callsOutsideFills where loopByIdentity[call.callerIdentity] != loopByIdentity[call.calleeIdentity] && loopsWithSendableWay.contains(loopByIdentity[call.calleeIdentity]) {
-			marks[call.callee] = true
+		return calls.callees.enumerated().map { call, callee in
+			isOutsideFills(callee) && !isOnLoop(call) && loopsWithSendableWay.contains(loopByIdentity[Int(calls.identityByVariant[Int(callee)])])
 		}
-		return marks
 	}
 
 	/// The variants of each loop of calls, a variant on none alone, and by variant the index of its own.
