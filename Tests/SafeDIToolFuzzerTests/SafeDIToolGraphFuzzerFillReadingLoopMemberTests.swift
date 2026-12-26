@@ -24,7 +24,7 @@ import Testing
 /// The public mock corpus's draw of a call of a public mock whose fill reads a loop of builders its caller is built in
 /// (`GraphFuzzerPublicMockDraw.drawFillReadingCallersLoopMember`): `LoopFillLive`, the fill of `LoopFillCall`'s place,
 /// builds `LoopFillHelper`, which calls `LoopFillCall`'s public mock and receives `loopFillLive`, which `LoopFillRoot`
-/// builds. The named seeds lay the mock out from node records and compare its values with the walk's. The corpus draws
+/// builds. The named seeds compare the mock's values with those of the code SafeDI 2.4.6 generates. The corpus draws
 /// none of it (`drawsFillReadingCallersLoopMember`), so these tests switch the draw on.
 struct SafeDIToolGraphFuzzerFillReadingLoopMemberTests: ~Copyable {
 	// MARK: Initialization
@@ -64,9 +64,20 @@ struct SafeDIToolGraphFuzzerFillReadingLoopMemberTests: ~Copyable {
 		#expect(onlyIfAvailable == 99)
 	}
 
-	@Test(arguments: [UInt64(11), 19, 25, 26, 28, 37, 56, 63, 87, 293])
+	@Test(arguments: [
+		(11, 0xD697EB26096DBA95),
+		(19, 0xCC1D74C716FC09C4),
+		(25, 0x4FCC989C0EC0C43C),
+		(26, 0x278B759143B18631),
+		(28, 0x068CF249AEEA50FF),
+		(37, 0x60FBF423BEF52C9E),
+		(56, 0x8CF9D0D5A28618D4),
+		(63, 0x44E0EA78BE4458CF),
+		(87, 0x28196BD05DC86532),
+		(293, 0x66F90D87754AF57B),
+	] as [(seed: UInt64, releasedValuesHash: UInt64)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValues_whenFillOfPublicMockCallReadsLoopMemberItsCallerIsBuiltIn(seed: UInt64) async throws {
+	mutating func mock_buildsReleasedValues_whenFillOfPublicMockCallReadsLoopMemberItsCallerIsBuiltIn(seed: UInt64, releasedValuesHash: UInt64) async throws {
 		// Seeds 19, 26, 37, 63 and 87 draw the `SendableInstantiator` loop, whose call is spelled in a function hoisted
 		// beneath `LoopFillLive`: with the fill reading `nil` for the loop's rebinding, the feature's code does not compile.
 		// Seeds 11, 25 and 28 draw the `Instantiator` loop, and 56 and 293 the `Sendable` loop received only if available.
@@ -85,22 +96,12 @@ struct SafeDIToolGraphFuzzerFillReadingLoopMemberTests: ~Copyable {
 				dependencies: module.dependencies.filter(presentModules.contains).map(\.name),
 			)
 		}
-		let walkOutput = try await generatingMocksByTheWalk { [modules] in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-				}
-			}
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let prefix = "S\(seed)_"
 		let source = fixture.swiftFileContent.joined(separator: "\n")
 		let helper = source.contains("\(prefix)LoopFillMiddle:") ? ".loopFillMiddleBuilder.instantiate().loopFillHelper" : ".loopFillHelperBuilder.instantiate()"
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: [
 				DifferentialValueProbe("\(prefix)LoopFillRoot.mock()"),
 				DifferentialValueProbe("(\(prefix)LoopFillRoot.mock().loopFillLive.instantiate()\(helper).loopFillCall.loopFillApi as! \(prefix)LoopFillLive)\(helper)"),
@@ -110,6 +111,11 @@ struct SafeDIToolGraphFuzzerFillReadingLoopMemberTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
+		guard let description else { return }
+		var hash = GraphFuzzerHash()
+		hash.combine(description)
+		// The description runs to about 40,000 or 100,000 characters, so its hash stands for it.
+		#expect(hash.value == releasedValuesHash)
 	}
 
 	// MARK: Private
