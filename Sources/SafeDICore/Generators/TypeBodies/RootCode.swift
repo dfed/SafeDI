@@ -503,19 +503,15 @@ struct RootCode {
 	func labelsReadOfForwarded() -> Set<String> {
 		guard let root = reads.functions.first else { return [] }
 		let body = module.bodies[root.body]
-		var positions = reads.forwardedPositionsCaptured
-		func read(_ answer: TypeBody.Answer) {
-			if case let .forwarded(position) = answer {
-				positions.insert(Int(position))
-			}
-		}
-		body.reads.map(\.answer).forEach(read)
-		var steps = body.reads.count + positions.count
+		var positions = reads.forwardedPositionsCaptured.union(body.forwardedPositionsRead)
+		var steps = positions.count
 		for call in body.calls {
 			steps += call.answers.count
 			let called = call.isInPlace ? nil : reads.function(ofBody: call.body)
 			for (row, answer) in call.answers.enumerated() where called.map({ reads.rows[reads.index(ofRow: Int32(row), in: $0)].isParameter }) ?? true {
-				read(answer)
+				if case let .forwarded(position) = answer {
+					positions.insert(Int(position))
+				}
 			}
 		}
 		GenerationWork.record(steps, by: .settlingReadsOfRoot)
