@@ -70,7 +70,7 @@ Everything SafeDI produces is identical on every run over the same inputs: gener
 
 - **A difference a parameter can carry is never a variant.** Where two places build a type alike but for a value, the type is generated once and takes the value. The `@Sendable` form of a type is a second copy at most.
 - **A change that adds iteration proves its growth.** A new loop, walk, memo key or collection in the generator names what it grows with, and its pull request adds a growth row in `Scripts/generate-time-check.py` or a counted step (`GenerationWork`) with a test that fails when the work grows faster than the dimension.
-- **Anything else is listed debt or needs the maintainer's approval.** The debt, and what removes each item, is under "Listed growth debt" in `.claude/rules/generator-design.md`. No change raises a growth row's limit or adds debt. The one exception is the DOT graph, which draws every path by design.
+- **Anything else is listed debt or needs the maintainer's approval.** The debt, and what removes each item, is listed in `Documentation/Design/growth-debt.md`. No change raises a growth row's limit or adds debt. The one exception is the DOT graph, which draws every path by design.
 - "`generate` time grows with the code it generates" in `.claude/rules/generator-design.md` says how a step counts its work.
 
 ## Where the generator is going

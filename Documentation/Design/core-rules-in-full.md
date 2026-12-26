@@ -1,6 +1,6 @@
 # The core rules in full
 
-`CLAUDE.md` states each of these rules in a line. This is their whole text, with the reasons: build and test, architecture, validation boundaries, determinism, growth, code style and pull requests. The listed growth debt is in `.claude/rules/generator-design.md`, and the testing rules are in [testing-rules.md](testing-rules.md).
+`CLAUDE.md` states each of these rules in a line. This is their whole text, with the reasons: build and test, architecture, validation boundaries, determinism, growth, code style and pull requests. The listed growth debt is in `growth-debt.md`, and the testing rules are in [testing-rules.md](testing-rules.md).
 
 ## Build & Test
 
