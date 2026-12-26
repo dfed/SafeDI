@@ -2535,8 +2535,10 @@ struct TypeBodies: Sendable {
 	///
 	/// A level may also be what fills a place of another library, where an actor of this one fills that place. That library’s
 	/// carrier returns whatever its caller put there, so its member can’t say that the level is `sending`, and a level read
-	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A place held
-	/// in an instantiator is read where the instantiator is called, as SafeDI 2.4.6 read it.
+	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A level that
+	/// comes from a `Sendable` one can: what the app’s `@Sendable` functions capture is `Sendable`
+	/// (`rowsOfLevelsMadeInPlainCode(callers:countingStepsIn:)`). A place held in an instantiator is read where the instantiator
+	/// is called, as SafeDI 2.4.6 read it.
 	///
 	/// It visits each call of the module once, and each row at most three times for each call that hands it on, and nothing in a
 	/// module that builds no actor.
@@ -2563,9 +2565,20 @@ struct TypeBodies: Sendable {
 			return held
 		}
 		/// Whether `answer` reads a place of another library that an actor fills, whose value that library holds itself.
-		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+		func readsPlaceHeldByLibrary(_ answer: TypeBody.Answer, in index: Int) -> Bool {
 			if case let .level(use) = answer, let (scopeEnum, position) = bodies[index].levelUses[Int(use)].member, case .place = scopeEnum.cases[position].kind {
 				!scopeEnum.cases[position].isHeldInInstantiator
+			} else {
+				false
+			}
+		}
+		/// The rows of a plain level that code which isn’t `@Sendable` may have made, or that is handed a value which may not be
+		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture nothing but what is `Sendable`.
+		let rowsOfPlainOrigin = rowsOfLevelsMadeInPlainCode(callers: callers, countingStepsIn: &steps)
+		/// Whether `answer` reads such a place from a level that may hold what the app goes on using.
+		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+			if case let .level(use) = answer, readsPlaceHeldByLibrary(answer, in: index) {
+				row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) ?? !isReadFromSendableLevel(answer, in: index)
 			} else {
 				false
 			}
@@ -2576,24 +2589,11 @@ struct TypeBodies: Sendable {
 		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if isHeldByPlace(answer, in: index) {
-				return false
+				false
 			} else if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
-				let fields = bodies[index].levelUses[Int(use)].fields
-				steps += fields.count
-				return !fields.contains { field in
-					let read = bodies[index].reads[Int(field)]
-					let property = values[Int(read.value)].property
-					switch read.answer {
-					case .row, .forwarded, .field, .handed:
-						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
-					case .item, .made:
-						return property.propertyType.isConstant && !isSurelySendable(property)
-					case .level, .nothing, .notBoundYet:
-						return false
-					}
-				}
+				!takesValueThatMayNotBeSendable(bodies[index].levelUses[Int(use)], in: index, countingStepsIn: &steps)
 			} else {
-				return bodies[index].items[Int(spot)].property.propertyType.isConstant || rowHeld(by: answer, for: spot, closuresReadMembers: false, in: index) == nil
+				bodies[index].items[Int(spot)].property.propertyType.isConstant || rowHeld(by: answer, for: spot, closuresReadMembers: false, in: index) == nil
 			}
 		}
 		var sent = Set<RowOfBody>()
@@ -2692,6 +2692,74 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether the member that `use` reads takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that
+	/// isn’t surely `Sendable`.
+	private func takesValueThatMayNotBeSendable(_ use: TypeBody.LevelUse, in index: Int, countingStepsIn steps: inout Int) -> Bool {
+		steps += use.fields.count
+		return use.fields.contains { field in
+			let read = bodies[index].reads[Int(field)]
+			let property = values[Int(read.value)].property
+			switch read.answer {
+			case .row, .forwarded, .field, .handed:
+				return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
+			case .item, .made:
+				return property.propertyType.isConstant && !isSurelySendable(property)
+			case .level, .nothing, .notBoundYet:
+				return false
+			}
+		}
+	}
+
+	/// Whether `answer` reads a member of a `Sendable` level.
+	private func isReadFromSendableLevel(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+		if case let .level(use) = answer, let (scopeEnum, _) = bodies[index].levelUses[Int(use)].member {
+			scopeEnum.key.isSendable
+		} else {
+			false
+		}
+	}
+
+	/// The rows that take a plain level which the library’s caller handed over as a plain one, or which was read with a value
+	/// that may not be `Sendable`, and each row that takes a level read from one of them.
+	///
+	/// It visits each row of a level once for each call that hands it on.
+	private func rowsOfLevelsMadeInPlainCode(callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Set<RowOfBody> {
+		var found = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		var takers = [RowOfBody: [RowOfBody]]()
+		for index in bodies.indices {
+			for row in bodies[index].rows.indices where values[Int(bodies[index].rows[row].value)].holdsPlainLevel {
+				let taken = RowOfBody(body: index, row: row)
+				steps += 1 + callers[index].count
+				if callers[index].isEmpty {
+					toVisit.append(taken)
+				}
+				for (caller, call) in callers[index] {
+					let answer = bodies[caller].calls[call].answers[row]
+					let origin = self.row(answering: bodies[caller].handedOn(answer), in: caller)
+					if let origin {
+						takers[origin, default: []].append(taken)
+					}
+					let isMadeInPlainCode = if case let .level(use) = answer {
+						takesValueThatMayNotBeSendable(bodies[caller].levelUses[Int(use)], in: caller, countingStepsIn: &steps)
+							|| origin == nil && !isReadFromSendableLevel(answer, in: caller)
+					} else {
+						origin == nil
+					}
+					if isMadeInPlainCode {
+						toVisit.append(taken)
+					}
+				}
+			}
+		}
+		while let taken = toVisit.popLast() {
+			guard found.insert(taken).inserted else { continue }
+			steps += 1 + takers[taken, default: []].count
+			toVisit += takers[taken, default: []]
+		}
+		return found
 	}
 
 	/// The items of the body of index `index` that surely are `Sendable` instances, whose declaration says so and which are
