@@ -210,7 +210,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingPlaceWays,
 			.findingReceivedValueSupplies,
 			.findingReceivesHandedOnInLoops,
-			.findingReceivesOfOwnLabel,
 			.findingRecordsMockRootCycleWalksReach,
 			.findingRootEnumOfAFamily,
 			.findingSeamReentrySteps,

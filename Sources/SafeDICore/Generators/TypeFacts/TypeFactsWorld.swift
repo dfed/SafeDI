@@ -534,14 +534,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
 	}
 
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		parameterOrder(of: declaration, among: labels, joining: joined, walking: [], in: cycleFacts)
-	}
-
-	func labelID(spelled text: String) -> WorldLabelID? {
-		GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters).existingID(of: text)
-	}
-
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		let reads = reads(of: declaration(of: variant))
 		guard let position = reads.firstIndex(of: read) else { return nil }

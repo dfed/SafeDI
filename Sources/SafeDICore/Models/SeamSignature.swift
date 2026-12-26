@@ -2136,19 +2136,6 @@ public struct SeamSignature: Sendable {
 			}
 		}
 
-		/// The key of the enum `enumCase` holds, or `nil` for a place.
-		/// The type of the enum `enumCase` holds, as the seam's extension spells it, or `nil` for a place's case.
-		static func heldEnumType(of enumCase: Case) -> TypeDescription? {
-			switch enumCase.kind {
-			case .place:
-				nil
-			case let .nested(_, enumType, _),
-			     let .inner(_, enumType, _),
-			     let .fill(_, _, _, enumType, _):
-				enumType
-			}
-		}
-
 		static func heldKey(of enumCase: Case) -> Key? {
 			switch enumCase.kind {
 			case .place:
@@ -2901,12 +2888,6 @@ struct CalledBuilders: Sendable {
 	/// How each seam's carriers among the enums hand a level's values (`SeamCarrierValues`), by seam; a seam none of whose
 	/// levels is cut into runs has no entry.
 	let carrierValuesBySeam: [TypeDescription: SeamCarrierValues]
-
-	/// How a fill of `hole`'s place takes its case's values, where the case is a seam's carrier's.
-	func carrierUse(ofPlace hole: SeamSignature.Hole) -> SeamCarrierValues.Use? {
-		guard let enumPlace = hole.enumPlace, !enumPlace.values.isEmpty, let values = carrierValuesBySeam[hole.scopeSeamType] else { return nil }
-		return values.use(ofEnum: enumPlace.enumType(qualifiedBy: nil), fields: enumPlace.values)
-	}
 
 	/// How a member of `scopeEnum`, a carrier's, takes `fields`, its case's values, or `nil` where it takes them positionally.
 	func carrierUse(ofEnum scopeEnum: SeamSignature.ScopeEnum, fields: [SeamSignature.Hole.Field]) -> SeamCarrierValues.Use? {

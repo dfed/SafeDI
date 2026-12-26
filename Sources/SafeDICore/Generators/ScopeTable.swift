@@ -180,16 +180,6 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	/// The aliases among `propertiesToGenerate` that receive a label under that same label.
-	private static func receivesOfOwnLabel(among propertiesToGenerate: [PropertyToGenerate]) -> Set<Property> {
-		GenerationWork.record(propertiesToGenerate.count + 1, by: .findingReceivesOfOwnLabel)
-		var receivesOfOwnLabel = Set<Property>()
-		for case let .aliased(property, fulfillingProperty, _, _, _) in propertiesToGenerate where fulfillingProperty.label == property.label {
-			receivesOfOwnLabel.insert(property)
-		}
-		return receivesOfOwnLabel
-	}
-
 	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:typesDeclaredEscaping:interning:)`
 	/// makes it from the mock root's `Scope`: a mock root calls no other tree and is built, so
 	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed

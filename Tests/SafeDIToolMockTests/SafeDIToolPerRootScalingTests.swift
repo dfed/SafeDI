@@ -376,7 +376,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Once per distinct way the module's mock roots enter a loop, however many of them enter it so.
 		.askingMockRootWorld: Unit(of: .world, asserting: .noInteraction),
 		.hidingOnlyIfAvailableReceives: Unit(of: .record, asserting: .noInteraction),
-		.findingReceivesOfOwnLabel: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFacts: Unit(of: .record, asserting: .flatInRoots),
 		// Confirmed by the growth fuzzer (12-01 22:12Z): the module holds each declaration's rows
 		// and edges once, however many worlds reach it, as it makes each record's facts once.

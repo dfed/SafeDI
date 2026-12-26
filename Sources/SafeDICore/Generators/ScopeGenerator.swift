@@ -263,17 +263,6 @@ actor ScopeGenerator: Sendable {
 		return fieldForms
 	}
 
-	/// The name of the function a caller generates to fill `hole`'s builder, unless a name of the scope it is declared in
-	/// has that name (see `ScopeGeneratorUnderConstruction`).
-	static func fillFunctionName(of hole: SeamSignature.Hole) -> String {
-		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
-		// whose enum `scopeTypeName` names. Joined unspelled, then spelled once: a seam's stem can be a raw identifier's
-		// text. A case nested in the root is named after its enum too.
-		let enumName = hole.enumPlace?.rootEnumTypeName == nil ? "" : "\(hole.scopeTypeName)_"
-		let caseName = hole.enumPlace?.caseName ?? ""
-		return functionName(toBuildPropertyNamed: "\(hole.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: hole.scopeSeamType))_\(enumName)\(caseName.spelledWithoutBackticks)".spelledAsIdentifier)
-	}
-
 	/// What identifies a fill: the site it fills, by the seam whose tree holds the site and the name of the site's scope
 	/// struct, never by the seam whose call the fill is declared for, so a call inside the fill of the seam that holds
 	/// the site, or of a seam that passes the site's builder up, passes the fill.

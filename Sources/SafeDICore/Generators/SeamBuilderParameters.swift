@@ -1428,9 +1428,7 @@ extension DependencyTreeGenerator {
 				let filledPlaces = finding.filledPlaces
 				GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 				filledPlacesByCloser[closer, default: []].append(contentsOf: filledPlaces)
-				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
-					return
-				} else {
+				if leastFindingByCloser[closer]?.precedesInSourceOrder(finding) != true {
 					leastFindingByCloser[closer] = finding
 				}
 			} else {

@@ -128,13 +128,12 @@ extension TypeFactsGraph {
 		var keySets = [Set<String>]()
 		var keySetByKeys = [Set<String>: Int]()
 		func internedKeySet(of keys: Set<String>) -> Int {
-			if let keySet = keySetByKeys[keys] {
-				return keySet
-			} else {
+			let keySet = keySetByKeys[keys] ?? keySets.count
+			if keySet == keySets.count {
 				keySets.append(keys)
-				keySetByKeys[keys] = keySets.count - 1
-				return keySets.count - 1
+				keySetByKeys[keys] = keySet
 			}
+			return keySet
 		}
 		var nestedKeySetByKey = [NestedKeySetKey: Int]()
 		/// The set of keys inside the fills of `call`, a call inside the fills of `keySet`.

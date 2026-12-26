@@ -570,9 +570,6 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
-		/// Finding the aliases of a scope record that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`):
-		/// one element per property the record generates, plus one, once per record of the module, when it is made.
-		case findingReceivesOfOwnLabel
 		/// Making a record's facts (`TypeFactsRecordFacts.ByRecord`): once per record for each store, so once per record
 		/// for the module's mock graphs, which share one store, however many worlds reach the record.
 		case makingRecordFacts

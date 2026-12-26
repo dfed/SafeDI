@@ -665,17 +665,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			deferral: firstField.deferral,
 		)
 	}
-
-	/// The sites of the places a call whose builders `holeArguments` are fills.
-	private static func filledSites(of holeArguments: [ConstructionScope.HoleArgument]) -> Set<SeamSignature.Hole.Site> {
-		Set(holeArguments.compactMap { holeArgument in
-			if case let .fill(hole, _, _) = holeArgument {
-				hole.site
-			} else {
-				nil
-			}
-		})
-	}
 }
 
 extension Instantiable {

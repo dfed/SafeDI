@@ -294,7 +294,6 @@ struct TypeFactsGraph: Sendable {
 		/// Each node's kind and construction, and each edge's child, position and opened function, the module's where it
 		/// serves the node (`TypeFactsWorldEdgeRows`).
 		let edgeRows: TypeFactsWorldEdgeRows
-		let mockConfigurationFieldArguments: MockConfigurationFieldArgumentColumn
 		let nodeProperties: [Int32]
 		let builtTypes: [Int32]
 		/// What the world holds of each edge whatever the module serves (`TypeFactsEdgeFlags`).
@@ -370,7 +369,6 @@ struct TypeFactsGraph: Sendable {
 			let builtTypes = TypeFactsGraph.builtTypes(of: nodes, ids: &ids)
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
-			let mockConfigurationFieldArguments = MockConfigurationFieldArgumentColumn(of: nodes, builtBy: constructions, forMockGeneration: forMockGeneration)
 
 			// What each edge opens and which nodes are built inside a `@Sendable` function, which the receives' folds read
 			// (what the calls of public mocks pass inside one) before the edges' facts are made.
@@ -475,7 +473,6 @@ struct TypeFactsGraph: Sendable {
 			self.forMockGeneration = forMockGeneration
 			self.hasRoot = hasRoot
 			self.holesArePlaces = holesArePlaces
-			self.mockConfigurationFieldArguments = mockConfigurationFieldArguments
 			self.nodeProperties = nodeProperties
 			self.builtTypes = builtTypes
 			cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
@@ -950,7 +947,6 @@ struct TypeFactsGraph: Sendable {
 		let variants: TypeFactsVariants
 		let isBeingBuilt: [Bool]
 		let isMadeAgain: [Bool]
-		let texts: [String]
 		let keys: [Int32]
 		let properties: [Int32]
 		let joined: JoinedFacts
@@ -1032,7 +1028,6 @@ struct TypeFactsGraph: Sendable {
 			variants: variants,
 			isBeingBuilt: answers.isBeingBuilt,
 			isMadeAgain: answers.isMadeAgain,
-			texts: answers.texts,
 			keys: answers.keys,
 			properties: answers.answerProperties,
 			joined: joined,
@@ -2482,7 +2477,7 @@ struct TypeFactsGraph: Sendable {
 	/// elements of its columns (each 64-bit word of a bit set counts two, each edge's and binding's facts eight, a byte or
 	/// a flag one), which a test counts per node and per edge.
 	var columnElementCount: Int {
-		var count = graph.columnElementCount + storage.fields.mockConfigurationFieldArguments.listIndices.count + nodeProperties.count + builtTypes.count
+		var count = graph.columnElementCount + nodeProperties.count + builtTypes.count
 		// The rows the world holds itself, where each node's row is, and what it holds of each edge whatever the module serves.
 		count += storage.fields.edgeRows.ownElementCount + 2 * storage.fields.edgeRows.addressByNode.count + TypeFactsEdgeFlags.elementCount * edgeFacts.count
 		count += 11 * bindings.count + bindingOffsets.count
@@ -3902,11 +3897,6 @@ struct TypeFactsCycleFacts: Sendable {
 /// build the world, and hands it to the world and to the root's imports (`TypeFactsImports(walk:)`), so neither walks the
 /// declarations again. It holds the graph and the edges' entries until its last taker drops it.
 struct TypeFactsWalk {
-	init(root: ConstructionScope) {
-		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		self.init(root: root, recordFacts: &recordFacts)
-	}
-
 	/// The walk from `root`, whose calls' dispatchers are read from, and made into, `recordFacts`.
 	init(root: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		self.init(roots: [TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)], recordFacts: &recordFacts)
@@ -4220,47 +4210,6 @@ struct TypeFactsWalk {
 	private(set) var carrierEdges: [Int: SiblingOrder.Start]?
 }
 
-/// The arguments of each node's construction that are fields of its mock configuration, in a mock root's world
-/// (`NodeRecords.mockConfigurationFieldArguments(of:builtBy:)`), found once per scope and construction: a leaf a scope
-/// declares, a hole or an alias, is asked of its scope's arguments, so a type that declares many holes asked its whole
-/// argument list once for every hole. Each node holds the index of its list among the world's distinct lists; empty
-/// outside a mock root's world, which asks nothing of it. Held as long as its world.
-struct MockConfigurationFieldArgumentColumn: Sendable {
-	init(of nodes: [TypeFactsDeclaration], builtBy constructions: [TypeFactsConstruction], forMockGeneration: Bool) {
-		guard forMockGeneration else {
-			listIndices = []
-			lists = []
-			return
-		}
-		var listIndices = [Int32]()
-		listIndices.reserveCapacity(nodes.count)
-		var lists = [[(position: Int, argument: Initializer.Argument)]]()
-		// Keyed by the scope's record, compared by identity alone: the lists are numbered in node order.
-		var indexByKey = [Key: Int32]()
-		for (node, construction) in zip(nodes, constructions) {
-			let key = Key(record: ObjectIdentifier(node.scope.identity), construction: construction)
-			if let index = indexByKey[key] {
-				listIndices.append(index)
-			} else {
-				let index = Int32(lists.count)
-				lists.append(NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction))
-				indexByKey[key] = index
-				listIndices.append(index)
-			}
-		}
-		self.listIndices = listIndices
-		self.lists = lists
-	}
-
-	let listIndices: [Int32]
-
-	private let lists: [[(position: Int, argument: Initializer.Argument)]]
-
-	private struct Key: Hashable {
-		let record: ObjectIdentifier
-		let construction: TypeFactsConstruction
-	}
-}
 
 /// The dispatchers of each node of a world that passes fills (`TypeFactsGraph.callDispatchers(ofCall:)`): one entry per
 /// such call, which shares its array with the record's store, so a world holds one reference per call.

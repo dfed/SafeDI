@@ -191,7 +191,6 @@ struct TypeFactsOutcomesTests {
 			cellRule: { _, _ in .value },
 			isBeingBuilt: { _ in false },
 			buildsInCallersBody: { variant, _ in variant == 0 },
-			edgeOffset: { graph.edgeOffset(of: $0) },
 		))
 
 		#expect(variants.count == 4)

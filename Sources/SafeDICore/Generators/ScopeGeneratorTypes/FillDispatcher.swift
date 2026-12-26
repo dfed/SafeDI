@@ -86,9 +86,6 @@ struct FillDispatcher: Sendable {
 	var takesValuesOfOuterTypes = false
 	/// The seam whose extension declares the enum.
 	var seamType: TypeDescription?
-	/// Whether the call is of a public mock, whose caller declares a level function per level and per set of values its
-	/// routes bind.
-	var decidesPerRoute = false
 	/// Whether the enum declares a builder struct the dispatcher returns, as one function per level of the seam's tree
 	/// (`structDeclaration`), rather than switching over the enum: where the called seam takes the builder struct and no
 	/// case of the calling seam carries the scope value the call hands its fills (`SeamHoles.innerScope(at:innerKey:)`),
@@ -341,7 +338,7 @@ struct FillDispatcher: Sendable {
 	/// none (`DependencyTreeGenerator.holesFilled(byCallsOf:in:)`), so an enum both roots reach is filled on both roots'
 	/// routes alike, and one dispatcher serves both.
 	/// - Parameters:
-	///   - decidesPerRoute: Whether the call is of a public mock (see `FillDispatcher.decidesPerRoute`).
+	///   - decidesPerRoute: Whether the call is of a public mock (see `FillDispatcher`).
 	static func dispatchers(
 		of calledBuilders: CalledBuilders,
 		filledSites: Set<SeamSignature.Hole.Site>,
@@ -495,7 +492,6 @@ struct FillDispatcher: Sendable {
 			)
 			dispatcher.takesValuesOfOuterTypes = key.describedType != nil
 			dispatcher.seamType = key.seamType
-			dispatcher.decidesPerRoute = decidesPerRoute
 			dispatcher.returnsBuilderStruct = instance.returnsBuilderStruct
 			return dispatcher
 		}

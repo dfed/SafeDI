@@ -30,13 +30,6 @@
 struct GeneratedNameAllocator: Sendable {
 	init(reserving names: Set<String>) {
 		taken = names
-		consulted = NamesConsultedInTurn([])
-	}
-
-	/// An allocator that asks `names` in turn, never copying them, beside what it takes.
-	init(reserving names: NamesConsultedInTurn) {
-		taken = []
-		consulted = names
 	}
 
 	/// Claims `base`, with `_` appended while it is taken, and returns what it claimed.
@@ -46,7 +39,7 @@ struct GeneratedNameAllocator: Sendable {
 	/// rather than once per name claimed before it.
 	mutating func claim(_ base: String) -> String {
 		var name = lastClaimedByBase[base] ?? base
-		while taken.contains(name) || consulted.contains(name) {
+		while taken.contains(name) {
 			name = "\(name)_".spelledAsJoinedIdentifier
 		}
 		taken.insert(name)
@@ -59,7 +52,7 @@ struct GeneratedNameAllocator: Sendable {
 	mutating func claim(_ base: String, spelling: (Int) -> String) -> String {
 		var attempt = lastAttemptByBase[base] ?? 0
 		var name = spelling(attempt)
-		while taken.contains(name) || consulted.contains(name) {
+		while taken.contains(name) {
 			attempt += 1
 			name = spelling(attempt)
 		}
@@ -73,10 +66,8 @@ struct GeneratedNameAllocator: Sendable {
 		taken.formUnion(names)
 	}
 
-	/// The names taken: those reserved as a set, those reserved later, and those claimed; never the names `consulted` holds.
+	/// The names taken: those reserved as a set, those reserved later, and those claimed.
 	private(set) var taken: Set<String>
-	/// The names reserved without being copied, asked in turn.
-	private let consulted: NamesConsultedInTurn
 	/// The name each base was last claimed as by `claim(_:)`, where its next claim's search starts.
 	private var lastClaimedByBase = [String: String]()
 	/// The number of the spelling each base was last claimed as by `claim(_:spelling:)`.
