@@ -46,6 +46,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let kind: Kind
 		let verdictClass: GraphFuzzerReleaseAcceptanceClass
 		let reason: String
+		/// The whole text of the break's details, where the seed is accepted for this one cause: another text fails as a break
+		/// that isn't listed. `nil` accepts any break of the class.
+		var expectedDetails: String? = nil
+
+		/// Whether the seed is listed for what `verdict` shows.
+		func accounts(for verdict: GraphFuzzerReleaseVerdict) -> Bool {
+			verdictClass == verdict.verdictClass && (expectedDetails.map { $0 == verdict.details } ?? true)
+		}
 
 		/// A known break and an exemption are breaks, a graph beyond the comparator is class X, and an open defect is either:
 		/// a probe that crashes leaves its graph's values uncompared.
@@ -213,8 +221,34 @@ struct SafeDIToolReleaseAcceptanceTests {
 			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-		] + loopMatrixOpenDefects + crossModuleOpenDefects).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
+		] + lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
+
+	/// The matrix graphs whose code no longer compiles because a `@Sendable` builder in a loop captures a plain lazy value,
+	/// which 2.4.6 created early instead. The lead accepted these five by name on 2026-12-26; with a
+	/// `SendableLazilyInstantiated` each compiles. Each is listed with the compiler's whole text, so that another cause in
+	/// the same graph fails.
+	static let lazyValuesCapturedBySendableBuilders: [ListedSeed] = {
+		func capture(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ seed: UInt64, of typeName: String, alsoInAnIsolatedClosure: Bool) -> ListedSeed {
+			let capture = "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<\(typeName)>' in"
+			let inSendableClosure = "\(capture) a '@Sendable' closure [#SendableClosureCaptures]"
+			return ListedSeed(
+				corpus: corpus,
+				seed: seed,
+				kind: .knownBreak,
+				verdictClass: .currentDoesNotCompile,
+				reason: lazyValueStaysLazyBeneathSendableBuilderReason,
+				expectedDetails: alsoInAnIsolatedClosure ? "\(inSendableClosure)\n\(capture) an isolated closure" : inSendableClosure,
+			)
+		}
+		return [
+			capture(.crossModuleAbove, 205, of: "S205_Leaf", alsoInAnIsolatedClosure: true),
+			capture(.crossModuleAbove, 1_002, of: "S1002_YLeaf", alsoInAnIsolatedClosure: true),
+			capture(.crossModuleTypes, 232, of: "S232_Leaf?", alsoInAnIsolatedClosure: false),
+			capture(.crossModuleTypes, 235, of: "S235_Leaf?", alsoInAnIsolatedClosure: false),
+			capture(.crossModuleTypes, 237, of: "S237_Leaf", alsoInAnIsolatedClosure: true),
+		]
+	}()
 
 	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
 	/// removes its seed here.
@@ -309,7 +343,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				3_080, 3_116,
 			]),
 			openDefects(.crossModuleAbove, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				3, 4, 54, 160, 205, 400, 404, 409, 429, 436, 443, 449, 457, 460, 461, 493, 503, 506, 509, 516, 523, 524, 527,
+				3, 4, 54, 160, 400, 404, 409, 429, 436, 443, 449, 457, 460, 461, 493, 503, 506, 509, 516, 523, 524, 527,
 				539, 542, 543, 547, 557, 560, 563, 564, 568, 687, 702, 883, 1_086, 1_262, 1_268, 1_278, 1_296, 1_407,
 				1_479, 1_545, 1_646, 1_651, 1_703, 1_752, 1_942, 1_968, 1_980, 2_381, 2_557, 2_604, 2_686, 2_771, 2_926,
 				3_055,
@@ -378,7 +412,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				107, 135, 212, 214, 229, 274, 281, 327, 328, 394, 399, 431, 448, 470, 529, 536, 541, 552,
 			]),
 			openDefects(.crossModuleTypes, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				133, 232, 235, 237, 597, 782, 803, 832, 973, 1_006,
+				133, 597, 782, 803, 832, 973, 1_006,
 			]),
 			openDefects(.crossModuleTypes, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				93, 147, 154, 169, 172, 177, 178, 189, 204, 414, 425, 486, 504, 506, 524, 530, 549, 580, 596, 598, 618,
@@ -603,6 +637,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The tool reports a read inside a `@Sendable` function that 2.4.6 generated code for.
 	static let rejectsReadInSendableFunctionReason = "this tree rejects a read of a value that isn’t `Sendable` inside a `@Sendable` function, which 2.4.6 generated"
 	/// The compiler reports an error in the generated code, or stops without one.
+	static let lazyValueStaysLazyBeneathSendableBuilderReason = "release-noted: a plain lazy value a `Sendable` builder in a loop captures stays lazy, and the compiler refuses the capture, where 2.4.6 created the value early"
 	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
 	static let mockParameterIsGoneReason = "a public mock in a loop no longer takes a second value of one label that 2.4.6’s takes"
 	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
@@ -847,6 +882,22 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
 		let older = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: Self.refusal(of: capture)))
 		#expect(try capture.problem(in: Self.verdict(older: older, current: Self.runCapturing(capture))) == nil)
+	}
+
+	@Test
+	func listedSeed_accountsForItsBreak_onlyWhenTheDetailsAreTheExpectedOnes() throws {
+		let listedSeed = try #require(Self.lazyValuesCapturedBySendableBuilders.first)
+		let expectedDetails = try #require(listedSeed.expectedDetails)
+		let detailsAndAnswers = [
+			(expectedDetails, true),
+			// The planted fault: a second error beside the accepted one.
+			("\(expectedDetails)\ncannot find 'tBuilder' in scope", false),
+			("cannot find 'tBuilder' in scope", false),
+		]
+		for (details, answer) in detailsAndAnswers {
+			#expect(listedSeed.accounts(for: GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: details)) == answer, "\(details)")
+		}
+		#expect(!listedSeed.accounts(for: GraphFuzzerReleaseVerdict(verdictClass: .currentRejects, details: expectedDetails)))
 	}
 
 	@Test
@@ -1265,7 +1316,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				for detailLine in verdict.details.split(separator: "\n") {
 					report.append("    \(detailLine)")
 				}
-				if let listedSeed, listedSeed.verdictClass == verdict.verdictClass {
+				if let listedSeed, listedSeed.accounts(for: verdict) {
 					report.append("\(listedSeed.kind.rawValue) \(seed) \(listedSeed.reason)")
 				} else {
 					let failure = "failure \(seed) \(verdict.verdictClass.rawValue) \(verdict.details.split(separator: "\n").first ?? "")"
