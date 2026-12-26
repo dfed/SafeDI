@@ -86,7 +86,9 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generation_refusesExactlyTheReadsOutsideTheFillsSendableFunction_inTheFloorsSeeds() async throws {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0, liveReadsNote: true) }
-		#expect(Set(draws.map(\.isRefused)) == [false, true])
+		for fillReceivesNote in [false, true] {
+			#expect(Set(draws.filter { $0.fillReceivesNote == fillReceivesNote }.map(\.isRefused)) == [false, true])
+		}
 		for draw in draws {
 			let refusal = try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerFillInSendableLoopDraw.graph(of: draw))
 			#expect((refusal != nil) == draw.isRefused, "Seed \(draw.seed): \(refusal ?? "accepted")")

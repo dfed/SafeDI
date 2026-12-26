@@ -217,6 +217,16 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
 	}
 
+	/// The lamp’s function takes the lock that the lamp or its vault requires, but the shade’s builder is handed only what the
+	/// function itself binds.
+	@Test(arguments: [("Lamp", "@Received(onlyIfAvailable: true) public let lock: Lock?"), ("Lamp", "@Received public let lock: Lock"), ("Vault", "@Received(onlyIfAvailable: true) public let lock: Lock?"), ("Vault", "@Received public let lock: Lock")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenFillRequiresItToo(app: (requiringType: String, receive: String), reversed: Bool) async throws {
+		let diagnostics = try await diagnosticsOfShade(receiving: app.receive, declaredBy: "House", waysBack: [app.requiringType == "Lamp" ? "@Received public let lock: Lock" : "@Instantiated public let vault: Vault"], reversed: reversed)
+
+		#expect(diagnostics == "`Shade` receives `\(app.receive.replacingOccurrences(of: "@Received(onlyIfAvailable: true) public let ", with: "").replacingOccurrences(of: "@Received public let ", with: ""))`, which `House` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
+	}
+
 	/// Only an instantiator is passed forwarded values, so the lamp can take the lock that way here.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -421,6 +431,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: [
 				"public protocol Shading: Sendable {}",
 				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: declarations(of: "Lamp", opening, "@Instantiated public let shade: any Shading"), conformances: ", Light, @unchecked Sendable"),
+				seamFixtureType(named: "Vault", isFinalClass: true, declarations: ["@Received public let lock: Lock"], conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: declarations(of: "Shop", "@Instantiated public let houseBuilder: Instantiator<House>"), conformances: ", @unchecked Sendable"),
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [

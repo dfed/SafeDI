@@ -688,8 +688,9 @@ struct SeamSiteWalk {
 		var nodeByChild = TableByKey<ChildOfScope, Int>()
 		var scopesOnRoute = [0]
 		// The positions, among the levels of the route (`SeamAssembledPlaces.levels(of:)`), of the fills' entry levels whose fill
-		// a closing call opens a `@Sendable` function for, each with the labels that function takes, kept as the walk goes down
-		// and up.
+		// a closing call opens a `@Sendable` function for, each with the labels the calls of its loop hand that function, kept as
+		// the walk goes down and up. The builders of the fill's own places are handed no other label from outside the function,
+		// though the function may take one that what it builds requires.
 		var fillEntriesOpened = [Int: Set<String>]()
 		var levelCountOnRoute = 0
 		/// The labels that the calls of a loop hand the function building each of its members. A type has one function, whichever
@@ -701,13 +702,6 @@ struct SeamSiteWalk {
 			}
 			return labels
 		}()
-		/// The labels that the function building what `declaration` builds surely takes as parameters: what its tree requires
-		/// from above, and what the calls of its loop hand it. What its tree receives only if available may be missing at one of
-		/// its calls.
-		func labelsTaken(byFunctionBuilding declaration: DeclarationID) -> Set<String> {
-			let required = GenerationWork.taking(world.receives.requiredIncludingFills.columns(inRow: Int(declaration)), by: .findingSeamReentrySteps)
-			return labelsHandedInCycle[world.cycle(of: declaration), default: []].union(required.lazy.map { world.propertyTable[Int($0)].label })
-		}
 		/// The node of each visit of a scope, where the walk goes down only some routes (`SeamSiteWalk.ways`).
 		var nodeByVisit = [0: 0]
 		/// Links the node of the scope the walk is at to `node`, the scope `step` builds.
@@ -969,7 +963,7 @@ struct SeamSiteWalk {
 					addChild(placeNodes.count, builtBy: step)
 					levelCountOnRoute += step.levelCount
 					if walk.isAtFillOpenedByClosingCall() {
-						fillEntriesOpened[levelCountOnRoute - 1] = labelsTaken(byFunctionBuilding: world.declaration(of: step.callee))
+						fillEntriesOpened[levelCountOnRoute - 1] = labelsHandedInCycle[world.cycle(of: world.declaration(of: step.callee)), default: []]
 					}
 				}
 				if walk.ways != nil {

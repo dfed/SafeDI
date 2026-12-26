@@ -41,6 +41,7 @@ import Foundation
 /// - How `Row` holds `badge`: drawn, by value, lazily and through an instantiator.
 /// - Whether `extra` is built only if available: drawn. Declaration order in `Fill`: drawn.
 /// - A library between: drawn. Integrations: both are drawn.
+/// - Whether `Fill` requires the value that `Live` reads: drawn, where `Live` reads one.
 /// - Whether `Live` reads a value that `Screen` binds: the caller of the draw says. Where a `Sendable` builder builds a reader
 ///   without a library type that binds the value anew (`Draw.isRefused`), SafeDI refuses it, as release 2.4.6 does.
 ///
@@ -103,6 +104,8 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		let liveReadsNote: Bool
 		/// Whether `Second` binds a `Note` of its own, where the way back leads through it.
 		let secondLibraryBindsNote: Bool
+		/// Whether `Fill` receives the note that `Live` reads.
+		let fillReceivesNote: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
@@ -139,6 +142,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 			liveReadsNote: liveReadsNote,
 			secondLibraryBindsNote: random.percentChance(50) && leadsThroughSecondLibrary,
+			fillReceivesNote: random.percentChance(50) && liveReadsNote,
 		)
 	}
 
@@ -204,7 +208,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		] : []) + (draw.liveReadsNote ? [declaration(of: "\(prefix)Note")] : [])
 		let upper = [
 			"import Base\nimport SafeDI\n",
-			declaration(of: "\(prefix)Fill", macro: fulfilling("Badge"), conformances: ", \(prefix)Badge", members: withExtra(wayBack)),
+			declaration(of: "\(prefix)Fill", macro: fulfilling("Badge"), conformances: ", \(prefix)Badge", members: (draw.fillReceivesNote ? [Member(attribute: "@Received", label: "note", type: "\(prefix)Note")] : []) + withExtra(wayBack)),
 		] + beneathFill + [
 			declaration(of: "\(prefix)Caller", macro: seam, members: [builder("screenBuilder", of: "Screen", isSendable: draw.callerBuilderIsSendable)]),
 		]

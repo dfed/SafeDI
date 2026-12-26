@@ -45,7 +45,7 @@ extension SeamSignature.Places {
 		///   parameter the place does not take is no declaration of the route. `nil` where each level's list is its place's.
 		/// - Parameter fillEntriesOpenedByClosingCalls: The positions of the fills' entry levels whose fill builds its type in a
 		///   `@Sendable` function on this route alone, which the level itself doesn't say, each with the labels that
-		///   function takes as parameters, which the fill's level hands it.
+		///   the calls of its loop hand that function, which the builders of its places are handed on.
 		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
 			// The order the labels are bound in: a label bound again moves to its later place.
