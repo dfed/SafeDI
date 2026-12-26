@@ -77,7 +77,7 @@ struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.hasLibraryBetween == isDrawn && $0.integration == integration }, "between \(isDrawn) \(integration)")
 			}
-			#expect(draws.contains { $0.hasMock && $0.libraryBetweenHasThePlace && $0.otherPropertiesAreReversed == isDrawn }, "place between too in a mock, others reversed \(isDrawn)")
+			#expect(draws.count { $0.libraryBetweenHasThePlace && $0.otherPropertiesAreReversed == isDrawn } >= 5, "place between too, others reversed \(isDrawn)")
 		}
 	}
 
@@ -145,11 +145,11 @@ struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 60
+	private static let floorSeedCount: UInt64 = 80
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 2]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 60
+	private static let judgedSeedFloor = 80
 	/// Seeds of the floor whose graph the tool refuses today.
 	private static let refusedSeeds: [UInt64] = []
 	/// Seeds of the floor that fail today, and how.

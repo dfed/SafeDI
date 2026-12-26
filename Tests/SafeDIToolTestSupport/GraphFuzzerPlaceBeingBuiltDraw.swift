@@ -28,9 +28,8 @@ import Foundation
 /// `Page`, in `Library`, has a dependency tree of its own and two places the app fills: `logger: Logger` and `route: Route`.
 /// `Root`, in `App`, declares `logger` and `spare`, both a `Logger`, and holds `Page`. `PageLogger` fills `logger` and reads
 /// both labels, itself or through an `Inner` it builds; `PageRoute` fills `route` and can open `Page` again. In half the graphs
-/// `RootLogger`, which `Root` builds as its `logger`, reads the library type that `Root` holds. In a graph without a
-/// loop, `MockRoot` is `Root` with a mock in place of a production tree. Only the libraries can call their types' initializers,
-/// so that mock calls their public mocks.
+/// `RootLogger`, which `Root` builds as its `logger`, reads the library type that `Root` holds. `MockRoot` is `Root` with a mock
+/// in place of a production tree. Only the libraries can call their types' initializers, so that mock calls their public mocks.
 /// Every type's name starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// What each probe reads: in each round that a walk opens, the read of `logger` beneath `PageLogger` holds nothing, since the
@@ -43,7 +42,7 @@ import Foundation
 ///   drawn.
 /// - `Page` in a loop through the app, opened by either builder, and without a loop: drawn.
 /// - A library between `Library` and `App`: drawn, with a place of the same label as `Page`'s in half the graphs that have one.
-/// - A mock: `MockRoot`'s is judged by the same probes as `Root` in each graph without a loop.
+/// - A mock: `MockRoot`'s is judged by the same probes as `Root` in each graph.
 /// - Declaration order: drawn, each type's properties as listed or reversed, `Page`'s apart from the others'.
 /// - Integrations: both are drawn.
 /// - A type under two parents: `Page`, which `Root` holds and `PageRoute` builds, in each loop.
@@ -53,8 +52,6 @@ import Foundation
 /// - A place that is a builder, read by its own type beneath a root that declares the label: a documented error.
 /// - `Root` without the labels: the read finds nothing with the fault too.
 /// - `spare` read as required: `spare` is there to be the place’s neighbour, and nothing is being built when it is read.
-/// - A mock of a graph with a loop: its code doesn't compile yet, as in 2.4.6, since the call that closes the loop leaves the
-///   argument `logger` out.
 /// - A library type's own mock: it takes the places as parameters, which are made before any type is.
 /// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
@@ -102,14 +99,6 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		let rootLoggerReadsLibraryType: Bool
 		/// Whether the library type between has the place `logger` too, which `PageLogger` fills as well.
 		let libraryBetweenHasThePlace: Bool
-
-		/// Whether the graph has `MockRoot`.
-		var hasMock: Bool {
-			switch loop {
-			case .absent: true
-			case .instantiator, .sendableInstantiator: false
-			}
-		}
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -204,14 +193,12 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		var app = [
 			"\(draw.hasLibraryBetween ? "import Middle\n" : "")import Library\nimport SafeDI\n",
 			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", rootsMembers),
+			declaration(of: "MockRoot", macro: "@Instantiable(generateMock: true)", rootsMembers),
 			declaration(of: "RootLogger", conformingTo: "Logger", rootLoggersMembers),
 			declaration(of: "SpareLogger", conformingTo: "Logger", []),
 			declaration(of: "PageLogger", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Logger.self])", conformingTo: "Logger", pageLoggersMembers),
 			declaration(of: "PageRoute", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Route.self])", conformingTo: "Route", pageRoutesMembers),
 		]
-		if draw.hasMock {
-			app.append(declaration(of: "MockRoot", macro: "@Instantiable(generateMock: true)", rootsMembers))
-		}
 		if draw.reader != .fill {
 			app.append(declaration(of: "Inner", reads))
 		}
@@ -227,7 +214,7 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		]
 	}
 
-	/// The probes of `draw`'s graph, for `Root` and for the mock of `MockRoot` where there is one: what the two reads hold in each round of `Page` and
+	/// The probes of `draw`'s graph, for `Root` and for the mock of `MockRoot`: what the two reads hold in each round of `Page` and
 	/// in what fills the place of the library type between, and whether `RootLogger` holds the library type that the root does,
 	/// where it reads it.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
@@ -248,7 +235,7 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		case .lazyInner:
 			".lazyInner.instance"
 		}
-		return ([("Root", "\(prefix)Root()")] + (draw.hasMock ? [("the mock", "\(prefix)MockRoot.mock()")] : [])).flatMap { rootName, root in
+		return [("Root", "\(prefix)Root()"), ("the mock", "\(prefix)MockRoot.mock()")].flatMap { rootName, root in
 			let heldByRoot = draw.hasLibraryBetween ? "shell" : "page"
 			let page = draw.hasLibraryBetween ? "root.shell.page" : "root.page"
 			let holders = [("first round", page)]
