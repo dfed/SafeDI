@@ -448,7 +448,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// Every `Pane` of the library leads to the one required place that nothing fills, so every window stays `nil`.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPlacesLeftNilInProportionToWindows_whenEveryFillLeadsToRequiredPlace() async throws {
 		var found = [Int]()
 		for windows in [8, 16, 32] {
