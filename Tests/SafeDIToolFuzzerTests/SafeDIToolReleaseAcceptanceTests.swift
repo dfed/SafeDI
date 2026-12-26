@@ -599,7 +599,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
 				3, 214, 406, 471,
 			]),
-			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				3,
 			]),
