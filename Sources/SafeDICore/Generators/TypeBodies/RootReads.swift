@@ -121,6 +121,9 @@ struct RootReads {
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
+	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
+	/// so that asking for them visits no row again.
+	private(set) var forwardedPositionsCaptured = Set<Int>()
 	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
 	/// (`RootCaptures`).
 	private(set) var mayCaptureNonSendableWrapper = false
@@ -248,6 +251,7 @@ struct RootReads {
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
 		}
+		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findRootValues()
@@ -484,6 +488,9 @@ struct RootReads {
 				let name = isForwarded ? root.name(ofForwarded: property) : property.label
 				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
+				if isForwarded {
+					forwardedPositionsCaptured.insert(value - root.items.count)
+				}
 			}
 		}
 	}
