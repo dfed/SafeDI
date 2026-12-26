@@ -146,9 +146,9 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let listBuilder_titledRow_RowBuilder: (listBuilder_titledRow_RowBuilder_Values) -> List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let listBuilder_titledRow_RowBuilder: (listBuilder_titledRow_RowBuilder_Values) -> sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(listBuilder_titledRow_RowBuilder: @escaping (listBuilder_titledRow_RowBuilder_Values) -> List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(listBuilder_titledRow_RowBuilder: @escaping (listBuilder_titledRow_RowBuilder_Values) -> sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.listBuilder_titledRow_RowBuilder = listBuilder_titledRow_RowBuilder
 		            }
 		        }
@@ -1081,8 +1081,7 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 	import Home
 	@Instantiable(fulfillingAdditionalTypes: [Badging.self])
 	public final class RealBadge: Badging, Instantiable {
-	    public init(clock: Clock) { self.clock = clock }
-	    @Received public let clock: Clock
+	    public init() {}
 	}
 	@Instantiable(isRoot: true)
 	public final class Main: Instantiable {
