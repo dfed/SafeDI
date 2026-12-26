@@ -598,14 +598,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
-	/// The actor also builds another library type, `Other`, whose place the app fills with an object that reads the root’s ledger.
+	/// The actor also builds another library type, `Other`, and the app’s object in the actor’s own place, in `Other`’s, or in both
+	/// reads the root’s ledger.
 	/// The members say `sending` there, or Swift would let the actors share the ledger: SafeDI 2.4.6’s code for the library
 	/// doesn’t compile, however the actor holds that type.
 	@Test(arguments: ["Other", "Instantiator<Other>", "LazilyInstantiated<Other>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftRefuses_whenActorThatLeadsBackToItsPageBuildsAnotherLibraryTypeToo(other: String, reversed: Bool) async throws {
 		for isRootOnMainActor in [false, true] {
-			try await expectSwiftRefusesApp(Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+			for readers in [["Pin"], ["Seal"], ["Pin", "Seal"]] {
+				try await expectSwiftRefusesApp(Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, ledgerReaders: readers, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+			}
 		}
 	}
 
@@ -1882,9 +1885,13 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// A library whose actor `Sheet` leads through `Tab` back to the `Page` that builds it and also builds `Other`, held as
-	/// `other`, and an app whose objects put the root’s ledger, which isn’t `Sendable`, into the places of both.
-	private static func appWhoseActorBuildsAnotherLibraryTypeToo(other: String, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
-		LibraryOwnTreeApp(
+	/// `other`, and an app whose `Pin` and `Seal` fill the places of both. Those of them in `ledgerReaders` read the root’s ledger,
+	/// which isn’t `Sendable`.
+	private static func appWhoseActorBuildsAnotherLibraryTypeToo(other: String, ledgerReaders: [String], isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		func body(of type: String) -> String {
+			ledgerReaders.contains(type) ? "public init(ledger: Ledger) { self.ledger = ledger }\n\t@Received public let ledger: Ledger" : "public init() {}"
+		}
+		return LibraryOwnTreeApp(
 			name: "actor-that-builds-another-library-type-too",
 			text: """
 			// module: Pages package: Shop
@@ -1921,13 +1928,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			}
 			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
 			public final class Pin: Instantiable, Badge {
-				public init(ledger: Ledger) { self.ledger = ledger }
-				@Received public let ledger: Ledger
+				\(body(of: "Pin"))
 			}
 			@Instantiable(fulfillingAdditionalTypes: [(any Crest).self])
 			public final class Seal: Instantiable, Crest {
-				public init(ledger: Ledger) { self.ledger = ledger }
-				@Received public let ledger: Ledger
+				\(body(of: "Seal"))
 			}
 			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
 			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
