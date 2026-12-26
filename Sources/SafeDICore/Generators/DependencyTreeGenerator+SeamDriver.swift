@@ -524,37 +524,9 @@ extension DependencyTreeGenerator {
 	/// Deliberate gap (item 143 of the 2.4.8 list): one module builds an outer place that stays `nil` here for an inner one, and
 	/// can hand the inner one its value.
 	private func placesLeftNil(for refusedFills: FillFindingsFromFacts.Recorded, in scopes: [TypeDescription: Scope], of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> PlacesLeftNilByType {
-		// Each step from a scope to one it builds: to the scope of a property, or to the fill of a place of the call it is.
-		var steps = [(source: Int, place: (calledType: TypeDescription, hole: SeamSignature.Hole)?)]()
-		var stepsByTarget = [Int: [Int]]()
-		var stepByPlace = [TypeDescription: [String: Int]]()
-		let scopesInOrder = scopes.keys.sortedBySpelling().compactMap { type in
-			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? (type: type, scope: $0) : nil }
-		}
-		let indexByType = Dictionary(scopesInOrder.enumerated().map { ($0.element.type, $0.offset) }, uniquingKeysWith: { first, _ in first })
-		func addStep(from source: Int, to target: Scope, filling place: (calledType: TypeDescription, hole: SeamSignature.Hole)?) {
-			indexByType[target.instantiable.concreteInstantiable].map { stepsByTarget[$0, default: []].append(steps.count) }
-			steps.append((source, place))
-		}
-		for (index, (type, scope)) in scopesInOrder.enumerated() {
-			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) {
-				addStep(from: index, to: builtScope, filling: nil)
-			}
-			for case let .fill(hole, fill) in scope.holeArguments {
-				stepByPlace[type, default: [:]][hole.fillCaseKey] = steps.count
-				addStep(from: index, to: fill, filling: (type, hole))
-			}
-		}
-		// What SafeDI 2.4.6 wrote at the places of each type called, found once.
-		var sitesBeforeByCalledType = [TypeDescription: SeamSignature.SitesBefore]()
-		func place(_ step: Int) -> PlacesLeftNil.Place? {
-			guard let (calledType, hole) = steps[step].place,
-			      let signature = (seamRoots[calledType] ?? nil)?.signature
-			else { return nil }
-			let sites = sitesBeforeByCalledType[calledType] ?? signature.sitesBefore()
-			sitesBeforeByCalledType[calledType] = sites
-			return PlacesLeftNil.Place(hole, sites: sites)
-		}
+		let ways = WaysThroughScopes(scopes.keys.sortedBySpelling().compactMap { type in
+			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? $0 : nil }
+		})
 		// Each fill that is an error, by its step, with what the first finding of it says.
 		var refused = [Int]()
 		var messageByRefusedStep = [Int: () -> String]()
