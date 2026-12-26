@@ -47,10 +47,8 @@ protocol FillJudgeWorld {
 	/// The dispatchers of `call`, made once for the call's record; `nil` for a declaration that passes no fill.
 	func callDispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]?
 
-	/// The facts of the routes to the world's calls, made once for every answer of the world, or `nil` where the world
-	/// keeps no routes: then no route's caller binds a declaration a place leaves to its argument, which only a call of
-	/// another module's public mock leaves, and no production root makes.
-	func makeRouteFacts() -> FillJudgeRouteFacts?
+	/// The routes to the world's calls, made once for every answer of the world.
+	func makeCallerRoutes() -> FillJudgeCallerRoutes
 	/// Whether each call of a library makes the functions of its own fills, where the call is, whatever call encloses it: a
 	/// fill a call inside itself takes again then reads the nearest declaration above that call, so the calls inside a fill
 	/// hide nothing from it. Otherwise such a call takes the enclosing call's functions by name.
@@ -104,11 +102,103 @@ extension FillJudgeWorld {
 	}
 }
 
-/// What a root's world tells the fill judge of the routes to its calls: what each call's caller binds, and the variants
-/// of each declaration, the routes to it.
-struct FillJudgeRouteFacts {
-	let callerSources: FillCallerSources
-	let variantsByDeclaration: [DeclarationID: [VariantID]]
+/// What a world tells the fill judge of the routes to its calls, which bind the declarations a place of a call of another
+/// module's public mock leaves to its caller's argument.
+enum FillJudgeCallerRoutes {
+	/// A root's own world: what each call's caller binds, and the variants of each declaration, the routes to it.
+	case ofEachVariant(callerSources: FillCallerSources, variantsByDeclaration: [DeclarationID: [VariantID]])
+	/// The declarations of a module, whose routes are those of all its roots.
+	case ofEveryRoot(ModuleCallerBindings)
+}
+
+/// Whether the callers of a module's calls bind a property on every route from its roots, worked out once per property:
+/// each declaration above the calls that read it is walked once, so the work grows with the module's declarations times
+/// the properties its calls' places leave to a caller's argument.
+struct ModuleCallerBindings {
+	/// What a declaration binds for the types beneath it, by label.
+	private struct Binder {
+		/// The first of the children that has each label.
+		var childByLabel = [String: (declaration: DeclarationID, property: Property)]()
+		var dependencyByLabel = [String: Property]()
+	}
+
+	private var binders = [DeclarationID: Binder]()
+	/// The declarations above which every route binds each property, as far as the walks have met them.
+	private var boundAboveByProperty = [Property: Set<DeclarationID>]()
+	/// The declarations above which some route doesn't bind each property, as far as the walks have met them.
+	private var unboundAboveByProperty = [Property: Set<DeclarationID>]()
+
+	private mutating func binder(_ declaration: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Binder {
+		if let binder = binders[declaration] {
+			return binder
+		}
+		var binder = Binder()
+		for child in world.edges(from: declaration) where world.construction(of: child) != .fill {
+			work += 1
+			if let declared = world.property(of: child), binder.childByLabel[declared.label] == nil {
+				binder.childByLabel[declared.label] = (child, declared)
+			}
+		}
+		for dependency in world.scope(of: declaration).instantiable.dependencies where binder.dependencyByLabel[dependency.property.label] == nil {
+			binder.dependencyByLabel[dependency.property.label] = dependency.property
+		}
+		binders[declaration] = binder
+		return binder
+	}
+
+	/// Whether what `declaration` builds, beside the child on the route, or else what its type declares binds `property`,
+	/// `nil` where neither declares its label.
+	private mutating func binds(_ property: Property, by declaration: DeclarationID, building builtDeclaration: DeclarationID?, in world: some FillJudgeWorld, work: inout Int) -> Bool? {
+		work += 1
+		let binder = binder(declaration, in: world, work: &work)
+		if let child = binder.childByLabel[property.label] {
+			return child.declaration != builtDeclaration && CycleParameter.forms(providedBy: child.property).contains(property)
+		}
+		return builtDeclaration.flatMap { _ in
+			binder.dependencyByLabel[property.label].map { CycleParameter.forms(providedBy: $0).contains(property) }
+		}
+	}
+
+	/// Whether the nearest declaration of `property`'s label, where `call` declares its fills, binds `property` on every
+	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route.
+	mutating func bind(_ property: Property, whereCallDeclaresFills call: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool {
+		if let bound = binds(property, by: call, building: nil, in: world, work: &work) {
+			return bound
+		}
+		var met: Set = [call]
+		var childOnRoute = [DeclarationID: DeclarationID]()
+		/// A route that passes the declaration doesn't bind the property, nor does one that goes on from it down to the call.
+		func isUnbound(above declaration: DeclarationID) -> Bool {
+			var onRoute: DeclarationID? = declaration
+			while let current = onRoute {
+				unboundAboveByProperty[property, default: []].insert(current)
+				onRoute = childOnRoute[current]
+			}
+			return false
+		}
+		var pending = [call]
+		while let declaration = pending.popLast() {
+			guard boundAboveByProperty[property]?.contains(declaration) != true else { continue }
+			guard unboundAboveByProperty[property]?.contains(declaration) != true else { return isUnbound(above: declaration) }
+			let parents = world.parentDeclarations(of: declaration)
+			guard !parents.isEmpty else { return isUnbound(above: declaration) }
+			for parent in parents {
+				switch binds(property, by: parent, building: declaration, in: world, work: &work) {
+				case .some(true):
+					break
+				case .some(false):
+					return isUnbound(above: declaration)
+				case .none:
+					if met.insert(parent).inserted {
+						childOnRoute[parent] = declaration
+						pending.append(parent)
+					}
+				}
+			}
+		}
+		boundAboveByProperty[property, default: []].formUnion(met)
+		return true
+	}
 }
 
 extension TypeFactsGraph: FillJudgeWorld {
@@ -129,12 +219,12 @@ extension TypeFactsGraph: FillJudgeWorld {
 		parents(of: declaration).map(\.parent)
 	}
 
-	func makeRouteFacts() -> FillJudgeRouteFacts? {
+	func makeCallerRoutes() -> FillJudgeCallerRoutes {
 		var variantsByDeclaration = [DeclarationID: [VariantID]]()
 		for variant in 0..<VariantID(variantCount) {
 			variantsByDeclaration[declaration(of: variant), default: []].append(variant)
 		}
-		return FillJudgeRouteFacts(callerSources: FillCallerSources(world: self, makesFactsAhead: false), variantsByDeclaration: variantsByDeclaration)
+		return .ofEachVariant(callerSources: FillCallerSources(world: self, makesFactsAhead: false), variantsByDeclaration: variantsByDeclaration)
 	}
 
 	/// The layout written from a root's own world passes an enclosing call's fill functions on by name.
@@ -152,10 +242,11 @@ extension TypeFactsGraph: FillJudgeWorld {
 /// construction per declaration, a fill per place a call's library publishes, and each declaration's parents: linear in the
 /// module's declarations, edges and the places the libraries its calls name publish, whatever the roots.
 struct ModuleFillJudgeWorld {
-	init(walk: TypeFactsWalk) {
+	/// - Parameter forMockGeneration: Whether the walk is of the module's mock roots.
+	init(walk: TypeFactsWalk, forMockGeneration: Bool) {
 		graph = walk.graph
 		kinds = graph.nodes.map(TypeFactsGraph.kind(of:))
-		constructions = graph.nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: false) }
+		constructions = graph.nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 		var edgeOffsets = [0]
 		var edgeTargets = [DeclarationID]()
 		var fills = [(edge: Int32, holeIndex: Int32)]()
@@ -293,10 +384,11 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		callDispatchers.dispatchers(ofCall: call)
 	}
 
-	/// The module keeps no routes: a production root makes no call of another module's public mock, the one call whose
-	/// places leave a declaration to the caller's argument.
-	func makeRouteFacts() -> FillJudgeRouteFacts? {
-		nil
+	/// The declarations hold every root's routes at once. Where one of them leaves a read unbound, the judge finds it for each
+	/// root that reaches the call, and the root's own world says whether the route is its own
+	/// (`DependencyTreeGenerator.validateFills(ofMockRoot:recordFacts:)`).
+	func makeCallerRoutes() -> FillJudgeCallerRoutes {
+		.ofEveryRoot(ModuleCallerBindings())
 	}
 
 	/// The bodies of the module's types write each library call with fills of its own (`RootCode`).

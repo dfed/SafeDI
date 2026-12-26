@@ -111,8 +111,8 @@ struct MockEnteredSlots: Sendable {
 		// Every world numbers and names its own slots, from its own declarations alone, so that no other mock root of the
 		// module, nor its name, changes a mock's text.
 		readsFieldBeforeNearest = Self.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties)
-		let (slots, slotIndexByDeclaration, nearestName, slotsSharingWalkKey) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, keyedByWalkKey: readsFieldBeforeNearest, configurationBuilt: configurationBuilt(by:))
-		slotsSharingWalkKeyBySlot = slotsSharingWalkKey
+		let (slots, slotIndexByDeclaration, nearestName, sharedWalkKeyBySlot) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, keyedByWalkKey: readsFieldBeforeNearest, configurationBuilt: configurationBuilt(by:))
+		self.sharedWalkKeyBySlot = sharedWalkKeyBySlot
 		var walkStepCount = 0
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
 		var pendingUp = declarations.filter { slotIndexByDeclaration[Int($0)] >= 0 }
@@ -426,13 +426,13 @@ struct MockEnteredSlots: Sendable {
 	/// Whether every call of a function a path can close on reads its own field before the nearest of its type, as in a
 	/// world whose cycles build one concrete type as two types (`buildsTypeOnCycleAsTwoTypes(world:declarationsBuiltAsProperties:)`).
 	let readsFieldBeforeNearest: Bool
-	/// By slot, in a world whose calls read their own field first (`readsFieldBeforeNearest`): the other slots, in order,
-	/// whose declarations the walk keys as the slot's (`MockLowering.cycleNodeKey(of:builtAs:)`), the property type and the
-	/// concrete type, under another label. A node of the slot built beneath a place of one of them repeats a node around
+	/// By slot, in a world whose calls read their own field first (`readsFieldBeforeNearest`): the number the slot has in
+	/// common with each other whose declarations the walk keys as the slot's (`MockLowering.cycleNodeKey(of:builtAs:)`), the
+	/// property type and the concrete type, under another label (`MockEnteredSlot.numbersOfSharedWalkKeys(_:)`). A node of the slot built beneath a place of one of them repeats a node around
 	/// it, which 2.4's walk builds reading the nearest configuration of its type, not its own field, even along an edge the
-	/// configurations keep. Empty for every slot in every other world, where a call reads the nearest of its type wherever
+	/// configurations keep. `nil` for every slot in every other world, where a call reads the nearest of its type wherever
 	/// its configuration is built under several slots.
-	let slotsSharingWalkKeyBySlot: [[Int]]
+	let sharedWalkKeyBySlot: [Int?]
 	/// By declaration that takes the places in a public mock's world: the routes to a hole whose structs its function, or
 	/// the `@Sendable` function it hands them on to, reads where more than one parent outside every function that takes
 	/// the places enters it (`NodeRecords.mockRouteParameters(in:slots:seamHoles:heldInstanceProperties:)`); empty in
@@ -454,16 +454,15 @@ struct MockEnteredSlots: Sendable {
 			passes: takesEnteredPlacesByDeclaration.indices.contains { takesEnteredPlacesByDeclaration[$0] && slotIndexByDeclaration[$0] < 0 && nearestEnteredByDeclaration[$0] == nil },
 			leavesOut: mayBeEnteredLeftOutByDeclaration.contains(true),
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
-			sharesWalkKeys: slotsSharingWalkKeyBySlot.contains { !$0.isEmpty },
-			slotCount: slots.count,
+			sharesWalkKeys: sharedWalkKeyBySlot.contains { $0 != nil },
+			slotCount: MockEnteredSlot.numberCount(slotCount: slots.count, sharedWalkKeys: sharedWalkKeyBySlot),
 		)
 	}
 
-	/// The slots a call of `declaration`'s function hands as those the walk keys as its own (`slotsSharingWalkKeyBySlot`),
-	/// nil where there are none.
-	func slotsSharingWalkKey(with declaration: DeclarationID) -> [Int]? {
-		let sharing = slotsSharingWalkKeyBySlot[Int(slotIndexByDeclaration[Int(declaration)])]
-		return sharing.isEmpty ? nil : sharing
+	/// The number a call of `declaration`'s function hands for the walk key its slot shares (`sharedWalkKeyBySlot`), `nil`
+	/// where it shares none.
+	func sharedWalkKey(of declaration: DeclarationID) -> Int? {
+		sharedWalkKeyBySlot[Int(slotIndexByDeclaration[Int(declaration)])]
 	}
 
 	/// By declaration, whether its function is handed the `Sendable` twin of the places, where some group of the functions
@@ -565,8 +564,8 @@ struct MockEnteredSlots: Sendable {
 
 	/// The slots of a world, numbered and named over the world alone: a slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
 	/// earlier slot took it, and a nearest-of-type member per configuration the world builds under two identities.
-	/// Where `keyedByWalkKey`, also the other slots each slot's walk key is shared by (`slotsSharingWalkKeyBySlot`).
-	private static func worldSlots(of world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, keyedByWalkKey: Bool, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?, slotsSharingWalkKeyBySlot: [[Int]]) {
+	/// Where `keyedByWalkKey`, also the number of each walk key that several slots share (`sharedWalkKeyBySlot`).
+	private static func worldSlots(of world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, keyedByWalkKey: Bool, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?, sharedWalkKeyBySlot: [Int?]) {
 		// The identities a path can close on: of each declaration on a cycle that is built as a property.
 		var closableIdentities = Set<CycleID>()
 		for (declaration, _) in declarationsBuiltAsProperties where world.isOnCycle(declaration) {
@@ -578,9 +577,8 @@ struct MockEnteredSlots: Sendable {
 		// (`MockLowering.cycleNodeKey(of:builtAs:)`), such as a `@Sendable` builder beneath a plain one of the type, or the
 		// type beneath a protocol it fulfills, is built where it is, beneath the places entered above it, and reads the
 		// nearest configuration of its type, as the walk builds such a node in a function of its own: its call is handed
-		// the other slots of its walk key, a place of which entered above makes it such a node.
+		// the number of its walk key, and a place entered with it above makes it such a node.
 		var slotIndexByIdentity = [CycleID: Int32]()
-		var slotsByWalkKey = [String: [Int]]()
 		var walkKeyBySlot = [String]()
 		var slotIndexByDeclaration = [Int32](repeating: -1, count: world.declarationCount)
 		var labelsAndConfigurations = [(label: String, configuration: MockEnteredConfiguration)]()
@@ -603,14 +601,13 @@ struct MockEnteredSlots: Sendable {
 				labelsAndConfigurations.append((property.label, configurationBuilt(declaration)))
 				if keyedByWalkKey {
 					let walkKey = MockLowering.cycleNodeKey(of: property, builtAs: world.scope(of: declaration).instantiable)
-					slotsByWalkKey[walkKey, default: []].append(Int(index))
 					walkKeyBySlot.append(walkKey)
 				}
 			}
 		}
-		let slotsSharingWalkKeyBySlot = keyedByWalkKey
-			? walkKeyBySlot.enumerated().map { slot, walkKey in slotsByWalkKey[walkKey, default: []].filter { $0 != slot } }
-			: [[Int]](repeating: [], count: labelsAndConfigurations.count)
+		let sharedWalkKeyBySlot = keyedByWalkKey
+			? MockEnteredSlot.numbersOfSharedWalkKeys(walkKeyBySlot)
+			: [Int?](repeating: nil, count: labelsAndConfigurations.count)
 		// A label taken by an earlier slot, and a configuration's nearest place, are named by a slot's position, so that
 		// no name follows another type's spelling.
 		var labelsTaken = Set<String>()
@@ -627,7 +624,7 @@ struct MockEnteredSlots: Sendable {
 			return MockEnteredSlot(name: name, configurationType: configuration.type, nearestOfTypeSlotName: nearestOfTypeSlotName)
 		}
 		let nearestNames = nearestNameByConfiguration
-		return (slots, slotIndexByDeclaration, { nearestNames[$0] }, slotsSharingWalkKeyBySlot)
+		return (slots, slotIndexByDeclaration, { nearestNames[$0] }, sharedWalkKeyBySlot)
 	}
 
 	/// By declaration: whether a path from the root reaches it along no edge the configurations leave out
@@ -667,12 +664,58 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let passes: Bool
 	/// Whether some call enters a place left out, or from one entered so.
 	let leavesOut: Bool
+	/// Whether some call hands a configuration without overrides beside its own field (`MockTypePlaces.leavesRepeatsOut`).
+	var leavesRepeatsOut = false
 	/// Whether the calls read their own field before the nearest of their type (`MockEnteredSlots.readsFieldBeforeNearest`).
 	let readsFieldBeforeNearest: Bool
-	/// Whether some call hands the other slots of its walk key (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
+	/// Whether other mocks of the module enter a slot without reading its own field first, where `readsFieldBeforeNearest`:
+	/// the module then declares the function of either kind.
+	var alsoEntersNearestFirst = false
+	/// Whether some call hands the number of a walk key its slot shares (`MockEnteredSlots.sharedWalkKeyBySlot`).
 	let sharesWalkKeys: Bool
-	/// How many slots the calls enter: a call names its slot by its position among them.
+	/// Whether some call names the way it builds its type (`MockTypePlaces.constructionBySlot`).
+	var tellsConstructionsApart = false
+	/// How many slots the calls enter, and walk keys these share, numbered after them: a call names each by its position.
 	let slotCount: Int
+	/// Whether some call of a slot enters a new place with the nearest configuration of its type.
+	var readsNearestOfType = true
+	/// The most places one path can hold: one for each slot, since a call of a slot entered above returns to its place, and
+	/// one for each type entered under no slot, since its function is on no cycle. Nil where the mock was not counted.
+	var mostPlacesOnPath: Int?
+	/// The forms the module declares the functions in.
+	var forms: Set<MockEnteredPlacesDeclarationForm> = [.plain]
+
+	/// Whether the paths hold so few places that a lookup may walk past each of them
+	/// (`MockEnteredSlot.mockEnteredShortPlacesDeclaration(form:use:)`).
+	var takesShortForm: Bool {
+		mostPlacesOnPath.map { $0 <= Self.mostPlacesOfShortForm } ?? false
+	}
+
+	/// The most places a lookup of the short form may pass.
+	static let mostPlacesOfShortForm = 16
+}
+
+extension MockEnteredPlacesUse {
+	/// What the calls of every use ask, for the types a module declares once for them; nil where there is none.
+	init?(joining uses: [Self], form: MockEnteredPlacesDeclarationForm) {
+		let uses = uses.filter { $0.forms.contains(form) }
+		guard let most = uses.map(\.slotCount).max() else { return nil }
+		let places = uses.compactMap(\.mostPlacesOnPath)
+		self.init(
+			entersNearest: uses.contains(where: \.entersNearest),
+			passes: uses.contains(where: \.passes),
+			leavesOut: uses.contains(where: \.leavesOut),
+			leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
+			readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
+			alsoEntersNearestFirst: uses.contains(where: \.readsFieldBeforeNearest) && uses.contains { !$0.readsFieldBeforeNearest && $0.slotCount > 0 },
+			sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
+			tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),
+			slotCount: most,
+			readsNearestOfType: uses.contains(where: \.readsNearestOfType),
+			mostPlacesOnPath: places.count == uses.count ? places.max() : nil,
+			forms: [form],
+		)
+	}
 }
 
 /// A configuration a new place of a mock's cycle may read (`MockEnteredSlots`): a concrete type, built the one way.
