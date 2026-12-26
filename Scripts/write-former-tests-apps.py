@@ -106,7 +106,7 @@ def with_stored_parameters(text):
     passes for it."""
     declarations = []
     for declaration in re.split(r"(?m)(?<=^\}\n)", text):
-        declaration = with_property_for_each_parameter(declaration)
+        declaration = with_property_for_each_parameter(with_erased_value(declaration))
         stored_names = set(re.findall(r"(?m)^    .*\b(?:let|var) (\w+):", declaration))
 
         def storing_initializer(initializer):
@@ -119,6 +119,15 @@ def with_stored_parameters(text):
         declaration = re.sub(r"(?m)^(    (?:public )?)init\((.*)\) \{\n        fatalError\([^\n]*\)\n    \}", storing_initializer, declaration)
         declarations.append(re.sub(r"(?m)^(    (?:public )?)init\((.+)\) \{\}$", storing_initializer, declaration))
     return "".join(declarations)
+
+
+def with_erased_value(declaration):
+    """The type with the value its unlabeled initializer erases in a property, where it throws the value away: nothing beneath it would be compared."""
+    return re.sub(
+        r"(?m)^    (public )?init\(_ (\w+): (?:some |any )?(\w+)\) \{\}$",
+        lambda initializer: f"    {initializer[1] or ''}let {initializer[2]}: any {initializer[3]}\n\n    {initializer[1] or ''}init(_ {initializer[2]}: any {initializer[3]}) {{\n        self.{initializer[2]} = {initializer[2]}\n    }}",
+        declaration,
+    )
 
 
 def with_property_for_each_parameter(declaration):

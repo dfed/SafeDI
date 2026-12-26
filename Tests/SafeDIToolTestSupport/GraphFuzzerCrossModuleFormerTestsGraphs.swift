@@ -626,7 +626,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: true)^public struct BetaRoot: Instantiable {^    public init(token: Token, screen: Screen) {^        self.token = token^        self.screen = screen^    }^^    @Instantiated public let token: Token^    @Instantiated public let screen: Screen^}
 	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(token: Token, panel: AnyPanel) {^        self.token = token^        self.panel = panel^    }^^    @Received public let token: Token^    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) public let panel: AnyPanel^}
 	R~public protocol PanelProtocol {}
-	R~public struct AnyPanel: PanelProtocol {^    public init(_ panel: some PanelProtocol) {}^}
+	R~public struct AnyPanel: PanelProtocol {^    public let panel: any PanelProtocol^^    public init(_ panel: any PanelProtocol) {^        self.panel = panel^    }^}
 	R~@Instantiable(generateMock: true)^public struct Panel: Instantiable, PanelProtocol {^    public init(token: Token, leaf: Leaf) {^        self.token = token^        self.leaf = leaf^    }^^    @Received public let token: Token^    @Instantiated public let leaf: Leaf^}
 	R~@Instantiable^public struct Leaf: Instantiable, Sendable {^    public init() {}^}
 	R~@Instantiable^public struct Screen: Instantiable {^    public init(feature: Feature) {^        self.feature = feature^    }^^    @Instantiated public let feature: Feature^}
@@ -2582,7 +2582,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(token: Token, part: any Gadget) {^        self.token = token^        self.part = part^    }^^    @Instantiated public let token: Token^    @Instantiated public let part: any Gadget^}
 	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable, HostProtocol {^    public init(value: Int, part: any Gadget) {^        self.value = value^        self.part = part^    }^^    @Forwarded public let value: Int^    @Instantiated public let part: any Gadget^}
 	R~public protocol HostProtocol {}
-	R~public struct AnyHost: HostProtocol {^    public init(_ host: some HostProtocol) {}^}
+	R~public struct AnyHost: HostProtocol {^    public let host: any HostProtocol^^    public init(_ host: any HostProtocol) {^        self.host = host^    }^}
 	R~@Instantiable^public struct Service: Instantiable, Sendable {^    public init() {}^}
 	R~@Instantiable^public struct Kid: Instantiable {^    public init(service: Service) {^        self.service = service^    }^^    @Received public let service: Service^}
 	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(service: Service, hostBuilder: Instantiator<Host>) {^        self.service = service^        self.hostBuilder = hostBuilder^    }^^    @Instantiated public let service: Service^    @Instantiated public let hostBuilder: Instantiator<Host>^}
@@ -2848,7 +2848,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~isRoot: true~Root~Instantiable~public~501,88
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    public init(analytics: LazilyInstantiated<Analytics>, settingsBuilder: Instantiator<Settings>) {^        self.analytics = analytics^        self.settingsBuilder = settingsBuilder^    }^^    @Instantiated public let settingsBuilder: Instantiator<Settings>^    @Instantiated public let analytics: LazilyInstantiated<Analytics>^}
 	C~isRoot: true~Root~Instantiable~public~158,88
-	R~public struct AnyTracker: EventTracker {^    public init(_ tracker: EventTracker) {}^}
+	R~public struct AnyTracker: EventTracker {^    public let tracker: any EventTracker^^    public init(_ tracker: any EventTracker) {^        self.tracker = tracker^    }^}
 	C~~Detail~Instantiable~public~502
 	C~~Settings~Instantiable~public~503,18
 	R~@Instantiable^public struct Holder: Instantiable {^    public init(reader: Reader) {^        self.reader = reader^    }^^    @Instantiated public let reader: Reader^}
