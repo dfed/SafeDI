@@ -49,6 +49,8 @@ struct RootReads {
 		var isSentToActor = false
 		/// Whether the function takes a closure that reads the level (`TypeBody.Row.isReadByClosureForActor`).
 		var isReadByClosureForActor = false
+		/// Whether that closure’s result isn’t `sending` (`TypeBody.Row.isReadFromLoopOfActor`).
+		var isReadFromLoopOfActor = false
 		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
@@ -127,6 +129,9 @@ struct RootReads {
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
+	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
+	/// so that asking for them visits no row again.
+	private(set) var forwardedPositionsCaptured = Set<Int>()
 	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
 	/// (`RootCaptures`).
 	private(set) var mayCaptureNonSendableWrapper = false
@@ -193,6 +198,7 @@ struct RootReads {
 				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
 				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 				rows[function.firstRow + row].isReadByClosureForActor = held.isReadByClosureForActor
+				rows[function.firstRow + row].isReadFromLoopOfActor = held.isReadFromLoopOfActor
 			}
 		}
 		answerRows()
@@ -261,6 +267,7 @@ struct RootReads {
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
 		}
+		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findRootValues()
@@ -497,6 +504,9 @@ struct RootReads {
 				let name = isForwarded ? root.name(ofForwarded: property) : property.label
 				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
+				if isForwarded {
+					forwardedPositionsCaptured.insert(value - root.items.count)
+				}
 			}
 		}
 	}
@@ -603,13 +613,21 @@ struct RootReads {
 	/// function can make none of the members itself: it takes the function that makes the builder, and so does each function
 	/// that only hands the builder on to it. Swift counts what such a parameter gives as the function's own, as it does what a
 	/// function beside it gives, so nothing is asked about what is `Sendable`.
+	///
+	/// A function whose own type is no `actor`, and that hands the builder to none of the actors it constructs in place, keeps
+	/// it as a parameter. Swift ties what a function returns to the functions it takes, so an `actor` that takes the result
+	/// would be refused: "sending 'holder' risks causing data races". An actor can’t take the builder in anything else such a
+	/// function makes either, since the function's own type holds that too.
 	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
-		var toVisit = constructingActors.flatMap { index in
+		var toVisit = [(function: Int, row: Int32)]()
+		for index in constructingActors {
 			let body = bodies[functions[index].body]
-			return body.rows.indices.filter { row in
+			let isActor = body.scope.instantiable.declarationType == .actorType
+			for (row, held) in body.rows.enumerated() {
 				let taken = rows[functions[index].firstRow + row]
-				return taken.isParameter && !taken.isHandedOtherValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper
-			}.map { (function: index, row: Int32($0)) }
+				guard taken.isParameter, !taken.isHandedOtherValue, values[Int(held.value)].property.propertyType.isNonSendableWrapper, isActor || isTakenByActor(Int32(row), of: index) else { continue }
+				toVisit.append((index, Int32(row)))
+			}
 		}
 		guard !toVisit.isEmpty else { return }
 		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)

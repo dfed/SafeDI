@@ -165,6 +165,62 @@ extension DependencyTreeGenerator {
 		var filledBuilder: SeamDeclarationGraph.FilledBuilder?
 	}
 
+	/// Marks each case of a plain level that holds a level an actor keeps (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`).
+	///
+	/// An actor keeps the level it is built from where a library’s initializer takes the level, or where a builder or a lazy
+	/// wrapper that the actor holds, itself or in an instance of its own, reads a further level later. An actor whose places
+	/// are all built before it is keeps no level, only what fills them, as on 2.4.6.
+	///
+	/// It reads each case of the levels twice, and each level once more for each case that holds it.
+	private static func markLevelsKeptByActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]) {
+		func isActor(_ type: TypeDescription) -> Bool {
+			instantiables[type]?.declarationType == .actorType
+		}
+		var steps = 0
+		// The levels that something keeps, and the levels whose own instance holds one built with it.
+		var kept = Set<SeamSignature.ScopeEnum.Key>()
+		var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		var toVisit = [SeamSignature.ScopeEnum.Key]()
+		for scopeEnum in enums where !scopeEnum.key.isSendable {
+			for enumCase in scopeEnum.cases {
+				steps += 1
+				switch enumCase.kind {
+				case .place:
+					break
+				case let .nested(enumKey, _, _):
+					if enumCase.property?.propertyType.isConstant == true {
+						holders[enumKey, default: []].append(scopeEnum.key)
+					} else {
+						toVisit.append(scopeEnum.key)
+					}
+				case .inner, .fill:
+					toVisit.append(scopeEnum.key)
+				}
+			}
+		}
+		while let key = toVisit.popLast() {
+			guard kept.insert(key).inserted else { continue }
+			steps += 1
+			toVisit += holders[key, default: []]
+		}
+		for index in enums.indices where !enums[index].key.isSendable {
+			for position in enums[index].cases.indices {
+				steps += 1
+				enums[index].cases[position].isLevelSentToActor = switch enums[index].cases[position].kind {
+				case .place:
+					false
+				case let .nested(enumKey, _, _):
+					kept.contains(enumKey) && isActor(enumKey.describedType ?? enumKey.seamType)
+				case let .inner(enumKey, _, _):
+					isActor(enumKey.seamType)
+				case let .fill(innerKey, _, _, _, _):
+					isActor(innerKey.seamType)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
+	}
+
 	/// The enums of `holeType` that the builders of `seam` are handed, nested by type.
 	///
 	/// The cases are a fact of the seam's graph of declarations (`SeamDeclarationGraph`), never of its paths. A type has a plain
@@ -391,7 +447,11 @@ extension DependencyTreeGenerator {
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
 						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
 						// alone.
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: forwardedFields.isEmpty ? nil : forwardedFields))
+						// What the called library is forwarded too, as one that builds itself again is, each place beneath reads
+						// from that library, so a builder that hands it on would keep a value nothing reads.
+						let forwardedAgain = Set(child.builtInstantiable?.dependencies.filter { $0.source == .forwarded }.map(\.property) ?? [])
+						let fields = forwardedFields.filter { !forwardedAgain.contains($0.property) }
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: fields.isEmpty ? nil : fields))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}
@@ -624,6 +684,10 @@ extension DependencyTreeGenerator {
 				builderLabel: current.isSendable ? builderLabels.sendable : builderLabels.plain,
 				cases: cases,
 			))
+		}
+
+		if !bindsReceivesAgain {
+			markLevelsKeptByActors(in: &result.enums, instantiables: instantiables)
 		}
 
 		// Each place and call, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the
@@ -956,8 +1020,17 @@ extension DependencyTreeGenerator {
 	/// the type's tree receives, and so reads inline. Where every receiver in the type's tree receives the label only if
 	/// available, the field takes the optional form: a build whose function does not rebind it can bind the label from an
 	/// optional declaration, and a wrapper converts to the optional form.
+	///
+	/// A library type the tree calls has no level here, so each type that fills one of its places carries what its builder
+	/// function rebinds, unless the type forwards the label. That adds a field for each such label and fill. The field is
+	/// optional where the type is also built beneath no such function, and left out where two calls rebind the label to
+	/// different types.
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
+		var reboundByCallsByFillType = [TypeDescription: ReboundByCalls]()
+		// The types that fill a place, in the order the walk meets them.
+		var fillTypes = [TypeDescription]()
+		var typesBuiltOutsideCalls = Set<TypeDescription>()
 		var generatorsToVisit = [root]
 		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
 		var generatorsMet = Set<ObjectIdentifier>()
@@ -974,15 +1047,72 @@ extension DependencyTreeGenerator {
 				}
 				guard let type = child.builtInstantiable?.concreteInstantiable else { continue }
 				generatorsToVisit.append(child)
-				guard !child.reboundProperties.isEmpty else { continue }
+				if generator.fillHole == nil {
+					typesBuiltOutsideCalls.insert(type)
+				}
 				var properties = propertiesByType[type, default: []]
 				for property in child.reboundProperties where !properties.contains(where: { $0.label == property.label }) {
 					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
 				}
-				propertiesByType[type] = properties
+				if !properties.isEmpty {
+					propertiesByType[type] = properties
+				}
+				for fill in child.children.filter({ $0.fillHole != nil && $0.fillEmitsCode }).flatMap(\.children) {
+					guard fill.fillHole == nil, fill.holeSite == nil, let fillType = fill.builtInstantiable else { continue }
+					if reboundByCallsByFillType[fillType.concreteInstantiable] == nil {
+						fillTypes.append(fillType.concreteInstantiable)
+					}
+					let forwardedLabels = Set(fillType.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
+					reboundByCallsByFillType[fillType.concreteInstantiable, default: ReboundByCalls()].add(child.reboundProperties.filter { !forwardedLabels.contains($0.label) })
+					GenerationWork.record(child.reboundProperties.count, by: .walkingTreeForBuilders)
+				}
+			}
+		}
+		for type in fillTypes {
+			guard let reboundByCalls = reboundByCallsByFillType[type] else { continue }
+			let own = propertiesByType[type, default: []]
+			let ownLabels = Set(own.map(\.label))
+			let carried = reboundByCalls.properties(isBuiltOutsideCalls: typesBuiltOutsideCalls.contains(type)).filter { !ownLabels.contains($0.label) }
+			if !carried.isEmpty {
+				propertiesByType[type] = own + carried
 			}
 		}
 		return propertiesByType
+	}
+
+	/// What the builder functions of the library calls whose places one type fills rebind above it.
+	private struct ReboundByCalls {
+		/// Adds what one more call rebinds.
+		mutating func add(_ properties: [Property]) {
+			calls += 1
+			for property in properties {
+				if let known = reboundByLabel[property.label] {
+					reboundByLabel[property.label] = Rebound(property: known.property, calls: known.calls + 1, hasOneType: known.hasOneType && known.property == property)
+				} else {
+					labels.append(property.label)
+					reboundByLabel[property.label] = Rebound(property: property, calls: 1, hasOneType: true)
+				}
+			}
+		}
+
+		/// The properties that the type’s level carries: optional where some build of the type stands beneath no such property,
+		/// and none of a label that two calls rebind to different types, as one field holds one of them.
+		func properties(isBuiltOutsideCalls: Bool) -> [Property] {
+			labels.compactMap { reboundByLabel[$0] }.filter(\.hasOneType).map { rebound in
+				isBuiltOutsideCalls || rebound.calls < calls ? rebound.property.asOptionalProperty : rebound.property
+			}
+		}
+
+		private struct Rebound {
+			let property: Property
+			/// How many calls rebind the label.
+			let calls: Int
+			let hasOneType: Bool
+		}
+
+		private var calls = 0
+		private var labels = [String]()
+		private var reboundByLabel = [String: Rebound]()
 	}
 
 	/// The received properties a public mock binds again (`mockBindsAgain(receiving:beneath:)`) in any build of each type

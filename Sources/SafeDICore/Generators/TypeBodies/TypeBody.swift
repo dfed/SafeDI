@@ -328,6 +328,9 @@ struct TypeBody: Sendable {
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
 		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
 		var isReadByClosureForActor = false
+		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either
+		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`).
+		var isReadFromLoopOfActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -898,6 +901,8 @@ struct TypeBody: Sendable {
 	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
 	var rowReads = [Int32]()
 	var rowReadStarts = [Int32]()
+	/// The positions in `forwarded` of the values that answer the body's own reads.
+	var forwardedPositionsRead = Set<Int>()
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
