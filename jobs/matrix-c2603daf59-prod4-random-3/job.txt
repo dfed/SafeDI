@@ -1,5 +1,0 @@
-kind matrix
-set prod4-random
-texts 219
-limit 5400
-asked 2026-12-26T14:17:36Z
