@@ -223,17 +223,22 @@ extension MockLibraryTypesApplication {
 			"""#),
 		],
 		program: { _ in #"""
-		final class Lantern: Prop {}
-		func printProps(of theater: Theater, named name: String, rounds: Int) {
-		    let act = theater.actBuilder.instantiate()
-		    print("\(name) act: \(act.prop == nil ? "no prop" : "a prop")")
-		    if rounds > 1 {
-		        printProps(of: act.curtainBuilder.instantiate().tourBuilder.instantiate().theater, named: "\(name) curtain", rounds: rounds - 1)
-		        printProps(of: theater.stage.tourBuilder.instantiate().theater, named: "\(name) stage", rounds: rounds - 1)
-		        printProps(of: theater.balcony.tourBuilder.instantiate().theater, named: "\(name) balcony", rounds: rounds - 1)
-		    }
+		final class Lantern: Prop {
+		    init(_ name: String) { self.name = name }
+		    let name: String
 		}
-		printProps(of: Theater.mock(propOptionalSendableBuilder: { Lantern() }), named: "Theater", rounds: 2)
+		func prop(ofActIn theater: Theater) -> String {
+		    (theater.actBuilder.instantiate().prop as? Lantern)?.name ?? "nil"
+		}
+		func printProps(of theater: Theater, named name: String) {
+		    let curtain = theater.actBuilder.instantiate().curtainBuilder.instantiate()
+		    let laterRounds = [curtain.tourBuilder, theater.stage.tourBuilder, theater.balcony.tourBuilder].map { prop(ofActIn: $0.instantiate().theater) }
+		    print("\(name): \(prop(ofActIn: theater)), then \(laterRounds.joined(separator: ", "))")
+		}
+		printProps(of: Theater.mock(), named: "neither")
+		printProps(of: Theater.mock(propOptionalBuilder: { Lantern("plain") }), named: "plain alone")
+		printProps(of: Theater.mock(propOptionalSendableBuilder: { Lantern("thread-safe") }), named: "thread-safe alone")
+		printProps(of: Theater.mock(propOptionalBuilder: { Lantern("plain") }, propOptionalSendableBuilder: { Lantern("thread-safe") }), named: "both")
 		"""# },
 	)
 
