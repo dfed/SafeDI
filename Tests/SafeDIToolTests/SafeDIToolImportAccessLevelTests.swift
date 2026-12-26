@@ -1944,6 +1944,68 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsNoLevel_whenPackageGeneratedInitializerSpellsUsableFromInline() async throws {
+		// The attribute counts the initializer as `public` and is no type an import provides, so it asks for no `public`
+		// import of Foundation, which would be unused.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(
+					name: "Feature",
+					packageName: "Shop",
+					swiftFileContent: [
+						"""
+						public import SafeDI
+						public import Foundation
+
+						@Instantiable(generateDependencyTree: true, generatedInitializerAttributes: "@usableFromInline")
+						package struct Feature: Instantiable {
+						    package init(child: Child) {
+						        self.child = child
+						    }
+
+						    @Instantiated let child: Child
+						}
+
+						@Instantiable
+						public struct Child: Instantiable {
+						    public init() {}
+
+						    public func open(_: URL) {}
+						}
+						""",
+					],
+					compilerSettings: ImportCompileMode.swift6WithInternalImportsByDefault.settings,
+				),
+			],
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["Feature"]?.generatedFiles == [
+			"Feature+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Foundation)
+			import Foundation
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Feature {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    @usableFromInline package init() {
+			        let child = Child()
+			        self.init(child: child)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_CBF29CE484222325 {}
+			}
+			""",
+		])
+	}
+
 	@Test(arguments: ImportCompileMode.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_spellsNoLevel_whenGeneratedInitializerSpellsGlobalActorOfItsOwnModule(compileMode: ImportCompileMode) async throws {

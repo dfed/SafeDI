@@ -271,13 +271,13 @@ public struct GeneratedImportAccess: Sendable {
 	// MARK: Internal
 
 	/// The names an attribute of a generated initializer can start with that no import provides: the attributes of the
-	/// language that Swift 6.2.3 or 6.4.4 accepts on a `public` initializer without generic parameters, its own global
-	/// actor, and the modules that actor can be spelled with. Any other attribute of one is a global actor a module
-	/// declares.
+	/// language that Swift 6.2.3 or 6.4.4 accepts on a `public` or `package` initializer without generic parameters, its
+	/// own global actor, and the modules that actor can be spelled with. Any other attribute of one is a global actor a
+	/// module declares.
 	fileprivate static let attributeNamesNoImportProvides: Set<String> = [
 		"MainActor", "Swift", "_Concurrency",
 		"Sendable", "abi", "available", "backDeployed", "diagnose", "discardableResult", "export", "inlinable", "inline",
-		"nonobjc", "objc", "preconcurrency", "safe", "unsafe",
+		"nonobjc", "objc", "preconcurrency", "safe", "unsafe", "usableFromInline",
 		"_alwaysEmitIntoClient", "_disfavoredOverload", "_documentation", "_effects", "_noAllocation", "_noLocks", "_optimize",
 		"_semantics", "_silgen_name", "_spi", "_transparent", "_unavailableFromAsync",
 	]
