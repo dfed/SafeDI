@@ -42,9 +42,9 @@ import Foundation
 /// - A type under two parents: `Fill1` where `Holder` holds it too.
 ///
 /// Cells not drawn, each with its reason:
-/// - Forms that differ between the places of one graph: open. How deep a fill stands matters to its form’s code, as known
-///   issue 19 of the suite shows, so a graph of one form says nothing about a mixed one. The draw needs a form per place,
-///   which changes every seed's graph, so it waits until the known issues of this draw are repaired.
+/// - Forms that differ between the places of one graph: open. How deep a fill stands matters to its form’s code,
+///   so a graph of one form says nothing about a mixed one. The draw needs a form per place, which changes every seed's
+///   graph.
 /// - A loop in which an inner fill opens an outer one again: a graph of another family, a library's loop.
 /// - Places held lazily: open, with the mixed forms above, since a lazy place is one more form.
 ///   `GraphFuzzerPlaceBeingBuiltDraw` draws one lazy place, not a fill inside one.
