@@ -89,12 +89,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
-		#expect(work.map { $0[.readingInnerRoutes, default: 0] } == [556, 1_984, 7_432])
+		#expect(stepsThatGrowFaster.filter { $0 != .bindingTypeBodies } == [])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [87, 163, 411])
-		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
-			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
-		}
 		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}

@@ -295,7 +295,7 @@ public struct GenerationWork: Sendable {
 		case listingTypesBeneathLibraryTypes
 		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level
 		/// once, with the places and levels it holds, whose places are united as bits, 64 at a time. Each library type
-		/// makes the call of every one beneath it, so a chain of library types grows with its cube, where 2.4.6 grows with its
+		/// makes the calls its own tree holds, so a chain of library types grows with its square, where 2.4.6 grows with its
 		/// fourth power.
 		case findingPlacesOfCalledLevels
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
