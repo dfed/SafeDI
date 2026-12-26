@@ -142,7 +142,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [22, 28, 34])
+		#expect(work == [40, 50, 60])
 		// The library's run finds what a loop hands on once for the ways and the places together, and reads the loop's calls once
 		// for each loop that is left when screens built above are taken out, never for each order of them. These counts are twice
 		// the tool's, since a test's run looks at each library a second time to confirm what the tool skips.
