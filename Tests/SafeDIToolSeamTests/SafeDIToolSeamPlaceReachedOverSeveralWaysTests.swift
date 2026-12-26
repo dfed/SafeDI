@@ -225,6 +225,25 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Garage` builds a `Rack` itself, which its `public` initializer takes no builder for, and `Car` leads to one through the
+	/// library type that fills its place, where such a place is left `nil`. Whichever way the walk of `Garage` comes to
+	/// `Rack` first, the place is asked for.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsInitializerCannotTakeBuilder_whenAPlaceOfNarrowerAccessIsAlsoReachedThroughACalledLibrary(carLeadsThereTwice: Bool, reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.garageApp(sparkAccess: "package", carLeadsThereTwice: carLeadsThereTwice), reversed: reversed)
+		#expect(diagnostics == """
+		Garages.swift:\(carLeadsThereTwice ? 36 : 33):1: error: SafeDI cannot generate the dependency tree of `Garage`: its generated `public` initializer, which `Garage`’s `public` access requires, cannot take `sparkOptionalBuilder: @escaping () -> (any Spark)?`, the builder for `Rack`’s `spark: (any Spark)?`, which no @Instantiable declaration that module `Garages` can see fulfills. `Spark` is declared `package`. Declare `Spark` `public`; declare `Garage` `package`; declare an @Instantiable type that fulfills `Spark` in module `Garages` or a module it lists among its SafeDI dependencies, so `Garage`’s tree builds it; or declare the dependency tree on a `package` type that instantiates `Garage`.
+		Garages.swift:4:1: note: `Spark` is declared `package` here.
+		""")
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOnEveryWay_whenOneWayLeadsThroughACalledLibrary(carLeadsThereTwice: Bool, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.garageApp(sparkAccess: "public", carLeadsThereTwice: carLeadsThereTwice), reversed: reversed)
+	}
+
 	/// Two tests take their apps by the start of the name, so an app renamed would leave its test unnoticed.
 	@Test
 	func placeReachedOverSeveralWaysAppSources_holdEveryAppTestsTakeByTheStartOfItsName() {
@@ -456,6 +475,109 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 		\(type("Root", attributes: "@Instantiable(isRoot: true)", ["@Instantiated public let screen: Screen"]))
 		"""
+	}
+
+	/// A garage builds a car and a rack. The library of motors fills the car’s place and leaves one of its own open, which the
+	/// garage’s module fills with a piston that builds a rack too, and a second one on a shelf where `carLeadsThereTwice`.
+	private static func garageApp(sparkAccess: String, carLeadsThereTwice: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "place-reached-through-a-called-library",
+			text: """
+			// module: Cars package: shop
+			public protocol Drive {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Car: Instantiable {
+			    public init(drive: any Drive) {
+			        self.drive = drive
+			    }
+
+			    @Instantiated public let drive: any Drive
+			}
+
+			// module: Motors package: shop
+			import Cars
+
+			public protocol Engine {}
+
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Drive).self])
+			public final class Motor: Instantiable, Drive {
+			    public init(engine: any Engine) {
+			        self.engine = engine
+			    }
+
+			    @Instantiated public let engine: any Engine
+			}
+
+			// module: Garages package: shop
+			import Cars
+			import Motors
+
+			\(sparkAccess) protocol Spark {}
+
+			@Instantiable
+			public final class Rack: Instantiable {
+			    \(sparkAccess) init(spark: (any Spark)?) {
+			        self.spark = spark
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) \(sparkAccess) let spark: (any Spark)?
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(rack: Rack) {
+			        self.rack = rack
+			    }
+
+			    @Instantiated public let rack: Rack
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+			public final class Piston: Instantiable, Engine {
+			    public init(rack: Rack\(carLeadsThereTwice ? ", shelf: Shelf" : "")) {
+			        self.rack = rack\(carLeadsThereTwice ? "\n        self.shelf = shelf" : "")
+			    }
+
+			    @Instantiated public let rack: Rack\(carLeadsThereTwice ? "\n\n    @Instantiated public let shelf: Shelf" : "")
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Garage: Instantiable {
+			    public init(car: Car, rack: Rack) {
+			        self.car = car
+			        self.rack = rack
+			    }
+
+			    @Instantiated public let car: Car
+
+			    @Instantiated public let rack: Rack
+			}
+
+			// module: App package: shop
+			import Cars
+			import Garages
+			import Motors
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Spark).self])
+			public final class Plug: Instantiable, Spark {
+			    public init() {}
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(garage: Garage) {
+			        self.garage = garage
+			    }
+
+			    @Instantiated public let garage: Garage
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
 	}
 
 	/// A panel opens a screen from two places, and the screen leads to the header’s badge straight and through a footer, which

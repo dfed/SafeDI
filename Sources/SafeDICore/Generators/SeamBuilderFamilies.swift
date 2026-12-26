@@ -250,12 +250,21 @@ extension DependencyTreeGenerator {
 			// Only a public mock's body reads the way to each of its calls.
 			sites: bindsReceivesAgain ? nil : SitePaths(holesBySite.keys.filter { $0.seamType == seamType }.map(\.path)),
 		)
+		// A place that several ways lead to holds one hole, whose site is the path of one of them. The walk can come to the
+		// place's type on another, so the hole is found by the property that declares the place too.
+		let holeByPlace = Dictionary(
+			flatHoles.lazy.filter { $0.innerSeamType == nil }.map { (PlaceDeclaration(ownerType: $0.ownerType, property: $0.property), $0) },
+			uniquingKeysWith: { first, _ in first },
+		)
+		// The hole types a fill leads to on a way that is no hole's site.
+		var holeTypesFillsAlsoLeadTo = Set<SeamSignature.HoleType>()
 		for reached in placesAndCallsOfTree {
 			switch reached {
 			case let .reenteringCall(sitePath, steps, stepOfFulfillersLevel):
 				reenteringCalls.append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil, reentersEnclosingFill: true, stepOfFulfillersLevel: stepOfFulfillersLevel))
-			case let .place(sitePath, steps, isBeneathFulfillersLevel):
-				guard let hole = holesBySite[SeamSignature.Hole.Site(seamType: seamType, path: sitePath)] else { continue }
+			case let .place(place, sitePath, steps, isBeneathFulfillersLevel):
+				let holeOfSite = holesBySite[SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]
+				guard let hole = holeOfSite ?? holeByPlace[place] else { continue }
 				if isBeneathFulfillersLevel {
 					if hole.tierAccess < seamTypeAccess, hole.builtType.isOptional {
 						placesLeftNil.append(PlaceLeftNil(ownerType: hole.ownerType, property: hole.property, site: nil, holeTypeNamedBefore: hole.holeType, accessCause: hole.accessCause))
@@ -266,7 +275,11 @@ extension DependencyTreeGenerator {
 				}
 				reach(hole.holeType)
 				holeTypesNamedBesideFulfillersLevels.insert(hole.holeType)
-				reachedByHoleType[hole.holeType, default: []].append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil))
+				if holeOfSite != nil {
+					reachedByHoleType[hole.holeType, default: []].append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil))
+				} else if steps.contains(where: { $0.filledBuilder != nil }) {
+					holeTypesFillsAlsoLeadTo.insert(hole.holeType)
+				}
 			case let .call(sitePath, call, steps, isInSendableFunction, stepOfFulfillersLevel, isBeneathFulfillersLevel):
 				guard let calledBuilders = call.calledBuilders else { continue }
 				for scopeEnum in calledBuilders.scopeEnums where calledSeamsEnums[scopeEnum.key] == nil {
@@ -402,7 +415,7 @@ extension DependencyTreeGenerator {
 		for holeType in orderedHoleTypes {
 			let stem = stemByHoleType[holeType, default: ""]
 			// A hole type whose routes lead through a fill keeps its builder structs until carriers for places inside fills exist.
-			let leadsThroughFill = reachedByHoleType[holeType, default: []].contains { $0.steps.contains { $0.filledBuilder != nil } }
+			let leadsThroughFill = holeTypesFillsAlsoLeadTo.contains(holeType) || reachedByHoleType[holeType, default: []].contains { $0.steps.contains { $0.filledBuilder != nil } }
 			let typeNames = scopeTypeNames.isSeams && !leadsThroughFill && reenteringCalls.isEmpty ? ScopeTypeNames.seamCarriers : scopeTypeNames
 			let rootTypeNames = (plain: "\(typeNames.plain)\(stem)".spelledAsIdentifier, sendable: "\(typeNames.sendable)\(stem)".spelledAsIdentifier)
 			let builtType = builtTypeByHoleType[holeType, default: holeType.builtType]
@@ -1153,10 +1166,16 @@ extension DependencyTreeGenerator {
 
 	// MARK: Private
 
+	/// A place by the property that declares it, whatever ways lead to its type.
+	private struct PlaceDeclaration: Hashable {
+		let ownerType: TypeDescription
+		let property: Property
+	}
+
 	private enum PlaceOrCall<Node: SeamShapingNode> {
 		/// A place, with the cases on its path (see `ReachedPlace.steps`).
 		/// `isBeneathFulfillersLevel` is whether a level of a library type that fills a place leads to it, as for a call.
-		case place(sitePath: [Property], steps: [ReachedStep], isBeneathFulfillersLevel: Bool)
+		case place(PlaceDeclaration, sitePath: [Property], steps: [ReachedStep], isBeneathFulfillersLevel: Bool)
 		/// A call that passes a builder up, with the cases on its path, and whether any `@Sendable` function, a fill's
 		/// included, encloses it. For a call that fills a place, `stepOfFulfillersLevel` is `ReachedPlace`'s.
 		case call(sitePath: [Property], generator: Node, steps: [ReachedStep], isInSendableFunction: Bool, stepOfFulfillersLevel: ReachedStep?, isBeneathFulfillersLevel: Bool)
@@ -1295,6 +1314,7 @@ extension DependencyTreeGenerator {
 				let isSendableWrapper = holeSite.property.propertyType.isSendable
 				let sitePath = frame.path + [holeSite.property]
 				reached.append(.place(
+					PlaceDeclaration(ownerType: type, property: holeSite.property),
 					sitePath: sitePath,
 					steps: frame.steps + [ReachedStep(type: type, property: holeSite.property, pathLength: sitePath.count, buildsInSendableFunction: isSendableWrapper, filledBuilder: nil)],
 					isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel,
