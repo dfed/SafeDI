@@ -520,13 +520,13 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsBuiltBothInsideAndOutsideSendableFunction() async throws {
 		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function and by value. `Car`'s `radio`, which
-		// nothing fulfills, is `nil` inside the `@Sendable` function and the override outside it, as 2.4.5 binds it: the
-		// place's record holds a text for each, and the function's body, whose class is `@Sendable`, spells the first.
+		// nothing fulfills, is `nil` inside the `@Sendable` function and the override outside it, as 2.4.6 binds it: `Radio`
+		// isn't `Sendable`, so the mock doesn't compile where the function captures the override.
 		let fixture = [
 			"""
 			public final class Engine: Sendable {}
 
-			public final class Radio: Sendable {}
+			public final class Radio {}
 
 			@Instantiable(generateMock: true)
 			public final class Dashboard: Instantiable {
@@ -601,6 +601,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		        let radio: Radio? = safeDIOverrides.radio
 		        @Sendable nonisolated func __safeDI_carBuilder(safeDIBuilder: ((Engine, Radio?) -> Car)?) -> Car {
 		            let engine = __safeDI_engine()
+		            let radio: Radio? = nil
 		            return if let safeDIBuilder { safeDIBuilder(engine, radio) } else { Car(engine: engine, radio: radio) }
 		        }
 		        func __safeDI_car(safeDIBuilder: ((Engine, Radio?) -> Car)?) -> Car {
