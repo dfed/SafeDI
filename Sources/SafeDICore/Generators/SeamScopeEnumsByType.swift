@@ -165,6 +165,62 @@ extension DependencyTreeGenerator {
 		var filledBuilder: SeamDeclarationGraph.FilledBuilder?
 	}
 
+	/// Marks each case of a plain level that holds a level an actor keeps (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`).
+	///
+	/// An actor keeps the level it is built from where a library’s initializer takes the level, or where a builder or a lazy
+	/// wrapper that the actor holds, itself or in an instance of its own, reads a further level later. An actor whose places
+	/// are all built before it is keeps no level, only what fills them, as on 2.4.6.
+	///
+	/// It reads each case of the levels twice, and each level once more for each case that holds it.
+	private static func markLevelsKeptByActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]) {
+		func isActor(_ type: TypeDescription) -> Bool {
+			instantiables[type]?.declarationType == .actorType
+		}
+		var steps = 0
+		// The levels that something keeps, and the levels whose own instance holds one built with it.
+		var kept = Set<SeamSignature.ScopeEnum.Key>()
+		var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		var toVisit = [SeamSignature.ScopeEnum.Key]()
+		for scopeEnum in enums where !scopeEnum.key.isSendable {
+			for enumCase in scopeEnum.cases {
+				steps += 1
+				switch enumCase.kind {
+				case .place:
+					break
+				case let .nested(enumKey, _, _):
+					if enumCase.property?.propertyType.isConstant == true {
+						holders[enumKey, default: []].append(scopeEnum.key)
+					} else {
+						toVisit.append(scopeEnum.key)
+					}
+				case .inner, .fill:
+					toVisit.append(scopeEnum.key)
+				}
+			}
+		}
+		while let key = toVisit.popLast() {
+			guard kept.insert(key).inserted else { continue }
+			steps += 1
+			toVisit += holders[key, default: []]
+		}
+		for index in enums.indices where !enums[index].key.isSendable {
+			for position in enums[index].cases.indices {
+				steps += 1
+				enums[index].cases[position].isLevelSentToActor = switch enums[index].cases[position].kind {
+				case .place:
+					false
+				case let .nested(enumKey, _, _):
+					kept.contains(enumKey) && isActor(enumKey.describedType ?? enumKey.seamType)
+				case let .inner(enumKey, _, _):
+					isActor(enumKey.seamType)
+				case let .fill(innerKey, _, _, _, _):
+					isActor(innerKey.seamType)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
+	}
+
 	/// The enums of `holeType` that the builders of `seam` are handed, nested by type.
 	///
 	/// The cases are a fact of the seam's graph of declarations (`SeamDeclarationGraph`), never of its paths. A type has a plain
@@ -391,7 +447,11 @@ extension DependencyTreeGenerator {
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
 						// receives the fill reads from the scope that hands it to the seam. So it is with a public mock, which another
 						// public mock can call: whoever fills the place then calls neither.
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: forwardedFields.isEmpty ? nil : forwardedFields))
+						// What the called library is forwarded too, as one that builds itself again is, each place beneath reads
+						// from that library, so a builder that hands it on would keep a value nothing reads.
+						let forwardedAgain = Set(child.builtInstantiable?.dependencies.filter { $0.source == .forwarded }.map(\.property) ?? [])
+						let fields = forwardedFields.filter { !forwardedAgain.contains($0.property) }
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: fields.isEmpty ? nil : fields))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}
@@ -624,6 +684,10 @@ extension DependencyTreeGenerator {
 				builderLabel: current.isSendable ? builderLabels.sendable : builderLabels.plain,
 				cases: cases,
 			))
+		}
+
+		if !bindsReceivesAgain {
+			markLevelsKeptByActors(in: &result.enums, instantiables: instantiables)
 		}
 
 		// Each place and call, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the

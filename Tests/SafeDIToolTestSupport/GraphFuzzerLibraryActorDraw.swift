@@ -32,17 +32,23 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What `Sheet` is (an actor, a class): drawn, a class once in four.
-/// - Where `Sheet` stands: drawn, by a builder of `Page`, in the place of `Frame`, or both. The place holds an instance, a lazy
+/// - Where `Sheet` stands: drawn, held by `Page`, by a builder or itself, in the place of `Frame`, or both. The place holds an instance, a lazy
 ///   value, or a builder, plain or `Sendable`, which forwards a note or nothing.
 /// - Whether a sheet builds the next one, by a plain or a `Sendable` builder: drawn.
+/// - Whether the app's `Pin` reads a ledger that the app's root keeps, which the libraries never see: drawn, a `Sendable` one.
+///   Each seed has a neighbor whose ledger isn't `Sendable` (`sharingLedger(in:)`): there an actor and the root would share it, so
+///   Swift must refuse the app.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - A value that SafeDI can't tell is `Sendable` and that isn't: Swift 6 refuses it in an actor without SafeDI too.
+/// - A value that the library forwards and that isn't `Sendable`: `SafeDIToolSeamLevelSentToActorTests` holds it.
 /// - A place filled only if available: it is read off the same level.
 /// - A `Sheet` in a loop of several types: `GraphFuzzerBuilderForActorDraw` draws the builders, and
 ///   `SafeDIToolSeamLevelSentToActorTests` holds the levels.
+/// - An actor that stands only in a place of `Frame` that holds an instance or a lazy value: `Frame`'s carrier can't say that it
+///   gives the actor's level away, so Swift refuses the library's code, as it refuses SafeDI 2.4.6's
+///   (`SafeDIToolSeamLevelSentToActorTests`).
 /// - A mock: it hands the place's value on, and no level.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
@@ -78,13 +84,19 @@ enum GraphFuzzerLibraryActorDraw {
 		}
 	}
 
+	/// The ledger of the app's root that `Pin` reads.
+	enum Ledger: CaseIterable, Equatable {
+		case sendable
+		case notSendable
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
 		let isActor: Bool
 		/// The place of `Frame` that `Sheet` fills, or `nil` where `Page` holds no `Frame`.
 		let place: Place?
-		/// Whether `Page` holds a builder of `Sheet`.
+		/// Whether `Page` holds a `Sheet`, or a builder of it.
 		let isBuiltByPage: Bool
 		/// Whether `Sheet` is forwarded a note.
 		let forwardsNote: Bool
@@ -92,6 +104,10 @@ enum GraphFuzzerLibraryActorDraw {
 		/// Whether `Frame`, `Page`, `Sheet` and `Pin`, in this order, declare their properties in reverse.
 		let isReversed: [Bool]
 		let integration: MultiModuleIntegration
+		/// Whether `Page` holds the `Sheet` itself, and no builder of it.
+		let isHeldByPage: Bool
+		/// The ledger that `Pin` reads, or `nil` where it reads none.
+		var ledger: Ledger?
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -102,17 +118,32 @@ enum GraphFuzzerLibraryActorDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let place = random.percentChance(25) ? nil : random.element(of: Place.allCases)
+		// A place that holds an instance or a lazy value has no note to forward.
+		let isActor = random.percentChance(75)
+		let isDrawnBuiltByPage = place == nil || random.percentChance(50)
+		// The code of a library whose actor stands only in a place that holds it itself, or lazily, isn’t valid Swift.
+		let isBuiltByPage = isDrawnBuiltByPage || isActor && place?.isBuilder == false
+		let forwardsNote = place?.isBuilder != false && random.percentChance(65)
 		return Draw(
 			seed: seed,
-			isActor: random.percentChance(75),
+			isActor: isActor,
 			place: place,
-			isBuiltByPage: place == nil || random.percentChance(50),
-			// A place that holds an instance or a lazy value has no note to forward.
-			forwardsNote: place?.isBuilder != false && random.percentChance(65),
+			isBuiltByPage: isBuiltByPage,
+			forwardsNote: forwardsNote,
 			again: random.percentChance(60) ? random.element(of: Again.allCases) : nil,
 			isReversed: (0..<4).map { _ in random.percentChance(50) },
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			// Only a builder forwards a note.
+			isHeldByPage: isBuiltByPage && !forwardsNote && random.percentChance(50),
+			ledger: random.percentChance(50) ? .sendable : nil,
 		)
+	}
+
+	/// The neighbor of `draw` whose `Pin` reads a ledger that isn't `Sendable` and that the root keeps.
+	static func sharingLedger(in draw: Draw) -> Draw {
+		var draw = draw
+		draw.ledger = .notSendable
+		return draw
 	}
 
 	/// The graph of `draw` for the template's oracle.
@@ -125,9 +156,10 @@ enum GraphFuzzerLibraryActorDraw {
 		let prefix = draw.typePrefix
 		func declaration(_ declared: String, macro: String = "@Instantiable", isActor: Bool = false, isReversed: Bool = false, members: [(attribute: String, label: String, type: String)]) -> String {
 			let members = isReversed ? members.reversed() : members
-			// The probes read the instances of an actor without waiting for it, but not its builder, which isn’t `Sendable`.
+			// The probes read the instances of an actor without waiting for it, but not what isn’t `Sendable`: its builder, and the
+			// badge that holds a ledger.
 			func modifier(of type: String) -> String {
-				isActor && !type.contains("Instantiator<") ? "nonisolated " : ""
+				isActor && !type.contains("Instantiator<") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
 			}
 			return """
 			\(macro)
@@ -170,7 +202,7 @@ enum GraphFuzzerLibraryActorDraw {
 		import Frames
 		import SafeDI
 
-		public protocol \(prefix)Badge: Sendable {}
+		public protocol \(prefix)Badge\(draw.ledger == .notSendable ? "" : ": Sendable") {}
 
 		public final class \(prefix)User: Sendable {
 		    public init() {}
@@ -183,7 +215,7 @@ enum GraphFuzzerLibraryActorDraw {
 			isReversed: draw.isReversed[1],
 			members: [(attribute: "@Forwarded", label: "user", type: "\(prefix)User")]
 				+ (draw.place == nil ? [] : [(attribute: "@Instantiated", label: "frame", type: "\(prefix)Frame")])
-				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: "sheetBuilder", type: "Instantiator<\(prefix)Sheet>")] : []),
+				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: draw.isHeldByPage ? "sheet" : "sheetBuilder", type: draw.isHeldByPage ? "\(prefix)Sheet" : "Instantiator<\(prefix)Sheet>")] : []),
 		) + "\n" + declaration(
 			"\(prefix)Sheet: Instantiable, \(prefix)Content",
 			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
@@ -191,21 +223,33 @@ enum GraphFuzzerLibraryActorDraw {
 			isReversed: draw.isReversed[2],
 			members: [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + [(attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")] + again,
 		)
+		// The libraries' `Badge` promises nothing of a `Pin` that holds a ledger which isn't `Sendable`.
+		let ledger = draw.ledger.map { ledger in
+			"""
+			@Instantiable
+			public final class \(prefix)Ledger: Instantiable\(ledger == .sendable ? ", Sendable" : "") {
+			    public init() {}
+			\(ledger == .sendable ? "" : "    public var entries = 0\n")}
+
+
+			"""
+		}
+		let ledgerMembers = ledger == nil ? [] : [(label: "ledger", type: "\(prefix)Ledger")]
 		let app = """
 		import Frames
 		import SafeDI
 		import Social
 
 
-		""" + declaration(
-			"\(prefix)Pin: Instantiable, \(prefix)Badge, @unchecked Sendable",
+		""" + (ledger ?? "") + declaration(
+			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
-			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again).map { (attribute: "@Received", label: $0.label, type: $0.type) },
+			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again + ledgerMembers.map { (attribute: "", label: $0.label, type: $0.type) }).map { (attribute: "@Received", label: $0.label, type: $0.type) },
 		) + "\n" + declaration(
 			"\(prefix)Root: Instantiable",
 			macro: "@Instantiable(isRoot: true)",
-			members: [(attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>")],
+			members: ledgerMembers.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) } + [(attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>")],
 		)
 		return [
 			ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: [frames]),
@@ -227,19 +271,20 @@ enum GraphFuzzerLibraryActorDraw {
 		case .builder, .sendableBuilder:
 			[("frame", ".frame.contentBuilder.instantiate(\(argument))")]
 		}
-		return filled.map { ($0.name, "(page\($0.expression) as! \(draw.typePrefix)Sheet)") } + (draw.isBuiltByPage ? [("page", "page.sheetBuilder.instantiate(\(argument))")] : [])
+		return filled.map { ($0.name, "(page\($0.expression) as! \(draw.typePrefix)Sheet)") } + (draw.isBuiltByPage ? [("page", draw.isHeldByPage ? "page.sheet" : "page.sheetBuilder.instantiate(\(argument))")] : [])
 	}
 
 	/// The probes of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let pin = "badge as! \(prefix)Pin"
+		let readsLedger = draw.ledger == nil ? "" : " && pin.ledger === root.ledger"
 		return waysToSheets(of: draw).flatMap { way in
 			let nextArgument = draw.forwardsNote ? "notes[round]" : ""
 			let rounds = draw.again == nil ? "" : """
 			 for round in 1...2 {
 			    pin = pin.againBuilder.instantiate(\(nextArgument)).\(pin)
-			    read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === notes[round]" : ""))
+			    read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === notes[round]" : "")\(readsLedger))
 			}
 			"""
 			let values = GraphFuzzerTemplateDraw.ProbePath(
@@ -252,7 +297,7 @@ enum GraphFuzzerLibraryActorDraw {
 				        let (user, notes) = (\(prefix)User(), [\(prefix)Note(), \(prefix)Note(), \(prefix)Note()])
 				        let (page, note) = (root.pageBuilder.instantiate(user), notes[0])
 				        \(draw.again == nil ? "let" : "var") pin = \(way.expression).\(pin)
-				        read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === note" : " && note === notes[0]"))
+				        read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === note" : " && note === notes[0]")\(readsLedger))
 				        \(rounds)
 				    }
 				    return read.description
