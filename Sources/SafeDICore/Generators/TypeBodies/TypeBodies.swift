@@ -79,17 +79,16 @@ struct TypeBodies: Sendable {
 	///
 	/// The call whose places they are makes the level, as nothing else reads it. So a function that no caller hands such a level
 	/// takes none, and one that only some callers do is handed one by the others that they make for the call: the initializer
-	/// of an `actor` takes no level that a closure captured. No type of the tree reads a place from the level itself: beneath
-	/// its root each type has a level of its own, and what the root holds itself, its initializer asks for.
+	/// of an `actor` takes no level that a closure captured. Where a type of the tree reads a place from the level itself, its
+	/// root makes the level, and the functions between hand it on.
 	///
-	/// It visits each answer of the module's calls once, and once more what each hands on.
+	/// It visits each answer of the module's calls once, and what each hands on once more for each of the two walks.
 	private mutating func handNothingForOptionalLevels() {
 		func isOptionalLevel(_ row: RowOfBody) -> Bool {
 			values[Int(bodies[row.body].rows[row.row].value)].level?.isOfPlacesBuiltOnlyIfAvailable == true
 		}
-		/// The row of the body `index` that `answer` takes a level of optional places from; `nil` where the level comes from
-		/// elsewhere, and so exists: every level is answered before this walk.
-		func row(answering answer: TypeBody.Answer, in index: Int) -> RowOfBody? {
+		/// The row of the body `index` that `answer` takes a level from, and whether it takes one at all.
+		func source(of answer: TypeBody.Answer, in index: Int) -> (row: RowOfBody?, exists: Bool) {
 			let handed = if case let .level(use) = answer {
 				bodies[index].levelUses[Int(use)].answer
 			} else {
@@ -98,26 +97,39 @@ struct TypeBodies: Sendable {
 			switch handed {
 			case let .row(row):
 				let row = RowOfBody(body: index, row: Int(row))
-				return isOptionalLevel(row) ? row : nil
-			case .item, .made, .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
-				return nil
+				return (isOptionalLevel(row) ? row : nil, true)
+			case .nothing:
+				return (nil, false)
+			case .item, .made, .forwarded, .field, .handed, .level, .notBoundYet:
+				return (nil, true)
 			}
 		}
 		var steps = 0
 		var readers = [RowOfBody: [RowOfBody]]()
+		var sources = [RowOfBody: [RowOfBody]]()
 		var handedRows = Set<RowOfBody>()
+		var rowsReadByTypes = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
+		var typesToVisit = [RowOfBody]()
 		for index in bodies.indices where bodies[index].library != nil {
 			for call in bodies[index].calls {
 				steps += 1 + call.answers.count
 				for (position, answer) in call.answers.enumerated() {
 					let called = RowOfBody(body: Int(call.body), row: position)
 					guard isOptionalLevel(called) else { continue }
-					if let row = row(answering: answer, in: index) {
+					let source = source(of: answer, in: index)
+					if let row = source.row {
 						readers[row, default: []].append(called)
-					} else if handedRows.insert(called).inserted {
+						sources[called, default: []].append(row)
+					} else if source.exists, handedRows.insert(called).inserted {
 						toVisit.append(called)
 					}
+				}
+			}
+			guard case .type = bodies[index].kind else { continue }
+			for item in bodies[index].items {
+				if case let .place(use) = item.kind, let row = source(of: .level(use), in: index).row, rowsReadByTypes.insert(row).inserted {
+					typesToVisit.append(row)
 				}
 			}
 		}
@@ -129,9 +141,18 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
+		while let row = typesToVisit.popLast() {
+			for source in sources[row, default: []] {
+				steps += 1
+				if rowsReadByTypes.insert(source).inserted {
+					typesToVisit.append(source)
+				}
+			}
+		}
 		/// Whether what `answer` takes a level from is handed one.
 		func isHanded(_ answer: TypeBody.Answer, in index: Int) -> Bool {
-			row(answering: answer, in: index).map(handedRows.contains) ?? true
+			let source = source(of: answer, in: index)
+			return source.row.map { handedRows.contains($0) || !bodies[index].isRoot && rowsReadByTypes.contains($0) } ?? source.exists
 		}
 		for index in bodies.indices where bodies[index].library != nil {
 			for call in bodies[index].calls.indices {
@@ -143,7 +164,7 @@ struct TypeBodies: Sendable {
 						// Nothing reads the level any more.
 						bodies[index].levelUses[Int(use)] = TypeBody.LevelUse(level: bodies[index].levelUses[Int(use)].level, spot: made.spot)
 					}
-					if handedRows.contains(called) {
+					if handedRows.contains(called) || rowsReadByTypes.contains(called) {
 						let level = bodies[called.body].rows[position].value
 						bodies[index].calls[call].answers[position] = .level(Int32(bodies[index].levelUses.count))
 						bodies[index].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
