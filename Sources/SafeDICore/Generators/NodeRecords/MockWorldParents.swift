@@ -289,7 +289,8 @@ final class MockWorldParents {
 		let edges = graph.edgeFacts(from: parent)
 		let childPosition = edges[edges.startIndex + step.edgeOffset].buildPosition
 		let children = edges.enumerated().compactMap { offset, edge -> OnlyIfAvailableAnswers.Binding? in
-			guard let property = graph.property(of: edge.child), property.label == label else { return nil }
+			// A fill beside the step's own is in no scope of it, as in `OnlyIfAvailableAnswers`.
+			guard let property = graph.property(of: edge.child), property.label == label, offset == step.edgeOffset || graph.construction(of: edge.child) != .fill else { return nil }
 			let state: OnlyIfAvailableAnswers.Binding.State = if offset == step.edgeOffset {
 				.beingBuilt
 			} else if edge.buildPosition < childPosition {
