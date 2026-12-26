@@ -129,7 +129,8 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	}
 
 	/// Every library type builds the same tree of a module they share, which declares no library type. Under the SwiftPM
-	/// plugin the app's run computes the signature of each library, and makes the facts of the shared types for each.
+	/// plugin the app's run computes the signature of each library, and makes the facts of the shared types and of the library
+	/// type for each. Both runs make those of the app's root and of the library types it calls.
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesFactsOfSharedTypesOncePerLibrary_whenManyLibrariesBuildTypesOfOneModule(integration: MultiModuleIntegration) async throws {
@@ -141,21 +142,25 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		}
 		switch integration {
 		case .moduleInfo:
-			#expect(factsMadeForTheApp == [0, 0, 0])
+			#expect(factsMadeForTheApp == [5, 9, 17])
 		case .swiftPackagePlugin:
-			#expect(factsMadeForTheApp == [44, 88, 176])
+			#expect(factsMadeForTheApp == [49, 97, 193])
 		}
 	}
 
 	/// The SwiftPM plugin's run reads the libraries' source files where Bazel's reads their module info, and writes the same
-	/// code for each module.
+	/// code for each module but for the advice in a comment, which names the build system.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesSameCodeUnderBothIntegrations_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool) async throws {
-		let modules = Self.app(topLibraryTypeCount: 1, fillsInTopLibrary: fillsInTopLibrary).modules(reversed: false)
-		let withModuleInfo = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let withPlugin = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
-		#expect(withPlugin.modules.mapValues { Array($0.generatedFiles.values) } == withModuleInfo.modules.mapValues { Array($0.generatedFiles.values) })
+		var filesByIntegration = [[String: [String]]]()
+		for integration in [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(topLibraryTypeCount: 1, fillsInTopLibrary: fillsInTopLibrary).modules(reversed: false), integration: integration, filesToDelete: &filesToDelete)
+			filesByIntegration.append(output.modules.mapValues { module in
+				module.generatedFiles.values.map { $0.replacing(#/ // If this line does not compile, .*/#, with: "") }.sorted()
+			})
+		}
+		#expect(filesByIntegration[1] == filesByIntegration[0])
 	}
 
 	@Test(arguments: [false, true], [false, true])

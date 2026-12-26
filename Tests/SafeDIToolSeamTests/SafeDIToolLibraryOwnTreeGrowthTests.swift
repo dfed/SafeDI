@@ -285,7 +285,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size)))
 		}
 		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [390, 710, 1_350])
-		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
+		// Two levels of a page declare the same list, which is written once and compared with itself.
+		#expect(work.map { $0[.comparingListsOfLibraryLevels, default: 0] } == [154, 290, 562])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains { $0 == .findingBuildsOnEveryWayToPlaces || $0 == .comparingListsOfLibraryLevels })
 	}
 
 	/// A root that would capture a library's own lazy value answers its rows a second time (`RootReads`). That visits what each

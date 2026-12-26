@@ -862,6 +862,10 @@ extension DependencyTreeGenerator {
 			))
 		}
 		var placeFulfillers = PlaceFulfillers(instantiables: instantiables)
+		let builtTypes = Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures, findingFulfillersIn: &placeFulfillers)
+		// The library types this module's trees build or call themselves. A place of one beneath those is a place of one of
+		// these too, unless something in between filled it.
+		let seamTypesBuiltOrCalled = Set(builtTypes.compactMap { instantiables[$0]?.concreteInstantiable }.filter { knownSeamRoots[$0] != nil })
 		let context = SeamComponentContext(
 			construction: construction,
 			instantiables: instantiables,
@@ -879,7 +883,7 @@ extension DependencyTreeGenerator {
 			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
 			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(
 				ofRecordsOf: baseFrozenScopeMap.table,
-				forKeys: Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures, findingFulfillersIn: &placeFulfillers),
+				forKeys: builtTypes,
 			) { record in
 				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
 			},
@@ -905,7 +909,7 @@ extension DependencyTreeGenerator {
 				}
 				let passesOnWhatAnotherFills = plan.reachedSeamTypes.contains { seamType in
 					// A library type of the component itself has only its first root yet, which lists no place.
-					guard componentIndexBySeamType[seamType] != plan.index, let holes = (knownSeamRoots[seamType] ?? nil)?.signature.holes else { return false }
+					guard componentIndexBySeamType[seamType] != plan.index, seamTypesBuiltOrCalled.contains(seamType), let holes = (knownSeamRoots[seamType] ?? nil)?.signature.holes else { return false }
 					return placeFulfillers.fulfillers(ofPlacesOf: seamType, listed: holes).contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills)
