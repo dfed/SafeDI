@@ -391,11 +391,8 @@ extension TypeFactsGraph {
 			}
 			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: fillReads) }
 			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
-			let placesNeverAskedFor = edgesOfRefusedFills.isEmpty ? [:] : Dictionary(
-				fillsOfCalls.flatMap { $0.fillsOfPlacesNeverAskedFor() }.map { (Int($0.edge), $0.place) },
-				uniquingKeysWith: { first, _ in first },
-			)
-			if placesNeverAskedFor.values.contains(.leftNil) {
+			let edgesThatCanStayNil = edgesOfRefusedFills.isEmpty ? [] : Set(fillsOfCalls.flatMap { $0.edgesOfPlacesThatCanStayNil() }.map(Int.init))
+			if !edgesThatCanStayNil.isEmpty {
 				var edgesByTarget = [Int: [Int]]()
 				for (edge, target) in graph.edgeTargets.enumerated() {
 					edgesByTarget[Int(target), default: []].append(edge)
@@ -405,7 +402,7 @@ extension TypeFactsGraph {
 					for: edgesOfRefusedFills.map(Int.init),
 					stepsInto: { edgesByTarget[$0] ?? [] },
 					source: graph.source(ofEdge:),
-					place: { placesNeverAskedFor[$0] },
+					canStayNil: edgesThatCanStayNil.contains,
 				)
 				for (step, _) in stepsLeftNil {
 					let target = Int(graph.edgeTargets[step])

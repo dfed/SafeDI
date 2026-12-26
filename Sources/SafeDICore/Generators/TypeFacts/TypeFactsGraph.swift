@@ -4266,12 +4266,12 @@ struct FillsOfCall {
 		return refusedCaseKeys.isEmpty ? [] : fillEdges.filter { refusedCaseKeys.contains($0.hole.fillCaseKey) }.map(\.edge)
 	}
 
-	/// The positions of the edges of the fills that SafeDI 2.4.6 passed `nil` in place of, or whose place it never asked for
-	/// (`PlacesLeftNil.Place`), each with which of the two it is. Read only where a fill is one, so a world without one walks no level of the libraries it calls.
-	func fillsOfPlacesNeverAskedFor() -> [(edge: Int32, place: PlacesLeftNil.Place)] {
-		guard !isPublicMockCall, let calledBuilders else { return [] }
+	/// The positions of the edges of the fills whose place can stay `nil` (`SeamSignature.SitesBefore.canStayNil(_:)`). Read only
+	/// where a fill is an error, so a world without one walks no level of the libraries it calls.
+	func edgesOfPlacesThatCanStayNil() -> [Int32] {
+		guard !isPublicMockCall, scope.seamCall?.leavesNoPlaceNil != true, let calledBuilders else { return [] }
 		let sites = SeamSignature.sitesBefore(ofPlacesReachedFrom: calledBuilders.builders, enumsByKey: calledBuilders.enumsByKey)
-		return fillEdges.compactMap { edge, hole in PlacesLeftNil.Place(hole, sites: sites).map { (edge, $0) } }
+		return fillEdges.filter { sites.canStayNil($0.hole) }.map(\.edge)
 	}
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands

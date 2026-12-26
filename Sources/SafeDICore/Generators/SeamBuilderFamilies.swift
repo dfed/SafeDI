@@ -1455,10 +1455,7 @@ extension DependencyTreeGenerator {
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			var marked = ScopeGenerator.SeamRoot(signature: signature, unreadTypeComment: seamRoot.unreadTypeComment)
-			marked.buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels
-			marked.placesLeftNil = seamRoot.placesLeftNil
-			return marked
+			return seamRoot.with(signature: signature)
 		}
 	}
 

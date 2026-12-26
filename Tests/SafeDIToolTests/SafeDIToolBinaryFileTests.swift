@@ -673,6 +673,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		// A place graph whose levels' declarations and cycle re-entries carry positions too, and the case of no hole.
 		try signatureWriter.write(SeamSignature.Places.sample(isDistinct: true))
 		signatureWriter.write([Int]())
+		signatureWriter.write(true)
 		let signature: SeamSignature = try read(signatureWriter.encoded)
 		let signatures = try [StoredSeamSignature(seamType: TypeDescription.sample(isDistinct: true), signature: signature), StoredSeamSignature.sample(isDistinct: false)]
 		func file(holding seamSignatures: [StoredSeamSignature]) -> ModuleInfoFile {
