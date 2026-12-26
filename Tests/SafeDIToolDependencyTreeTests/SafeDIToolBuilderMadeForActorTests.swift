@@ -2007,7 +2007,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
 		        let screenBuilder = __safeDI_make_screenBuilder()
-		        self.init(home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		        self.init(rootCache: rootCache, home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
 		    }
 		}
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
