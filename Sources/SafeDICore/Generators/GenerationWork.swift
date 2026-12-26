@@ -334,8 +334,15 @@ public struct GenerationWork: Sendable {
 		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
 		/// fills around the seam's own places hide from them, gathered once for all places told of the same fills and labels.
 		case presentingPassedUpPlaces
+		/// Gathering what the calls inside fills hide from a fill of a library call around them: for a call that passes places
+		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all
+		/// fills told of the same paths, and what each hole such a call passes a fill for leaves uncarried
+		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
+		/// hidden from it, each declaration that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
+		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
+		case gatheringHiddenValuesOfFills
 		/// Putting in source order what the calls inside fills hide from the seam's own places
-		/// (`DependencyTreeGenerator.ReenteringsInOrder`): each declaration of each list that is sorted. Places told of the same
+		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
 		case orderingHiddenValuesOfOwnPlaces
 		/// Keeping, until all calls of a seam are presented, what a fill of each place cannot read

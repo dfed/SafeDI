@@ -562,6 +562,8 @@ struct SeamSiteWalk {
 		// What the calls inside each fill that pass an enclosing call's fill again leave uncarried in their copies of its
 		// place, by the reused fill and label, in the order the walk reaches the calls.
 		var hiddenCopiesByFill = [Int32: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		// The holes those were read from: many routes lead to calls that pass a fill for one hole.
+		var holesReadByFill = [Int32: Set<ObjectIdentifier>]()
 		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
 		/// the fills around it, with its position in the order the tree's walk of calls reaches it (`holesPassedUp`), which
 		/// visits each scope's children in the order the scope lists them, a call before what its fills build.
@@ -740,7 +742,8 @@ struct SeamSiteWalk {
 					presentingCalls.append(PresentingCall(order: walk.route.map(\.level.edge), hole: hole, boundOnPath: boundOnPath, fillContexts: fillContexts(along: walk.route)))
 				}
 			case let .reenteringCall(_, reusedFill):
-				for declaration in walk.reenteredHole?.uncarriedDeclarations ?? [] {
+				guard let hole = walk.reenteredHole, holesReadByFill[reusedFill, default: []].insert(hole.identity).inserted else { break }
+				for declaration in hole.uncarriedDeclarations {
 					hiddenCopiesByFill[reusedFill, default: [:]][declaration.property.label, default: []].append(declaration)
 				}
 			case let .place(site, hole):
