@@ -36,4 +36,3 @@ protocol MockRootNamesReading {
 }
 
 extension MockRootNames: MockRootNamesReading {}
-

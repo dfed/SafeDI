@@ -24,7 +24,6 @@ import SwiftSyntax
 // The mock kind `mockDefaultValuedParameter`: a node whose construction takes a parameter with a default value, which a
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
-
 	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
 	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
 	/// declaration (`TypeFactsActorFold`).
@@ -57,5 +56,4 @@ extension NodeRecords {
 		let typeDescription = argument.typeDescription.strippingEscaping
 		return typeDescription.autoclosureValueType != nil || storesFieldsAsClosures && !typeDescription.isClosure
 	}
-
 }

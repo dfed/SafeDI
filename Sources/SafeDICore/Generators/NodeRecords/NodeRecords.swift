@@ -60,8 +60,7 @@ protocol NodeRecordEdgeFacts {
 /// How many declarations a world holds, for a walk that visits every one of them. A row of the mock worlds' shared graph
 /// is asked only of the variants it reaches, so how many variants a world holds only a whole world answers
 /// (`NodeRecordVariantCount`).
-protocol NodeRecordWorldCounts {
-}
+protocol NodeRecordWorldCounts {}
 
 /// How many variants a whole world holds, for a walk that visits every one of them (`NodeRecordWorldCounts`).
 protocol NodeRecordVariantCount {
@@ -70,8 +69,7 @@ protocol NodeRecordVariantCount {
 
 /// What each call of a variant hands its callee, and which variant it calls: what the walk that orders the records and the
 /// checks that compare a variant's calls read, never a record (`NodeRecordVariantFacts`).
-protocol NodeRecordCallSources {
-}
+protocol NodeRecordCallSources {}
 
 /// The declarations whose bodies build a declaration: what the mock kinds, the loops and a seam's hole read of where a
 /// node is built.
@@ -106,16 +104,13 @@ extension NodeRecordParentFacts {
 
 /// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
 /// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
-protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
-}
+protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {}
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
-protocol NodeRecordLoopFacts {
-}
+protocol NodeRecordLoopFacts {}
 
 /// The cycle identity of a declaration, which the cycle kinds read.
-protocol NodeRecordCycleFacts {
-}
+protocol NodeRecordCycleFacts {}
 
 /// What the parameters of a production world's cycle functions read beyond the frozen interface: only a world node records
 /// are made of whole (`NodeRecords.init(world:seamHoles:outerDeclarations:declaredTypeNames:)`) holds a cycle, so
@@ -133,8 +128,7 @@ protocol NodeRecordRouteFacts {
 }
 
 /// The fills a world's seam calls pass, and the fields each binds: what a seam call's fill levels read.
-protocol NodeRecordFillFacts {
-}
+protocol NodeRecordFillFacts {}
 
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
@@ -144,14 +138,12 @@ protocol NodeRecordFillFacts {
 /// (`MockWorldsRowWorld`), whose record is made by the same maker: the claims and the maker serve every kind, and reach
 /// what only a whole world answers (`NodeRecordWholeWorldFacts`) through `wholeWorld`. What takes the whole world (making the records, the cycle parameters the facts
 /// compute) takes `NodeRecordWholeWorld`.
-protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
-}
+protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {}
 
 /// What only a world whose records are made whole answers: the calls of each variant, the cycles, the routes to holes, the
 /// fills and the records of filled calls, which the walk, the claims of production's kinds and of public mock calls, and
 /// their records read. A row of the mock worlds' shared graph is asked none of them (`NodeRecordSources.wholeWorld`).
-protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts, NodeRecordMockLoopFacts {
-}
+protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts, NodeRecordMockLoopFacts {}
 
 /// The root's body, which only a whole world has: a row of the mock worlds' shared graph holds declarations built beneath
 /// the worlds' roots, never a root's body.
@@ -244,6 +236,4 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 /// `TypeFactsEdge.buildPosition`, since the world's answers do not model sibling order), never a variant's keys, and a
 /// world whose calls of one variant find different answers is refused. Records still carry today's `functionName`, which
 /// the engine's allocator names apart.
-enum NodeRecords {
-}
-
+enum NodeRecords {}

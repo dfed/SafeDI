@@ -128,7 +128,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.loopMemberParameterOverrides)).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()"),
 				DifferentialValueProbe(name: "mock creation order", expression: Self.creationOrder(of: "Root.mock()", along: "root.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()")),
 				DifferentialValueProbe(name: "overridden creation order", expression: Self.creationOrder(of: "Root.mock(safeDIOverrides: \(Self.loopMemberParameterOverrides))", along: "root.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()")),
-			])
+			],
+		)
 	}
 
 	/// `B` is built in a `@Sendable` function, from which the call that closes the cycle refers to `A`'s function, so the
@@ -401,7 +402,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: .init({ marked(B(aBuilder: $0), \"a.b\") }), { marked(A(bBuilder: $0), \"a\") }))).aBuilder.instantiate().bBuilder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: .init({ marked(B(aBuilder: $0), \"a.b\") }), { marked(A(bBuilder: $0), \"a\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
-			])
+			],
+		)
 	}
 
 	/// The root's own child is built in a `@Sendable` function, which is handed the places `mock()` holds with none entered,
@@ -580,7 +582,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate()"),
 				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: .init({ marked(B(aBuilder: $0), \"a.b\") }), { marked(A(bBuilder: $0), \"a\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-			])
+			],
+		)
 	}
 
 	/// `A` instantiates `token` only if available, which nothing fulfills, so `mock()` takes an override of it, and `B`
@@ -1059,5 +1062,4 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 	}
-
 }
