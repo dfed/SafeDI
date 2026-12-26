@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -52,7 +53,7 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		}
 		let actors = draws.filter(\.isActor)
 		for place in GraphFuzzerLibraryActorDraw.Place.allCases {
-			for isBuiltByPage in [false, true] {
+			for isBuiltByPage in place.isBuilder ? [false, true] : [true] {
 				#expect(actors.contains { $0.place == place && $0.isBuiltByPage == isBuiltByPage }, "\(place) \(isBuiltByPage)")
 			}
 		}
@@ -64,6 +65,11 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
 			for forwardsNote in [false, true] {
 				#expect(actors.contains { $0.again == again && $0.forwardsNote == forwardsNote }, "\(String(describing: again)) \(forwardsNote)")
+			}
+		}
+		for ledger in [nil, GraphFuzzerLibraryActorDraw.Ledger.sendable] {
+			for isHeldByPage in [false, true] {
+				#expect(actors.contains { $0.ledger == ledger && $0.isHeldByPage == isHeldByPage }, "\(String(describing: ledger)), held by Page \(isHeldByPage)")
 			}
 		}
 		for integration in MultiModuleIntegration.allCases {
@@ -80,6 +86,33 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		for (draw, outcome) in zip(draws, outcomes) {
 			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 		}
+	}
+
+	/// Where the app's `Pin` reads a ledger that isn't `Sendable` and that the app's root keeps, two actors would share it, so Swift
+	/// must refuse the app. Each graph compiles alone, so these are the first actors of the floor's seeds, whose places cover each
+	/// form.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfActorsThatWouldShareTheLedger)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesCodeSwiftRefuses_whenPinReadsLedgerThatRootKeeps(seed: UInt64) async throws {
+		let draw = GraphFuzzerLibraryActorDraw.sharingLedger(in: GraphFuzzerLibraryActorDraw.draw(seed: seed))
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: GraphFuzzerLibraryActorDraw.modules(of: draw),
+			integration: draw.integration,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let failure = try #require(output.compilation?.failure)
+		#expect(
+			["risks causing data races", "isolated value cannot be sent", "capture of 'ledger' with non-Sendable type"].contains { failure.standardError.contains($0) },
+			"Unexpected compiler output \(failure.standardError)",
+		)
 	}
 
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
@@ -107,4 +140,15 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 80
+
+	/// Two seeds of the floor for each way the place of `Frame` holds an actor, and for each way `Page` does. An actor that
+	/// stands only in a place held in a plain builder and doesn’t build the next one is left out: Swift takes what that builder
+	/// returns for new, as with SafeDI 2.4.6.
+	private static let seedsOfActorsThatWouldShareTheLedger: [UInt64] = {
+		let actors = (UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:))
+			.filter { $0.isActor && ($0.place != .builder || $0.isBuiltByPage || $0.again != nil) }
+		let inPlaces = GraphFuzzerLibraryActorDraw.Place.allCases.flatMap { place in actors.filter { $0.place == place }.prefix(2) }
+		let ofPages = [false, true].flatMap { isHeld in actors.filter { $0.place == nil && $0.isHeldByPage == isHeld }.prefix(2) }
+		return Set((inPlaces + ofPages).map(\.seed)).sorted()
+	}()
 }
