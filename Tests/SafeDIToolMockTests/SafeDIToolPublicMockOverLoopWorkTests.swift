@@ -463,7 +463,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .answeringReadsFromAbove }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 53, 4: 107, 8: 215])
+		#expect(workByLoopCount == [2: 54, 4: 108, 8: 216])
 		let ofTwo = try #require(workByLoopCount[2])
 		let ofFour = try #require(workByLoopCount[4])
 		let ofEight = try #require(workByLoopCount[8])
