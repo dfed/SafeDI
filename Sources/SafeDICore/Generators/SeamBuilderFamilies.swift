@@ -1524,14 +1524,15 @@ extension DependencyTreeGenerator {
 	/// them in the other (item 141 of the list for 2.4.8).
 	///
 	/// A level stays marked where an actor that isn’t a library type builds a library type too, held in a builder, lazily or
-	/// as an instance: the level then holds that type’s level as well. Swift refused 2.4.6’s code for such a library, so no app
-	/// relies on it.
+	/// as an instance: the level then holds that type’s level as well. That goes for the actor’s levels of every hole type, also
+	/// of one that the other library type leaves no place of: an object in the actor’s own place may share a value too. Swift
+	/// refused 2.4.6’s code for such a library, so no app relies on it.
 	///
 	/// It reads each case twice, whatever the loop holds.
 	private static func unmarkingLevelsSentInLoops(of scopeEnums: [SeamSignature.ScopeEnum], libraryTypesOfLoop: (SeamSignature.ScopeEnum.Key) -> Set<TypeDescription>) -> [SeamSignature.ScopeEnum] {
 		var scopeEnums = scopeEnums
 		GenerationWork.record(2 * scopeEnums.reduce(0) { $0 + $1.cases.count }, by: .declaringLevelsOfHoleTypes)
-		let keysOfLevelsHoldingLibraryTypes = Set(scopeEnums.lazy.filter { scopeEnum in
+		let levelsHoldingLibraryTypes = scopeEnums.filter { scopeEnum in
 			scopeEnum.cases.contains { enumCase in
 				if case .inner = enumCase.kind {
 					true
@@ -1539,14 +1540,16 @@ extension DependencyTreeGenerator {
 					false
 				}
 			}
-		}.map(\.key))
+		}
+		let keysOfLevelsHoldingLibraryTypes = Set(levelsHoldingLibraryTypes.map(\.key))
+		let typesHoldingLibraryTypes = Set(levelsHoldingLibraryTypes.compactMap(\.key.describedType))
 		for enumIndex in scopeEnums.indices {
 			for caseIndex in scopeEnums[enumIndex].cases.indices where scopeEnums[enumIndex].cases[caseIndex].isLevelSentToActor {
 				let (actorsLevel, holdsLibraryType): (SeamSignature.ScopeEnum.Key, Bool)
 				switch scopeEnums[enumIndex].cases[caseIndex].kind {
 				case let .nested(enumKey, _, isIndirect):
 					guard isIndirect else { continue }
-					(actorsLevel, holdsLibraryType) = (enumKey, keysOfLevelsHoldingLibraryTypes.contains(enumKey))
+					(actorsLevel, holdsLibraryType) = (enumKey, enumKey.describedType.map(typesHoldingLibraryTypes.contains) ?? keysOfLevelsHoldingLibraryTypes.contains(enumKey))
 				case let .inner(enumKey, _, isIndirect):
 					guard isIndirect else { continue }
 					(actorsLevel, holdsLibraryType) = (enumKey, false)
