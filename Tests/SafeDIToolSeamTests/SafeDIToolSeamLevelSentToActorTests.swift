@@ -544,6 +544,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The app gives no `Badge` to the actor `Sheet`, which a class inside a fill of `Page` holds. The library’s initializer
+	/// makes every place empty with one builder that returns `nil`, handed from level to level down to the actor’s, whose member
+	/// returns `sending`. A library that builds `Page` writes the same without knowing which members of it do.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>", "SendableInstantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceOfActorEmpty_whenSwift6CompilesLibraryWhoseFillHoldsTheActor(sheet: String, throughFurtherLibrary: Bool) async throws {
+		for reversed in [false, true] {
+			try await expectSameValuesAsInOneModule(Self.appThatGivesNoBadgeToActorInsideFill(sheet: sheet, throughFurtherLibrary: throughFurtherLibrary), reversed: reversed)
+		}
+	}
+
 	/// An actor that a library builds, which isn’t a library type itself, builds itself again and keeps the level for that.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2595,6 +2606,81 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: "Root()",
 			swiftLanguageMode: swiftLanguageMode,
+		)
+	}
+
+	/// Two libraries that each leave a place open, a third whose class `Tab` fills the place of the second, `Row`, and holds the
+	/// actor `Sheet`, a library type whose place nobody fills, and an app that builds the `Page` of the third, itself or
+	/// through a further library.
+	private static func appThatGivesNoBadgeToActorInsideFill(sheet: String, throughFurtherLibrary: Bool) -> LibraryOwnTreeApp {
+		let street = """
+		// module: Streets package: Shop
+		import Social
+		@Instantiable(generateDependencyTree: true)
+		public final class Street: Instantiable, @unchecked Sendable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+		}
+
+		"""
+		let held = throughFurtherLibrary ? (label: "street", type: "Street", module: "Streets") : (label: "page", type: "Page", module: "Social")
+		return LibraryOwnTreeApp(
+			name: "no-badge-for-actor-inside-fill",
+			text: """
+			// module: Lists package: Shop
+			public protocol Item: Sendable {}
+			public final class Token: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class List: Instantiable, @unchecked Sendable {
+				public init(itemBuilder: SendableErasedInstantiator<Token, any Item>) { self.itemBuilder = itemBuilder }
+				@Instantiated(fulfilledByType: "Row") public let itemBuilder: SendableErasedInstantiator<Token, any Item>
+			}
+			// module: Rows package: Shop
+			import Lists
+			public protocol Label: Sendable {}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Item).self])
+			public final class Row: Instantiable, Item, @unchecked Sendable {
+				public init(token: Token, label: any Label) { self.token = token; self.label = label }
+				@Forwarded public let token: Token
+				@Instantiated public let label: any Label
+			}
+			// module: Social package: Shop
+			import Lists
+			import Rows
+			public protocol Badge: Sendable {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(token: Token, badge: (any Badge)?) { self.token = token; self.badge = badge }
+				@Received public let token: Token
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Label).self])
+			public final class Tab: Instantiable, Label, @unchecked Sendable {
+				public init(token: Token, sheet: \(sheet)) { self.token = token; self.sheet = sheet }
+				@Received public let token: Token
+				@Instantiated public let sheet: \(sheet)
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable, @unchecked Sendable {
+				public init(list: List) { self.list = list }
+				@Instantiated public let list: List
+			}
+			\(throughFurtherLibrary ? street : "")// module: App package: Shop
+			import \(held.module)
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(\(held.label): \(held.type)) { self.\(held.label) = \(held.label) }
+				@Instantiated public let \(held.label): \(held.type)
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().\(held.label)",
+			swiftLanguageMode: "6",
 		)
 	}
 
