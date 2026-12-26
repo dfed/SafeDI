@@ -1368,7 +1368,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
 			],
-			unwrittenProperties: ["property"],
+			unwrittenProperties: ["isLevelOfLoopTakenByActor", "isLevelSentToActor", "property"],
 		)
 	}
 
