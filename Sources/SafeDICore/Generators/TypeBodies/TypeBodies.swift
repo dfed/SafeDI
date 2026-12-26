@@ -631,6 +631,8 @@ struct TypeBodies: Sendable {
 		} else {
 			mockConstruction.usesHandWrittenMock = usesHandWrittenMock
 			if let call = node.scope.publicMockCall {
+				// What a fill builds takes no overrides, as in SafeDI 2.4.6: where a loop runs through a public mock's fill, the
+				// call of its second round hands that mock none (item 150 of the 2.4.8 list).
 				if !isBuiltInFill {
 					mockConstruction.override = call.takesOverrides ? .overridesOfCalledMock : .closureInPlaceOfCall
 				}
