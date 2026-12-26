@@ -684,11 +684,19 @@ public struct GenerationWork: Sendable {
 		/// for each declaration of a route that the loop comes back to. No step where a library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels()`):
-		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
-		/// a place built only if available is an error. And, for a library type's own tree, the ways that its code led to a
+		/// each of its levels and their cases, once for each call record of a library type with a place built only if
+		/// available that the module fills, and once a module for each library type called where a type that
+		/// would fill such a place is an error. And, for a library type's own tree, the ways that its code led to a
 		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
 		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
 		case findingPlacesAskedForBefore
+		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
+		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each
+		/// place the labels it lacks or those its fill reads, whichever are fewer (`FillsOfCall.edgesOfRefusedFills(fillReads:)`);
+		/// and where a fill is an error, each step of the walk up from it, once a world. Where the module’s own judge finds one,
+		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
+		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
+		case findingPlacesLeftNil
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.
