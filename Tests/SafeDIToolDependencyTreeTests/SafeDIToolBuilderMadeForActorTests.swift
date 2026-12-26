@@ -959,7 +959,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerHeldByLoopsOfTwoTypes])
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
-		#expect(failure.standardError.contains("task or actor isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(Self.saysActorIsolatedValueCannotBeSent(failure.standardError), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The same app and the same code, in which `Ledger` is `Sendable`, so that `Root` and an actor may share it.
@@ -988,7 +988,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerBehindLibrarysActor])
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
-		#expect(failure.standardError.contains("task or actor isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(Self.saysActorIsolatedValueCannotBeSent(failure.standardError), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The same app and the same code, in which `Ledger` is `Sendable`.
@@ -2474,6 +2474,12 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Whether `standardError` holds the error for a value an actor may not take, which Swift 6.2 spells “task or actor isolated
+	/// value cannot be sent” and the compiler of Xcode 27.2 with a hyphen.
+	private static func saysActorIsolatedValueCannotBeSent(_ standardError: String) -> Bool {
+		["actor isolated", "actor-isolated"].contains { standardError.contains("task or \($0) value cannot be sent") }
+	}
 
 	/// `Root` and `Home` each declare the loop of `Service` and `Screen`, an actor, and `Service` receives `Root`’s `ledger`.
 	private static func modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: String) -> [ModuleFixture] {
