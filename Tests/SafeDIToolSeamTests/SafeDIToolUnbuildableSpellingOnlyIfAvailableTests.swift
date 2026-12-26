@@ -45,11 +45,11 @@ struct SafeDIToolUnbuildableSpellingOnlyIfAvailableTests: ~Copyable {
 	mutating func generate_passesNilForEachSpelling_whenAppBuildsTypeBesideLibraryType() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
-				Self.library(Self.type("Crate", ["lid: Lid"], arguments: "generateDependencyTree: true")),
-				Self.app(
+				Self.library([Self.type("Crate", ["lid: Lid"], arguments: "generateDependencyTree: true")]),
+				Self.app([
 					Self.type("Shelf", Self.spellings.map { "\($0.label): \($0.type)" }),
 					Self.type("Root", ["shelf: Shelf", "crate: Crate"], arguments: "isRoot: true"),
-				),
+				]),
 			],
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
@@ -106,13 +106,65 @@ struct SafeDIToolUnbuildableSpellingOnlyIfAvailableTests: ~Copyable {
 				Self.type("Root", root, arguments: "isRoot: true", reversed: reversed),
 			]
 			return isSplit
-				? [Self.library(library), Self.app(app[0], app[1])]
+				? [Self.library([library]), Self.app(app)]
 				: [ModuleFixture(name: "App", packageName: "Depot", swiftFileContent: Self.librarySources + [library] + app)]
 		}
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: "\(position)", modules: modules(isSplit: true), oneModule: modules(isSplit: false), probe: "Root()", filesToDelete: &filesToDelete)
 	}
 
+	/// A property that nothing fulfills is the nearest declaration of its label whatever its type is, so an outer value of that
+	/// label reaches neither the type that declares it nor a type beneath.
+	@Test(arguments: OuterValue.allCases, [(type: "[Tag]?", value: "[Tag()]"), (type: "Tag?", value: "Tag()")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilBeneathOuterValueOfLabel_whenNothingFulfillsProperty(outerValue: OuterValue, tag: (type: String, value: String)) async throws {
+		for reversed in [false, true] {
+			let forwarded = "@Forwarded public let tags: \(tag.type)"
+			let reader = Self.type("Reader", [], fromAbove: "@Received(onlyIfAvailable: true) public let tags: \(tag.type)")
+			let inner = Self.type("Inner", ["tags: \(tag.type)", "reader: Reader"], arguments: "fulfillingAdditionalTypes: [Panel.self]", conformance: ", Panel", reversed: reversed)
+			let library: [String]
+			let app: [String]
+			let screen: String
+			switch outerValue {
+			case .forwardedInApp:
+				library = [Self.type("Crate", ["lid: Lid"], arguments: "generateDependencyTree: true")]
+				app = [reader, inner, Self.type("Screen", ["inner: Inner"], fromAbove: forwarded, reversed: reversed), Self.type("Root", ["crate: Crate", "screenBuilder: Instantiator<Screen>"], arguments: "isRoot: true")]
+				screen = "Root().screenBuilder"
+			case .forwardedInLibrary:
+				library = [reader, inner, Self.type("Screen", ["inner: Inner"], fromAbove: forwarded, reversed: reversed), Self.type("Crate", ["screenBuilder: Instantiator<Screen>"], arguments: "generateDependencyTree: true")]
+				app = [Self.type("Root", ["crate: Crate"], arguments: "isRoot: true")]
+				screen = "Root().crate.screenBuilder"
+			case .forwardedToLibrary:
+				library = [reader, inner, Self.type("Crate", ["inner: Inner"], arguments: "generateDependencyTree: true", fromAbove: "@Received(onlyIfAvailable: true) public let tags: \(tag.type)", reversed: reversed)]
+				app = [Self.type("Screen", ["inner: Crate"], fromAbove: forwarded, reversed: reversed), Self.type("Root", ["screenBuilder: Instantiator<Screen>"], arguments: "isRoot: true")]
+				screen = "Root().screenBuilder"
+			case .forwardedBesidePlace:
+				library = [Self.type("Screen", ["inner: any Panel"], fromAbove: forwarded, reversed: reversed), Self.type("Crate", ["screenBuilder: Instantiator<Screen>"], arguments: "generateDependencyTree: true")]
+				app = [reader, inner, Self.type("Root", ["crate: Crate"], arguments: "isRoot: true")]
+				screen = "Root().crate.screenBuilder"
+			}
+			let modules = [Self.library(library + ["public struct Tag: Sendable {\n    public init() {}\n}"]), Self.app(app)]
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+			let screen = \(screen).instantiate(\(tag.value))
+			let inner = \(outerValue == .forwardedToLibrary ? "screen.inner.inner" : "screen.inner\(outerValue == .forwardedBesidePlace ? " as! Inner" : "")")
+			print(screen.tags == nil, inner.tags == nil, inner.reader.tags == nil)
+			""", filesToDelete: &filesToDelete)
+
+			if let printed {
+				#expect(printed == "false true true\n", "reversed: \(reversed)")
+			}
+		}
+	}
+
 	// MARK: Fixtures
+
+	/// Where a value of the property’s label and type stands above the property.
+	enum OuterValue: CaseIterable {
+		case forwardedInApp
+		case forwardedInLibrary
+		case forwardedToLibrary
+		case forwardedBesidePlace
+	}
 
 	enum Position: CaseIterable {
 		case root
@@ -134,17 +186,22 @@ struct SafeDIToolUnbuildableSpellingOnlyIfAvailableTests: ~Copyable {
 		type("Lid", []),
 	]
 
-	private static func library(_ crate: String) -> ModuleFixture {
-		ModuleFixture(name: "Crates", packageName: "Depot", swiftFileContent: librarySources + [crate])
+	private static func library(_ types: [String]) -> ModuleFixture {
+		ModuleFixture(name: "Crates", packageName: "Depot", swiftFileContent: librarySources + types)
 	}
 
-	private static func app(_ types: String...) -> ModuleFixture {
+	private static func app(_ types: [String]) -> ModuleFixture {
 		ModuleFixture(name: "App", packageName: "Depot", swiftFileContent: types.map { "import Crates\n\n\($0)" }, dependencies: ["Crates"])
 	}
 
-	/// A type that instantiates `properties`, each its label and its type: the optional ones only if available.
-	private static func type(_ name: String, _ properties: [String], arguments: String = "", conformance: String = "", reversed: Bool = false) -> String {
-		let properties = reversed ? properties.reversed() : properties
+	/// A type that instantiates `properties`, each its label and its type: the optional ones only if available. `fromAbove` is a
+	/// property of another kind that it declares before them, with its macro.
+	private static func type(_ name: String, _ properties: [String], arguments: String = "", conformance: String = "", fromAbove: String? = nil, reversed: Bool = false) -> String {
+		var declarations = (fromAbove.map { [$0] } ?? []) + properties.map { "@Instantiated\($0.hasSuffix("?") ? "(onlyIfAvailable: true)" : "") public let \($0)" }
+		if reversed {
+			declarations.reverse()
+		}
+		let properties = declarations.compactMap { $0.components(separatedBy: " public let ").last }
 		let labels = properties.map { String($0.prefix { $0 != ":" }) }
 		return """
 		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
@@ -153,7 +210,7 @@ struct SafeDIToolUnbuildableSpellingOnlyIfAvailableTests: ~Copyable {
 		\(labels.map { "        self.\($0) = \($0)" }.joined(separator: "\n"))
 		    }
 
-		\(properties.map { "    @Instantiated\($0.hasSuffix("?") ? "(onlyIfAvailable: true)" : "") public let \($0)" }.joined(separator: "\n"))
+		\(declarations.map { "    \($0)" }.joined(separator: "\n"))
 		}
 		"""
 	}

@@ -132,11 +132,11 @@ extension DependencyTreeGenerator {
 	/// What a scope generates for `dependency`, an `@Instantiated(onlyIfAvailable: true)` one no production declaration
 	/// fulfills (`instantiates(_:)`): a scope of its own that builds nothing and binds the property to `nil`
 	/// (`Scope.isUnavailableDependency`), never erased, since there is no value to erase. The trees of a module that generates
-	/// no seam bind it so. In a module that generates or calls one, the property is a hole (`populatePropertiesToGenerate`):
-	/// a seam's tree takes a builder that returns the optional, and a root's tree, which takes none, binds `nil`
-	/// (`SeamHoles.takesBuilders`). Every mock binds it so too, a public mock's and a seam's own included, which take no
-	/// builder for it, a deliberate gap from the seam's initializer ("Instantiated only if available" in
-	/// `.claude/rules/test-design.md`).
+	/// no seam bind it so. In a module that generates or calls one, only a property whose spelling can’t be a hole
+	/// (`canBeHole`), such as an array, is bound so. Any other is a hole (`populatePropertiesToGenerate`): a seam's tree takes
+	/// a builder that returns the optional, and a root's tree, which takes none, binds `nil` (`SeamHoles.takesBuilders`).
+	/// Every mock binds each so too, a public mock's and a seam's own included, which take no builder for it, a deliberate gap
+	/// from the seam's initializer ("Instantiated only if available" in `.claude/rules/test-design.md`).
 	static func unavailableDependency(_ dependency: Dependency) -> Scope.PropertyToGenerate {
 		.instantiated(
 			dependency.property,
