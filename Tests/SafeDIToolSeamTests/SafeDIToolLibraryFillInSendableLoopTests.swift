@@ -128,6 +128,23 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 	}
 
+	/// The later rounds build the lamp in a `@Sendable` function, which can’t capture a lock that needn’t be `Sendable`.
+	@Test(arguments: ["House", "Room", "Shop"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlaceOfFillReadsItOnlyIfAvailable(declaringType: String, reversed: Bool) async throws {
+		let diagnostics = try await diagnosticsOfShade(receiving: "@Received(onlyIfAvailable: true) public let lock: Lock?", declaredBy: declaringType, reversed: reversed)
+
+		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
+	}
+
+	@Test(arguments: ["House", "Room", "Shop"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlaceOfFillRequiresIt(declaringType: String, reversed: Bool) async throws {
+		let diagnostics = try await diagnosticsOfShade(receiving: "@Received public let lock: Lock", declaredBy: declaringType, reversed: reversed)
+
+		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
+	}
+
 	/// Each layer builds both types of the next, so the ways from the lamp back to its place double with each.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -153,8 +170,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// Each two layers add four types and eight builders, so the same amount of work.
-		#expect(workByLayerCount == [76, 108, 140, 172])
+		// Each two layers add four types and eight builders, so the same amount of work, done once for what the library’s
+		// places can read and once for its code.
+		#expect(workByLayerCount == [146, 210, 274, 338])
 	}
 
 	// MARK: Private
@@ -195,6 +213,48 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 		walk()
 		""", filesToDelete: &filesToDelete)
+	}
+
+	/// The first line of the error SafeDI refuses an app with whose `Shade` fills the lamp’s place and declares `receive`, where
+	/// `declaringType` instantiates the lock, without the folder of its file; `nil` where SafeDI accepts the app.
+	private mutating func diagnosticsOfShade(receiving receive: String, declaredBy declaringType: String, reversed: Bool) async throws -> String? {
+		func declarations(of type: String, _ declarations: String...) -> [String] {
+			let all = declarations + (type == declaringType ? ["@Instantiated public let lock: Lock"] : [])
+			return reversed ? all.reversed() : all
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Light: Sendable {}",
+				seamFixtureType(named: "Lock", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Room", isFinalClass: true, declarations: declarations(of: "Room", "@Instantiated(fulfilledByType: \"Lamp\") public let light: LazilyInstantiated<any Light>"), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: declarations(of: "House", "@Instantiated public let roomBuilder: Instantiator<Room>"), conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: [
+				"public protocol Shading: Sendable {}",
+				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: declarations(of: "Lamp", "@Instantiated public let roomBuilder: SendableInstantiator<Room>", "@Instantiated public let shade: any Shading"), conformances: ", Light, @unchecked Sendable"),
+				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: declarations(of: "Shop", "@Instantiated public let houseBuilder: Instantiator<House>"), conformances: ", @unchecked Sendable"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])"),
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    public init(shop: Shop) {
+				        self.shop = shop
+				    }
+
+				    @Instantiated public let shop: Shop
+				}
+				""",
+			].map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
+		]
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			return nil
+		} catch let error as SafeDIToolMultiModuleTestError {
+			let firstLine = "\(error.underlyingError)".prefix { $0 != "\n" }
+			return firstLine.range(of: ": error: ").map { String(firstLine[$0.upperBound...]) }
+		}
 	}
 
 	/// A library type `Shop` that fills the place of `House`’s rooms with a `Lamp` that declares `lamp`, and the types that the

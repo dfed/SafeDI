@@ -29,7 +29,7 @@ import Foundation
 /// builds `Caller` where `libraryIsBetween`, and `App`’s `Root` builds it otherwise. Every type’s name starts with `S<seed>_`,
 /// so that the comparator compiles many seeds’ graphs into one batch.
 ///
-/// What each probe reads: whether every round of the loop holds a `Live` of its own, four rounds deep, in the first `Screen`
+/// What each probe reads: whether every round of the loop holds a `Live` of its own, with a note where it reads one, four rounds deep, in the first `Screen`
 /// `Caller`’s builder opens and in the second.
 ///
 /// The axes of the shape matrix the draw draws:
@@ -39,6 +39,8 @@ import Foundation
 /// - How `Row` holds `badge`: drawn, by value, lazily and through an instantiator.
 /// - Whether `extra` is built only if available: drawn. Declaration order in `Fill`: drawn.
 /// - A library between: drawn. Integrations: both are drawn.
+/// - Whether `Live` reads a value that `Screen` binds: the caller of `draw(seed:liveReadsNote:)` says. Where a
+///   `Sendable` builder builds a reader without a new `Screen` (`Draw.isRefused`), SafeDI refuses it, as release 2.4.6 does.
 ///
 /// Cells not drawn, each with its reason:
 /// - A plain builder in `Way.row`: SafeDI refuses it, as release 2.4.6 does.
@@ -88,14 +90,27 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		let libraryIsBetween: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether `Screen` binds a `Note` that `Live` receives only if available.
+		let liveReadsNote: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
-			"S\(seed)_"
+			"\(liveReadsNote ? "N" : "S")\(seed)_"
+		}
+
+		/// Whether SafeDI refuses the graph: a `Sendable` builder builds a type that has the place `extra` without a new `Screen`,
+		/// in a `@Sendable` function that can’t capture the note, which needn’t be `Sendable`.
+		var isRefused: Bool {
+			switch way {
+			case .row, .child, .inTurn:
+				liveReadsNote && loopIsSendable
+			case .screen, .screenByAnotherLabel:
+				false
+			}
 		}
 	}
 
-	static func draw(seed: UInt64) -> Draw {
+	static func draw(seed: UInt64, liveReadsNote: Bool = false) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let way = random.element(of: Way.allCases)
 		return Draw(
@@ -108,13 +123,14 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			extraIsDeclaredFirst: random.percentChance(50),
 			libraryIsBetween: random.percentChance(40),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			liveReadsNote: liveReadsNote,
 		)
 	}
 
 	/// The graph of `draw` for the template's oracle.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
-		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)\(draw.liveReadsNote ? " with a note" : "")", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
 	}
 
 	/// The modules of `draw`: `Base`, `Upper` above it, `Outer` above both and `App` above all, each in a package of its own.
@@ -163,8 +179,8 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			"public protocol \(prefix)Badge: Sendable {}\n",
 			"public protocol \(prefix)Extra: Sendable {}\n",
 			declaration(of: "\(prefix)Row", members: [badge]),
-			declaration(of: "\(prefix)Screen", macro: seam, members: [builder("rowBuilder", of: "Row", isSendable: false)]),
-		]
+			declaration(of: "\(prefix)Screen", macro: seam, members: [builder("rowBuilder", of: "Row", isSendable: false)] + (draw.liveReadsNote ? [Member(attribute: "@Instantiated", label: "note", type: "\(prefix)Note")] : [])),
+		] + (draw.liveReadsNote ? [declaration(of: "\(prefix)Note")] : [])
 		let upper = [
 			"import Base\nimport SafeDI\n",
 			declaration(of: "\(prefix)Fill", macro: fulfilling("Badge"), conformances: ", \(prefix)Badge", members: withExtra(wayBack)),
@@ -179,7 +195,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		]
 		let app = [
 			"import Base\nimport Outer\nimport SafeDI\nimport Upper\n",
-			declaration(of: "\(prefix)Live", macro: fulfilling("Extra"), conformances: ", \(prefix)Extra", members: []),
+			declaration(of: "\(prefix)Live", macro: fulfilling("Extra"), conformances: ", \(prefix)Extra", members: draw.liveReadsNote ? [Member(attribute: "@Received(onlyIfAvailable: true)", label: "note", type: "\(prefix)Note?")] : []),
 			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: [draw.libraryIsBetween
 					? Member(attribute: "@Instantiated", label: "outer", type: "\(prefix)Outer")
 					: caller]),
@@ -214,11 +230,12 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case .child: "note(holder.extra); holder = holder.backBuilder.instantiate().link"
 		case .inTurn: "note(holder.extra); let other = holder.otherBuilder.instantiate(); note(other.extra); holder = \(fill(ofRow: "other.againBuilder.instantiate().rowBuilder.instantiate()"))"
 		}
+		let hasNote = draw.liveReadsNote ? ", live.note != nil" : ""
 		func probe(_ name: String, opensOneBefore: Bool) -> GraphFuzzerTemplateDraw.ProbePath {
 			let first = fill(ofRow: "builder.instantiate().rowBuilder.instantiate()")
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: name,
-				expression: "{ (builder: \(builderType)) -> String in var seen = [\(prefix)Live](); var isMissingOrOld = false; func note(_ extra: (any \(prefix)Extra)?) { if let live = extra as? \(prefix)Live, !seen.contains(where: { $0 === live }) { seen.append(live) } else { isMissingOrOld = true } }; \(opensOneBefore ? "_ = builder.instantiate(); " : "")var holder = \(first)\(draw.way == .child ? ".link" : ""); for _ in 0..<4 { \(round) }; return isMissingOrOld ? \"none or an earlier one\" : \"one of its own\" }(\(builder))",
+				expression: "{ (builder: \(builderType)) -> String in var seen = [\(prefix)Live](); var isMissingOrOld = false; func note(_ extra: (any \(prefix)Extra)?) { if let live = extra as? \(prefix)Live, !seen.contains(where: { $0 === live })\(hasNote) { seen.append(live) } else { isMissingOrOld = true } }; \(opensOneBefore ? "_ = builder.instantiate(); " : "")var holder = \(first)\(draw.way == .child ? ".link" : ""); for _ in 0..<4 { \(round) }; return isMissingOrOld ? \"none or an earlier one\" : \"one of its own\" }(\(builder))",
 				expected: "one of its own",
 			)
 		}

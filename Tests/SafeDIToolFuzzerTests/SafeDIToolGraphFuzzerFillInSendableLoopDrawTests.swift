@@ -47,7 +47,7 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerFillInSendableLoopDraw.draw(seed:))
+		let draws = (UInt64(0)..<Self.floorSeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0) }
 		for way in GraphFuzzerFillInSendableLoopDraw.Way.allCases {
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.way == way && $0.loopIsSendable == isDrawn } == (isDrawn || way != .row), "\(way) Sendable loop \(isDrawn)")
@@ -76,6 +76,31 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillInSendableLoopDraw.graph(of: GraphFuzzerFillInSendableLoopDraw.draw(seed: $0)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	/// The same graphs where the app’s type reads a value the library binds: refused where a `Sendable` builder builds a
+	/// reader without a new library type. Before the check knew that the fill’s function is `@Sendable`, SafeDI accepted those
+	/// whose way back is `row` or `child` and handed the app’s type `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generation_refusesExactlyTheReadsOutsideTheFillsSendableFunction_inTheFloorsSeeds() async throws {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0, liveReadsNote: true) }
+		#expect(Set(draws.map(\.isRefused)) == [false, true])
+		for draw in draws {
+			let refusal = try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerFillInSendableLoopDraw.graph(of: draw))
+			#expect((refusal != nil) == draw.isRefused, "Seed \(draw.seed): \(refusal ?? "accepted")")
+		}
+	}
+
+	/// The accepted graphs of the test above: each round’s place reads the note of that round’s library type.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whereLiveReadsNoteThatEachRoundBinds() async throws {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map { GraphFuzzerFillInSendableLoopDraw.draw(seed: $0, liveReadsNote: true) }.filter { !$0.isRefused }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerFillInSendableLoopDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 		}
 	}
 
