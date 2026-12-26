@@ -245,6 +245,7 @@ enum GraphFuzzerBuilderForActorDraw {
 			builderIsRenamed: random.percentChance(30),
 			maker: place == .heldByScreen ? random.element(of: Maker.allCases) : .initializer,
 			childSendability: .nothing,
+			childBuildsActor: false,
 			outside: .nothing,
 			shared: .nothing,
 			loopOwners: .one,
