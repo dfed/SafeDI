@@ -4437,11 +4437,13 @@ extension GraphFuzzerOracle {
 			let boundNames = Set((try? NSRegularExpression(pattern: #"\blet ([A-Za-z_][A-Za-z0-9_]*) ="#)).map { expression in
 				expression.matches(in: contents, range: NSRange(contents.startIndex..., in: contents)).compactMap { Range($0.range(at: 1), in: contents).map { String(contents[$0]) } }
 			} ?? [])
-			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames)
+			let unpassedParameters = mockParametersDefaultingToNil(in: contents).subtracting(boundNames).union(overridesDefaultingToNil(in: contents))
 			for leaf in leaves {
 				let mockFunctionNames = ["mock", "__safeDI_mock"]
+				// The eraser wraps the call itself, or that of the function the mock declares for the label, which makes it.
 				let erasedLabel = leaf.eraser.flatMap { eraser in
-					mockFunctionNames.contains { contents.contains("\(eraser.typeName)(\(leaf.typeName).\($0)(") } ? eraser.label : nil
+					let wrappedCalls = mockFunctionNames.map { "\(leaf.typeName).\($0)(" } + ["__safeDI_\(eraser.label)("]
+					return wrappedCalls.contains { contents.contains("\(eraser.typeName)(\($0)") } ? eraser.label : nil
 				}
 				// `T6` held under its second label is built in a builder function of its own, whose calls are that leaf's.
 				let secondLabelBodies = leaf.label == "t6" ? functionBodies(named: "__safeDI_t6Second", in: contents) : (bodies: [], remainder: contents)
@@ -4521,6 +4523,20 @@ extension GraphFuzzerOracle {
 			}
 		}
 		return names
+	}
+
+	/// The names under which a mock in `contents` binds a value of its `SafeDIOverrides` that defaults to `nil`, which the
+	/// parameterless probe leaves `nil`: `let shelf: Shelf? = safeDIOverrides.shelf`, with `shelf: Shelf? = nil` in the
+	/// overrides' initializer.
+	private static func overridesDefaultingToNil(in contents: String) -> Set<String> {
+		let lines = contents.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+		return Set(lines.compactMap { line in
+			guard let name = captures(of: #"let ([A-Za-z_][A-Za-z0-9_]*): .+ = safeDIOverrides\.([A-Za-z_][A-Za-z0-9_]*)"#, in: line),
+			      name[0] == name[1],
+			      lines.contains(where: { $0.hasPrefix("\(name[0]): ") && ($0.hasSuffix(" = nil") || $0.hasSuffix(" = nil,")) })
+			else { return nil }
+			return name[0]
+		})
 	}
 
 	/// The components of a described path (`<1> Screen > t0 > analytics`).

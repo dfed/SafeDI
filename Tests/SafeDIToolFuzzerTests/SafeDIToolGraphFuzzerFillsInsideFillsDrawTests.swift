@@ -30,10 +30,9 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
-///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
-/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor's seeds to pass, and only a judged graph passes.
+/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isTrue_forEverySeedOfTheFloor` asks more, that no seed is refused.
+/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass, so
+///   none is named apart.
 struct SafeDIToolGraphFuzzerFillsInsideFillsDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -66,13 +65,22 @@ struct SafeDIToolGraphFuzzerFillsInsideFillsDrawTests {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func isAccepted_isTrue_forEverySeedOfTheFloor() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerFillsInsideFillsDraw.graph(of: GraphFuzzerFillsInsideFillsDraw.draw(seed: seed)))
+		}
+		#expect(zip(seeds, accepted).filter { !$0.1 }.map(\.0) == [])
+	}
+
 	/// Judges every seed of the floor, in one batch of the comparator.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
-		let seeds = UInt64(0)..<Self.floorSeedCount
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillsInsideFillsDraw.graph(of: GraphFuzzerFillsInsideFillsDraw.draw(seed: $0)) })
-		for (seed, outcome) in zip(seeds, outcomes) {
+		let outcomes = try await Self.floorOutcomes.value
+		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}
 	}
@@ -98,10 +106,15 @@ struct SafeDIToolGraphFuzzerFillsInsideFillsDrawTests {
 		}
 	}
 
+	/// The floor's seeds judged in one batch, shared by the tests that read them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
+		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map { GraphFuzzerFillsInsideFillsDraw.graph(of: GraphFuzzerFillsInsideFillsDraw.draw(seed: $0)) })
+	}
+
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 60
-	/// Seeds for the check that the oracle can fail.
+	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [12, 17, 21]
 }
