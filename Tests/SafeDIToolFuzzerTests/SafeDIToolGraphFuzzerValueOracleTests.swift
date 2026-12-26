@@ -1344,33 +1344,32 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultReadIntoLocalAutoclosureCall() async throws {
-		// `S1_Ext`'s `@Sendable` autoclosure default makes `S1_Screen`'s mock read `S1_Ext`'s fields into locals before
-		// the function that builds it. The root's mock builds `S1_Screen` in a `Sendable` builder, which makes `S1_Ext`'s
-		// configuration `@Sendable`-typed, so the value-oracle run calls the local of `retryCount`, which the corpus run
-		// reads as a value (base corpus seed 1029).
+	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultReadAsValueCall() async throws {
+		// `S1_Screen`'s mock builds `S1_Ext` from its configuration. The root's mock builds `S1_Screen` in a `Sendable` builder,
+		// which makes `S1_Ext`'s configuration `@Sendable`-typed, so the value-oracle run calls `retryCount`, which the corpus
+		// run reads as a value (base corpus seed 1029).
 		let runs = try await Self.valueOracleToolRuns(of: Self.sendableRootOfMockedScreenWithAutoclosureDefaultFixture)
 		let drawnMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: runs.firstOutcome)
 		let valueOracleMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: #require(runs.valueOracle?.outcome))
 
-		#expect(drawnMock.contains("S1_Ext.instantiate(retryCount: __safeDI_ext__ext_retryCount, "))
-		#expect(valueOracleMock.contains("S1_Ext.instantiate(retryCount: __safeDI_ext__ext_retryCount(), "))
+		#expect(drawnMock.contains("S1_Ext.instantiate(retryCount: safeDIOverrides.retryCount, "))
+		#expect(valueOracleMock.contains("S1_Ext.instantiate(retryCount: safeDIOverrides.retryCount(), "))
 		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleMock) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnMock))
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultsPassedToBuilderFunctionSendableClosures() async throws {
-		// `S1_Screen`'s mock builds `S1_Detail` through an instantiator, whose builder function reads `S1_Ext`'s fields into
-		// locals and passes them to the function that builds `S1_Ext`. The root's mock builds `S1_Detail` in a `Sendable`
-		// builder, which makes `S1_Ext`'s configuration `@Sendable`-typed, so in the value-oracle run that function takes
-		// `@Sendable` closures where the corpus run's takes values (base corpus seed 3043).
+	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultsReadInBuilderFunctionSendableClosures() async throws {
+		// `S1_Screen`'s mock builds `S1_Detail` through an instantiator, whose builder function builds `S1_Ext` from its
+		// configuration. The root's mock builds `S1_Detail` in a `Sendable` builder, which makes `S1_Ext`'s configuration
+		// `@Sendable`-typed, so in the value-oracle run that function calls closures where the corpus run's reads values
+		// (base corpus seed 3043).
 		let runs = try await Self.valueOracleToolRuns(of: Self.sendableRootOfDetailBehindMockedScreensInstantiatorFixture)
 		let drawnMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: runs.firstOutcome)
 		let valueOracleMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: #require(runs.valueOracle?.outcome))
-		#expect(drawnMock.contains("func __safeDI_ext(__safeDI_ext__detailBuilder_ext_title: String, __safeDI_ext__detailBuilder_ext_pollInterval: @escaping @Sendable () -> Int, __safeDI_ext__safeDIBuilder: ((String, Int) -> S1_Ext)?) -> S1_Ext {"))
-		#expect(valueOracleMock.contains("func __safeDI_ext(__safeDI_ext__detailBuilder_ext_title: @escaping @Sendable () -> String, __safeDI_ext__detailBuilder_ext_pollInterval: @escaping @Sendable () -> Int, __safeDI_ext__safeDIBuilder: (@Sendable (String, Int) -> S1_Ext)?) -> S1_Ext {"))
+		#expect(drawnMock.contains("S1_Ext.instantiate(title: safeDIOverrides.title, "))
+		#expect(valueOracleMock.contains("S1_Ext.instantiate(title: safeDIOverrides.title(), "))
 
 		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleMock) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnMock))
 		#expect(runs.valueOracleFixtureFailure == nil)
