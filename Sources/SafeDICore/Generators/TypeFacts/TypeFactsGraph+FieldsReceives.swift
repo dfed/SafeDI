@@ -591,6 +591,7 @@ extension TypeFactsGraph {
 				of: graph,
 				pins: mockRootPins,
 				edgeIsFill: edgeIsFill,
+				isFrontier: { frontiers[$0] != nil },
 				receives: receives,
 				onlyIfAvailable: onlyIfAvailableRows,
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,

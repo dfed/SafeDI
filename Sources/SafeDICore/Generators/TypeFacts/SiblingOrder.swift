@@ -192,7 +192,8 @@ struct TypeFactsReceives: Sendable {
 	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
 	var offeredUnread = [Int32]()
 	/// Those of `offeredUnread` for whose label the mock binds a builder that a loop stands beside
-	/// (`offersUnreadBesideLoop(ofLabelOf:isOnLoop:mockReachesLoop:)`).
+	/// (`offersUnreadBesideLoop(ofLabelOf:isOnLoop:mockReachesLoop:)`), and all of them where the mock’s tree calls another
+	/// module’s public mock that takes a builder, or takes builders for its own places.
 	var offeredUnreadBesideLoop = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's

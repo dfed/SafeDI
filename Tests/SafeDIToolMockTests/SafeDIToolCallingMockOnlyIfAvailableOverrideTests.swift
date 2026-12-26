@@ -2226,6 +2226,509 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesOverridesApart_whenAliasOnlyIfAvailableAndCalledPublicMockReadOneLabel() async throws {
+		// `Menu` reads `page` as `front`, and `Home`’s public mock, which `Link` calls, takes it too. The two receives name the value
+		// in two forms, and the override of `Link`’s own `page` still has a name apart from it, as in 2.4.6.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Library", packageName: "shop", swiftFileContent: [
+					"""
+					public protocol Page {}
+					@Instantiable(fulfillingAdditionalTypes: [Page.self], generateMock: .public)
+					public final class Home: Page, Instantiable {
+					    init(menu: Menu) { self.menu = menu }
+					    @Instantiated let menu: Menu
+					}
+					@Instantiable
+					public final class Menu: Instantiable {
+					    public init(link: Link, front: (any Page)?) { self.link = link; self.front = front }
+					    @Instantiated let link: Link
+					    @Received(fulfilledByDependencyNamed: "page", ofType: (any Page).self, onlyIfAvailable: true) let front: (any Page)?
+					}
+					@Instantiable
+					public final class Link: Instantiable {
+					    public init(homeBuilder: Instantiator<Home>, page: LazilyInstantiated<Home>?) { self.homeBuilder = homeBuilder; self.page = page }
+					    @Instantiated let homeBuilder: Instantiator<Home>
+					    @Received(onlyIfAvailable: true) let page: LazilyInstantiated<Home>?
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+					"""
+					import Library
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(menu: Menu) { self.menu = menu }
+					    @Instantiated let menu: Menu
+					}
+					""",
+				], dependencies: ["Library"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Library)
+		import Library
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            menu: Menu.SafeDIMockConfiguration = .init(),
+		            page_Home: Home? = nil,
+		            page_Page: (any Page)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                menu: menu
+		            )
+		            self.page_Home = page_Home
+		            self.page_Page = page_Page
+		        }
+
+		        var menu: Menu.SafeDIMockConfiguration { __safeDI_storage.menu }
+		        let page_Home: Home?
+		        let page_Page: (any Page)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                menu: Menu.SafeDIMockConfiguration
+		            ) {
+		                self.menu = menu
+		            }
+
+		            let menu: Menu.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let page_Home: Home? = safeDIOverrides.page_Home
+		        let page_Page: (any Page)? = safeDIOverrides.page_Page
+		        let page_lazilyInstantiated = page_Home.map { instance in LazilyInstantiated<Home> { instance } }
+		        func __safeDI_link(safeDIOverrides: Link.SafeDIMockConfiguration) -> Link {
+		            let homeBuilder = Instantiator<Home> {
+		                __safeDI_homeBuilder(safeDIOverrides: safeDIOverrides.homeBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(homeBuilder, page_lazilyInstantiated) } else { Link(homeBuilder: homeBuilder, page: page_lazilyInstantiated) }
+		        }
+		        func __safeDI_homeBuilder(safeDIOverrides: Home.SafeDIOverrides) -> Home {
+		            _ = Home.__safeDI_Home_mock_7821BCE8AC8DB807.self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(page_Home: page_lazilyInstantiated, safeDIOverrides: safeDIOverrides)
+		        }
+		        func __safeDI_menu(safeDIOverrides: Menu.SafeDIMockConfiguration) -> Menu {
+		            let link: Link = __safeDI_link(safeDIOverrides: safeDIOverrides.link)
+		            let front: (any Page)? = page_Page // Declared as Menu.front
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(link, front) } else { Menu(link: link, front: front) }
+		        }
+		        let menu: Menu = __safeDI_menu(safeDIOverrides: safeDIOverrides.menu)
+		        return Screen(menu: menu)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Link {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            homeBuilder: Home.SafeDIOverrides = .init(),
+		            _ safeDIBuilder: ((Instantiator<Home>, LazilyInstantiated<Home>?) -> Link)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                homeBuilder: homeBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var homeBuilder: Home.SafeDIOverrides { __safeDI_storage.homeBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Home>, LazilyInstantiated<Home>?) -> Link)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                homeBuilder: Home.SafeDIOverrides,
+		                safeDIBuilder: ((Instantiator<Home>, LazilyInstantiated<Home>?) -> Link)?
+		            ) {
+		                self.homeBuilder = homeBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let homeBuilder: Home.SafeDIOverrides
+		            let safeDIBuilder: ((Instantiator<Home>, LazilyInstantiated<Home>?) -> Link)?
+		        }
+		    }
+		}
+
+		extension Menu {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            link: Link.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Link, (any Page)?) -> Menu)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                link: link,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var link: Link.SafeDIMockConfiguration { __safeDI_storage.link }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Link, (any Page)?) -> Menu)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                link: Link.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Link, (any Page)?) -> Menu)?
+		            ) {
+		                self.link = link
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let link: Link.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Link, (any Page)?) -> Menu)?
+		        }
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersValueNothingReads_whenTypesInLoopReadItBesideCallOfPublicMockThatTakesBuilder() async throws {
+		// `Page` reads `page` beneath a builder of that label, so nothing reads the override. 2.4.6 offers it beside a call that
+		// takes a builder, and a test that names the label must keep compiling.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Library", packageName: "shop", swiftFileContent: [
+					"""
+					public protocol Engine {}
+					public protocol Title {}
+					@Instantiable(generateMock: .public)
+					public final class Player: Instantiable {
+					    init(engine: any Engine) { self.engine = engine }
+					    @Instantiated let engine: any Engine
+					}
+					@Instantiable
+					public final class Page: Instantiable {
+					    public init(link: Link, page: (any Title)?) { self.link = link; self.page = page }
+					    @Instantiated let link: Link
+					    @Received(onlyIfAvailable: true) let page: (any Title)?
+					}
+					@Instantiable
+					public final class Link: Instantiable {
+					    public init(page: Instantiator<Page>) { self.page = page }
+					    @Received let page: Instantiator<Page>
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+					"""
+					import Library
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(player: Player, link: Link) { self.player = player; self.link = link }
+					    @Instantiated let player: Player
+					    @Instantiated let link: Link
+					}
+					""",
+				], dependencies: ["Library"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Library)
+		import Library
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            player: ((@escaping () -> any Engine) -> Player)? = nil,
+		            page: Page.SafeDIMockConfiguration = .init(),
+		            link: ((Instantiator<Page>) -> Link)? = nil,
+		            page_Title: (any Title)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                player: player,
+		                page: page,
+		                link: link
+		            )
+		            self.page_Title = page_Title
+		        }
+
+		        var player: ((@escaping () -> any Engine) -> Player)? { __safeDI_storage.player }
+		        var page: Page.SafeDIMockConfiguration { __safeDI_storage.page }
+		        var link: ((Instantiator<Page>) -> Link)? { __safeDI_storage.link }
+		        let page_Title: (any Title)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                player: ((@escaping () -> any Engine) -> Player)?,
+		                page: Page.SafeDIMockConfiguration,
+		                link: ((Instantiator<Page>) -> Link)?
+		            ) {
+		                self.player = player
+		                self.page = page
+		                self.link = link
+		            }
+
+		            let player: ((@escaping () -> any Engine) -> Player)?
+		            let page: Page.SafeDIMockConfiguration
+		            let link: ((Instantiator<Page>) -> Link)?
+		        }
+		    }
+
+		    static func mock(
+		        engineBuilder: @escaping () -> any Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let __safeDI_engineBuilder = engineBuilder
+		        func __safeDI_player(safeDIBuilder: ((@escaping () -> any Engine) -> Player)?) -> Player {
+		            _ = Player.__safeDI_Player_mock_969FE87DA33E0E0B.self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(__safeDI_engineBuilder) } else { Player.__safeDI_mock(engineBuilder: .init(__safeDI_noScope: __safeDI_engineBuilder)) }
+		        }
+		        let player: Player = __safeDI_player(safeDIBuilder: safeDIOverrides.player)
+		        func __safeDI_page(page: Instantiator<Page>, safeDIOverrides: Page.SafeDIMockConfiguration) -> Page {
+		            let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(page) } else { Link(page: page) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(link, nil) } else { Page(link: link, page: nil) }
+		        }
+		        func __safeDI_make_page() -> Instantiator<Page> {
+		            Instantiator<Page> {
+		                __safeDI_page(page: __safeDI_make_page(), safeDIOverrides: safeDIOverrides.page)
+		            }
+		        }
+		        let page = __safeDI_make_page()
+		        let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(page) } else { Link(page: page) }
+		        return Screen(player: player, link: link)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Page {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            link: ((Instantiator<Page>) -> Link)? = nil,
+		            _ safeDIBuilder: ((Link, (any Title)?) -> Page)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                link: link,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var link: ((Instantiator<Page>) -> Link)? { __safeDI_storage.link }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Link, (any Title)?) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                link: ((Instantiator<Page>) -> Link)?,
+		                safeDIBuilder: ((Link, (any Title)?) -> Page)?
+		            ) {
+		                self.link = link
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let link: ((Instantiator<Page>) -> Link)?
+		            let safeDIBuilder: ((Link, (any Title)?) -> Page)?
+		        }
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersValueNothingReads_whenTypesInLoopReadItInMockOfTypeWithOpenPlace() async throws {
+		// As beside a call that takes a builder: here `Screen`’s own mock takes one, for its open place `engine`.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Library", packageName: "shop", swiftFileContent: [
+					"""
+					public protocol Engine {}
+					public protocol Title {}
+					@Instantiable
+					public final class Page: Instantiable {
+					    public init(link: Link, page: (any Title)?) { self.link = link; self.page = page }
+					    @Instantiated let link: Link
+					    @Received(onlyIfAvailable: true) let page: (any Title)?
+					}
+					@Instantiable
+					public final class Link: Instantiable {
+					    public init(page: Instantiator<Page>) { self.page = page }
+					    @Received let page: Instantiator<Page>
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+					"""
+					import Library
+					@Instantiable(generateDependencyTree: true, generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(engine: any Engine, link: Link) { self.engine = engine; self.link = link }
+					    @Instantiated let engine: any Engine
+					    @Instantiated let link: Link
+					}
+					""",
+				], dependencies: ["Library"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Library)
+		import Library
+		#endif
+
+		extension Screen {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier<__safeDI_Built> {
+		        public let engine: (Instantiator<Page>, Link) -> __safeDI_Built
+
+		        public init(engine: @escaping (Instantiator<Page>, Link) -> __safeDI_Built) {
+		            self.engine = engine
+		        }
+		    }
+
+		    // SafeDI counts `Engine` as `public`: no module it reads declares it narrower. If `Engine` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_page page: Instantiator<Page>, __safeDI_engineBuilder: __safeDI_EngineCarrier<any Engine>) {
+		        let link = Link(page: page)
+		        let engine: any Engine = __safeDI_engineBuilder.engine(page, link)
+		        self.init(engine: engine, link: link)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_0F92A72B1C9CD27E {}
+		}
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            page: Page.SafeDIMockConfiguration = .init(),
+		            link: ((Instantiator<Page>) -> Link)? = nil,
+		            page_Title: (any Title)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                page: page,
+		                link: link
+		            )
+		            self.page_Title = page_Title
+		        }
+
+		        var page: Page.SafeDIMockConfiguration { __safeDI_storage.page }
+		        var link: ((Instantiator<Page>) -> Link)? { __safeDI_storage.link }
+		        let page_Title: (any Title)?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                page: Page.SafeDIMockConfiguration,
+		                link: ((Instantiator<Page>) -> Link)?
+		            ) {
+		                self.page = page
+		                self.link = link
+		            }
+
+		            let page: Page.SafeDIMockConfiguration
+		            let link: ((Instantiator<Page>) -> Link)?
+		        }
+		    }
+
+		    static func mock(
+		        engineBuilder: @escaping () -> any Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let engine: any Engine = engineBuilder()
+		        func __safeDI_page(page: Instantiator<Page>, safeDIOverrides: Page.SafeDIMockConfiguration) -> Page {
+		            let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(page) } else { Link(page: page) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(link, nil) } else { Page(link: link, page: nil) }
+		        }
+		        func __safeDI_make_page() -> Instantiator<Page> {
+		            Instantiator<Page> {
+		                __safeDI_page(page: __safeDI_make_page(), safeDIOverrides: safeDIOverrides.page)
+		            }
+		        }
+		        let page = __safeDI_make_page()
+		        let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(page) } else { Link(page: page) }
+		        return Screen(engine: engine, link: link)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Page {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            link: ((Instantiator<Page>) -> Link)? = nil,
+		            _ safeDIBuilder: ((Link, (any Title)?) -> Page)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                link: link,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var link: ((Instantiator<Page>) -> Link)? { __safeDI_storage.link }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Link, (any Title)?) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                link: ((Instantiator<Page>) -> Link)?,
+		                safeDIBuilder: ((Link, (any Title)?) -> Page)?
+		            ) {
+		                self.link = link
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let link: ((Instantiator<Page>) -> Link)?
+		            let safeDIBuilder: ((Link, (any Title)?) -> Page)?
+		        }
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

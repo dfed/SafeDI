@@ -294,7 +294,7 @@ struct MockParameterPins {
 		/// Those of `passedNil` that a declaration of their label in another form leaves `nil` at some place. `mock()` offers
 		/// such a value, as 2.4.6 does, though nothing reads it.
 		fileprivate(set) var offeredUnread = Set<Property>()
-		/// Those of `offeredUnread` that the mock offers for a loop beside them (`TypeFactsReceives.offeredUnreadBesideLoop`).
+		/// Those of `offeredUnread` that the mock offers for a loop, or a mock that takes builders, beside them (`TypeFactsReceives.offeredUnreadBesideLoop`).
 		fileprivate(set) var offeredUnreadBesideLoop = Set<Property>()
 	}
 
@@ -305,6 +305,8 @@ struct MockParameterPins {
 		let nodes = graph.nodes
 		var typesOnLoops = Set<TypeDescription>()
 		var reachesLoopByComponent = [Bool](repeating: false, count: graph.componentCount)
+		var callsMockWithBuildersByComponent = [Bool](repeating: false, count: graph.componentCount)
+		var reachesOpenPlaceByComponent = [Bool](repeating: false, count: graph.componentCount)
 		for node in nodes.indices.sorted(by: { (graph.componentByNode[$0], $0) < (graph.componentByNode[$1], $1) }) {
 			let component = Int(graph.componentByNode[node])
 			if graph.isOnCycle(node) {
@@ -313,8 +315,23 @@ struct MockParameterPins {
 			} else {
 				reachesLoopByComponent[component] = graph.edgeIndices(from: node).contains { !edgeIsFill[$0] && reachesLoopByComponent[Int(graph.componentByNode[Int(graph.edgeTargets[$0])])] }
 			}
+			if nodes[node].callsPublicMockWithBuilders {
+				callsMockWithBuildersByComponent[component] = true
+			}
+			if graph.instantiatesWhatNothingBuilds(at: node) {
+				reachesOpenPlaceByComponent[component] = true
+			}
+			for edge in graph.edgeIndices(from: node) where !edgeIsFill[edge] {
+				let target = Int(graph.componentByNode[Int(graph.edgeTargets[edge])])
+				if callsMockWithBuildersByComponent[target] {
+					callsMockWithBuildersByComponent[component] = true
+				}
+				if reachesOpenPlaceByComponent[target] {
+					reachesOpenPlaceByComponent[component] = true
+				}
+			}
 		}
-		GenerationWork.record(nodes.count + graph.edgeTargets.count, by: .workingOutMockParameters)
+		GenerationWork.record(nodes.count + 2 * graph.edgeTargets.count, by: .workingOutMockParameters)
 		for (root, var level) in rootLevels where !level.offeredUnread.isEmpty {
 			let mockReachesLoop = reachesLoopByComponent[Int(graph.componentByNode[root])]
 			var labels = Set<String>()
@@ -325,7 +342,9 @@ struct MockParameterPins {
 				}
 			}
 			GenerationWork.record(graph.edgeIndices(from: root).count, by: .workingOutMockParameters)
-			level.offeredUnreadBesideLoop = level.offeredUnread.filter { labels.contains($0.label) }
+			let rootComponent = Int(graph.componentByNode[root])
+			let takesBuilders = callsMockWithBuildersByComponent[rootComponent] || nodes[root].scope.instantiable.generatesDependencyTree && reachesOpenPlaceByComponent[rootComponent]
+			level.offeredUnreadBesideLoop = takesBuilders ? level.offeredUnread : level.offeredUnread.filter { labels.contains($0.label) }
 			rootLevels[root] = level
 		}
 	}

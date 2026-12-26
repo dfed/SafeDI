@@ -93,6 +93,7 @@ extension TypeFactsGraph {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		pins: TypeFactsMockRootPins,
 		edgeIsFill: [Bool],
+		isFrontier: (_ node: Int) -> Bool,
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
@@ -273,11 +274,14 @@ extension TypeFactsGraph {
 		if !offeredUnread.isEmpty {
 			// A type is on a loop under one label and may be built under another, so the type is asked for, not its place.
 			let typesOnLoops = Set(nodes.indices.lazy.filter(graph.isOnCycle).map { nodes[$0].scope.instantiable.concreteInstantiable })
-			GenerationWork.record(nodes.count + children.count, by: .foldingReceivesBeneathOwnLabel)
+			GenerationWork.record(2 * nodes.count + children.count, by: .foldingReceivesBeneathOwnLabel)
 			for child in children {
 				if let builder = nodes[child].property, TypeFactsReceives.offersUnreadBesideLoop(ofLabelOf: builder, isOnLoop: typesOnLoops.contains(nodes[child].scope.instantiable.concreteInstantiable), mockReachesLoop: !typesOnLoops.isEmpty) {
 					labelsBesideLoop.insert(builder.label)
 				}
+			}
+			if nodes.contains(where: \.callsPublicMockWithBuilders) || nodes[0].scope.instantiable.generatesDependencyTree && nodes.indices.contains(where: { !isFrontier($0) && graph.instantiatesWhatNothingBuilds(at: $0) }) {
+				labelsBesideLoop.formUnion(offeredUnread.map { properties[Int($0)].label })
 			}
 		}
 		return TypeFactsReceives(
@@ -309,5 +313,24 @@ extension TypeFactsReceives {
 	/// where the mock's tree holds any loop, another where the type it builds is on a loop.
 	static func offersUnreadBesideLoop(ofLabelOf builder: Property, isOnLoop: Bool, mockReachesLoop: Bool) -> Bool {
 		builder.propertyType.isSendable ? mockReachesLoop : isOnLoop
+	}
+}
+
+extension TypeFactsDeclaration {
+	/// Whether the node calls another module’s public mock that takes a builder, whether the caller fills its places or not.
+	/// Beside such a call a mock offers each value of its tree that nothing reads, as 2.4.6 does.
+	var callsPublicMockWithBuilders: Bool {
+		scope.publicMockCall.map { !$0.builders.isEmpty } ?? false
+	}
+}
+
+extension OrderedGraph where Node == TypeFactsDeclaration {
+	/// Whether the type `node` builds instantiates a dependency that no child of the node builds: an open place, for which
+	/// the mock of a type that generates its dependency tree takes a builder. Linear in the type's dependencies and children.
+	func instantiatesWhatNothingBuilds(at node: Int) -> Bool {
+		let scope = nodes[node].scope
+		guard nodes[node].key.leaf == .none, scope.publicMockCall == nil, scope.seamCall == nil else { return false }
+		let labels = Set(edgeIndices(from: node).compactMap { nodes[Int(edgeTargets[$0])].property?.label })
+		return scope.instantiable.dependencies.contains { $0.isInstantiated && !labels.contains($0.property.label) }
 	}
 }
