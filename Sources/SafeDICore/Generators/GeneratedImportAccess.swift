@@ -270,10 +270,16 @@ public struct GeneratedImportAccess: Sendable {
 
 	// MARK: Internal
 
-	/// The attributes of the language an initializer can have, and its own global actor. Any other attribute of one is a
-	/// global actor a module declares.
+	/// The names an attribute of a generated initializer can start with that no import provides: the attributes of the
+	/// language that Swift 6.2.3 or 6.4.4 accepts on a `public` initializer without generic parameters, its own global
+	/// actor, and the modules that actor can be spelled with. Any other attribute of one is a global actor a module
+	/// declares.
 	fileprivate static let attributeNamesNoImportProvides: Set<String> = [
-		"MainActor", "available", "discardableResult", "inlinable", "inline", "preconcurrency", "usableFromInline",
+		"MainActor", "Swift", "_Concurrency",
+		"Sendable", "abi", "available", "backDeployed", "diagnose", "discardableResult", "export", "inlinable", "inline",
+		"nonobjc", "objc", "preconcurrency", "safe", "unsafe",
+		"_alwaysEmitIntoClient", "_disfavoredOverload", "_documentation", "_effects", "_noAllocation", "_noLocks", "_optimize",
+		"_semantics", "_silgen_name", "_spi", "_transparent", "_unavailableFromAsync",
 	]
 
 	/// How a generated file spells its import of a module.
@@ -491,9 +497,10 @@ enum WellKnownTypeNames {
 }
 
 /// Collects the outermost names of the types the `public`, `@usableFromInline`, and `package` declarations of a
-/// generated file name: the global actor among their attributes, and in their signatures parameter types and default
-/// values, result types, and stored property types. Generated code spells each declaration's level on the declaration
-/// itself, never on an enclosing extension. The level of each type enclosing a declaration caps the declaration's.
+/// generated file name: the global actor among an initializer's attributes, and in their signatures parameter types and
+/// default values, result types, and stored property types. Generated code spells each declaration's level on the
+/// declaration itself, never on an enclosing extension. The level of each type enclosing a declaration caps the
+/// declaration's.
 private final class SignatureTypeNameVisitor: SyntaxVisitor {
 	init(ownTypeLevelsByDeclarationKey: [String: AccessLevel]) {
 		self.ownTypeLevelsByDeclarationKey = ownTypeLevelsByDeclarationKey

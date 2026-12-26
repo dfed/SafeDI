@@ -1893,6 +1893,57 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: LanguageAttributeCase.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsNoLevel_whenGeneratedInitializerSpellsAttributeOfTheLanguage(attributeCase: LanguageAttributeCase) async throws {
+		// No import provides an attribute of the language, so it asks for no `public` import of Foundation, which would be
+		// unused.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public import SafeDI
+				public import Foundation
+
+				@Instantiable(isRoot: true, generatedInitializerAttributes: \(attributeCase.attributeLiteral))
+				\(attributeCase.rootDeclaration) Root: Instantiable, Sendable {
+				    public init(child: Child) {
+				        self.child = child
+				    }
+
+				    @Instantiated let child: Child
+				}
+
+				@Instantiable
+				public struct Child: Instantiable, Sendable {
+				    public init() {}
+
+				    public func open(_: URL) {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: ImportCompileMode.swift6WithInternalImportsByDefault.settings,
+		)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Foundation)
+			import Foundation
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Root {
+			    \(attributeCase.attribute) \(attributeCase.generatedInitializer)() {
+			        let child = Child()
+			        self.init(child: child)
+			    }
+			}
+			""",
+		])
+	}
+
 	@Test(arguments: ImportCompileMode.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_spellsNoLevel_whenGeneratedInitializerSpellsGlobalActorOfItsOwnModule(compileMode: ImportCompileMode) async throws {
@@ -2150,6 +2201,70 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 
 		var testDescription: String {
 			"Swift \(swiftLanguageMode)\(enablesInternalImportsByDefault ? " with InternalImportsByDefault" : "")"
+		}
+	}
+
+	/// An attribute of the language an initializer can have, on a root whose generated initializer can have it.
+	struct LanguageAttributeCase: CustomTestStringConvertible, Sendable {
+		static let allCases = {
+			var cases = [
+				LanguageAttributeCase("@_Concurrency.MainActor"),
+				LanguageAttributeCase("@Sendable"),
+				LanguageAttributeCase("@abi(init())"),
+				LanguageAttributeCase("@available(*, deprecated)"),
+				LanguageAttributeCase("@backDeployed(before: macOS 13)"),
+				LanguageAttributeCase("@discardableResult"),
+				LanguageAttributeCase("@inlinable"),
+				LanguageAttributeCase("@inline(never)"),
+				LanguageAttributeCase("@nonobjc", rootDeclaration: "public final class", generatedInitializer: "public convenience init"),
+				LanguageAttributeCase("@preconcurrency"),
+				LanguageAttributeCase("@safe"),
+				LanguageAttributeCase("@unsafe"),
+				LanguageAttributeCase("@_alwaysEmitIntoClient"),
+				LanguageAttributeCase("@_disfavoredOverload"),
+				LanguageAttributeCase("@_documentation(visibility: internal)"),
+				LanguageAttributeCase("@_effects(readonly)"),
+				LanguageAttributeCase("@_noAllocation"),
+				LanguageAttributeCase("@_noLocks"),
+				LanguageAttributeCase("@_optimize(none)"),
+				LanguageAttributeCase("@_semantics(\"shop.open\")"),
+				LanguageAttributeCase("@_silgen_name(\"shop_open\")"),
+				LanguageAttributeCase("@_spi(Tools)"),
+				LanguageAttributeCase("@_transparent"),
+				LanguageAttributeCase("@_unavailableFromAsync"),
+			]
+			#if canImport(ObjectiveC)
+				// Elsewhere the compiler refuses the attribute.
+				cases.append(LanguageAttributeCase("@objc", rootDeclaration: "public final class", generatedInitializer: "public convenience init"))
+			#endif
+			#if compiler(>=6.4)
+				// Swift 6.2.3 refuses these: "no type named 'MainActor' in module 'Swift'", "unknown attribute 'export'".
+				cases += [
+					LanguageAttributeCase("@Swift.MainActor"),
+					LanguageAttributeCase("@diagnose(DeprecatedDeclaration, as: ignored)"),
+					LanguageAttributeCase("@export(implementation)"),
+				]
+			#endif
+			return cases
+		}()
+
+		let attribute: String
+		let rootDeclaration: String
+		let generatedInitializer: String
+
+		/// The string literal that spells the attribute as an argument of `@Instantiable`.
+		var attributeLiteral: String {
+			attribute.contains("\"") ? "#\"\(attribute)\"#" : "\"\(attribute)\""
+		}
+
+		var testDescription: String {
+			attribute
+		}
+
+		init(_ attribute: String, rootDeclaration: String = "public struct", generatedInitializer: String = "public init") {
+			self.attribute = attribute
+			self.rootDeclaration = rootDeclaration
+			self.generatedInitializer = generatedInitializer
 		}
 	}
 
