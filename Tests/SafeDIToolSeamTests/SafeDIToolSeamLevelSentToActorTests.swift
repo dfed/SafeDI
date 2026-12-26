@@ -552,6 +552,21 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The page is forwarded a ledger that isn’t `Sendable`, and the member that returns the actor’s level takes it. `Pin` doesn’t
+	/// read it, so no actor shares it. The actor’s function takes a closure that reads the level, whose result isn’t `sending`,
+	/// as the member’s isn’t: with it, Swift refuses the library’s code.
+	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsActorsOfEachPage_whenActorBuildsThePageAgainAndPinReadsNothingOfThePage(loop: LoopThroughPage, reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			var app = Self.appWhoseActorBuildsThePageAgain(loop, ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: isRootOnMainActor)
+			app.openedValues = "Root().pageBuilder.instantiate(Ledger())"
+			var plainApp = Self.appWhoseActorBuildsThePageAgain(loop, ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: false)
+			plainApp.openedValues = app.openedValues
+			try await expectSameValuesAsInOneModule(app, oneModuleOf: plainApp, reversed: reversed)
+		}
+	}
+
 	/// The page receives the ledger, which isn’t `Sendable`, from the root, and every actor of the loop would share it. Swift
 	/// refuses the library’s code, whatever the members of its levels say.
 	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
@@ -1722,7 +1737,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 
 	/// A library whose `Page` builds a `Sheet`, an actor that builds the page again (`loop`), and an app whose `Pin` puts a
 	/// ledger into each sheet: the one its page is forwarded, or the root’s.
-	private static func appWhoseActorBuildsThePageAgain(_ loop: LoopThroughPage, ledgerIsForwarded: Bool, isLedgerSendable: Bool, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+	private static func appWhoseActorBuildsThePageAgain(_ loop: LoopThroughPage, ledgerIsForwarded: Bool, isLedgerSendable: Bool, isLedgerRead: Bool = true, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
 		let next = loop.leadsThroughTab ? (label: "tabBuilder", type: "Instantiator<Tab>") : (label: "pageBuilder", type: "Instantiator<Page>")
 		// What isn’t `Sendable` can’t be read from outside the actor. A `Pin` that reads the actor’s builder is a reader more, which
 		// only the app whose values are compared needs.
@@ -1762,8 +1777,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			import Pages
 			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
 			public final class Pin: Instantiable, Badge\(isLedgerSendable ? ", @unchecked Sendable" : "") {
-				public init(ledger: Ledger\(builderOfPin.parameter)) { self.ledger = ledger\(builderOfPin.assignment) }
-				@Received public let ledger: Ledger\(builderOfPin.declaration)
+				\(isLedgerRead ? "public init(ledger: Ledger\(builderOfPin.parameter)) { self.ledger = ledger\(builderOfPin.assignment) }\n\t@Received public let ledger: Ledger\(builderOfPin.declaration)" : "public init() {}")
 			}
 			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
 			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {

@@ -1523,6 +1523,7 @@ extension DependencyTreeGenerator {
 				let actorType = actorsLevel.describedType ?? actorsLevel.seamType
 				if !isCaptured, libraryTypesOfLoop(actorsLevel).contains(where: { $0 != actorType }) {
 					scopeEnums[enumIndex].cases[caseIndex].isLevelSentToActor = false
+					scopeEnums[enumIndex].cases[caseIndex].isLevelOfLoopTakenByActor = true
 				}
 			}
 		}
