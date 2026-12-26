@@ -128,6 +128,29 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		#expect(taskCounts == level.taskCounts)
 	}
 
+	/// Debt, not a goal: under the SwiftPM plugin the app's run computes the signature of each library from that library's own
+	/// view, and makes the facts of the types they share again for each, so its work grows with the libraries times the types
+	/// they share. SafeDI 2.4.6 does the same: its app's run takes 0.15 s of processor time for 16 libraries over 200 shared
+	/// types, 0.53 s for 64 over 200, and 1.05 s for 64 over 400. Bazel's run reads the signatures from the libraries' files
+	/// and makes the facts of the app's root and of the library types it calls alone, which is what both should do. A change
+	/// that shares what a run finds of a type lowers the plugin's numbers here; none may raise them.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_owesDebtOfMakingFactsOfSharedTypesForEachLibrary_whenManyLibrariesBuildTypesOfOneModule(integration: MultiModuleIntegration) async throws {
+		var factsMadeForTheApp = [Int]()
+		for libraryCount in [4, 8, 16] {
+			let factsMadeForAll = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: true), integration: integration)
+			let factsMadeForThoseBeneath = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: false), integration: integration)
+			factsMadeForTheApp.append(factsMadeForAll - factsMadeForThoseBeneath)
+		}
+		switch integration {
+		case .moduleInfo:
+			#expect(factsMadeForTheApp == [5, 9, 17])
+		case .swiftPackagePlugin:
+			#expect(factsMadeForTheApp == [49, 97, 193])
+		}
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSameValuesAsOneModule_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool, reversed: Bool) async throws {
@@ -247,6 +270,23 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 				dependencies: level == 0 ? [] : ["Library\(level - 1)"],
 			)
 		}
+	}
+
+	/// A module `Shared` with a chain of `sharedTypeCount` types, `libraryCount` modules over it, each with one library type that
+	/// builds the chain, and, where `withApp`, an app whose root builds every library type.
+	private static func librariesOverOneModule(_ libraryCount: Int, sharedTypeCount: Int, withApp: Bool) -> [ModuleFixture] {
+		func module(_ name: String, importing dependencies: [String] = [], _ types: [String]) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { dependencies.map { "import \($0)\n" }.joined() + $0 }, dependencies: dependencies)
+		}
+		let shared = (0..<sharedTypeCount).map { number in
+			seamFixtureType(named: "Part\(number)", isFinalClass: true, declarations: number + 1 < sharedTypeCount ? ["@Instantiated public let part\(number + 1): Part\(number + 1)"] : [])
+		}
+		let libraries = (0..<libraryCount).map { number in
+			module("Library\(number)", importing: ["Shared"], [seamFixtureType(named: "Entry\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let part0: Part0"])])
+		}
+		let root = seamFixtureType(named: "Root", isFinalClass: true, declarations: (0..<libraryCount).map { "@Instantiated public let entry\($0): Entry\($0)" })
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(isRoot: true)\n")
+		return [module("Shared", shared)] + libraries + (withApp ? [module("App", importing: libraries.map(\.name), [root])] : [])
 	}
 
 	/// `Canvas` of the lowest library declares a place for a `Paint`, which `Board` of the middle library passes up. The top
