@@ -1916,9 +1916,10 @@ extension DependencyTreeGenerator {
 						instantiatedScope,
 						erasedToConcreteExistential: erasedToConcreteExistential,
 					))
-				} else if dependency.isInstantiatedOnlyIfAvailable, callerModule.moduleName == nil {
+				} else if dependency.isInstantiatedOnlyIfAvailable, callerModule.moduleName == nil || !Self.canBeHole(dependency) {
 					// A seam whose module SafeDI does not know takes no builder (`holesInSeamsOfUnnamedModule`), and no
 					// module that could declare the type reads this one, so the property is `nil`, as in a module without a seam.
+					// So is one whose spelling can’t be a place, such as an array: only hand-written code could build it.
 					scope.propertiesToGenerate.append(Self.unavailableDependency(dependency))
 				} else if Self.canBeHole(dependency) {
 					// No production declaration these declarations hold fulfills the type, which validation accepts only
