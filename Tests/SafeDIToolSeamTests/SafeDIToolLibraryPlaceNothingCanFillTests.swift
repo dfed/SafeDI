@@ -177,14 +177,14 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.app(streetBuiltBy: caller).modules(reversed: reversed), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 	}
 
-	/// Each comment names its own window alone, so the comments grow with the windows and not with their square.
+	/// One error stands for the windows of one type. Each comment names its own window alone, so the comments grow with the windows and not with their square.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesOnePlaceInEachComment_whenSeveralWindowsAreLeftNil() async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, windows: 3).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+	mutating func generate_namesOnePlaceInEachComment_whenOneTypeFillsSeveralWindowsLeftNil() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, windows: 3, onePaneFillsEveryWindow: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let comments = (output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
 		#expect(comments == ["", "1", "2"].map { number in
-			"// `window\(number)` of `Room` is `nil`: `Pane\(number)` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window\(number): (any Window\(number))?` (`window\(number)` of `window\(number)OptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window\(number)` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself."
+			"// `window\(number)` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window\(number): (any Window)?` (`window\(number)` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself."
 		})
 	}
 
@@ -505,7 +505,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return "(\(house).den\(maker == .forwarded ? "Builder.instantiate()" : "") as! Room).window != nil"
 	}
 
-	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1) -> LibraryOwnTreeApp {
+	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false) -> LibraryOwnTreeApp {
 		let forwarded = maker == .forwarded ? "Lamp" : "()"
 		let lampOfHouse = switch maker {
 		case .house: "@Instantiated public let lamp: Lamp"
@@ -516,12 +516,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			? "@Instantiated(fulfilledByType: \"Room\") public let denBuilder: SendableErasedInstantiator<(), any Den>"
 			: "@Instantiated public let den: any Den"
 		let numbers = [""] + (1..<windows).map(String.init)
-		let windowsOfRoom = numbers.map { isWindowRequired ? "@Instantiated public let window\($0): any Window\($0)" : "@Instantiated(onlyIfAvailable: true) public let window\($0): (any Window\($0))?" }
+		let numbersOfPanes = onePaneFillsEveryWindow ? [""] : numbers
+		let windowsOfRoom = numbers.map { isWindowRequired ? "@Instantiated public let window\($0): any Window\($0)" : "@Instantiated(onlyIfAvailable: true) public let window\($0): (any Window\(onePaneFillsEveryWindow ? "" : $0))?" }
 		let placeOfHouse = houseHasYard ? ["@Instantiated(onlyIfAvailable: true) public let yard: (any Yard)?"] : []
 		let nextHouse = roomBuildsHouseAgain ? ["@Instantiated(fulfilledByType: \"House\") public let nextHouseBuilder: ErasedInstantiator<Lamp, any Home>"] : []
 		let text = """
 		// module: Plans package: Town
-		\(numbers.map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
+		\(numbersOfPanes.map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
 		public protocol Home: Sendable {}
 		public protocol Den: Sendable {}
 		public protocol Yard: Sendable {}
@@ -543,7 +544,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Plans
 		import Rooms
 		import Streets
-		\(numbers.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", ["@Received public let lamp: Lamp"]) }.joined(separator: "\n"))
+		\(numbersOfPanes.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", ["@Received public let lamp: Lamp"]) }.joined(separator: "\n"))
 		\(houseHasYard ? type("Fence", conformances: ", Yard", fulfilling: "Yard", []) : "")
 		\(callsRoomToo ? type("Hut", ["@Instantiated public let lamp: Lamp", "@Instantiated public let room: Room"]) : "")
 		\(type("Root", isRoot: true, ["@Instantiated public let street: Street"] + (callsRoomToo ? ["@Instantiated public let hut: Hut"] : [])))
