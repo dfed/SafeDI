@@ -898,6 +898,8 @@ struct TypeBody: Sendable {
 	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
 	var rowReads = [Int32]()
 	var rowReadStarts = [Int32]()
+	/// The positions in `forwarded` of the values that answer the body's own reads.
+	var forwardedPositionsRead = Set<Int>()
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
