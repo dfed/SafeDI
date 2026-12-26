@@ -1977,7 +1977,7 @@ GROWTH_ROWS = {
     # 51,564 and 510,273 bytes of `.safedi` (9.90), 51,082 and 73,582 bytes of code (1.44), 0.518 and 2.934 billion
     # instructions (5.67). A tool that solves the loop's parameters twice for each mock root, also where no type of the loop
     # receives a label, grows 12.66 and 6.24 times in time, 20.10 and 8.21 in instructions. The
-    # maintainer allowed this growth for 2.4.7 ("Listed growth debt" in `.claude/rules/generator-design.md`); a public mock
+    # maintainer allowed this growth for 2.4.7 (`Documentation/Design/growth-debt.md`); a public mock
     # that keeps one hole per case removes these limits.
     "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 10.5, "size": 47.0, "code": 2.3, "instructions": 12.5}),
     "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (8, 12), {"time": 6.0, "size": 11.0, "instructions": 6.2}),
