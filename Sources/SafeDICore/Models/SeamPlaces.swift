@@ -349,6 +349,16 @@ extension SeamSignature {
 			public let nextLoop: Int?
 			/// The `@Sendable` function the scope opens, or `nil` where it opens none.
 			public let opensSendableFunction: SendableFunctionOpened?
+			/// Whether the scope’s function is `@Sendable` only because a call in a `@Sendable` function closes a cycle on it. It is
+			/// then `@Sendable` at each of its places, also at one no cycle closes on, and takes its cycle parameters at each.
+			public var isMadeSendableByClosingCall: Bool {
+				if let opensSendableFunction {
+					!opensSendableFunction.property.propertyType.isSendable
+				} else {
+					false
+				}
+			}
+
 			/// For a fill, the stack of the filled seam's path its tree is built beneath, innermost first; empty otherwise.
 			public let fillBaseStack: [StackEntry]
 			/// For a fill, the owner of the hole it fills, which declares the next level's property.

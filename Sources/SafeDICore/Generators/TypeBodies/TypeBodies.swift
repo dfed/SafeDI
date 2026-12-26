@@ -828,8 +828,8 @@ struct TypeBodies: Sendable {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
 		var startingLast = library.propertiesStartingLast[type] ?? [:]
-		while true {
-			let children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		/// The properties that start last though a child before them hands their label on.
+		func propertiesHandedTooEarly(among children: [TypeFactsModuleDeclarations.Child]) -> Set<Property> {
 			var labelsHandedBefore = Set<String>()
 			var handedTooEarly = Set<Property>()
 			for child in children {
@@ -839,14 +839,21 @@ struct TypeBodies: Sendable {
 				}
 				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])
 			}
-			guard !handedTooEarly.isEmpty else { return children }
-			// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
-			// many as `startingLast` holds.
+			return handedTooEarly
+		}
+		var children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		var handedTooEarly = propertiesHandedTooEarly(among: children)
+		// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
+		// many as `startingLast` holds.
+		while !handedTooEarly.isEmpty {
 			for property in handedTooEarly {
 				startingLast[property] = nil
 			}
 			GenerationWork.record(children.count, by: .bindingTypeBodies)
+			children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+			handedTooEarly = propertiesHandedTooEarly(among: children)
 		}
+		return children
 	}
 
 	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {

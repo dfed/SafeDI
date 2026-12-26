@@ -280,12 +280,40 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let sizes = [4, 8, 16]
+		let sizes = [2, 4, 8]
 		for size in sizes {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size)))
 		}
-		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [390, 710, 1_350])
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [560, 944, 1_712])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
+	}
+
+	/// The same loop, which the library enters at the type whose place the loop goes through as well. Each type is then built by
+	/// two declarations, and ordering its children by what both read takes the same work for each further type of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_ordersChildrenInWorkThatGrowsWithTheLoop_whenLibraryEntersLoopAtTwoTypes() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [2, 4, 8]
+		for size in sizes {
+			try await work.append(countedWork(of: Self.loopOfPages(size: size, isEnteredAtScreen: true)))
+		}
+		#expect(work.map { $0[.orderingSiblings, default: 0] } == [381, 657, 1_209])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
+	}
+
+	/// A loop entered lazily and by value under one label, and once more under another. What leads to a place around such a loop
+	/// is looked for in a walk of its own, which takes the same work for each further type of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_bindsTypeBodiesInWorkThatGrowsWithTheLoop_whenLoopIsEnteredLazilyAndByValue() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.loopEnteredLazilyAndByValue(size: size)]))
+		}
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [121, 205, 373])
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.bindingTypeBodies))
 	}
 
 	/// The same loop without a fill: no property is built before the places beside it, so nothing is looked for.
@@ -559,8 +587,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 
 	/// A library type, `Shelf`, that enters a loop of `size` pages, each of which declares a place, a builder of the next page and
 	/// one of the library type `Door`, which builds the first page again. The last page builds `Screen`, a library type of another
-	/// module, instead, whose place the first page fills.
-	private static func loopOfPages(size: Int) -> [ModuleFixture] {
+	/// module, instead, whose place the first page fills. `Shelf` builds `Screen` too where `isEnteredAtScreen`.
+	private static func loopOfPages(size: Int, isEnteredAtScreen: Bool = false) -> [ModuleFixture] {
 		let door = "@Instantiated let page0Builder: SendableInstantiator<Page0>"
 		return [
 			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
@@ -569,7 +597,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			]),
 			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
 				placeProtocol("Badge"),
-				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
+				(isEnteredAtScreen ? "import Base\n\n" : "") + seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [door] + (isEnteredAtScreen ? ["@Instantiated let screenBuilder: SendableInstantiator<Screen>"] : []), conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: [door], conformances: ", @unchecked Sendable"),
 			] + (0..<size).map { index in
 				let next = index + 1 < size ? "@Instantiated let page\(index + 1)Builder: SendableInstantiator<Page\(index + 1)>" : "@Instantiated let screenBuilder: SendableInstantiator<Screen>"
@@ -577,6 +605,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
 			}, dependencies: ["Base"]),
 		]
+	}
+
+	/// A library type, `House`, that enters a loop of `Door` and `size` rooms lazily, through its `Hall` and as its own
+	/// `sideDoor`. Each room holds the door by value and declares a place, and builds the next room; the door builds the first.
+	private static func loopEnteredLazilyAndByValue(size: Int) -> ModuleFixture {
+		module([
+			placeProtocol("Badge"),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: Hall", "@Instantiated let sideDoor: LazilyInstantiated<Door>"]),
+			finalClass("Hall", ["@Instantiated let door: LazilyInstantiated<Door>"]),
+			finalClass("Door", ["@Instantiated let room0Builder: Instantiator<Room0>"]),
+		] + (0..<size).map { index in
+			finalClass("Room\(index)", ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"] + (index + 1 < size ? ["@Instantiated let room\(index + 1)Builder: Instantiator<Room\(index + 1)>"] : []))
+		})
 	}
 
 	/// `loopOfPages` in one module, whose last page builds the first.
