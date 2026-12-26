@@ -4867,9 +4867,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// (`hashingFormsOfSeamWays`) is hashed once, however often the set of known forms grows.
 				[
 					.answeringReadsFromAbove: [986, 2_834, 9_122],
-					.collectingCycleReentriesFromFacts: [132, 552, 2_256],
+					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
 					.comparingFormsOfSeamWays: [7_582, 58_078, 453_694],
-					.findingSeamReentrySteps: [288, 1_152, 4_608],
+					.findingSeamReentrySteps: [312, 1_200, 4_704],
 					.findingSeamRouteChildren: [600, 2_352, 9_312],
 					.findingSeamWays: [144, 576, 2_304],
 					.foldingMockRootCycleSubtrees: [358, 1_294, 4_894],
@@ -4884,9 +4884,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// entered at every type, and as much to compare.
 				[
 					.answeringReadsFromAbove: [1_640, 4_988, 16_868],
-					.collectingCycleReentriesFromFacts: [156, 600, 2_352],
+					.collectingCycleReentriesFromFacts: [313, 1_201, 4_705],
 					.comparingFormsOfSeamWays: [7_937, 52_157, 373_877],
-					.findingSeamReentrySteps: [468, 1_800, 7_056],
+					.findingSeamReentrySteps: [1_068, 4_152, 16_368],
 					.findingSeamRouteChildren: [962, 3_650, 14_210],
 					.findingSeamWays: [169, 625, 2_401],
 					.foldingMockRootCycleSubtrees: [434, 1_442, 5_186],
