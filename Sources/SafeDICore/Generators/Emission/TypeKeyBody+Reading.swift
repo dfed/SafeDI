@@ -875,23 +875,27 @@ extension TypeKeyLayout {
 	}
 
 	/// What a view's key holds of `value`, the declaration outside it that `label` resolves to: the declaration itself, or,
-	/// keyed `byKind`, whether there is one, and for one outside the root's body its kind and type. `nil` for a statement
-	/// whose declaration of the label is not found, for which the walk refuses the layout: a key without the type would share
-	/// one function between declarations of two types.
+	/// keyed `byKind`, whether there is one, and for one outside the root's body its kind and type. `nil` for a
+	/// declaration whose type is not found, for which the walk refuses the layout: a key without the type would share one
+	/// function between declarations of two types.
 	func keyed(_ value: PathValue, label: String, byKind: Bool) -> KeyedDeclaration? {
 		guard byKind else { return .absolute(value) }
 		switch value {
 		case .none:
 			return KeyedDeclaration.none
 		case let .statement(body, index):
-			guard body != 0 else { return .root(index: index) }
-			guard let type = type(of: value, label: label) else { return nil }
-			return .outside(kind: .statement, type: type.asSource)
+			return body == 0 ? .root(index: index) : keyedOutside(value, label: label, kind: .statement)
 		case .forwarded:
-			return .outside(kind: .forwarded, type: type(of: value, label: label)?.asSource)
+			return keyedOutside(value, label: label, kind: .forwarded)
 		case .cycleParameter:
-			return .outside(kind: .cycleParameter, type: type(of: value, label: label)?.asSource)
+			return keyedOutside(value, label: label, kind: .cycleParameter)
 		}
+	}
+
+	/// What a view's key holds of `value`, a declaration of `label` of the kind `kind` outside the root's body; `nil` where
+	/// its type is not found (`keyed(_:label:byKind:)`).
+	private func keyedOutside(_ value: PathValue, label: String, kind: KeyedDeclaration.Kind) -> KeyedDeclaration? {
+		type(of: value, label: label).map { .outside(kind: kind, type: $0.asSource) }
 	}
 
 	/// What a view's key holds of the cycle arguments the call of `built` passes from before the statement at `index` of

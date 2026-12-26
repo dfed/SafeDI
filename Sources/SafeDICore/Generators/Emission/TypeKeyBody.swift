@@ -387,7 +387,7 @@ struct TypeKeyLayout {
 		case absolute(PathValue)
 		case none
 		case root(index: Int)
-		case outside(kind: Kind, type: String?)
+		case outside(kind: Kind, type: String)
 
 		enum Kind: Hashable {
 			case statement
