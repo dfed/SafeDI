@@ -71,6 +71,9 @@ struct RootReads {
 		/// Whether what makes the value has to give it away, for the initializer of an `actor` takes the value itself: in the
 		/// row's function, or in one the function hands what makes the value on to (`findMakersGivingValuesToActors()`).
 		var isGivenToActor = false
+		/// Whether an `actor` takes none of the values that the row is, and a child that takes one: Swift has to decide whether
+		/// what makes the value gives it away (`typesHandingValuesToActors`).
+		var isGivenToChildOfActor = false
 		/// Whether a function that takes what makes the value makes it, and doesn't only hand its parameter on.
 		var isMadeByParameter = false
 		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
@@ -179,6 +182,10 @@ struct RootReads {
 	private var rowSteps = 0
 	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
 	private var rowsTakingMakers = [(function: Int, row: Int32)]()
+	/// The types of the children that take a value beside an `actor` and that the actor takes, by the value. Where all of them
+	/// are `Sendable`, the actor takes nothing of the value with them, and else it takes it all: SafeDI can't know which, so
+	/// the generated code asks Swift (`RootCode`).
+	private(set) var typesHandingValuesToActors = [Property: [TypeDescription]]()
 	/// The rows whose functions hand on what makes their value, by the row that takes it, each by its index in `rows`.
 	private var rowsHandingMakersOn = [Int: [Int]]()
 
@@ -526,20 +533,72 @@ struct RootReads {
 	}
 
 	/// Finds the functions that take what makes a value for the initializer of an `actor` that takes the value itself, and those
-	/// that hand it on to them. A value that only a child of the actor takes isn’t given away: where the child is `Sendable`,
-	/// the actor takes nothing of the value with it.
+	/// that hand it on to them. Then does the same for each value that only children of the actor take.
 	///
-	/// The work is one look at each use of such a value, and one at each call that hands on what makes it.
+	/// The work is one look at each use of such a value, and one at each call that hands on what makes it, for each of the two.
 	private mutating func findMakersGivingValuesToActors() {
-		var toVisit = rowsTakingMakers.compactMap { function, row in
+		mark(\.isGivenToActor, onMakersReaching: rowsTakingMakers.compactMap { function, row in
 			isTakenByActor(row, of: function) ? index(ofRow: row, in: function) : nil
+		})
+		var takenByChildren = [Int]()
+		var typesSeen = [Property: Set<TypeDescription>]()
+		var spotsTakenByFunction = [Int: Set<Int32>]()
+		for (function, row) in rowsTakingMakers where !rows[index(ofRow: row, in: function)].isGivenToActor {
+			let spots = spotsTakenByFunction[function] ?? spotsTakenByActorsInPlace(in: function)
+			spotsTakenByFunction[function] = spots
+			let types = typesOfChildrenHandingToActor(row, of: function, takingInPlace: spots)
+			guard !types.isEmpty else { continue }
+			takenByChildren.append(index(ofRow: row, in: function))
+			let value = values[Int(bodies[functions[function].body].rows[Int(row)].value)].property
+			for type in types where typesSeen[value, default: []].insert(type).inserted {
+				typesHandingValuesToActors[value, default: []].append(type)
+			}
 		}
-		while let taken = toVisit.popLast() {
-			guard !rows[taken].isGivenToActor else { continue }
-			rows[taken].isGivenToActor = true
-			let above = rowsHandingMakersOn[taken] ?? []
+		mark(\.isGivenToChildOfActor, onMakersReaching: takenByChildren)
+	}
+
+	/// Marks the rows `taken`, and each that hands on what makes its value to one marked.
+	private mutating func mark(_ mark: WritableKeyPath<Row, Bool>, onMakersReaching taken: [Int]) {
+		var toVisit = taken
+		while let row = toVisit.popLast() {
+			guard !rows[row][keyPath: mark] else { continue }
+			rows[row][keyPath: mark] = true
+			let above = rowsHandingMakersOn[row] ?? []
 			rowSteps += above.count
 			toVisit += above
+		}
+	}
+
+	/// The items of the function `function` that the actors it constructs in place take.
+	private mutating func spotsTakenByActorsInPlace(in function: Int) -> Set<Int32> {
+		let body = bodies[functions[function].body]
+		guard body.handsValuesToActor else { return [] }
+		var spots = Set<Int32>()
+		for call in body.calls where call.isInPlace && bodies[Int(call.body)].scope.instantiable.declarationType == .actorType {
+			rowSteps += call.answers.count
+			for case let .item(spot) in call.answers {
+				spots.insert(spot)
+			}
+		}
+		return spots
+	}
+
+	/// The types of the children that the function `function` builds of the value of its row `row` and hands to an `actor`: every
+	/// child of the actor it builds, or one of `spots`, which the actors it constructs in place take.
+	private mutating func typesOfChildrenHandingToActor(_ row: Int32, of function: Int, takingInPlace spots: Set<Int32>) -> [TypeDescription] {
+		let body = bodies[functions[function].body]
+		let isActor = body.scope.instantiable.declarationType == .actorType
+		let uses = body.uses(ofRow: Int(row))
+		rowSteps += uses.count
+		return uses.compactMap { use in
+			let call = body.calls[Int(use.call)]
+			guard isActor || spots.contains(call.spot) else { return nil }
+			if !call.isInPlace {
+				let taken = rows[index(ofRow: use.row, in: self.function(ofBody: call.body))]
+				guard taken.isParameter, !taken.takesMaker else { return nil }
+			}
+			let property = body.items[Int(call.spot)].property
+			return property.propertyType.isConstant ? bodies[Int(call.body)].scope.instantiable.concreteInstantiable : property.typeDescription
 		}
 	}
 

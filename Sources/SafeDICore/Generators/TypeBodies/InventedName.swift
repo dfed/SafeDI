@@ -31,6 +31,10 @@ struct InventedName {
 		case function
 		/// The function that makes a member of a loop of builders.
 		case maker
+		/// The two functions that give a builder to a child of an actor, of which Swift picks one.
+		case giver
+		/// The types of the children of actors that take a builder, where there are several.
+		case takers
 		/// A parameter that takes a value from above a function whose body has the label for another value.
 		case fromAbove
 		/// A parameter of a closure that takes a value a library type hands it, where the label is in use around the closure.
@@ -47,7 +51,7 @@ struct InventedName {
 	}
 
 	let kind: Kind
-	/// The label of the value the name is of; empty for `values`, which is of all a closure takes.
+	/// The label of the value the name is of; empty for `values`, which is of all a closure takes, and for `giver`.
 	let label: String
 
 	/// The first of the name's spellings that is not taken, tried in a fixed order.
@@ -67,6 +71,8 @@ struct InventedName {
 		return switch kind {
 		case .function: "\(ScopeGenerator.functionName(toBuildPropertyNamed: label))\(copy)".spelledAsJoinedIdentifier
 		case .maker: "\(ReservedName.builderFunctionNamePrefix)make_\(label)\(copy)".spelledAsJoinedIdentifier
+		case .giver: "\(ReservedName.builderFunctionNamePrefix)giveAway\(copy)"
+		case .takers: "\(ReservedName.builderFunctionNamePrefix)takersOf_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier
 		case .values: "values\(String(repeating: "_", count: attempt))"
