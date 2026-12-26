@@ -118,7 +118,6 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		var work = [Int]()
 		var workOfLibraries = [[GenerationWork.Step: Int]]()
 		var listedPlaces = [Int]()
-		var workOfLibraries = [[GenerationWork.Step: Int]]()
 		for screens in 4...6 {
 			let names = (0..<screens).map { "Screen\($0)" }
 			let library = ModuleFixture(
