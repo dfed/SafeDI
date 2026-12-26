@@ -77,6 +77,7 @@ struct RootCode {
 				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
 			}
 		}
+		capturedBuilderNames = reads.functions.indices.map { namesOfCapturedBuilders(in: $0) }
 		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
 
@@ -108,6 +109,10 @@ struct RootCode {
 	/// The uses bound so before each item, in the order the body reads them.
 	private var levelsReadFirst = [Spot: [Int32]]()
 
+	/// The name the closure of each member of a level's function that is held in an instantiator captures the builder under
+	/// that the caller's own level returns there, by function and the index of the use that reads it; empty where none is.
+	private var capturedBuilderNames = [[String]]()
+
 	/// The struct of a run of a level's values that a function binds.
 	private struct BoundRun {
 		let run: SeamCarrierValues.Run
@@ -129,8 +134,9 @@ struct RootCode {
 	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. What an actor's
 	/// initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
 	///
-	/// A member that takes no value stays in the closure, which then captures the level alone. The member is a closure the
-	/// library's caller wrote, so it runs once for each object the wrapper makes, and not at all for a wrapper nobody calls.
+	/// A member that takes no value stays in the closure, which then captures the level alone, unless that would keep alive
+	/// what other members hold (`holdsMoreThanItReads(_:)`). The member is a closure the library's caller wrote, so it runs once
+	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
 	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
 	///
@@ -150,7 +156,7 @@ struct RootCode {
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable,
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {
@@ -160,6 +166,42 @@ struct RootCode {
 			let name = InventedName(.level, of: "\(handed)_\(scopeEnum.cases[position].name)").free { taken.contains($0) || namesAround.contains($0) }
 			taken.insert(name)
 			return name
+		}
+	}
+
+	/// Names the builders that the closures in the level's function `function` capture, each apart from what the function takes,
+	/// which the closure reads beside it.
+	private func namesOfCapturedBuilders(in function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		guard case .level = body.kind, body.levelUses.contains(where: { Self.isHeldInInstantiator($0) }) else { return [] }
+		var taken = Set(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
+		return body.levelUses.enumerated().map { index, use in
+			guard Self.isHeldInInstantiator(use) else { return "" }
+			let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_builder\(index == 0 ? "" : "\(index)")").free { taken.contains($0) }
+			taken.insert(name)
+			return name
+		}
+	}
+
+	/// Whether the member of the caller's own level that `use` reads is at a place held in an instantiator, so that it returns a
+	/// builder.
+	private static func isHeldInInstantiator(_ use: TypeBody.LevelUse) -> Bool {
+		use.member.map { $0.scopeEnum.cases[$0.position].isHeldInInstantiator } ?? false
+	}
+
+	/// Whether a closure that makes the read `use`, which hands its members no value, would keep alive more than the read
+	/// returns: a level on the way has another member, whose fill may hold a value the caller forwarded, and that value would
+	/// then live as long as a builder that never reads it.
+	///
+	/// A carrier's member that leads back into a loop of levels stays in the closure, since read outside it, it would make the
+	/// next round's level for every object, as 2.4.6 has it. A builder struct's member is read first in a loop too: the struct
+	/// holds functions, and the next round's level is made only when one of them is called. A read that the body hands on as a
+	/// closure itself stays in the closure.
+	private static func holdsMoreThanItReads(_ use: TypeBody.LevelUse) -> Bool {
+		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0 else { return false }
+		let steps = use.way + [TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)]
+		return steps.contains { $0.scopeEnum.cases.count > 1 } && steps.allSatisfy { step in
+			ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) == nil || step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
 		}
 	}
 
@@ -1323,12 +1365,11 @@ struct RootCode {
 		}
 		let called = module.bodies[Int(built)]
 		let takesValue = called.formsLevel ? scopeEnum.cases[position].isHandedValueByInstantiator : !called.forwarded.isEmpty
-		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
 		let level = takesValue ? "($0)" : "(())"
 		return Source(
 			expression: levelReadBeforeFillersMember(use, in: function),
 			form: form,
-			nameInsideClosure: name,
+			nameInsideClosure: capturedBuilderNames[function][Int(use)],
 			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, asFunctionOf: 0, takingStruct: false, in: function) } ?? level,
 		)
 	}

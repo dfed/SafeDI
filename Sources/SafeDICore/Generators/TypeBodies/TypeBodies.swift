@@ -1553,7 +1553,8 @@ struct TypeBodies: Sendable {
 		///
 		/// Beneath a loop's first type, a way around the loop needs a level that only members further around it return. A
 		/// `@Sendable` function can't capture the plain level that a loop's closing call hands on, so it captures what the
-		/// library is handed itself, whose members of the `Sendable` family return the level (`onlyThroughSendable`).
+		/// library is handed itself, whose members of the `Sendable` family return the level (`onlyThroughSendable`). So does the
+		/// closure of a `Sendable` builder that the library holds itself.
 		///
 		/// Everything else reads the plain family wherever that leads to what the level is read for, if by a level made of it:
 		/// a caller can pass a plain builder and another `Sendable` one, and which of them code that isn't `@Sendable` gets may
@@ -1604,7 +1605,7 @@ struct TypeBodies: Sendable {
 					}
 				} else if bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable, level.keys.count == 1,
 				          let library = bodies[index].library.flatMap({ libraries[$0] }),
-				          let read = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure, in: library)
+				          let read = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: !bodies[index].isRoot || item.property.propertyType.isSendable || level.isReturnedByClosure, in: library)
 				{
 					use = read
 					use?.isMadeInClosure = level.isReturnedByClosure

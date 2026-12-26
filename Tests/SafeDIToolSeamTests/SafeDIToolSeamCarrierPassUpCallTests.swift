@@ -240,8 +240,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_8B16125A03853C52.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: up)
 		        }
+		        let __safeDI_analyticsClientBuilder_feature0Builder = __safeDI_analyticsClientBuilder.feature0Builder
 		        let feature0Builder = Instantiator<Feature0Entry> {
-		            __safeDI_feature0Builder(up: __safeDI_analyticsClientBuilder.feature0Builder)
+		            __safeDI_feature0Builder(up: __safeDI_analyticsClientBuilder_feature0Builder)
 		        }
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient>) -> Detail1 {
 		            let viewModel: ViewModel1 = __safeDI_viewModel(id: id, up: up.viewModel(id))
@@ -445,8 +446,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return FirstScreen0(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable
 		        let firstScreenBuilder = SendableInstantiator<FirstScreen0> {
-		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable)
+		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_secondScreenBuilder(up: __safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient>) -> SecondScreen0 {
 		            let detailBuilder = SendableInstantiator<Detail0> {
@@ -454,8 +456,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return SecondScreen0(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable
 		        let secondScreenBuilder = SendableInstantiator<SecondScreen0> {
-		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable)
+		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable)
 		        }
 		        self.init(network: network, firstScreenBuilder: firstScreenBuilder, secondScreenBuilder: secondScreenBuilder)
 		    }
@@ -540,8 +543,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_D3596DAC6DF7FC8E.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: up)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_feature0Builder_Sendable = __safeDI_analyticsClientSendableBuilder.feature0Builder_Sendable
 		        let feature0Builder = SendableInstantiator<Feature0Entry> {
-		            __safeDI_feature0Builder(up: __safeDI_analyticsClientSendableBuilder.feature0Builder_Sendable)
+		            __safeDI_feature0Builder(up: __safeDI_analyticsClientSendableBuilder_feature0Builder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient>) -> Detail1 {
 		            let viewModel: ViewModel1 = __safeDI_viewModel(id: id, up: up.viewModel(id))
@@ -565,8 +569,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return FirstScreen1(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable
 		        let firstScreenBuilder = SendableInstantiator<FirstScreen1> {
-		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable)
+		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_secondScreenBuilder(up: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient>) -> SecondScreen1 {
 		            let detailBuilder = SendableInstantiator<Detail1> {
@@ -574,8 +579,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return SecondScreen1(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable
 		        let secondScreenBuilder = SendableInstantiator<SecondScreen1> {
-		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable)
+		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable)
 		        }
 		        self.init(network: network, firstScreenBuilder: firstScreenBuilder, secondScreenBuilder: secondScreenBuilder, feature0Builder: feature0Builder)
 		    }
@@ -842,8 +848,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_8B16125A03853C52.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: up)
 		        }
+		        let __safeDI_analyticsClientBuilder_feature0Builder = __safeDI_analyticsClientBuilder.feature0Builder
 		        let feature0Builder = Instantiator<Feature0Entry> {
-		            __safeDI_feature0Builder(up: __safeDI_analyticsClientBuilder.feature0Builder)
+		            __safeDI_feature0Builder(up: __safeDI_analyticsClientBuilder_feature0Builder)
 		        }
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient>) -> Detail1 {
 		            let viewModel: ViewModel1 = __safeDI_viewModel(id: id, up: up.viewModel(id))
@@ -967,8 +974,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            _ = Feature1Entry.__safeDI_Feature1Entry_824FA1E88641FD73.self // If this line does not compile, compile the code SafeDI generates for module F1 into F1: under Bazel, add F1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: up)
 		        }
+		        let __safeDI_analyticsClientBuilder_feature1Builder = __safeDI_analyticsClientBuilder.feature1Builder
 		        let feature1Builder = Instantiator<Feature1Entry> {
-		            __safeDI_feature1Builder(up: __safeDI_analyticsClientBuilder.feature1Builder)
+		            __safeDI_feature1Builder(up: __safeDI_analyticsClientBuilder_feature1Builder)
 		        }
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient>) -> Detail2 {
 		            let viewModel: ViewModel2 = __safeDI_viewModel(id: id, up: up.viewModel(id))
@@ -1193,8 +1201,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return FirstScreen0(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable
 		        let firstScreenBuilder = SendableInstantiator<FirstScreen0> {
-		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable)
+		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_secondScreenBuilder(up: __safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient>) -> SecondScreen0 {
 		            let detailBuilder = SendableInstantiator<Detail0> {
@@ -1202,8 +1211,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return SecondScreen0(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable
 		        let secondScreenBuilder = SendableInstantiator<SecondScreen0> {
-		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable)
+		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable)
 		        }
 		        self.init(network: network, firstScreenBuilder: firstScreenBuilder, secondScreenBuilder: secondScreenBuilder)
 		    }
@@ -1288,8 +1298,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_D3596DAC6DF7FC8E.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: up)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_feature0Builder_Sendable = __safeDI_analyticsClientSendableBuilder.feature0Builder_Sendable
 		        let feature0Builder = SendableInstantiator<Feature0Entry> {
-		            __safeDI_feature0Builder(up: __safeDI_analyticsClientSendableBuilder.feature0Builder_Sendable)
+		            __safeDI_feature0Builder(up: __safeDI_analyticsClientSendableBuilder_feature0Builder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient>) -> Detail1 {
 		            let viewModel: ViewModel1 = __safeDI_viewModel(id: id, up: up.viewModel(id))
@@ -1313,8 +1324,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return FirstScreen1(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable
 		        let firstScreenBuilder = SendableInstantiator<FirstScreen1> {
-		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable)
+		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_secondScreenBuilder(up: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient>) -> SecondScreen1 {
 		            let detailBuilder = SendableInstantiator<Detail1> {
@@ -1322,8 +1334,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return SecondScreen1(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable
 		        let secondScreenBuilder = SendableInstantiator<SecondScreen1> {
-		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable)
+		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable)
 		        }
 		        self.init(network: network, firstScreenBuilder: firstScreenBuilder, secondScreenBuilder: secondScreenBuilder, feature0Builder: feature0Builder)
 		    }
@@ -1411,8 +1424,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            _ = Feature1Entry.__safeDI_Feature1Entry_CF8DB3BC69D52074.self // If this line does not compile, compile the code SafeDI generates for module F1 into F1: under Bazel, add F1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: up)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_feature1Builder_Sendable = __safeDI_analyticsClientSendableBuilder.feature1Builder_Sendable
 		        let feature1Builder = SendableInstantiator<Feature1Entry> {
-		            __safeDI_feature1Builder(up: __safeDI_analyticsClientSendableBuilder.feature1Builder_Sendable)
+		            __safeDI_feature1Builder(up: __safeDI_analyticsClientSendableBuilder_feature1Builder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient>) -> Detail2 {
 		            let viewModel: ViewModel2 = __safeDI_viewModel(id: id, up: up.viewModel(id))
@@ -1436,8 +1450,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return FirstScreen2(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable
 		        let firstScreenBuilder = SendableInstantiator<FirstScreen2> {
-		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.firstScreenBuilder_Sendable)
+		            __safeDI_firstScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_firstScreenBuilder_Sendable)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_secondScreenBuilder(up: __safeDI_AnalyticsClientSendableCarrier_SecondScreen2<any AnalyticsClient>) -> SecondScreen2 {
 		            let detailBuilder = SendableInstantiator<Detail2> {
@@ -1445,8 +1460,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		            }
 		            return SecondScreen2(detailBuilder: detailBuilder)
 		        }
+		        let __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable = __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable
 		        let secondScreenBuilder = SendableInstantiator<SecondScreen2> {
-		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder.secondScreenBuilder_Sendable)
+		            __safeDI_secondScreenBuilder(up: __safeDI_analyticsClientSendableBuilder_secondScreenBuilder_Sendable)
 		        }
 		        self.init(network: network, firstScreenBuilder: firstScreenBuilder, secondScreenBuilder: secondScreenBuilder, feature1Builder: feature1Builder)
 		    }
