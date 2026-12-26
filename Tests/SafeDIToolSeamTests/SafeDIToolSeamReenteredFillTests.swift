@@ -1778,18 +1778,18 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenCallerFillsPlaceInsideFillBuiltAgain() async throws {
-		// `DefaultFirst` binds `x` before it calls `SubB` again, and `App` fills `gadget`, inside the fill of `second`, with
+		// `DefaultFirst` binds `x` after it calls `SubB` again, and `App` fills `gadget`, inside the fill of `second`, with
 		// `DefaultGadget`, which receives `x` only if available: inline, the gadget reads `DefaultFirst`'s `x` on the route
 		// through that call and `nil` on `Top`'s own, while the one fill `Middle` generates for `second` reads the outer call's.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
@@ -1805,7 +1805,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 				seamFixtureType(named: "Holder", declarations: ["@Instantiated let gadget: any Gadget"]),
 				seamFixtureType(named: "Left", declarations: ["@Instantiated let holder: Holder"]),
 			],
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			defaultSecondDeclarations: longerWayIsDeclaredFirst
 				? ["@Instantiated let left: Left", "@Instantiated let holder: Holder"]
 				: ["@Instantiated let holder: Holder", "@Instantiated let left: Left"],
@@ -1814,9 +1814,43 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
+	}
+
+	@Test(arguments: [
+		Fixture(
+			xIsFinalClass: true,
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		),
+		Fixture(
+			xIsFinalClass: true,
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
+			gadgetDeclarations: ["@Received let x: X"],
+		),
+		Fixture(
+			xIsFinalClass: true,
+			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: Instantiator<SubB>"])],
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultSecondDeclarations: ["@Instantiated let holder: Holder", "@Instantiated let gadget: any Gadget"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		),
+		Fixture(
+			xIsFinalClass: true,
+			featureTypes: [seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let subB: SubB"])],
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let relay: Relay"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenTypeBuildsTheValueBeforeTheCallThatBuildsTheSeamAgain(fixture: Fixture) async throws {
+		// The apps of the errors around this test with `x` declared before the call: each type of the fill of `first` hands its
+		// own level on, so the gadget reads the `x` of the route it is on, as inline.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
 	@Test
@@ -1824,18 +1858,18 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenPlaceWhoseFillBuildsSeamAgainCarriesLabelToo() async throws {
 		// `SubA` binds `x` before `first`, so the place whose fill calls `SubB` again carries `x`, which a fill that builds its
 		// seam again and reads it from the caller's scope is rejected for (`fieldOfReenteringPlace`). `DefaultFirst` binds `x`
-		// again before that call, nearer the reader inline: the error reports the declaration on the path, which its
+		// again after that call, nearer the reader inline: the error reports the declaration on the path, which its
 		// check tests first.
 		let fixture = Fixture(
 			xIsFinalClass: true,
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
@@ -1847,14 +1881,14 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		// `DefaultFirst`'s call of `SubB` inline reads `DefaultFirst`'s: a field of the label does not lift the rejection.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received let x: X"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received let x: X` on `SubB`, with `x` declared above every `SubB`, so SafeDI hands it to the builder; receive it only if available on `SubB` and `DefaultGadget`, with `@Received(onlyIfAvailable: true) let x: X?`; or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
@@ -1865,14 +1899,14 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		// As above, with the gadget receiving `x` only if available.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
@@ -1880,16 +1914,16 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenCallBuildsSeamAgainThroughInstantiator() async throws {
-		// `DefaultFirst` builds `SubB` again through an `Instantiator`, after binding `x`.
+		// `DefaultFirst` builds `SubB` again through an `Instantiator`, before binding `x`.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: Instantiator<SubB>"],
+			defaultFirstDeclarations: ["@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subBBuilder`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
@@ -1897,18 +1931,18 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenFillBuiltAgainBuildsItsSeamAgain() async throws {
-		// The fill of `second` builds `Holder`, which binds `x` and holds `SubB` in an `Instantiator`: the fill is passed to a
+		// The fill of `second` builds `Holder`, which holds `SubB` in an `Instantiator` and then binds `x`: the fill is passed to a
 		// call inside its own tree, and `gadget`, beside `holder`, reads `Holder`'s `x` inline only on that call's route.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: Instantiator<SubB>"])],
+			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"])],
 			defaultSecondDeclarations: ["@Instantiated let holder: Holder", "@Instantiated let gadget: any Gadget"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `Holder` declares between the builder for `SubB`’s `second: any Second` (`second` of `secondBuilder`) and the call by which `Holder` instantiates `SubB` again (`subBBuilder`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `Holder`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["Holder.swift"]):10:5: note: `Holder` declares `x: X` here.
+			\(fixtures["Middle"]!["Holder.swift"]):11:5: note: `Holder` declares `x: X` here.
 			"""
 		}
 	}
@@ -2038,7 +2072,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenModuleAboveSeamThatPassesPlaceUpFillsIt() async {
 		// `App`'s `Shell` calls `Host` and passes `gadget` up; `Outer` fills it. The copy `Shell` takes keeps what `Host` recorded.
 		let fixture = Fixture(
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		let modules = [
@@ -2055,7 +2089,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "Outer", diagnostics: { fixtures in
 			"""
 			\(fixtures["Outer"]!["DefaultGadget.swift"]):11:5: error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -2065,20 +2099,20 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRouteNamingEveryPath_whenTwoPathsDeclareLabel() async throws {
-		// `DefaultFirst` binds `x` before its call of `SubB`, and `Holder`, inside the fill of `second`, before its own: one
+		// `DefaultFirst` binds `x` after its call of `SubB`, and `Holder`, inside the fill of `second`, after its own: one
 		// error names both.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: Instantiator<SubB>"])],
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"])],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			defaultSecondDeclarations: ["@Instantiated let holder: Holder", "@Instantiated let gadget: any Gadget"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`) and `Holder` declares between the builder for `SubB`’s `second: any Second` (`second` of `secondBuilder`) and the call by which `Holder` instantiates `SubB` again (`subBBuilder`), but those calls pass the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s and `Holder`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
-			\(fixtures["Middle"]!["Holder.swift"]):10:5: note: `Holder` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["Holder.swift"]):11:5: note: `Holder` declares `x: X` here.
 			"""
 		}
 	}
@@ -2086,17 +2120,17 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRouteNamingEveryCall_whenOneDeclarationHidesLabelFromTwoCalls() async throws {
-		// `DefaultFirst` binds `x` before two calls of `SubB`, one through an `Instantiator`: one declaration on two paths,
+		// `DefaultFirst` binds `x` after two calls of `SubB`, one through an `Instantiator`: one declaration on two paths,
 		// which `Host` records once per call and the error names once, with each call.
 		let fixture = Fixture(
 			xIsFinalClass: true,
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB", "@Instantiated let subBBuilder: Instantiator<SubB>"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`) and `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subBBuilder`), but those calls pass the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):13:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
@@ -2767,18 +2801,18 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenCallOnPathIsOfSeamThatPassesPlaceUp() async throws {
-		// `DefaultFirst` binds `x` before it calls `Relay`, a seam that builds `SubB` and passes `second` up, so the call is of
+		// `DefaultFirst` binds `x` after it calls `Relay`, a seam that builds `SubB` and passes `second` up, so the call is of
 		// `Relay` and the seam built again is `SubB`: the error names the call as written, and the remedy the seam built again.
 		let fixture = Fixture(
 			xIsFinalClass: true,
 			featureTypes: [seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let subB: SubB"])],
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let relay: Relay"],
+			defaultFirstDeclarations: ["@Instantiated let relay: Relay", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		)
 		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
 			"""
 			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `Relay` (`relay`), which instantiates `SubB` again, but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}

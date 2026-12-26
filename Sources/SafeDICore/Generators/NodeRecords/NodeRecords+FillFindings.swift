@@ -34,7 +34,7 @@ enum FillFindingFacts {
 		var fieldFormsByCaseAndLabel = [String: Set<TypeDescription>]()
 		for fill in facts {
 			let hole = fill.hole
-			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty else { return true }
+			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty, hole.declarationLeavingNil == nil else { return true }
 			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels), in: world)
 			// Inline, a receive only if available of the property the fill builds, or of its instance, finds it still being
 			// built and is handed `nil`, as the fill's tree is, unless the property is an instantiator, which is handed a

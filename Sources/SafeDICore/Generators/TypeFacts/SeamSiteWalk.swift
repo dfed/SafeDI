@@ -1019,7 +1019,7 @@ struct SeamSiteWalk {
 				var labelsReadElsewhere = context.declaredLabels.union(placeFields.map(\.property.label))
 				if let hole = context.hole {
 					labelsReadElsewhere.formUnion(hole.fields.map(\.property.label))
-					labelsReadElsewhere.formUnion(hole.cycleReentryDeclarations.map(\.property.label))
+					labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 					labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
 				}
 				for label in hidden.keys.sorted() where !labelsReadElsewhere.contains(label) {

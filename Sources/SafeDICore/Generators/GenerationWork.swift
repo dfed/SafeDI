@@ -306,8 +306,8 @@ public struct GenerationWork: Sendable {
 		case namingPlacesByTheirRoutes
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
-		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
-		/// each way.
+		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters and the types on it that
+		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
 		case comparingFormsOfSeamWays
 		/// Making a hole of a place for each way that leads to it, where a reader judges the ways one by one
 		/// (`SeamSignature.Hole.ways`): each value that the library hands the place on each way after the first. A place is
@@ -688,7 +688,9 @@ public struct GenerationWork: Sendable {
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
-		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there.
+		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there. And finding
+		/// the places that such a loop leaves `nil` (`SeamCycleReentryMemo.loopsLeavingNil(along:frames:places:in:)`): the steps
+		/// of the loops once, and for each optional place on a loop with a `@Sendable` function the steps of each route to it.
 		/// No step where a library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):

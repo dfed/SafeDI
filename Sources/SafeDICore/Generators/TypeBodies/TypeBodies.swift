@@ -44,8 +44,9 @@ struct TypeBodies: Sendable {
 	/// the bodies read before in vain, name one of its library's.
 	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
 		self.instantiables = instantiables
-		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
-		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
+		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
+		librariesMakingLevels = Set(levelsLacking.lazy.map { $0.keys[$0.keys.count - 1].seamType })
+		librariesLackingOwnLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
 		for var library in boundByRoots.compactMap(\.library) {
 			let moduleName = instantiables[library.type]?.moduleName
@@ -234,6 +235,9 @@ struct TypeBodies: Sendable {
 				reasons[holeType] = .insideSendableFunction
 			}
 		}
+		for holeType in root.library.flatMap({ holeTypesReadWithoutValues[$0] }) ?? [] where reasons[holeType] == nil {
+			reasons[holeType] = .insideSendableFunction
+		}
 		return reasons
 	}
 
@@ -327,6 +331,8 @@ struct TypeBodies: Sendable {
 	private var groups = [(facts: LibraryLevelGroup, calls: CallsOfLibraryLevelGroup)]()
 	private var indexByGroup = [LibraryLevelGroup: Int]()
 
+	/// The labels some type the module builds receives.
+	private let labelsRead: Set<String>
 	/// The labels some type the module builds receives as a lazy wrapper.
 	private let labelsReadAsLazyWrappers: Set<String>
 
@@ -345,9 +351,26 @@ struct TypeBodies: Sendable {
 
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
+	/// Those of `librariesMakingLevels` whose own levels no root holds. In the others the caller holds a level of a type that a
+	/// type of the loop reads, so none is made there that leaves out a value its members take.
+	private let librariesLackingOwnLevels: Set<TypeDescription>
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
+	/// By the library, the hole types of the places that a type leads to through its `Sendable` level though the property isn’t
+	/// `Sendable`, as in a loop that some `Sendable` builder is on, where the plain level’s member takes values that the
+	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. The library’s signature lists the values as
+	/// handed on, so no module that fills the place could tell: the library itself is refused.
+	private var holeTypesReadWithoutValues = [TypeDescription: Set<SeamSignature.HoleType>]()
+	/// `TypeBody.Library.plainLevels(readingFromAbove:forPlacesOf:)`, by what it is asked.
+	private var levelsReadingFromAbove = [ReadFromAbove: Set<SeamSignature.ScopeEnum.Key>]()
+
+	private struct ReadFromAbove: Hashable {
+		let library: TypeDescription
+		let holeType: SeamSignature.HoleType
+		let label: String
+	}
+
 	/// The closures through which a level of a called library's `Sendable` family makes the plain level of a fill that it holds.
 	/// Where nothing can hand a library's own root such a closure, SafeDI 2.4.6 generated code that doesn't compile, so a place
 	/// that the fill declares is reported even if it is built only if available: no app loses its `nil`. A place that a library's
@@ -473,6 +496,25 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Notes the places of the hole type of `member`, a member of the `Sendable` family that returns `returned`, whose types
+	/// would read a value that only `plainMember`, the plain family’s, takes. A value that every way on to a place declares
+	/// anew is no loss. Nor is one that no type of the module’s trees receives: the loop hands it on for the app alone, and most
+	/// apps read none, so refusing the library would refuse apps that are right.
+	private mutating func noteValuesLost(reading member: TypeBody.LevelStep, inPlaceOf plainMember: TypeBody.LevelStep?, returning returned: TypeBody.Level?, in library: TypeBody.Library) {
+		let holeType = member.scopeEnum.key.holeType
+		guard let plainMember, holeTypesReadWithoutValues[library.type]?.contains(holeType) != true else { return }
+		let labelsTaken = Set((member.scopeEnum.cases[member.position].values?.fields ?? []).map(\.property.label))
+		for field in plainMember.scopeEnum.cases[plainMember.position].values?.fields ?? [] where labelsRead.contains(field.property.label) && !labelsTaken.contains(field.property.label) {
+			if let levelReturned = returned?.keys.last {
+				let read = ReadFromAbove(library: library.type, holeType: holeType, label: field.property.label)
+				let levels = levelsReadingFromAbove[read] ?? library.plainLevels(readingFromAbove: read.label, forPlacesOf: holeType)
+				levelsReadingFromAbove[read] = levels
+				guard levels.contains(levelReturned) else { continue }
+			}
+			holeTypesReadWithoutValues[library.type, default: []].insert(holeType)
+		}
+	}
+
 	/// A use, at the item `spot` of the type `body` builds, of the member of its library's enums for the property `label` that
 	/// returns `returned`, or is the place where that is `nil`; `nil` where the type has no such member. The type's plain enum
 	/// comes first, unless what the member returns goes on into a `@Sendable` function of the type's or no place hands the level.
@@ -483,6 +525,10 @@ struct TypeBodies: Sendable {
 		for isSendable in [readsSendableFirst, !readsSendableFirst] {
 			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: describedType)
 			guard let member = library.member(returning: returned, for: label, of: key) else { continue }
+			if isSendable, !body.scope.instantiable.dependencies[Int(dependency)].property.propertyType.isSendable {
+				let plainKey = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: false, describedType: describedType)
+				noteValuesLost(reading: member, inPlaceOf: library.member(returning: returned, for: label, of: plainKey), returning: returned, in: library)
+			}
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
 			// A member of the `Sendable` family takes what the library it leads to is forwarded, which the call of that library hands
 			// it (`TypeBody.Level.forwarded`).
@@ -936,23 +982,29 @@ struct TypeBodies: Sendable {
 		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
 	}
 
-	/// The labels some type of `declarations` receives as a lazy wrapper: a look at each dependency of each declaration, once
+	/// The labels some type of `declarations` receives, and those one receives as a lazy wrapper: a look at each dependency, once
 	/// for the module.
-	private static func labelsReadAsLazyWrappers(in declarations: TypeFactsModuleDeclarations) -> Set<String> {
+	private static func labelsRead(in declarations: TypeFactsModuleDeclarations) -> (all: Set<String>, asLazyWrappers: Set<String>) {
 		var labels = Set<String>()
+		var labelsOfLazyWrappers = Set<String>()
 		for node in declarations.graph.nodes {
 			for dependency in node.scope.instantiable.dependencies {
+				let read: Property
 				switch dependency.source {
-				case .received where dependency.property.propertyType.isLazilyInstantiated:
-					labels.insert(dependency.property.label)
-				case let .aliased(fulfillingProperty, _, _) where fulfillingProperty.propertyType.isLazilyInstantiated:
-					labels.insert(fulfillingProperty.label)
-				case .received, .aliased, .instantiated, .forwarded:
-					break
+				case .received:
+					read = dependency.property
+				case let .aliased(fulfillingProperty, _, _):
+					read = fulfillingProperty
+				case .instantiated, .forwarded:
+					continue
+				}
+				labels.insert(read.label)
+				if read.propertyType.isLazilyInstantiated {
+					labelsOfLazyWrappers.insert(read.label)
 				}
 			}
 		}
-		return labels
+		return (labels, labelsOfLazyWrappers)
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
@@ -1539,8 +1591,9 @@ struct TypeBodies: Sendable {
 						if let way = waysByStart[start, default: TypeBody.LevelWays(from: start)].way(to: level.keys[0], in: library) {
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), member: way.last, way: way.dropLast(), spot: made.spot)
 						} else {
-							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).map { madeLevel in
-								TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), made: madeLevel, spot: made.spot)
+							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).flatMap { madeLevel in
+								guard librariesLackingOwnLevels.contains(library.type) || !madeLevel.leavesOutValues else { return nil }
+								return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), made: madeLevel, spot: made.spot)
 							}
 						}
 					}

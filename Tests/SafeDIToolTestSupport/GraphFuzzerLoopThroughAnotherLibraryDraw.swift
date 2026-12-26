@@ -28,8 +28,8 @@
 /// the loop. Every type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
 /// What each probe reads: whether the pane of a room or a passage holds the lamp that this one stands beneath, or, where it
-/// receives none, whether there is a window, in four rounds. Where the `Room` holds the door in a `Sendable` wrapper, a window
-/// built only if available is `nil` from the second round on.
+/// receives none, whether there is a window, in four rounds. Where the `Room` holds the door in a `Sendable` wrapper, the app has
+/// no type for the window, which is `nil` in every round.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Where the loop begins: drawn (`beginsAtPassage`).
@@ -49,6 +49,8 @@
 /// Cells not drawn, each with its reason:
 /// - A pane that reads a lamp which a later round of its window would be handed from the round before: SafeDI refuses it, which
 ///   `SafeDIToolLibraryLoopThroughAnotherLibraryTests` tests.
+/// - A window that a `Sendable` door leads to and the app fills: SafeDI refuses it, which
+///   `SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests` tests on each such seed (`fillingWindowBehindSendableDoor`).
 /// - A required window that a `Sendable` door leads to, or one in a `Passage` there: SafeDI refuses it, which
 ///   `SafeDIToolLibraryLoopBehindSendableBuilderTests` tests.
 /// - Spellings of the value’s type: the libraries hand it on under the label and the type that they declare themselves.
@@ -88,6 +90,8 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let cellars: Int
 		/// Whether a `Room` holds the door in a `SendableInstantiator`, whose function can’t capture the level of the window.
 		let doorIsSendable: Bool
+		/// Whether the app’s `Pane` fulfills `Window`.
+		fileprivate(set) var paneFillsWindow: Bool
 		/// Whether the root makes the lamp above the loop, not `House`: the level that `House` is handed holds none then.
 		let rootMakesLamp: Bool
 		fileprivate(set) var paneReadsLamp: Bool
@@ -114,9 +118,13 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			return draw
 		}
 
-		/// Whether every `Room` has its windows: a `Sendable` door’s function can’t capture the level that leads to the next one’s.
-		var handsEveryRoundItsWindow: Bool {
-			!doorIsSendable
+		/// The draw with a pane that fills the window behind a `Sendable` door, whose function can’t capture the level that leads
+		/// to the next round’s window: SafeDI has to refuse it. `nil` where the door isn’t `Sendable`.
+		var fillingWindowBehindSendableDoor: Draw? {
+			guard doorIsSendable else { return nil }
+			var draw = self
+			draw.paneFillsWindow = true
+			return draw
 		}
 	}
 
@@ -146,6 +154,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			windowIsOnlyIfAvailable: (windowIsOnlyIfAvailable && windowForm == .value) || doorIsSendable,
 			cellars: makerOfLamp == .cellar ? max(1, cellars) : cellars,
 			doorIsSendable: doorIsSendable,
+			paneFillsWindow: !doorIsSendable,
 			rootMakesLamp: rootMakesLamp,
 			paneReadsLamp: paneReadsLamp,
 			passageHoldsWindow: passageHoldsWindow,
@@ -215,7 +224,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			"import Feature\nimport Middle\nimport SafeDI\n",
 			declaration(
 				of: "Pane",
-				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Window).self])",
+				macro: draw.paneFillsWindow ? "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Window).self])" : "@Instantiable",
 				conformances: ", \(prefix)Window",
 				members: draw.paneReadsLamp ? [Member(attribute: "@Received", label: "lamp", type: "\(prefix)Lamp")] : [],
 			),
@@ -266,7 +275,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 					GraphFuzzerTemplateDraw.ProbePath(
 						name: "\(round) \(holder)’s \(label)",
 						expression: "{ (root: \(prefix)Root) -> String in \(firstRoom); var lamp = \(lampOfFirstRound); for _ in 0..<\(roundsBefore) { \(nextRoom) }; _ = passage; guard let window = Optional(\(holder)\(holder == "passage" ? "!" : "").\(label)\(openedWindow)) as? \(prefix)Pane else { return \"no window\" }; return \(readLamp) }(\(prefix)Root())",
-						expected: roundsBefore == 0 || draw.handsEveryRoundItsWindow ? (draw.paneReadsLamp ? "its own lamp" : "a window") : "no window",
+						expected: draw.paneFillsWindow ? (draw.paneReadsLamp ? "its own lamp" : "a window") : "no window",
 					)
 				}
 		}

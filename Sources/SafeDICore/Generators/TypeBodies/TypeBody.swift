@@ -101,6 +101,13 @@ struct TypeBody: Sendable {
 		/// Never empty: the level made comes first, and each other one after the level whose member holds it. They are a list,
 		/// since the levels of a long loop would nest as deep as the loop is long.
 		let parts: [Part]
+
+		/// Whether some member takes a value, which the level leaves out: what the member returns was read in the round before.
+		var leavesOutValues: Bool {
+			parts.contains { part in
+				part.scopeEnum.cases.contains { !($0.values?.fields ?? []).isEmpty }
+			}
+		}
 	}
 
 	/// The member of a level for the case at `position` of its enum.
@@ -470,6 +477,31 @@ struct TypeBody: Sendable {
 		func member(returning level: Level?, for label: String, atPlace place: Property? = nil, of key: SeamSignature.ScopeEnum.Key) -> (scopeEnum: SeamSignature.ScopeEnum, position: Int)? {
 			guard let scopeEnum = enumsByKey[key] else { return nil }
 			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
+		}
+
+		/// The plain levels that lead to a place of `holeType` on some way whose types declare no value `label`, so that what
+		/// fills the place reads the one that stands above the level. The work is the library’s cases for `holeType`.
+		func plainLevels(readingFromAbove label: String, forPlacesOf holeType: SeamSignature.HoleType) -> Set<SeamSignature.ScopeEnum.Key> {
+			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
+			var steps = 0
+			for scopeEnum in scopeEnums where scopeEnum.key.holeType == holeType && !scopeEnum.key.isSendable {
+				steps += scopeEnum.cases.count
+				for enumCase in scopeEnum.cases where enumCase.values.map({ values in values.labelsBoundLater.contains(label) || values.fields.contains { $0.property.label == label } }) != true {
+					if let levelHeld = enumCase.levelsHeld.last {
+						holders[levelHeld, default: []].append(scopeEnum.key)
+					} else {
+						levelsLeft.append(scopeEnum.key)
+					}
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			var levels = Set<SeamSignature.ScopeEnum.Key>()
+			while let level = levelsLeft.popLast() {
+				guard levels.insert(level).inserted else { continue }
+				levelsLeft += holders[level] ?? []
+			}
+			return levels
 		}
 
 		/// The member that returns `level` of the level that `fulfiller`, a library, has in this library's own tree where it fills

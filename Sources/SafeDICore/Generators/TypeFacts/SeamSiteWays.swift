@@ -27,6 +27,9 @@
 // In a loop, what a scope builds differs with the loop's types above it: a call of one of them closes the loop. The sets of
 // such types double with each layer of a loop, so a scope is one however many of them stand above it, and the walk goes down
 // again on a way that lacks a type every way before had above: that way builds what the others closed.
+//
+// A loop through what fills another library's place hands on what an earlier round was built with, so the walk goes down
+// again, too, on a way beneath a type that such a loop comes back to, where no way before stood beneath it.
 
 /// A scope the walk enters, whichever types of a loop stand above it (`SeamRouteKey.cyclesAbove`).
 struct SeamRouteScope: Hashable, Sendable {
@@ -90,6 +93,9 @@ struct SeamSiteWays {
 		let forms: [String: Form]
 		/// The fills the route enters, by number.
 		let fills: Int
+		/// The types on the route, the scope's own among them, that a loop through what fills another library type's place comes
+		/// back to inside a `@Sendable` function: a place beneath can be `nil` there.
+		var typesOfLoopsInSendableFunctions = Set<TypeDescription>()
 		/// Whether the route builds no declaration of a loop beneath itself. A step round a loop has no level of its own in the
 		/// seam's enums (`SeamDeclarationGraph`), so only such a route is sure to name a place that they hold.
 		let goesRoundNoLoop: Bool
@@ -115,6 +121,9 @@ struct SeamSiteWays {
 		var reentry = none
 		/// Whether a `@Sendable` function encloses the scope beneath that cycle's function.
 		var isInFunctionBeneathReentry = false
+		/// The type nearest to the root, beneath the declaration, that a loop through what fills another library type's place comes
+		/// back to with the label bound anew.
+		var reentryThroughFill = none
 	}
 
 	/// What of a declaration a scope's levels bind a label by, read off the scope's list once: a scope has a level for each
@@ -322,6 +331,7 @@ struct SeamSiteWays {
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
+		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph
@@ -434,13 +444,14 @@ struct SeamSiteWays {
 			let child: SeamRouteGraph.Child
 		}
 
-		/// Something a visit of a scope brings: a label in a form, a type of a loop that does not stand above it, or a route
-		/// that goes round no loop.
+		/// Something a visit of a scope brings: a label in a form, a type of a loop that does not stand above it, a route
+		/// that goes round no loop, or a type above it that a loop through a fill builds again in a `@Sendable` function.
 		private enum Brought: Hashable {
 			case label(String, form: Form?, fills: Int)
 			case fills(Int)
 			case absent(CycleID)
 			case absentFromFills(CycleID)
+			case beneathLoopInSendableFunction(TypeDescription)
 			case routeRoundNoLoop
 		}
 
@@ -464,6 +475,7 @@ struct SeamSiteWays {
 				brought.formUnion(first.key.cyclesAbove.filter { !visit.key.cyclesAbove.contains($0) }.map(Brought.absent))
 				brought.formUnion(first.key.fillCyclesAbove.filter { !visit.key.fillCyclesAbove.contains($0) }.map(Brought.absentFromFills))
 			}
+			brought.formUnion(visit.typesOfLoopsInSendableFunctions.subtracting(first.typesOfLoopsInSendableFunctions).map(Brought.beneathLoopInSendableFunction))
 			return brought
 		}
 
@@ -570,10 +582,14 @@ struct SeamSiteWays {
 				fills = fillsOnRoutes.number(of: FillsOnRoute(above: fills, fill: fill))
 			}
 			let forms: [String: Form]
+			var typesOfLoopsInSendableFunctions = parent.typesOfLoopsInSendableFunctions
 			if !leadsToSharedScope.indices.contains(scope) || leadsToSharedScope[scope] {
 				let route = steps(to: route.parent) + [step]
 				forms = formsHandedOn(by: child.key.variant, on: route, from: parent.forms)
-				GenerationWork.record(forms.count + route.count, by: .comparingFormsOfSeamWays)
+				if let comingBack = loopsThroughFills(comingBackTo: child.key.variant), comingBack.isInSendableFunction {
+					typesOfLoopsInSendableFunctions.insert(comingBack.type)
+				}
+				GenerationWork.record(forms.count + route.count + typesOfLoopsInSendableFunctions.count, by: .comparingFormsOfSeamWays)
 			} else {
 				forms = [:]
 			}
@@ -585,7 +601,7 @@ struct SeamSiteWays {
 			} else {
 				parent.builtLoopTypes
 			}
-			return (Visit(scope: scope, key: child.key, parent: route.parent, step: step, forms: forms, fills: fills, goesRoundNoLoop: goesRoundNoLoop, builtLoopTypes: builtLoopTypes), child.index)
+			return (Visit(scope: scope, key: child.key, parent: route.parent, step: step, forms: forms, fills: fills, typesOfLoopsInSendableFunctions: typesOfLoopsInSendableFunctions, goesRoundNoLoop: goesRoundNoLoop, builtLoopTypes: builtLoopTypes), child.index)
 		}
 
 		/// The identity of the declaration of a loop that the scope of `key` builds. A fill's own scope builds none.
@@ -594,6 +610,12 @@ struct SeamSiteWays {
 			let world = places.drafts.world
 			let cycle = world.cycle(of: world.declaration(of: key.variant))
 			return typesOfLoops.contains(cycle) ? cycle : nil
+		}
+
+		/// The loops through what fills another library type's place that come back to the declaration of `variant`.
+		private mutating func loopsThroughFills(comingBackTo variant: VariantID) -> SeamLoopsThroughFills.ComingBack? {
+			let world = places.drafts.world
+			return reentryMemo.loopsThroughFills(comingBackTo: world.declaration(of: variant), from: world.declaration(of: graph.scopes[0].key.variant), in: world)
 		}
 
 		private func steps(to visit: Int) -> [SeamSiteWalkStep] {
@@ -633,6 +655,12 @@ struct SeamSiteWays {
 							hiddenDeclaration: bound.hides ? forms[bound.label]?.declaration ?? Form.none : Form.none,
 						)
 					}
+				}
+			}
+			if !route.isEmpty, let comingBack = loopsThroughFills(comingBackTo: variant), !comingBack.labelsBoundOnLoops.isEmpty {
+				let type = typesComingBack.number(of: comingBack.type)
+				for label in comingBack.labelsBoundOnLoops where !comingBack.labelsBoundByType.contains(label) && forms[label, default: Form()].reentryThroughFill == Form.none {
+					forms[label, default: Form()].reentryThroughFill = type
 				}
 			}
 			guard places.variantCycleParameters != nil else { return forms }

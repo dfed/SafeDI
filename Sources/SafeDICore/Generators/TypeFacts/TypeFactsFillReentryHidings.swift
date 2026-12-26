@@ -201,6 +201,37 @@ extension TypeFactsGraph {
 			declarations.append(contentsOf: added)
 			return Array(declarations.count - added.count..<declarations.count)
 		}
+		/// The place of the child `property` of `declaration` among what its body builds in order, or -1 for a forwarded property
+		/// or an alias, which is no child and is declared before every child.
+		func buildPosition(ofPropertyLabeled label: String, in declaration: DeclarationID) -> Int32 {
+			let children = edges(from: declaration)
+			let edgeFacts = edgeFacts(from: Int(declaration))
+			return children.firstIndex { property(of: $0)?.label == label }.map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition } ?? -1
+		}
+		/// By a declaration, by its index in `declarations`, the same one where a call can't hand it on, and the indices of
+		/// those: its type builds the value only after the call, or a `@Sendable` function stands between the two, whose level
+		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
+		var counterpartNotHandedOn = [Int: Int]()
+		var indicesNotHandedOn = Set<Int>()
+		func notHandedOn(_ index: Int) -> Int {
+			if indicesNotHandedOn.contains(index) {
+				return index
+			} else if let known = counterpartNotHandedOn[index] {
+				return known
+			} else {
+				declarations.append(declarations[index])
+				counterpartNotHandedOn[index] = declarations.count - 1
+				indicesNotHandedOn.insert(declarations.count - 1)
+				return declarations.count - 1
+			}
+		}
+		/// The first declaration of `label` that `step`, one of the steps of `state`, adds to the path.
+		func addedDeclaration(of label: String, by step: Step, from state: Int) -> Int? {
+			guard let index = step.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { return nil }
+			let scope = stateKeys[state].declaration
+			guard !step.entersFill, let child = property(of: stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) > buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
+			return notHandedOn(index)
+		}
 		func steps(of state: Int) -> [Step] {
 			if let steps = stepsByState[state] {
 				return steps
@@ -611,16 +642,12 @@ extension TypeFactsGraph {
 					work += 1
 					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
 					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { continue }
-					let declaration = stateKeys[member].declaration
-					let children = edges(from: declaration)
-					let edgeFacts = edgeFacts(from: Int(declaration))
-					func position(ofChild child: DeclarationID) -> Int32? {
-						children.firstIndex(of: child).map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition }
-					}
+					let scope = stateKeys[member].declaration
 					// A forwarded property or an alias, which is no child, is declared before every child.
-					let labelPosition = children.first { property(of: $0)?.label == label }.flatMap(position(ofChild:)) ?? -1
-					if stepsIntoSet.contains(where: { (position(ofChild: stateKeys[$0.target].declaration) ?? -1) > labelPosition }) {
-						declarers[member] = index
+					let labelPosition = buildPosition(ofPropertyLabeled: label, in: scope)
+					let children = stepsIntoSet.compactMap { property(of: stateKeys[$0.target].declaration) }
+					if children.contains(where: { buildPosition(ofPropertyLabeled: $0.label, in: scope) > labelPosition }) {
+						declarers[member] = children.allSatisfy { buildPosition(ofPropertyLabeled: $0.label, in: scope) > labelPosition } ? index : notHandedOn(index)
 					}
 				}
 				return declarers
@@ -696,7 +723,7 @@ extension TypeFactsGraph {
 							let calledType = scope(of: stateKeys[frame.state].declaration).instantiable.concreteInstantiable
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], isHandedOn: !indicesNotHandedOn.contains(firstDeclaration), pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
 								hiddenByFillKey[fillEdge.key] = hidden
 							}
 						}
@@ -725,7 +752,7 @@ extension TypeFactsGraph {
 							// Found here only where the parameters of every place count (`pathSetEntries`).
 							entryIndicesOfEveryPlace(ofDeclaration: stateKeys[entry].declaration)
 						}
-						let firstAbove = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label } ?? entryDeclarations.first { declarations[$0].property.label == label }
+						let firstAbove = frame.firstDeclaration ?? addedDeclaration(of: label, by: step, from: frame.state) ?? entryDeclarations.first { declarations[$0].property.label == label }
 						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
 						let declarers = pathSetDeclarers(of: label, in: component)
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
@@ -775,6 +802,7 @@ extension TypeFactsGraph {
 						// (`createSeamScopeMapping`), and a public mock call's leaf builds no child of the dependencies its signature
 						// declares (`publicMockLeafInstantiable`). So only the steps out of the set lead to a re-entering call.
 						let members = membersByComponent[component].sorted()
+						let passesSendableFunction = members.contains { isBuiltInSendableFunctionOfItsOwn(stateKeys[$0].declaration) }
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
 							var firstsBeforeMember: [Int?]?
@@ -782,7 +810,8 @@ extension TypeFactsGraph {
 								// No declaration before the member leaves the first to the path beneath the exit.
 								let firsts = firstsBeforeMember ?? (member == entry ? [firstAbove] : firstDeclaration(reaching: member).map { [$0] } ?? candidateFirstDeclarations(reaching: member))
 								firstsBeforeMember = firsts
-								for first in firsts {
+								for declared in firsts {
+									let first = passesSendableFunction ? declared.map(notHandedOn) : declared
 									takenSteps.append((Frame(state: member, firstDeclaration: first, parent: nil, cycleEntry: nil, membersOnPath: []), exit))
 								}
 							}
@@ -819,8 +848,9 @@ extension TypeFactsGraph {
 						} else {
 							cycleEntry = nil
 						}
-						let firstDeclaration = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label } ?? entryDeclarations.first { declarations[$0].property.label == label }
 						let targetDeclaration = stateKeys[step.target].declaration
+						let declared = frame.firstDeclaration ?? addedDeclaration(of: label, by: step, from: frame.state) ?? entryDeclarations.first { declarations[$0].property.label == label }
+						let firstDeclaration = isBuiltInSendableFunctionOfItsOwn(targetDeclaration) ? declared.map(notHandedOn) : declared
 						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry, membersOnPath: (step.entersFill ? [] : frame.membersOnPath) + (keepsMembersOnPath && isOnCycle(targetDeclaration) ? [targetDeclaration] : [])))
 					}
 				}

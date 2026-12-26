@@ -202,6 +202,24 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		#expect(steps == [[180, 236, 348], [212, 268, 380], [276, 332, 444]])
 	}
 
+	/// Behind a `Sendable` builder, the levels that a loop hands on are looked through once for each type on the way to the place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForPlacesLeftNilInProportionToTypes_whenWayRoundBehindSendableBuilderIsLong() async throws {
+		var steps = [Int]()
+		for cellars in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Loop(entry: .room, makerOfLamp: .nobody, isWindowRequired: false, cellars: cellars, isDoorBuilderSendable: true).libraries
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [292, 404, 628])
+	}
+
 	/// Each `Cellar` builds the one before it again, so a way down through all of them stands in as many loops at once. The
 	/// types are looked through once for the level that is handed on, not once for each loop.
 	@Test
@@ -218,7 +236,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [248, 440, 824])
+		#expect(steps == [410, 730, 1_370])
 	}
 
 	// MARK: Apps
@@ -307,6 +325,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		var cellars: Int?
 		/// Whether each `Cellar` but the first builds the one before it again.
 		var cellarsLeadBack = false
+		var isDoorBuilderSendable = false
 
 		var testDescription: String {
 			"from \(entry.rawValue), lamp made by \(ownerOfLamp.rawValue)\(houseReceivesLamp ? " for house" : "") and \(makerOfLamp.rawValue), window \(isWindowRequired ? "required" : "only if available") reads \(paneReads.rawValue), next room \(labelOfNextRoom)\(holderOfWindow == .room ? "" : ", held by \(holderOfWindow.rawValue)\(atticReceivesLamp ? " that receives the lamp" : "")")"
@@ -455,7 +474,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			\(holderOfWindow == .attic ? "" : windowDeclarations)
 			\(Self.type("Passage", conformances: ", Hall", fulfilling: "Hall", made(by: .passage) + windowsOfPassage + [numberOfCellars == 0 ? nextRoom : "@Instantiated public let cellar0: Cellar0"]))
 			\(holderOfWindow == .nook ? Self.type("Nook", [window]) : "")
-			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: Instantiator<Door>"] + propertiesOfRoom))
+			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: \(isDoorBuilderSendable ? "Sendable" : "")Instantiator<Door>"] + propertiesOfRoom))
 			\(Self.type("House", isLibraryType: true, (ownerOfLamp == .house ? lampDeclarations : []) + (houseReceivesLamp ? ["@Received public let lamp0: Lamp"] : []) + ["@Instantiated public let \(entry.rawValue): \(entry == .room ? "Room" : "Passage")"]))
 			\(cellars.joined(separator: "\n"))
 			// module: App package: Shop
@@ -465,6 +484,11 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			\(Self.type("Root", isRoot: true, (ownerOfLamp == .root ? lampDeclarations : []) + ["@Instantiated public let house: House"]))
 			"""
 			return LibraryOwnTreeApp(name: "loop-through-another-library", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+
+		/// The app’s modules but the last, which alone fulfills the window.
+		var libraries: [ModuleFixture] {
+			app.modules(reversed: false).dropLast()
 		}
 
 		private var numberOfCellars: Int {

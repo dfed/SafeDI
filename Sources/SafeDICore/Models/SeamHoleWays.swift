@@ -284,6 +284,25 @@ extension SeamSignature.Hole {
 		typesToOwner + typesTakingParametersOnThisWay + factsOfOtherWays.flatMap(\.typesTakingParameters) + waysFromOtherRoot.flatMap(\.typesOfEveryWay)
 	}
 
+	/// How a loop builds the owner of the place again inside a `@Sendable` function that no caller can hand the place's builder,
+	/// so that the place is `nil` there, on some way to it, or `nil` where no loop does. The place itself is built only if
+	/// available, so a library can leave it so, and only an app that fills it is refused
+	/// (`FillFinding.Kind.leftNilOnCycleReentry`).
+	///
+	/// It is kept among the cycle's declarations as the one of the place's own property, which no cycle rebinds: a place's own
+	/// label is no value that its builder is handed.
+	var declarationLeavingNil: CycleReentryDeclaration? {
+		cycleReentryDeclarations.first { $0.property == property }
+			?? factsOfOtherWays.lazy.flatMap(\.cycleReentryDeclarations).first { $0.property == property }
+			?? waysFromOtherRoot.lazy.compactMap(\.declarationLeavingNil).first
+	}
+
+	/// The declarations that cycles hand the place's owner anew (`cycleReentryDeclarations`), without the one that tells where the
+	/// place is left `nil` (`declarationLeavingNil`).
+	var declarationsReboundByCycles: [CycleReentryDeclaration] {
+		cycleReentryDeclarations.filter { $0.property != property }
+	}
+
 	/// Whether a cycle builds the place again on any way to it (`cycleReentryDeclarations`, `reenteringCallDeclarations`,
 	/// `reenteringPlaceFields`).
 	var isBuiltAgainOnAnyWay: Bool {

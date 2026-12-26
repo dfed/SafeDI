@@ -149,6 +149,29 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 				],
 				readsTitleOnlyIfAvailable: false,
 			),
+			Ring(
+				testDescription: "a mark beside the Sendable builder, on the type that every way leads to",
+				board: ["@Received let title: Title"],
+				types: [
+					("Ring0", ["@Instantiated let title: Title", "@Instantiated let next: LazilyInstantiated<Ring1>", "@Instantiated let open: Instantiator<Ring1>"]),
+					("Ring1", ["@Received let title: Title", "@Instantiated let next: LazilyInstantiated<Ring2>", "@Instantiated let board: Board"]),
+					("Ring2", ["@Instantiated let mark: any Mark", "@Received let title: Title", "@Instantiated let round: SendableInstantiator<Ring0>"]),
+					("Page", ["@Instantiated let back: Instantiator<Ring2>", "@Received let title: Title"]),
+					("Home", ["@Instantiated let ring: LazilyInstantiated<Ring2>", "@Instantiated let title: Title"]),
+				],
+			),
+			Ring(
+				testDescription: "a mark that requires the title, above the Sendable builder",
+				board: ["@Received let title: Title"],
+				types: [
+					("Ring0", ["@Instantiated let mark: any Mark", "@Received let title: Title", "@Instantiated let next: LazilyInstantiated<Ring1>", "@Instantiated let open: LazilyInstantiated<Ring2>"]),
+					("Ring1", ["@Instantiated let next: LazilyInstantiated<Ring2>", "@Instantiated let board: Instantiator<Board>", "@Instantiated let title: Title"]),
+					("Ring2", ["@Instantiated let title: Title", "@Instantiated let round: SendableInstantiator<Ring0>"]),
+					("Page", ["@Instantiated let back: LazilyInstantiated<Ring0>", "@Received let title: Title"]),
+					("Home", ["@Instantiated let ring: Ring2", "@Instantiated let title: Title"]),
+				],
+				readsTitleOnlyIfAvailable: false,
+			),
 		]
 
 		var app: LibraryOwnTreeApp {

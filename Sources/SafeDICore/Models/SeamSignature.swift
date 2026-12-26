@@ -626,6 +626,22 @@ public struct SeamSignature: Sendable {
 				self.placeIsInFurtherSendableFunction = placeIsInFurtherSendableFunction
 			}
 
+			/// Where a loop leaves the place that `ownerType` declares for `property` `nil` (`declarationLeavingNil`).
+			/// - Parameter closedOnDeclaringType: The type that declares `closedOnProperty`, or `nil` for a scope beneath a fill.
+			static func leavingNil(_ property: Property, of ownerType: TypeDescription, declaredAt declarationLocation: Dependency.DeclarationLocation?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription?, reenteringType: TypeDescription) -> Self {
+				Self(
+					property: property,
+					declaringType: ownerType,
+					declarationLocation: declarationLocation,
+					parameterTakingType: nil,
+					closedOnProperty: closedOnProperty,
+					closedOnBuiltType: closedOnBuiltType,
+					closedOnDeclaringType: closedOnDeclaringType ?? reenteringType,
+					reenteringType: reenteringType,
+					placeIsInFurtherSendableFunction: true,
+				)
+			}
+
 			/// The declaration between the function and the cycle-closing scope, or, where a scope between takes the label as
 			/// a parameter of a builder function a cycle nested inside closes on, the declaration that cycle passes it.
 			public let property: Property
