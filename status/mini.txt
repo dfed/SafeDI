@@ -1,1 +1,1 @@
-running 4: 4 parts, 0 macbuilds, 0 values; matrix texts; load 56/40/42 on 18 cores
+running 4: 4 parts, 0 macbuilds, 0 values; matrix texts; load 87/52/47 on 18 cores
