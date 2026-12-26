@@ -3577,10 +3577,59 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
+	mutating func mock_buildsReleasedValues_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
 		let output = try await Self.withHomesWritten {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+		try await RecordedMockValues.expect(
+			.text("""
+			probe ScreenB.mock()
+			<1> ScreenB
+			  viewModel: <2> ViewModel
+			    network: <3> Network
+			      id: Int 0
+			    mark: <4> Mark
+			      id: Int 0
+			probe ScreenB.mock(safeDIOverrides: .init(network: { Network.tagged(1) }))
+			<1> ScreenB
+			  viewModel: <2> ViewModel
+			    network: <3> Network
+			      id: Int 1
+			    mark: <4> Mark
+			      id: Int 0
+			probe ScreenB.mock(safeDIOverrides: .init(network: { Network.tagged(1) }, viewModel: .init(mark: { Mark.tagged(2) })))
+			<1> ScreenB
+			  viewModel: <2> ViewModel
+			    network: <3> Network
+			      id: Int 1
+			    mark: <4> Mark
+			      id: Int 2
+			probe ScreenB.mock(safeDIOverrides: .init(viewModel: .init(mark: { Mark.tagged(2) }, { ViewModel(network: Network.tagged(3), mark: $1) })))
+			<1> ScreenB
+			  viewModel: <2> ViewModel
+			    network: <3> Network
+			      id: Int 3
+			    mark: <4> Mark
+			      id: Int 2
+			probe RootScreen.mock().screenA.screenBBuilder.instantiate()
+			<1> ScreenB
+			  viewModel: <2> ViewModel
+			    network: <3> Network
+			      id: Int 0
+			    mark: <4> Mark
+			      id: Int 0
+
+			"""),
+			of: DifferentialValuePath(fixtureFiles: Self.promotedFirstFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("ScreenB.mock()"),
+				DifferentialValueProbe("ScreenB.mock(safeDIOverrides: .init(network: { Network.tagged(1) }))"),
+				DifferentialValueProbe("ScreenB.mock(safeDIOverrides: .init(network: { Network.tagged(1) }, viewModel: .init(mark: { Mark.tagged(2) })))"),
+				DifferentialValueProbe("ScreenB.mock(safeDIOverrides: .init(viewModel: .init(mark: { Mark.tagged(2) }, { ViewModel(network: Network.tagged(3), mark: $1) })))"),
+				DifferentialValueProbe("RootScreen.mock().screenA.screenBBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

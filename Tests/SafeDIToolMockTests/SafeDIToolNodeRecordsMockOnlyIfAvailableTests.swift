@@ -3397,11 +3397,11 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenRenameOnlyIfAvailableInsidePromotedDependencyIsBeneathReceiveOfAnotherTypeInSharedWorlds() async throws {
-		// As above, with the module's mock worlds shared: `OtherScreen` makes a second world, and `HiddenChild`, built
+	mutating func mock_readsRootsValue_whenRenameOnlyIfAvailableInsidePromotedDependencyIsBeneathReceiveOfAnotherTypeBesideSecondMock() async throws {
+		// As above, with a second mocked type, `OtherScreen`: `HiddenChild`, built
 		// inside the promoted `HiddenPromoted`, renames `hidden` as `HiddenLeaf` only if available beneath
 		// `HiddenPromoted`'s receive of `hidden` only if available as `HiddenOther?`. `HiddenScreen`'s mock binds the
-		// rename to its own `hidden`, as the walk does.
+		// rename to its own `hidden`.
 		let fixture: [String] = [
 			"""
 			public final class HiddenOther: Sendable {
@@ -3445,7 +3445,22 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 			}
 			""",
 		]
-		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Type\($0.offset).swift", $0.element) })
+		try await RecordedMockValues.expect(
+			.text("""
+			probe { let root = HiddenScreen.mock(); return root.hiddenPromoted.hiddenChild.hiddenAlias === root.hidden }()
+			Bool true
+			probe HiddenScreen.mock().hiddenPromoted.hidden
+			nil
+
+			"""),
+			ofMocksIn: fixtureFiles,
+			probes: [
+				DifferentialValueProbe("{ let root = HiddenScreen.mock(); return root.hiddenPromoted.hiddenChild.hiddenAlias === root.hidden }()"),
+				DifferentialValueProbe("HiddenScreen.mock().hiddenPromoted.hidden"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

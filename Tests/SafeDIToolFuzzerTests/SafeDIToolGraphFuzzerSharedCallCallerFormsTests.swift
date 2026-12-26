@@ -24,8 +24,8 @@ import Testing
 /// The public mock corpus's draw of two mocked consumers that call one public mock whose fill captures a value they
 /// declare in two forms (`GraphFuzzerPublicMockDraw.drawCallerValueFormsOfSharedCall`): `ShareValueRoot` declares
 /// `shareToken` by value and `ShareLazyRoot` lazily, and `ShareLive`, the fill of `ShareCall`'s place, receives it. The
-/// named seeds lay the mocks out from node records with mock worlds shared and compare their values, identities and
-/// creation order with the walk's, with and without an override of `shareToken`. The corpus draws none of it
+/// named seeds compare the mocks' values, identities and creation order with those of the code SafeDI 2.4.6 generates, with
+/// and without an override of `shareToken`. The corpus draws none of it
 /// (`drawsCallerValueFormsOfSharedCall`), so these tests switch the draw on.
 struct SafeDIToolGraphFuzzerSharedCallCallerFormsTests: ~Copyable {
 	// MARK: Initialization
@@ -61,9 +61,14 @@ struct SafeDIToolGraphFuzzerSharedCallCallerFormsTests: ~Copyable {
 		#expect(valueRootFirst == 265)
 	}
 
-	@Test(arguments: [UInt64(134), 408, 485, 826])
+	@Test(arguments: [
+		(134, "1b65f00cd7d61fcc"),
+		(408, "39dd30be742c4a28"),
+		(485, "763006152f308346"),
+		(826, "d45578a7909acb4"),
+	] as [(seed: UInt64, releasedValuesDigest: String)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValuesWithSharedWorlds_whenMockRootsDeclareValueTheFillCapturesInTwoForms(seed: UInt64) async throws {
+	mutating func mock_buildsReleasedValues_whenMockRootsDeclareValueTheFillCapturesInTwoForms(seed: UInt64, releasedValuesDigest: String) async throws {
 		// Seeds 134, 408 and 485 fail with the part of `ShareCall`'s call made in one root's world and read in the
 		// other's: the lazy root's fill is handed the wrapper where it takes the value, or the value root's the wrapper's
 		// instance, and the feature's code does not compile. Seed 826 draws the `SendableLazilyInstantiated` form.
@@ -82,9 +87,20 @@ struct SafeDIToolGraphFuzzerSharedCallCallerFormsTests: ~Copyable {
 				dependencies: module.dependencies.filter(presentModules.contains).map(\.name),
 			)
 		}
-		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let prefix = "S\(seed)_"
 		let override = ".init(shareToken: { \(prefix)ShareToken() })"
+		try await RecordedMockValues.expect(
+			.digest(releasedValuesDigest),
+			of: DifferentialValuePath(output: output, modules: modules),
+			probes: ["ShareValueRoot", "ShareLazyRoot"].flatMap { root in
+				[
+					DifferentialValueProbe("\(prefix)\(root).mock()"),
+					DifferentialValueProbe("\(prefix)\(root).mock(safeDIOverrides: \(override))"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private

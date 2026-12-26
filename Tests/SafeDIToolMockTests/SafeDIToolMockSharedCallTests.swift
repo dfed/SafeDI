@@ -46,7 +46,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValues_whenOverrideClosureIsHandedFunctionOverFillOfErasedPlaceThatForwardsNothing() async throws {
+	mutating func mock_buildsReleasedValues_whenOverrideClosureIsHandedFunctionOverFillOfErasedPlaceThatForwardsNothing() async throws {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`. The call hands it a function
 		// over the fill of `serviceBuilder`, an erased instantiator that forwards nothing, whose fill returns the wrapper's
 		// builder: the function calls it with `()`, in the walk and in the records. The probes set the override, with and
@@ -117,7 +117,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
-		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		// The texts are `SafeDIToolNodeRecordsPublicMockCallTests`' `…IsHandedErasedPlaceThatForwardsNothing` cell's.
 		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
 			try DifferentialValuePath(modules: modules.map { module in
@@ -131,11 +131,42 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			})
 		}
 		let override = ".init(screen: { session, serviceBuilder in Screen.mock(session: session, defaultService_ServiceBuilder: serviceBuilder) })"
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Root.mock(safeDIOverrides: .init(screen: { session, serviceBuilder in Screen.mock(session: session, defaultService_ServiceBuilder: serviceBuilder) }))
+			<1> Root
+			  session: <2> Session
+			  screen: <3> Screen
+			    session: <2> Session (seen)
+			    serviceBuilder: ErasedInstantiator<(), Service>
+			      instantiate(): <4> DefaultService
+			      instantiate() again: <5> DefaultService
+			    service: <6> DefaultService
+			creation order: <2> <3> <6> <1> <4> <5>
+			probe Root.mock(defaultService_ServiceBuilder: { PassedService() }, safeDIOverrides: .init(screen: { session, serviceBuilder in Screen.mock(session: session, defaultService_ServiceBuilder: serviceBuilder) }))
+			<1> Root
+			  session: <2> Session
+			  screen: <3> Screen
+			    session: <2> Session (seen)
+			    serviceBuilder: ErasedInstantiator<(), Service>
+			      instantiate(): <4> PassedService
+			      instantiate() again: <5> PassedService
+			    service: <6> PassedService
+			creation order: <2> <3> <6> <1> <4> <5>
+
+			"""),
+			of: path(of: output),
+			probes: [
+				DifferentialValueProbe("Root.mock(safeDIOverrides: \(override))"),
+				DifferentialValueProbe("Root.mock(defaultService_ServiceBuilder: { PassedService() }, safeDIOverrides: \(override))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValues_whenOverrideBuildsCallerValueThatMockRootsDeclareInDifferentForms() async throws {
+	mutating func mock_buildsReleasedValues_whenOverrideBuildsCallerValueThatMockRootsDeclareInDifferentForms() async throws {
 		// `Live`, the fill of `F`'s `api`, receives `token`, which `F` does not hold, so the fill reads the caller's: `Root0`
 		// declares the value and `Root1` declares it lazily, so `Root1`'s fill reads the wrapper's instance. The mock worlds
 		// are shared, so the call's part is made once for both roots where its fills read nothing of the caller's. The probes
@@ -209,7 +240,52 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
-		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Root0.mock()
+			<1> Root0
+			  token: <2> Token
+			  f: <3> F
+			    api: <4> Live
+			      token: <2> Token (seen)
+			creation order: <2> <4> <3> <1>
+			probe Root1.mock()
+			<1> Root1
+			  token: <2> LazilyInstantiated<Token> (instance read last)
+			  f: <3> F
+			    api: <4> Live
+			      token: <5> Token
+			  tokenInstance: <5> Token (seen)
+			<2>.instance: <5> Token (seen)
+			creation order: <5> <4> <3> <1>
+			probe Root0.mock(safeDIOverrides: .init(token: { Token() }))
+			<1> Root0
+			  token: <2> Token
+			  f: <3> F
+			    api: <4> Live
+			      token: <2> Token (seen)
+			creation order: <2> <4> <3> <1>
+			probe Root1.mock(safeDIOverrides: .init(token: { Token() }))
+			<1> Root1
+			  token: <2> LazilyInstantiated<Token> (instance read last)
+			  f: <3> F
+			    api: <4> Live
+			      token: <5> Token
+			  tokenInstance: <5> Token (seen)
+			<2>.instance: <5> Token (seen)
+			creation order: <5> <4> <3> <1>
+
+			"""),
+			of: DifferentialValuePath(output: output, modules: modules),
+			probes: [
+				DifferentialValueProbe("Root0.mock()"),
+				DifferentialValueProbe("Root1.mock()"),
+				DifferentialValueProbe("Root0.mock(safeDIOverrides: .init(token: { Token() }))"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(token: { Token() }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private
