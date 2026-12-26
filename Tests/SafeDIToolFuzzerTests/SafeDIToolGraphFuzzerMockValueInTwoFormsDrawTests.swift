@@ -148,7 +148,7 @@ struct SafeDIToolGraphFuzzerMockValueInTwoFormsDrawTests {
 		let reason = seedsRefusedForFillHoldsCall.contains(seed) ? "fillHoldsCall" : "notLaidOut"
 		return (seed, .rejected(causeLine: "Feature.swift:\(isRefusedForDesk ? 51 : 11):1: error: SafeDI cannot yet generate code for `S\(seed)_\(isRefusedForDesk ? "Desk" : "Home")`: mock built after records refused (\(reason)). Please file an issue with this graph."))
 	}).merging([
-		14: .generatedCodeDrawsWarning(causeLine: "Feature: Feature+SafeDIMock.swift:304:17: warning: initialization of immutable value '__safeDI_s14_ExtraOptionalSendableBuilder_pageBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
+		14: .generatedCodeDrawsWarning(causeLine: "Feature: Feature+SafeDIMock.swift:302:17: warning: initialization of immutable value '__safeDI_s14_ExtraOptionalSendableBuilder_pageBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
 		41: .generatedCodeDrawsWarning(causeLine: "Feature: Feature.swift:304:17: warning: initialization of immutable value '__safeDI_s41_ExtraSendableBuilder_loadedBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
 		54: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDIMock.swift:320:36: error: cannot find '__safeDI_s54_ExtraSendableBuilder_loadedBuilder' in scope"),
 	]) { refused, _ in refused }

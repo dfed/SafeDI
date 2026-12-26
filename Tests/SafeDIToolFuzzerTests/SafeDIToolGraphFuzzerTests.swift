@@ -8148,6 +8148,7 @@ struct SafeDIToolGraphFuzzerTests {
 			GraphFuzzerBuilderSurface.wrapperBuilderCallKind,
 		],
 		seedsTraversingPastTheBatchBudget: seamCorpusSeedsTraversingPastTheBatchBudget,
+		seedsWithLoopsOfBuilders: seamCorpusSeedsWithLoopsOfBuilders,
 	)
 
 	/// The fewest graphs of each gating draw (`Corpus.flooredGatingDrawNames`) that the oracles after acceptance judge
@@ -8402,8 +8403,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// hole draws that re-enter one another (`HoleInner2`, `HoleDeep`, `HoleLoop`, `HoleSeam`), on its builds with the
 	/// hole, visible and inline alike; and seed 883, whose `S883_Root0()` spends a batch's traversals through `HoleBoth`,
 	/// `HolePing` and `HoleInner2` re-entering `HoleSeam`, with types shared under its hole, on both of its builds alike; and
-	/// seed 945, whose `S945_HoleOtherRoot()` spends a batch's traversals through `HoleOuter`, `HoleRelay` and `HoleImpl`
-	/// re-entering `HoleSeam`, whose place inside a plain fill `HoleNestScreen` holds, on both of its builds alike; and seed
+	/// seed 724, whose `S724_Root0()` traverses 10,062 through the loop of `T4` and `T5` beneath its
+	/// `SendableErasedInstantiator`, on both of its builds alike; and seed 931, whose `S931_Root0()` traverses 22,840 through
+	/// holes that re-enter `HoleSeam` beneath the `ErasedInstantiator` `holeServiceLater`, on both of its builds alike; and seed
 	/// 1311, whose `S1311_Root0()` spends even a graph's own traversals through `HoleRelay`, `HoleLoop`, `HolePing` and
 	/// `HoleDeep` re-entering `HoleSeam`, on both of its builds alike, as `seamKnownIssues` lists; the smoke batch's
 	/// seeds 277 and 1890, below the corpus's size (`seamSmokeSeedsTraversingPastTheBatchBudget`); and seeds 4429 and
@@ -8411,7 +8413,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// holes that re-enter `HoleSeam`, as seed 391 does, and which a graph's own traversals describe; and seeds 5043 and
 	/// 5609, past the corpus's size too, which spend even a graph's own traversals through holes that re-enter `HoleSeam`,
 	/// as seed 1311 does, in the comparator's probe alone: `generate` takes no longer on them than on another graph.
-	static let seamCorpusSeedsTraversingPastTheBatchBudget: Set<UInt64> = [277, 391, 883, 945, 1_311, 1_890, 4_429, 5_043, 5_059, 5_609]
+	static let seamCorpusSeedsTraversingPastTheBatchBudget: Set<UInt64> = [277, 391, 724, 883, 931, 1_311, 1_890, 4_429, 5_043, 5_059, 5_609]
+
+	/// The seam corpus's seeds whose loops of builders re-enter one another in so many orders that they are compared with
+	/// `DifferentialValueLimits.loopsOfBuildersFuzzerGraph`: seed 945, whose `S945_HoleOtherRoot()` spends even a graph's own
+	/// traversals through `HoleOuter`, `HoleRelay` and `HoleImpl` re-entering `HoleSeam`, whose place inside a plain fill
+	/// `HoleNestScreen` holds, on both of its builds alike; and seed 1677, whose `S1677_Root0()` traverses 66,403 through the
+	/// loop of `T2`, `T3` and `T4`, on both of its builds alike, which takes minutes, as its graph does in the base corpus.
+	static let seamCorpusSeedsWithLoopsOfBuilders: Set<UInt64> = [945, 1_677]
 
 	/// The seam smoke batch's seeds whose probes traverse more wrappers than a batch allows, compared on their own as
 	/// `seamCorpusSeedsTraversingPastTheBatchBudget`'s are: seed 1890, whose `S1890_HoleOtherRoot()` spends a batch's
