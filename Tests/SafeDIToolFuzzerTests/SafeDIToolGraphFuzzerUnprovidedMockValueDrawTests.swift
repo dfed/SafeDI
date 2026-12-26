@@ -73,7 +73,7 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 		})
 		let graph = GraphFuzzerUnprovidedMockValueDraw.graph(of: draw)
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [graph]) { generatedCode in
-			generatedCode.replacingOccurrences(of: "= { outside_\(draw.typePrefix)Outside }", with: "= { outside }")
+			generatedCode.replacingOccurrences(of: "Outside { outside_\(draw.typePrefix)Outside }", with: "Outside { outside }")
 		}
 		let expected = [GraphFuzzerNilMockArgumentsOracle.Outcome.readsOtherValues(causeLine: "hall: reads String \"hall hall hall hall\" where the draw reads room room hall hall")]
 		#expect(outcomes == expected)
