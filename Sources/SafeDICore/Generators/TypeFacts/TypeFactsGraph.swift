@@ -3928,6 +3928,8 @@ struct TypeFactsGraph: Sendable {
 				let identity: Int
 				let hiddenDepth: Int
 				let preorder: Int
+				/// The place of the body's walk among its identity's (`pushedByIdentity`).
+				let pushedIndex: Int
 				/// The depth of the deepest `@Sendable` function at or above this body: its own where its call opens one or a
 				/// closing call marked it, -1 for none.
 				let sendableDepth: Int
@@ -3947,6 +3949,8 @@ struct TypeFactsGraph: Sendable {
 				let hiddenDepth: Int
 				let callSendableDepth: Int
 				let fillDepth: Int
+				/// The last preorder index in its subtree, once the walk has left it.
+				var lastPreorderInSubtree = Int.max
 			}
 			// Each identity's walks in preorder.
 			var pushedByIdentity = [[Pushed]](repeating: [], count: identityCount)
@@ -3988,6 +3992,7 @@ struct TypeFactsGraph: Sendable {
 					identity: identity,
 					hiddenDepth: innermostDepthByIdentity[identity],
 					preorder: nextPreorder,
+					pushedIndex: pushedByIdentity[identity].count - 1,
 					sendableDepth: opensSendableFunction || marks[variant] ? depth : frames.last?.sendableDepth ?? -1,
 					hiddenFillDepth: isFill ? innermostFillDepthByIdentity[identity] : nil,
 					fillDepth: fillDepth,
@@ -4073,6 +4078,7 @@ struct TypeFactsGraph: Sendable {
 								}
 								// A variant this walk built beneath it, first of its identity there, closes instead on this path's
 								// innermost variant of that identity.
+								var closingsHere = [(depth: Int, builtBeneath: Pushed)]()
 								for (depth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == depth || innermostFillDepthByIdentity[frame.identity] == depth {
 									let pushed = pushedByIdentity[frame.identity]
 									var low = 0
@@ -4085,19 +4091,27 @@ struct TypeFactsGraph: Sendable {
 											high = middle
 										}
 									}
-									var reaches = false
-									var passesSendableFunction = false
-									var passesFill = true
 									for builtBeneath in pushed[low...] {
 										guard builtBeneath.preorder <= walk.lastPreorderInSubtree else { break }
 										guard builtBeneath.hiddenDepth < walk.depth, depthClosedOn(by: frame.identity, beneathFillAt: builtBeneath.fillDepth >= walk.depth ? calleeDepth : fillDepth) == depth else { continue }
-										reaches = true
-										passesFill = passesFill && builtBeneath.fillDepth >= walk.depth
-										passesSendableFunction = passesSendableFunction || builtBeneath.callSendableDepth >= walk.depth
+										closingsHere.append((depth, builtBeneath))
 									}
-									if reaches {
-										close(on: depth, sendableDepth: passesSendableFunction ? calleeDepth : calleeSendableDepth, fillDepth: passesFill ? calleeDepth : fillDepth)
-									}
+								}
+								// What the walk built beneath one that closes here isn't built on this path, so it closes on nothing: which
+								// of a loop's types were walked first follows the order of a type's properties.
+								closingsHere.sort { $0.builtBeneath.preorder < $1.builtBeneath.preorder }
+								var lastPreorderClosedAbove = -1
+								var waysByDepth = [Int: (passesSendableFunction: Bool, passesFill: Bool)]()
+								for (depth, builtBeneath) in closingsHere where builtBeneath.preorder > lastPreorderClosedAbove {
+									lastPreorderClosedAbove = builtBeneath.lastPreorderInSubtree
+									let ways = waysByDepth[depth] ?? (passesSendableFunction: false, passesFill: true)
+									waysByDepth[depth] = (
+										passesSendableFunction: ways.passesSendableFunction || builtBeneath.callSendableDepth >= walk.depth,
+										passesFill: ways.passesFill && builtBeneath.fillDepth >= walk.depth,
+									)
+								}
+								for (depth, ways) in waysByDepth.sorted(by: { $0.key < $1.key }) {
+									close(on: depth, sendableDepth: ways.passesSendableFunction ? calleeDepth : calleeSendableDepth, fillDepth: ways.passesFill ? calleeDepth : fillDepth)
 								}
 							}
 						}
@@ -4106,6 +4120,7 @@ struct TypeFactsGraph: Sendable {
 					let finished = frames.removeLast()
 					let depth = frames.count
 					state[finished.variant] = 2
+					pushedByIdentity[finished.identity][finished.pushedIndex].lastPreorderInSubtree = nextPreorder - 1
 					var escapes = [Escape]()
 					innermostDepthByIdentity[finished.identity] = finished.hiddenDepth
 					if let hiddenFillDepth = finished.hiddenFillDepth {

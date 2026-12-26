@@ -945,6 +945,40 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Hall` reaches its child `Room` by a member that takes no value in one property order and one in the other. A mock reads
+	/// the thread-safe builder in both, as SafeDI 2.4.6’s does; a running app of these types reads the plain one first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsThreadSafeBuilderAlone_whenPlaceStandsTwoTypesBeneathMockedTypeInItsLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceTwoTypesBeneathMockedTypeInThreadSafeLoop,
+			order: order,
+			printed: """
+			neither: nil nil nil
+			plain alone: nil nil nil
+			thread-safe alone: thread-safe thread-safe thread-safe
+			both: thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
+	/// `mock()` takes the place’s plain builder in either property order, as SafeDI 2.4.6’s does, though only `@Sendable` code
+	/// builds the type that holds the place, which never reads it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesPlainBuilder_whenPlaceIsReachedByThreadSafeBuilderAlone(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInTypeReachedByThreadSafeBuilderAlone,
+			order: order,
+			printed: """
+			neither: nil nil nil
+			plain alone: nil nil nil
+			thread-safe alone: thread-safe thread-safe thread-safe
+			both: thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

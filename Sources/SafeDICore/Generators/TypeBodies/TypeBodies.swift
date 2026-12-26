@@ -2100,6 +2100,14 @@ struct TypeBodies: Sendable {
 					use = sendableUse
 					use?.isMadeInClosure = level.isReturnedByClosure
 					bodies[index].reads.removeSubrange(firstRead...)
+				} else if forMockGeneration, made.isInLoopWithSendableWay, let ownUse = use, let member = ownUse.member, !member.scopeEnum.key.isSendable,
+				          let wayToMember = making({ sendableLevelUse(leadingTo: TypeBody.Level(keys: [member.scopeEnum.key]), at: made.spot, in: $0) })
+				{
+					// Whether the call's member takes values follows the order of the type's properties, which decides nothing here.
+					use = TypeBody.LevelUse(level: wayToMember.level, member: member, way: wayToMember.way + [wayToMember.member].compactMap(\.self), fields: ownUse.fields, spot: made.spot, isMadeInClosure: level.isReturnedByClosure)
+					for read in firstRead..<bodies[index].reads.count {
+						answer(read: read, in: index)
+					}
 				} else if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
 					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.
 					use = nil
