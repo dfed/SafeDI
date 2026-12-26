@@ -66,6 +66,49 @@ struct SeamCycleReentryMemo {
 		}
 	}
 
+	/// Takes from `holes`, the places of the library type `seamType`, the declarations a cycle binds again whose label a level
+	/// on the way to the place hands, where every round opens its own level and so hands its own value. Where some round hands
+	/// on a level of an earlier one past such a declaration, it stays, and with it the error of a fill that reads the label.
+	///
+	/// Every loop of the tree is asked, wherever the place stands: a hole keeps the types of its first way alone, and another
+	/// way can come to the place through others.
+	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
+		var levels = levelsOfSteps
+		var labelsOfEarlierRoundsByPlace = [SeamLevelsOfSteps.Place: Set<String>]()
+		func labelsOfEarlierRounds(for hole: SeamSignature.Hole) -> Set<String> {
+			let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: hole.isSendable ? .sendableLevel : .plainLevel)
+			if let known = labelsOfEarlierRoundsByPlace[place] {
+				return known
+			} else {
+				let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+				levels = levelsOfSteps
+				let labels = loopsHandingSendableLevel.labelsBoundPastLevelOfEarlierRound(leadingTo: place, root: root, levels: levelsOfSteps, in: world)
+				labelsOfEarlierRoundsByPlace[place] = labels
+				return labels
+			}
+		}
+		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+			guard !declarations.isEmpty else { return declarations }
+			let labelsHeld = Set(fields.map(\.property.label))
+			return declarations.filter { declaration in
+				!labelsHeld.contains(declaration.property.label) || labelsOfEarlierRounds(for: hole).contains(declaration.property.label)
+			}
+		}
+		for position in holes.indices where holes[position].innerSeamType == nil {
+			let hole = holes[position]
+			let declarations = declarationsLeft(of: hole.cycleReentryDeclarations, fields: hole.fields, at: hole)
+			if declarations.count < hole.cycleReentryDeclarations.count {
+				holes[position].cycleReentryDeclarations = declarations
+			}
+			for (index, facts) in hole.factsOfOtherWays.enumerated() {
+				let declarations = declarationsLeft(of: facts.cycleReentryDeclarations, fields: facts.fields, at: hole)
+				if declarations.count < facts.cycleReentryDeclarations.count {
+					holes[position].factsOfOtherWays[index].cycleReentryDeclarations = declarations
+				}
+			}
+		}
+	}
+
 	/// The scopes met so far, each numbered by the order it is first met, with the steps down its edges: the members each
 	/// step's place keeps are found once per scope, never again by each walk that passes it.
 	typealias ScopeID = Int32

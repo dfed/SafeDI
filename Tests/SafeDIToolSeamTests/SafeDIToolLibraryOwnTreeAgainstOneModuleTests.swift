@@ -136,13 +136,6 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
-	@Test(arguments: loopsReopenedAbovePlace, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueDeclaredInsideLoop_whenFillReadsLabelTheLoopDeclaresAgain(app: LibraryOwnTreeApp, reversed: Bool) async throws {
-		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
-		#expect(error.first == app.rejection(reversed: reversed))
-	}
-
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges only what compiles"), arguments: sendableFamilyWithValueNotSendable, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsNothingThatRuns_whenOneModuleCannotCaptureTheValueInSendableFunction(app: LibraryOwnTreeApp, reversed: Bool) async throws {
@@ -290,20 +283,16 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// A loop `A` -> `B` -> `A` through builders inside the library `Hub`, which builds `A` itself and through `C`'s builder,
 	/// so `A`'s loop function takes `tag`, which `B` declares, at the place inside the loop and nothing at the places outside
 	/// it, since `Reader`, a library type beneath `A`, reads `tag`. The app fills `A`'s `api`; its fill reads `token` and `mark`
-	/// from outside the loop, and in `fillReadsTag` `tag` too. In `twoEntries` `Hub` builds `B` as well.
+	/// from outside the loop, and in `fillReadsTag` `tag` too. In `twoEntries` `Hub` builds `B` as well. In `noReader` no library type
+	/// reads `tag`, only the fill.
 	private static let loopsAbovePlace = [
 		app("loop-innerReader"),
 		app("loop-innerReader-twoEntries"),
 		app("loop-fillReadsTag"),
 		app("loop-fillReadsTag-twoEntries"),
-	]
-
-	/// The loop of `loopsAbovePlace` with no library type that reads `tag`: the fill reads a label the loop declares again,
-	/// which today's documented error refuses.
-	private static let loopsReopenedAbovePlace = [
-		app("loop-noReader-plain", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
-		app("loop-noReader-markInLoop", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies.", reversedRejection: "error: `LiveApi` receives `mark: Mark?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `mark`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let mark: Mark?` on `A`, so each `A` receives the `mark` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
-		app("loop-noReader-deep", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `Part`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
+		app("loop-noReader-plain"),
+		app("loop-noReader-markInLoop"),
+		app("loop-noReader-deep"),
 	]
 
 	/// The `sendable` shape with a `Token` that is not `Sendable`, read as required and only if available.

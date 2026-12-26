@@ -686,7 +686,9 @@ public struct GenerationWork: Sendable {
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
-		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there.
+		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there. Where a place
+		/// carries a label that a loop binds anew, also each edge of the library's loops, with what the loops bind, once for each
+		/// such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`).
 		///
 		/// And finding whether a level that a type hands on to its own next round there holds such a value
 		/// (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's levels for each label its level holds, and
