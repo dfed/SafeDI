@@ -41,6 +41,8 @@
 /// Cells not drawn, each with its reason:
 /// - A required window: SafeDI refuses it, which `SafeDIToolLibraryPlaceNothingCanFillTests` tests.
 /// - A window in a wrapper: a wrapper is never built only if available.
+/// - A `Room` under two parents, only one of which hands its panes the lamp: `SafeDIToolLibraryPlaceNothingCanFillTests`
+///   tests it, with a second call of `Room` beside the one in `House`.
 /// - A `Room` that builds a `House` again: `SafeDIToolLibraryPlaceNothingCanFillTests` tests it.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
 ///

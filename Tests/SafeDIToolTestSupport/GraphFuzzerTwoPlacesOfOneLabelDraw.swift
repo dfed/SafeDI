@@ -39,6 +39,7 @@
 /// - Declaration order: drawn, the short list before or after the long one, and the user before or after the lists.
 /// - How the value is read: drawn, required or only if available.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `TitledRow` in every app, which fills the place `row` of `ShortList` and of `LongList`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A row beneath a `Sendable` wrapper that reads `Home`’s user: SafeDI refuses a fill that reads a value bound outside the

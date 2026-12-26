@@ -47,10 +47,16 @@ struct SeamLevelsOfSteps {
 	init(scopeEnums: [SeamSignature.ScopeEnum], of seamType: TypeDescription) {
 		var steps = [Place: Set<Step>]()
 		var typesWithSendableLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
+		var typesWithPlainLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var holeTypesByType = [TypeDescription: [SeamSignature.HoleType]]()
 		var work = 0
-		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && scopeEnum.key.isSendable {
-			typesWithSendableLevel[scopeEnum.key.holeType, default: []].insert(scopeEnum.key.describedType ?? seamType)
+		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
+			let type = scopeEnum.key.describedType ?? seamType
+			if scopeEnum.key.isSendable {
+				typesWithSendableLevel[scopeEnum.key.holeType, default: []].insert(type)
+			} else {
+				typesWithPlainLevel[scopeEnum.key.holeType, default: []].insert(type)
+			}
 		}
 		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
 			let key = scopeEnum.key
@@ -78,6 +84,8 @@ struct SeamLevelsOfSteps {
 		GenerationWork.record(work, by: .findingValuesMadeAnew)
 		self.steps = steps
 		self.holeTypesByType = holeTypesByType
+		self.typesWithSendableLevel = typesWithSendableLevel
+		self.typesWithPlainLevel = typesWithPlainLevel
 	}
 
 	/// The places that the levels of `type` lead to, in the order of the seam's scope enums.
@@ -85,11 +93,22 @@ struct SeamLevelsOfSteps {
 		holeTypesByType[type, default: []]
 	}
 
-	/// The steps for which the type that takes them has a level that leads to `place`.
-	func steps(leadingTo place: Place) -> Set<Step> {
-		steps[place, default: []]
+	/// The steps for which the type that takes them has a level that leads to `place` from `type`, which the steps build. Where
+	/// `type` has levels of one family alone, its functions take one of these in and out of `@Sendable` functions: a `Sendable`
+	/// level can lead to one that isn’t, and one that isn’t to a `Sendable` one.
+	func steps(to type: TypeDescription, leadingTo place: Place) -> Set<Step> {
+		let hasSendableLevel = typesWithSendableLevel[place.holeType]?.contains(type) == true
+		let hasPlainLevel = typesWithPlainLevel[place.holeType]?.contains(type) == true
+		let handing = if hasSendableLevel != hasPlainLevel {
+			hasSendableLevel ? SeamLoopsThroughFills.Handing.sendableLevel : .plainLevel
+		} else {
+			place.handing
+		}
+		return steps[Place(holeType: place.holeType, handing: handing), default: []]
 	}
 
 	private let steps: [Place: Set<Step>]
 	private let holeTypesByType: [TypeDescription: [SeamSignature.HoleType]]
+	private let typesWithSendableLevel: [SeamSignature.HoleType: Set<TypeDescription>]
+	private let typesWithPlainLevel: [SeamSignature.HoleType: Set<TypeDescription>]
 }

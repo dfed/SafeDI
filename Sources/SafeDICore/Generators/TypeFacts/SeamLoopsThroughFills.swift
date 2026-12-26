@@ -83,7 +83,7 @@ struct SeamLoopsThroughFills {
 				if let known = boundOnWaysRound[key] {
 					bound = known
 				} else {
-					bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: levels.steps(leadingTo: place))
+					bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: levels.steps(to: type, leadingTo: place))
 					boundOnWaysRound[key] = bound
 				}
 				let declarationsBetween = bound.compactMap { between in
