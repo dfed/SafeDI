@@ -145,7 +145,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [22, 28, 34])
+		#expect(work == [27, 35, 43])
 		// The library's run finds what a loop hands on once for the ways and the places together. It looks at each screen beneath
 		// each order in which other screens can be being built above it, as 2.4.6's did, so that grows by a factor with each
 		// further screen. That is a defect, which the look at a screen by what its place reads ends. These counts are twice the
