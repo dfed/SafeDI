@@ -1379,6 +1379,15 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		viewer: { marked(Viewer(user: $0), "viewer") }\
 		))
 		"""
+		try await RecordedMockValues.expect(
+			.digest("4a2bc8f6f8750417"),
+			of: DifferentialValuePath(fixtureFiles: Self.nameApartValueFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock(user_Draft: Sketch())"),
+				DifferentialValueProbe(name: "overridden root", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1455,6 +1464,15 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("2ba5d8db05c922b9"),
+			of: DifferentialValuePath(fixtureFiles: Self.uncoveredDependencyValueFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock(clock_Clock: marked(Clock(), \"clock\"), clock_Ticker: Ticker())"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(clock_Clock: marked(Clock(), \"clock\"), clock_Ticker: Ticker(), safeDIOverrides: .init(panel: .init(dial: { marked(Dial(clock: $0), \"dial\") }, { marked(Panel(clock: $0, dial: $1, handBuilder: $2), \"panel\") }), face: { marked(Face(clock: $0), \"face\") }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1522,6 +1540,15 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("ca230f306c760723"),
+			of: DifferentialValuePath(fixtureFiles: Self.uncoveredWrapperValueFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock(session: marked(Session(), \"session\"), token: Token())"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(session: marked(Session(), \"session\"), token: Token(), safeDIOverrides: .init(garage: .init(dial: { marked(Dial(session: $0), \"dial\") }, handBuilder: { Hand(token: $0) }, { marked(Garage(session: $0, dial: $1, handBuilder: $2), \"garage\") })))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test(arguments: [

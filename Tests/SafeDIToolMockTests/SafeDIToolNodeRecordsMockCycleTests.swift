@@ -892,6 +892,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let sheds = [".porch", ".porch.shedBuilder.instantiate()", ".porch.shedBuilder.instantiate().otherShedBuilder.instantiate()", ".porch.shedBuilder.instantiate().otherShedBuilder.instantiate().otherShedBuilder.instantiate()"]
 		let homes = [".homeBuilder.instantiate()", ".homeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate()", ".homeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate().roomBuilder.instantiate().otherHomeBuilder.instantiate()"]
 		let paths = homes.flatMap { home in [home] + sheds.map { "\(home)\($0)" } }
+		try await RecordedMockValues.expect(
+			.digest("ce7d039cd2ddafaf"),
+			of: DifferentialValuePath(fixtureFiles: Self.porchFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: paths.enumerated().flatMap { index, path in
+				[
+					DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)"),
+					DifferentialValueProbe(name: "overridden path \(index)", expression: "\(overridden)\(path)"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// A mocked type that builds itself again through a child's builder, and declares another child before or after that
@@ -1996,6 +2007,15 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("66067332560d9090"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "beneath", expression: "A.mock().bBuilder.instantiate().aBuilder.instantiate().label"),
+				DifferentialValueProbe(name: "beneath, overridden", expression: #"A.mock(label: "top", safeDIOverrides: .init(bBuilder: .init({ B(aBuilder: $0) }))).bBuilder.instantiate().aBuilder.instantiate().label"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -4345,6 +4365,19 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("c06e02928efc8840"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Home.mock().tile.badgeBuilder == nil"),
+				DifferentialValueProbe("Home.mock().shelf.tile.badgeBuilder != nil"),
+				DifferentialValueProbe("Home.mock().shelf.tile.tileBuilder.instantiate().badgeBuilder != nil"),
+				DifferentialValueProbe("{ let home = Home.mock(); return home.panel.tile === home.tile }()"),
+				DifferentialValueProbe("Home.mock().panel.lazyTile.instance.badgeBuilder != nil"),
+				DifferentialValueProbe("Home.mock().badgeBuilder.instantiate().tile == nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -4607,6 +4640,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("412a48e79cfda8c4"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("T1.mock().lazyT4 == nil"),
+				DifferentialValueProbe("{ let t4 = T4(t5Builder: SendableInstantiator<T5> { _ in fatalError() }, anyT1Builder: SendableErasedInstantiator<(), AnyT1> { fatalError() }); return T1.mock(safeDIOverrides: .init(lazyT4: t4)).lazyT4?.instance === t4 }()"),
+				DifferentialValueProbe("{ let t4 = T4(t5Builder: SendableInstantiator<T5> { _ in fatalError() }, anyT1Builder: SendableErasedInstantiator<(), AnyT1> { fatalError() }); return T1.mock(safeDIOverrides: .init(lazyT4: t4)).t2Builder.instantiate().t4Builder.instantiate().anyT1Builder.instantiate().value.lazyT4?.instance === t4 }()"),
+				DifferentialValueProbe("{ let t4 = T1.mock().t2Builder.instantiate().t4Builder.instantiate(); let wrapper = SendableLazilyInstantiated<T4> { t4 }; return t4.t5Builder.instantiate(wrapper).t6Builder.instantiate().t4Builder.instantiate().anyT1Builder.instantiate().value.lazyT4 === wrapper }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -5018,6 +5062,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("73a853e293ec4f9a"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.x === x }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.a.x == nil }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -5465,6 +5520,17 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("73a853e293ec4f9a"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.x === x }()"),
+				DifferentialValueProbe("{ let x = X(); return M.mock(safeDIOverrides: .init(x_X: x)).g.a.x == nil }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -5900,6 +5966,15 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("445c728fc64753e7"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -6398,6 +6473,15 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("46fffaa99299cbf9"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let p = X(); return M.mock(safeDIOverrides: .init(x_P: p)).g.k.a.x as AnyObject? === p }()"),
+				DifferentialValueProbe("{ let h = M.mock().g.k.h; return h.a.x as AnyObject? === h.x as AnyObject }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	private static let functionOfMockParameterFixture: [String: String] = [

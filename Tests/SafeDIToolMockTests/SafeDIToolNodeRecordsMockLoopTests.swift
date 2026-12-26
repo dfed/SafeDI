@@ -3307,6 +3307,21 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("aa9c8fda9b977a06"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("T7.mock()"),
+				DifferentialValueProbe("T7.mock().t9Builder.instantiate().t7Builder.instantiate()"),
+				DifferentialValueProbe("T7.mock().t9Builder.instantiate().t7Builder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe("T7.mock().t9Builder.instantiate().t7Builder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("T7.mock().t8Builder.instantiate().t7Builder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("T7.mock(safeDIOverrides: .init(aBuilder: .init(stamp: Stamp()))).t9Builder.instantiate().t7Builder.instantiate().aBuilder.instantiate().stamp"),
+				DifferentialValueProbe("T7.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().stamp"),
+				DifferentialValueProbe("DefaultCount.value"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// The loop `T3` → `T0` → `T4` → `T3` has its home at the root, whose configuration holds `t3Builder`. `T2`, a level of
@@ -4662,6 +4677,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("616251014f8b69ca"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("Root.mock()")],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// A ring of k `@Sendable` members at a level is handed one struct of k fields: the mock's lines grow by the same
@@ -6147,6 +6168,19 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("e25837362f12daa5"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe("Screen.mock().detail.screenBuilder.instantiate()"),
+				DifferentialValueProbe("Screen.mock().openerBuilder.instantiate().detailBuilder?.instantiate()"),
+				DifferentialValueProbe("Screen.mock().openerBuilder.instantiate().openerBuilder.instantiate().detailBuilder?.instantiate().screenBuilder.instantiate()"),
+				DifferentialValueProbe("Screen.mock().detailBuilder.instantiate().screenBuilder.instantiate().openerBuilder.instantiate().detailBuilder?.instantiate()"),
+				DifferentialValueProbe("Screen.mock().detail.screenBuilder.instantiate().openerBuilder.instantiate().openerBuilder.instantiate().detailBuilder?.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// The mock root `Home` builds `Menu` through a `@Sendable` builder, `Menu` builds `Item` through one and receives `token`
@@ -6303,6 +6337,18 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("324dfd84dc4a65f7"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Home.mock(token_Token: Token())"),
+				DifferentialValueProbe("Home.mock(token_Token: Token()).menuBuilder.instantiate().token"),
+				DifferentialValueProbe("Home.mock(token_Token: Token()).menuBuilder.instantiate().itemBuilder.instantiate().token"),
+				DifferentialValueProbe("Home.mock(token_Token: Token()).menuBuilder.instantiate().itemBuilder.instantiate().homeBuilder.instantiate().menuBuilder.instantiate().token"),
+				DifferentialValueProbe("Home.mock(token_Token: Token(), safeDIOverrides: .init(token: Token())).menuBuilder.instantiate().itemBuilder.instantiate().homeBuilder.instantiate().menuBuilder.instantiate().token"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private
@@ -6398,6 +6444,18 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("e0188fb04cfd83b8"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Host.mock()"),
+				DifferentialValueProbe("Host.mock().t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t5Builder.instantiate()"),
+				DifferentialValueProbe(name: "the promoted member overridden, made again by its mate", expression: "Host.mock(safeDIOverrides: .init(t5Builder: .init { T5(t5Builder: $0, t0Builder: $1, marker: \"t5\") })).t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().marker"),
+				DifferentialValueProbe(name: "the promoted member overridden, beneath its own cycle", expression: "Host.mock(safeDIOverrides: .init(t5Builder: .init { T5(t5Builder: $0, t0Builder: $1, marker: \"t5\") })).t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t5Builder.instantiate().marker"),
+				DifferentialValueProbe(name: "the mate overridden", expression: "Host.mock(safeDIOverrides: .init(t0Builder: { T0(t5Builder: $0, marker: \"t0\") })).t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t0Builder.instantiate().marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// `Host` builds `T1`, which builds `T0`; `T0` and `T5` receive each other's `SendableInstantiator`, and `T5` builds

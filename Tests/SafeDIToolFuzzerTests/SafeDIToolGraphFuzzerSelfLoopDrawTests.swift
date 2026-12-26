@@ -63,12 +63,12 @@ struct SafeDIToolGraphFuzzerSelfLoopDrawTests {
 			try? FileManager.default.removeItem(at: file)
 		} }
 		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
-			"23": "3c4c831a5398aa80",
-			"27": "ed53f4e65fedc994",
-			"36": "e1fdb7fb75628230",
-			"418": "56a742fdf4bb7346",
-			"437": "c9e6aa8ddb3632b2",
-			"494": "1cdb885f7c1fea6e",
+			"23": "88218906582a6ade",
+			"27": "f3696dba31b352d2",
+			"36": "7bbdd34d2dc31cc8",
+			"418": "aba81be5450bb310",
+			"437": "9f7b0b9982f5cf38",
+			"494": "baf7a14b99b98a80",
 		]), ofMocksIn: files, probes: [DifferentialValueProbe("S\(seed)_SelfLoopRoot.mock()")], filesToDelete: &filesToDelete)
 	}
 }

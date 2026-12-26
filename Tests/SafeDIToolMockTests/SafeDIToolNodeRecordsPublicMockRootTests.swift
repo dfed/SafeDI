@@ -3940,6 +3940,15 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
 		let overridden = "Store.mock(safeDIOverrides: .init(worker: .init(tracker: .init(name: \"overridden\"), childBuilder: .init(name: \"overridden child\", { Child(tracker: $0, name: \"built \\($1)\") }), { Worker(tracker: $0, childBuilder: $1) })))"
+		try await RecordedMockValues.expect(
+			.digest("9e8c17b8cefe8ada"),
+			of: DifferentialValuePath(fixtureFiles: Self.actorArgumentFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Store.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -4016,6 +4025,15 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		let overridden = "Root.mock(safeDIOverrides: .init(store: .init(worker: .init(childBuilder: { let child = Child(); child.marker = \"overridden child\"; return child }, { let worker = Worker(childBuilder: $0); worker.marker = \"overridden worker of \\($0.instantiate().marker)\"; return worker }))))"
+		try await RecordedMockValues.expect(
+			.digest("6ad9d4087a6185b0"),
+			of: DifferentialValuePath(fixtureFiles: Self.actorBeneathRootFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -4085,6 +4103,15 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
 		let overridden = "Store.mock(safeDIOverrides: .init(childBuilder: .init(name: \"overridden child\", { Child(name: \"built \\($0)\") })))"
+		try await RecordedMockValues.expect(
+			.digest("20f28370f6b8e2e8"),
+			of: DifferentialValuePath(fixtureFiles: Self.actorInstantiatorArgumentFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Store.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -4163,6 +4190,15 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 		let overridden = "Screen.mock(safeDIOverrides: .init(store: .init(layer: .init(link: .init(name: \"overridden link\"), name: \"overridden\"))))"
+		try await RecordedMockValues.expect(
+			.digest("c441cc13609258b5"),
+			of: DifferentialValuePath(fixtureFiles: Self.actorArgumentOnCycleFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

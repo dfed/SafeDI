@@ -579,6 +579,15 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		let overridden = "Root.mock(safeDIOverrides: .init(panelBuilder: .init(gauge: .init(dial: .init(size: 7)), label: .init(text: \"seven\"))))"
+		try await RecordedMockValues.expect(
+			.digest("6d58377fe80c89f6"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().panelBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden", expression: "\(overridden).panelBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test(arguments: [
@@ -591,7 +600,13 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 	mutating func mock_handsEachFamilysFunctionItsParentsConfiguration_whenChildOfSendableNodeHasAnotherParent(fixture: [String: String], name: String) async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.familyFunctionsMocks[name])
-		let (probes, markers) = Self.familyFunctionsValueProbes[name] ?? ([], [])
+		let (probes, _) = Self.familyFunctionsValueProbes[name] ?? ([], [])
+		try await RecordedMockValues.expect(
+			.digest(Self.familyFunctionsValues[name] ?? ""),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -679,6 +694,15 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("24ddeaf9ff7a3810"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().middle.leaf"),
+				DifferentialValueProbe(name: "overridden leaf", expression: #"Root.mock(safeDIOverrides: .init(middleBuilder: .init(leafBuilder: { var leaf = Leaf(); leaf.marker = "leaf"; return leaf }))).middle.leaf"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// The value cell of approved difference 30's extended form: `Middle`'s functions, which the walk nests in the
@@ -786,6 +810,15 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("cff2da28ed888ba3"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().middle.instance.readerBuilder.instantiate().leafBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "overridden leaf", expression: #"Root.mock(safeDIOverrides: .init(middle: .init(leafBuilder: { var leaf = Leaf(); leaf.marker = "leaf"; return leaf }))).middle.instance.readerBuilder.instantiate().leafBuilder?.instantiate()"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1830,6 +1863,14 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""",
 	]
 
+	/// The digest of the values 2.4.6’s mock of each fixture of a child of a `@Sendable` node with another parent gives.
+	private static let familyFunctionsValues: [String: String] = [
+		"two sendable parents": "fedb623042a2dd66",
+		"sendable and plain parents": "a7b6b19ce01389e1",
+		"builder of two sendable parents": "976312cb5f27a9dd",
+		"builder of sendable and plain parents": "a44ea9d0fb6fb8f1",
+	]
+
 	/// What each fixture of a child of a `@Sendable` node with another parent evaluates, with an override at each depth
 	/// beneath each parent, and the markers its overrides set.
 	private static let familyFunctionsValueProbes: [String: (probes: [DifferentialValueProbe], markers: [String])] = {
@@ -2031,6 +2072,18 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("8b33f687745fb341"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Home.mock().screen.detailBuilder.instantiate().screenAlias == nil"),
+				DifferentialValueProbe("{ let home = Home.mock(); return home.detailBuilder.instantiate().detailBuilder.instantiate().screenAlias === home.screen }()"),
+				DifferentialValueProbe("{ let home = Home.mock(); return home.detailBuilder.instantiate().detailBuilder.instantiate().caption.screenAliasAgain === home.screen }()"),
+				DifferentialValueProbe("{ let caption = Caption(screenAliasAgain: nil); return Home.mock(safeDIOverrides: .init(detailBuilder: .init(detailBuilder: .init(caption: { _ in caption })))).detailBuilder.instantiate().detailBuilder.instantiate().caption === caption }()"),
+				DifferentialValueProbe("{ let caption = Caption(screenAliasAgain: nil); return Home.mock(safeDIOverrides: .init(detailBuilder: .init(detailBuilder: .init(caption: { _ in caption })))).screen.detailBuilder.instantiate().caption !== caption }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -2161,6 +2214,17 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("cb760cde0e186c2c"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let caption = Caption(); return Home.mock(safeDIOverrides: .init(detailBuilder: .init(panel: .init(detailBuilder: .init(caption: { caption }))))).detailBuilder.instantiate().panel.detailBuilder.instantiate().caption === caption }()"),
+				DifferentialValueProbe("{ let panel = Panel(detailBuilder: SendableInstantiator { Detail(caption: Caption()) }); return Home.mock(safeDIOverrides: .init(detailBuilder: .init(panel: .init({ _ in panel })))).detailBuilder.instantiate().panel === panel }()"),
+				DifferentialValueProbe("{ let caption = Caption(); return Home.mock(safeDIOverrides: .init(panelBuilder: .init(detailBuilder: .init(caption: { caption })))).panelBuilder.instantiate().detailBuilder.instantiate().caption === caption }()"),
+				DifferentialValueProbe("{ let caption = Caption(); return Home.mock(safeDIOverrides: .init(panelBuilder: .init(detailBuilder: .init(caption: { caption })))).detailBuilder.instantiate().panel.detailBuilder.instantiate().caption !== caption }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -2304,6 +2368,17 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("d5dd43eb0a874281"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let caption = Caption(); return Home.mock(safeDIOverrides: .init(detailBuilder: .init(middleBuilder: .init(panel: .init(detailBuilder: .init(caption: { caption })))))).detailBuilder.instantiate().middleBuilder.instantiate().panel.detailBuilder.instantiate().caption === caption }()"),
+				DifferentialValueProbe("{ let panel = Panel(detailBuilder: SendableInstantiator { Detail(caption: Caption()) }); return Home.mock(safeDIOverrides: .init(detailBuilder: .init(middleBuilder: .init(panel: .init({ _ in panel }))))).detailBuilder.instantiate().middleBuilder.instantiate().panel === panel }()"),
+				DifferentialValueProbe("{ let caption = Caption(); return Home.mock(safeDIOverrides: .init(panelBuilder: .init(detailBuilder: .init(caption: { caption })))).panelBuilder.instantiate().detailBuilder.instantiate().caption === caption }()"),
+				DifferentialValueProbe("{ let caption = Caption(); return Home.mock(safeDIOverrides: .init(panelBuilder: .init(detailBuilder: .init(caption: { caption })))).detailBuilder.instantiate().middleBuilder.instantiate().panel.detailBuilder.instantiate().caption !== caption }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -2471,6 +2546,17 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("46317a1c39076214"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let home = Home.mock(token: Token()); return home.lazyFeed.instance.token === home.token }()"),
+				DifferentialValueProbe("{ let home = Home.mock(token: Token()).homeBuilder.instantiate(); return home.lazyFeed.instance.token === home.token }()"),
+				DifferentialValueProbe("{ let home = Home.mock(token: Token()); return home.homeBuilder.instantiate().lazyFeed.instance.token !== home.token }()"),
+				DifferentialValueProbe("{ let home = Home.mock(token: Token()); return home.archive.token.instance === home.token }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3183,6 +3269,18 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		screenBuilder: .init(leaf: .init(stamp: Stamp(marker: "builtLeaf")))\
 		))
 		"""
+		try await RecordedMockValues.expect(
+			.digest("70d53195443d1a6d"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().first.screenBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).first.leaf"),
+				DifferentialValueProbe(name: "first entered left out", expression: "\(overridden).first.screenBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden built", expression: "\(overridden).screenBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "built entered left out", expression: "\(overridden).screenBuilder.instantiate().screenBuilder.instantiate().leaf"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

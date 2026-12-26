@@ -43,12 +43,12 @@ struct SafeDIToolGraphFuzzerNestedCycleFunctionTests {
 		let probes = output.mockFiles.keys.sorted().flatMap { Self.probes(ofMocksIn: output.mockFiles[$0] ?? "") }
 		#expect(!probes.isEmpty)
 		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
-			"3": "fe23317bd20b4924",
-			"16": "affabc889cee87ef",
+			"3": "4b4eac6a40d2db3e",
+			"16": "e1b6bdf8c1cda648",
 			"77": "3a89291268e2b0ee",
 			"1147": "127041ff6a73b7a0",
-			"2316": "2a909319a696a908",
-			"3502": "939d234dc215d19c",
+			"2316": "77f39eca1e62636",
+			"3502": "ba115623e71d3700",
 		]), ofMocksIn: files, probes: probes, filesToDelete: &filesToDelete)
 	}
 

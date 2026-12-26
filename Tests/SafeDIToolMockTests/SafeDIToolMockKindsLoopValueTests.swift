@@ -128,6 +128,14 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Types+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("c07740fbdcedd98d"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return (root.child.value as? Value) === root.value }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -631,6 +639,15 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Types+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("4cc6f25b0728c67c"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("\(built).items == nil"),
+				DifferentialValueProbe("\(madeAgain).items == nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

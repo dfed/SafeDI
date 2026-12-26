@@ -303,7 +303,6 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		}
 		let expectedNames = labels.indices.map { "\(labels[$0])_Thing\($0)" } + labels.indices.map { "\(labels[$0])_Instantiator__Thing\($0)" } + ["leaf"]
 		#expect(namesBound(in: runs[0]) == expectedNames)
-
 	}
 
 	@Test
@@ -889,6 +888,18 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("b74ad0ebb7c4e1b8"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.holder.leaf.token == nil }()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.source.leaf.token === screen.source.reader.token }()"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(safeDIOverrides: .init(token_Token: { token })); return screen.source.leaf.token === token && screen.source.reader.token === token && screen.holder.leaf.token == nil }()"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(safeDIOverrides: .init(holder: .init(leaf: { Leaf(token: $0 ?? token) }))); return screen.holder.leaf.token === token }()"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(safeDIOverrides: .init(source: .init(leaf: { _ in Leaf(token: token) }))); return screen.source.leaf.token === token && screen.holder.leaf.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3006,5 +3017,4 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			""",
 		])
 	}
-
 }

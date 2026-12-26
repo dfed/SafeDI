@@ -230,6 +230,17 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		{ marked(Screen(panel: $0, badge: $1), "screenBuilder") })\
 		))
 		"""
+		try await RecordedMockValues.expect(
+			.digest("341694cfb5cb071b"),
+			of: DifferentialValuePath(fixtureFiles: Self.valueFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock().screenBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden root", expression: overridden),
+				DifferentialValueProbe(name: "overridden screen", expression: "\(overridden).screenBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -439,6 +450,18 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("3b85f04139636089"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.first.badge.tokenBuilder == nil }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.second.badge.tokenBuilder == nil }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.first.tokenBuilder.instantiate().badge === root.first.badge }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.second.tokenBuilder.instantiate().badge == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -587,6 +610,18 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("b30eed7fa5dd41d7"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.badgeBuilder.instantiate().session == nil }()"),
+				DifferentialValueProbe("{ let session = Root.mock().screenBuilder.instantiate().session; return session.badgeBuilder.instantiate().session == nil }()"),
+				DifferentialValueProbe("{ let screen = Root.mock().screenBuilder.instantiate(); return screen.detailBuilder.instantiate().session === screen.session }()"),
+				DifferentialValueProbe("{ let detail = Root.mock().screenBuilder.instantiate().detailBuilder.instantiate(); return detail.screenBuilder.instantiate().session.badgeBuilder.instantiate().session == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -713,6 +748,18 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("875a5e68215c4f86"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("{ let screen = Screen(screenBuilder: Instantiator { fatalError() }, lazyScreen: nil); return Root.mock(safeDIOverrides: .init(lazyScreen: screen)).screen.lazyScreen?.instance === screen }()"),
+				DifferentialValueProbe("{ let screen = Screen(screenBuilder: Instantiator { fatalError() }, lazyScreen: nil); return Root.mock(safeDIOverrides: .init(lazyScreen: screen)).screen.screenBuilder.instantiate().lazyScreen?.instance === screen }()"),
+				DifferentialValueProbe("{ let screen = Screen(screenBuilder: Instantiator { fatalError() }, lazyScreen: nil); return Root.mock(safeDIOverrides: .init(lazyScreen: screen)).homeBuilder.instantiate().lazyScreen.instance.lazyScreen == nil }()"),
+				DifferentialValueProbe("{ let screen = Screen(screenBuilder: Instantiator { fatalError() }, lazyScreen: nil); return Root.mock(safeDIOverrides: .init(lazyScreen: screen)).homeBuilder.instantiate().lazyScreen.instance.screenBuilder.instantiate().lazyScreen == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -870,6 +917,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("d21a153a88edd40"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.leaf.token === screen.reader.token }()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.source.holder.leaf.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -983,6 +1040,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("fdd974e6aa956118"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock(token: Token())"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(token: token); return screen.holder.reader.token === token }()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(token: Token()); return screen.reader.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1091,6 +1158,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("b6ecf32019aaf4d0"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock(token: Token())"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(token: token); return screen.holder.reader.token === token }()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(token: Token()); return screen.reader.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1228,6 +1305,18 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("b3644d0c49af11ed"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.first.token.badge === root.badge }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.second.token.badge === root.second.badge }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.second.badge.token == nil }()"),
+				DifferentialValueProbe("{ let token = Token(badge: nil); return Root.mock(safeDIOverrides: .init(token: token)).badge.token === token }()"),
+				DifferentialValueProbe("{ let token = Token(badge: nil); return Root.mock(safeDIOverrides: .init(token: token)).second.badge.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1357,6 +1446,15 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("404dc81bcffd35f9"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.renamed?.renamedAgain == nil }()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.childBuilder.instantiate().renamedAgain === screen.renamed }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1804,6 +1902,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("dd13c59760cb0794"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.second.token.inner === root.second.inner }()"),
+				DifferentialValueProbe("{ let token = Token(inner: nil); return Root.mock(safeDIOverrides: .init(token: token)).badge.token === token }()"),
+				DifferentialValueProbe("{ let token = Token(inner: nil); return Root.mock(safeDIOverrides: .init(token: token)).second.inner.badge.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -1933,6 +2041,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("8f1a4afc4e6039d1"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let alias = Service(serviceAlias: nil); return Holder.mock(serviceAlias: alias).aBuilder.instantiate().serviceAlias === alias }()"),
+				DifferentialValueProbe("{ let mid = Holder.mock(serviceAlias: Service(serviceAlias: nil)).aBuilder.instantiate().midBuilder.instantiate(); return mid.serviceAlias === mid.service }()"),
+				DifferentialValueProbe("{ let mid = Holder.mock(serviceAlias: Service(serviceAlias: nil)).aBuilder.instantiate().midBuilder.instantiate(); return mid.aBuilder.instantiate().serviceAlias === mid.service }()"),
+				DifferentialValueProbe("{ let mid = Holder.mock(serviceAlias: Service(serviceAlias: nil)).aBuilder.instantiate().midBuilder.instantiate(); return mid.service.serviceAlias == nil }()"),
+				DifferentialValueProbe("{ let custom = Service(serviceAlias: nil); let mid = Holder.mock(serviceAlias: Service(serviceAlias: nil), safeDIOverrides: .init(aBuilder: .init(midBuilder: .init(service: { _ in custom })))).aBuilder.instantiate().midBuilder.instantiate(); return mid.serviceAlias === custom }()"),
+				DifferentialValueProbe("{ let custom = Service(serviceAlias: nil); let mid = Holder.mock(serviceAlias: Service(serviceAlias: nil), safeDIOverrides: .init(aBuilder: .init(midBuilder: .init(service: { _ in custom })))).aBuilder.instantiate().midBuilder.instantiate().aBuilder.instantiate().midBuilder.instantiate(); return mid.serviceAlias === custom }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -2067,6 +2188,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("c7eba72e1ba65664"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let a = Root.mock().renamed.aBuilder.instantiate(); return a.renamed == nil && a.leaf.renamed == nil }()"),
+				DifferentialValueProbe("{ let mid = Root.mock().renamed.aBuilder.instantiate().midBuilder.instantiate(); return mid.renamed === mid.source }()"),
+				DifferentialValueProbe("{ let mid = Root.mock().renamed.aBuilder.instantiate().midBuilder.instantiate(); let a = mid.aBuilder.instantiate(); return a.renamed === mid.source && a.leaf.renamed === mid.source }()"),
+				DifferentialValueProbe("{ let mid = Root.mock().renamed.aBuilder.instantiate().midBuilder.instantiate(); return mid.source.aBuilder.instantiate().leaf.renamed == nil }()"),
+				DifferentialValueProbe("{ let mid = Root.mock().renamed.aBuilder.instantiate().midBuilder.instantiate().aBuilder.instantiate().midBuilder.instantiate(); let a = mid.aBuilder.instantiate(); return a.leaf.renamed === mid.source }()"),
+				DifferentialValueProbe("{ var built = 0; let root = Root.mock(safeDIOverrides: .init(renamed: .init({ aBuilder in built += 1; return X(aBuilder: aBuilder) }))); _ = root.renamed.aBuilder.instantiate().midBuilder.instantiate().aBuilder.instantiate().midBuilder.instantiate(); return built }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// `R0` renames `x0` only if available beneath `P1`'s mock root, which takes `x0` by value, since `R2` requires it and
@@ -2973,6 +3107,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("10731705f411863a"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.shelfBuilder.instantiate().reader.sourceAlias === root.source }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.lazyReader.instance.sourceAlias === nil }()"),
+				DifferentialValueProbe("{ let custom = Source(lazyReader: nil); let root = Root.mock(safeDIOverrides: .init(source: { _ in custom })); return root.shelfBuilder.instantiate().reader.sourceAlias === custom }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3103,6 +3247,17 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("d4202d8cb88d1df2"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.editorBuilder.instantiate().noteBuilder.instantiate().noteAlias === root.note }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.editorBuilder.instantiate().anyNoteBuilder.instantiate().value.noteAlias === root.note }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.noteBuilder.instantiate().noteAlias === root.note }()"),
+				DifferentialValueProbe("{ Root.mock().note.noteAlias == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3304,6 +3459,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("f524561c5ed05fac"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.screen.panel.badgeBuilder.instantiate().themeAlias === root.theme }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.anyBadgeBuilder.instantiate().value.themeAlias === root.theme }()"),
+				DifferentialValueProbe("{ Root.mock().lazyLoader.instance.badgeBuilder.instantiate().themeAlias == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3393,6 +3558,16 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Fixture\($0.offset).swift", $0.element) })
+		try await RecordedMockValues.expect(
+			.digest("15434596070f1ce"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ Screen.mock(leaf_Unbuildable: Unbuildable()).promoted.renamedLeaf == nil }()"),
+				DifferentialValueProbe("{ let unbuildable = Unbuildable(); return Screen.mock(leaf_Unbuildable: unbuildable).promoted.leaf === unbuildable }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3560,6 +3735,15 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Fixture\($0.offset).swift", $0.element) })
+		try await RecordedMockValues.expect(
+			.digest("f8008afe68fa324f"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ Screen.mock(leaf_Unbuildable: Unbuildable()).promoted.child.renamedLeaf == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -3662,6 +3846,17 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		}
 		#endif
 		""")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Fixture\($0.offset).swift", $0.element) })
+		try await RecordedMockValues.expect(
+			.digest("5e024df54ff7c675"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.promoted.middle.currentUser === screen.user }()"),
+				DifferentialValueProbe("{ Screen.mock().promoted.middle.user == nil }()"),
+				DifferentialValueProbe("{ let draft = Draft(); return Screen.mock(safeDIOverrides: .init(user_Draft: draft)).promoted.middle.user === draft }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// A `Reader` that receives `reader` only if available is built at the mock's top, where `reader` is named apart

@@ -4024,6 +4024,15 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Core+SafeDIMock.swift"] ?? "")")
+		try await RecordedMockValues.expect(
+			.digest("ccfcaf246605c913"),
+			of: DifferentialValuePath(fixtureFiles: Self.leavesBuildingHomedTypeFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe("Screen.mock(safeDIOverrides: .init(filter: { ProbeFilter() }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

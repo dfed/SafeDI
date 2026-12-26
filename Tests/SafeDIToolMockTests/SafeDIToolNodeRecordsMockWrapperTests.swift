@@ -106,6 +106,15 @@ struct SafeDIToolNodeRecordsMockWrapperTests: ~Copyable {
 		{ marked(Panel(renamedService: $0, badge: $1), "panel") })\
 		))
 		"""
+		try await RecordedMockValues.expect(
+			.digest("f1855507f7bdcfc9"),
+			of: DifferentialValuePath(fixtureFiles: Self.valueFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock(service: Service())"),
+				DifferentialValueProbe(name: "overridden root", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -191,6 +200,15 @@ struct SafeDIToolNodeRecordsMockWrapperTests: ~Copyable {
 		uploader: { marked(Uploader(analytics: $0), "uploader") }\
 		))
 		"""
+		try await RecordedMockValues.expect(
+			.digest("880738bd2cc7d2ab"),
+			of: DifferentialValuePath(fixtureFiles: Self.aliasValueFixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe(name: "overridden root", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private
@@ -377,5 +395,4 @@ struct SafeDIToolNodeRecordsMockWrapperTests: ~Copyable {
 		}
 		""",
 	]
-
 }

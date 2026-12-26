@@ -238,6 +238,18 @@ struct SafeDIToolNodeRecordsMockRootLoopMemberTests: ~Copyable {
 		}
 		#endif
 		""")
+		try await RecordedMockValues.expect(
+			.digest("8a2611585016be8f"),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("A.mock()"),
+				DifferentialValueProbe("A.mock().cBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("A.mock().cBuilder.instantiate().aBuilder.instantiate().bBuilder2.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe("A.mock().cBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate()"),
+				DifferentialValueProbe(name: "B overridden at the root", expression: "A.mock(safeDIOverrides: .init(bBuilder: { B(aBuilder: $0) })).cBuilder.instantiate().aBuilder.instantiate().bBuilder2.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -494,5 +506,4 @@ struct SafeDIToolNodeRecordsMockRootLoopMemberTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
 }

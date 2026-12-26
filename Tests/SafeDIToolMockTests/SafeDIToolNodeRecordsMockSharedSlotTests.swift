@@ -45,6 +45,18 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsReleasedValuesFromEveryRoot_whenBothTypesOfCycleAreMocked() async throws {
+		let names = ["Alpha", "Bravo"]
+		try await RecordedMockValues.expect(
+			.digest("b1bc4f4daefd080e"),
+			ofMocksIn: Self.ring(names),
+			probes: Self.probes(aroundRing: names, laps: 5),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenEveryTypeOfCycleOfThreeIsMocked() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
 		try await RecordedMockValues.expect(
