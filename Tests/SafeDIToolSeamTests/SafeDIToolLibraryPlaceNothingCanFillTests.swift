@@ -203,6 +203,20 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// SafeDI 2.4.6 asked for the outer place, and no caller is handed the enum of that place where a `Sendable` builder leads on.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillFinding_whenSendableBuilderInFillOfPlaceAskedForBeforeLeadsToPlaceNothingCanFill(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			PLACEHOLDER
+			\(Self.path(of: "Streets", in: fixtures, .moduleInfo)):\(reversed ? 18 : 17):2: note: `Yard2` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(.sendableBuilderMakesInnerStreet, askedForBefore: [true, true]).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The `Town` leads to the inner place beside the outer one too, where SafeDI 2.4.6 refused it.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -625,6 +639,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		/// for where a library type leads to it, but never asked the app for, since the library gave the outer place `nil`.
 		case innermostFilledByApp
 		case innermostFilledByAppAndRootHasLamp
+		/// The same, and a `Sendable` builder of the outer fill makes the library type that leads to the inner place.
+		case sendableBuilderMakesInnerStreet
+		/// The same, and a `Sendable` builder of the innermost room makes the type that holds the inner place.
+		case sendableBuilderMakesNestOfInnerRoom
 		/// SafeDI 2.4.6 never asked for the inner place, which is required, so its code didn't compile.
 		case requiredPlaceNeverAskedForBefore
 		/// The same library type leads to the required place beside the way that SafeDI 2.4.6 asked for it on.
@@ -639,7 +657,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp: [true, false]
 			case .threeDeep: [true, true, false]
 			case .neverAskedForBefore, .requiredPlaceNeverAskedForBefore: [false, false]
-			case .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .requiredPlaceAlsoAskedForBefore: [false, true]
+			case .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .sendableBuilderMakesInnerStreet, .sendableBuilderMakesNestOfInnerRoom, .requiredPlaceAlsoAskedForBefore: [false, true]
 			case .fillLeadsThroughAnotherFill: [false, true, true]
 			}
 		}
@@ -647,14 +665,14 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		var rootHasLamp: Bool {
 			switch self {
 			case .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailableAndRootHasLamp, .innermostFilledByAppAndRootHasLamp: true
-			case .tokenRequired, .tokenOnlyIfAvailable, .threeDeep, .neverAskedForBefore, .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .innermostFilledByApp, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: false
+			case .tokenRequired, .tokenOnlyIfAvailable, .threeDeep, .neverAskedForBefore, .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .innermostFilledByApp, .sendableBuilderMakesInnerStreet, .sendableBuilderMakesNestOfInnerRoom, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: false
 			}
 		}
 
 		/// Whether only the library that leads to the innermost place makes a `Lamp`, so that no other place lacks one.
 		var onlyInnermostLacksLamp: Bool {
 			switch self {
-			case .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: true
+			case .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .sendableBuilderMakesInnerStreet, .sendableBuilderMakesNestOfInnerRoom, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: true
 			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp, .threeDeep, .neverAskedForBefore: false
 			}
 		}
@@ -664,12 +682,15 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 
 		var isInnermostFilledByApp: Bool {
-			self == .innermostFilledByApp || self == .innermostFilledByAppAndRootHasLamp
+			switch self {
+			case .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .sendableBuilderMakesInnerStreet, .sendableBuilderMakesNestOfInnerRoom: true
+			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp, .threeDeep, .neverAskedForBefore, .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: false
+			}
 		}
 
 		var isTokenRequired: Bool {
 			switch self {
-			case .tokenRequired, .tokenRequiredAndRootHasLamp, .threeDeep, .neverAskedForBefore, .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: true
+			case .tokenRequired, .tokenRequiredAndRootHasLamp, .threeDeep, .neverAskedForBefore, .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace, .fillLeadsThroughAnotherFill, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .sendableBuilderMakesInnerStreet, .sendableBuilderMakesNestOfInnerRoom, .requiredPlaceNeverAskedForBefore, .requiredPlaceAlsoAskedForBefore: true
 			case .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp: false
 			}
 		}
@@ -683,7 +704,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			for (index, isAskedForBefore) in askedForBefore.enumerated() {
 				let number = index + 1
 				let room = isAskedForBefore ? "\(street).yard.room" : "((\(street).block.houseBuilder.instantiate() as? House\(number))?.den as? Room\(number))?"
-				let pane = "(\(room).window as? Pane\(number))"
+				let holder = self == .sendableBuilderMakesNestOfInnerRoom && number == askedForBefore.count ? "\(room).nestBuilder.instantiate()" : room
+				let pane = "(\(holder).window as? Pane\(number))"
 				values.append("\(pane) != nil")
 				if number < askedForBefore.count {
 					values.append("(\(pane)?.token as Token?) != nil")
@@ -691,7 +713,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				if index == 0 {
 					windowOfShade = "\(room).shade.window"
 				}
-				street = "\(pane)?.street\(number + 1)"
+				street = "\(pane)?.street\(number + 1)\(self == .sendableBuilderMakesInnerStreet ? "Builder.instantiate()" : "")"
 			}
 			values.append("(\(windowOfShade) as (any Window1)?) != nil")
 			return "[\(values.joined(separator: ", "))]"
@@ -700,7 +722,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		/// What `probe` gives, where SafeDI generates code.
 		var expected: [Bool] {
 			switch self {
-			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp: [true, true, false, true]
+			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp, .innermostFilledByApp, .innermostFilledByAppAndRootHasLamp, .sendableBuilderMakesInnerStreet, .sendableBuilderMakesNestOfInnerRoom: [true, true, false, true]
 			case .threeDeep: [true, true, true, true, false, true]
 			case .neverAskedForBefore, .fillLeadsToPlaceAskedForBefore, .fillLeadsToRequiredPlace: [false, false, false, false]
 			case .fillLeadsThroughAnotherFill: [false, false, false, false, false, false]
@@ -729,7 +751,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			if index == 0 {
 				rooms.append(type("Shade", ["@Received(onlyIfAvailable: true) public let window: (any Window1)?"]))
 			}
-			rooms.append(type("Room\(number)", isLibraryType: true, conformances: ", Den\(number)", fulfilling: "Den\(number)", [window] + (index == 0 ? ["@Instantiated public let shade: Shade"] : [])))
+			rooms.append(type("Room\(number)", isLibraryType: true, conformances: ", Den\(number)", fulfilling: "Den\(number)", [isInnermost && places == .sendableBuilderMakesNestOfInnerRoom ? "@Instantiated public let nestBuilder: SendableInstantiator<Nest>" : window] + (index == 0 ? ["@Instantiated public let shade: Shade"] : [])))
+			if isInnermost, places == .sendableBuilderMakesNestOfInnerRoom {
+				rooms.append(type("Nest", [window]))
+			}
 			let isAlsoReachedByFill = isInnermost && places == .requiredPlaceAlsoAskedForBefore
 			var libraryTypesOfStreet = [String]()
 			if isAskedForBefore {
@@ -744,7 +769,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				libraryTypesOfStreet.append("@Instantiated public let block: Block\(number)")
 			}
 			streets.append(type("Street\(number)", isLibraryType: true, libraryTypesOfStreet))
-			panes.append(type("Pane\(number)", conformances: ", Window\(number)", fulfilling: "Window\(number)", isInnermost ? ["@Received public let lamp: Lamp"] : [token, "@Instantiated public let street\(number + 1): Street\(number + 1)"]))
+			panes.append(type("Pane\(number)", conformances: ", Window\(number)", fulfilling: "Window\(number)", isInnermost ? ["@Received public let lamp: Lamp"] : [token, places == .sendableBuilderMakesInnerStreet ? "@Instantiated public let street\(number + 1)Builder: SendableInstantiator<Street\(number + 1)>" : "@Instantiated public let street\(number + 1): Street\(number + 1)"]))
 		}
 		let innermost = askedForBefore.count
 		let town = type("Town", isLibraryType: true, ["@Instantiated public let street1: Street1"] + (townLeadsToInnermost ? ["@Instantiated public let street\(innermost): Street\(innermost)"] : []))
