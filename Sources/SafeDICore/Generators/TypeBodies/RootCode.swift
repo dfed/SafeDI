@@ -77,6 +77,7 @@ struct RootCode {
 				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
 			}
 		}
+		capturedBuilderNames = reads.functions.indices.map { namesOfCapturedBuilders(in: $0) }
 		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
 
@@ -107,6 +108,10 @@ struct RootCode {
 	private var levelNames = [[String]]()
 	/// The uses bound so before each item, in the order the body reads them.
 	private var levelsReadFirst = [Spot: [Int32]]()
+
+	/// The name the closure of each member of a level's function that is held in an instantiator captures the builder under
+	/// that the caller's own level returns there, by function and the index of the use that reads it; empty where none is.
+	private var capturedBuilderNames = [[String]]()
 
 	/// The struct of a run of a level's values that a function binds.
 	private struct BoundRun {
@@ -161,6 +166,26 @@ struct RootCode {
 			taken.insert(name)
 			return name
 		}
+	}
+
+	/// Names the builders that the closures in the level's function `function` capture, each apart from what the function takes,
+	/// which the closure reads beside it.
+	private func namesOfCapturedBuilders(in function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		guard case .level = body.kind, body.levelUses.contains(where: { Self.isHeldInInstantiator($0) }) else { return [] }
+		var taken = Set(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
+		return body.levelUses.enumerated().map { index, use in
+			guard Self.isHeldInInstantiator(use) else { return "" }
+			let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_builder\(index == 0 ? "" : "\(index)")").free { taken.contains($0) }
+			taken.insert(name)
+			return name
+		}
+	}
+
+	/// Whether the member of the caller's own level that `use` reads is at a place held in an instantiator, so that it returns a
+	/// builder.
+	private static func isHeldInInstantiator(_ use: TypeBody.LevelUse) -> Bool {
+		use.member.map { $0.scopeEnum.cases[$0.position].isHeldInInstantiator } ?? false
 	}
 
 	/// The item whose lines hold those of the item `spot`: the first member of its loop, where it is in one.
@@ -1323,12 +1348,11 @@ struct RootCode {
 		}
 		let called = module.bodies[Int(built)]
 		let takesValue = called.formsLevel ? scopeEnum.cases[position].isHandedValueByInstantiator : !called.forwarded.isEmpty
-		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
 		let level = takesValue ? "($0)" : "(())"
 		return Source(
 			expression: levelReadBeforeFillersMember(use, in: function),
 			form: form,
-			nameInsideClosure: name,
+			nameInsideClosure: capturedBuilderNames[function][Int(use)],
 			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, asFunctionOf: 0, takingStruct: false, in: function) } ?? level,
 		)
 	}

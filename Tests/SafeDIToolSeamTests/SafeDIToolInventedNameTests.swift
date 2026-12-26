@@ -71,6 +71,14 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		try await expectChecksHold(for: Self.appWhoseClosureReturnsLevel(reversed: reversed), named: "level")
 	}
 
+	@Test(arguments: ["up", "up_builder", "up_builder2"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesFillItsOwnValue_whenLabelIsSpelledLikeTheBuilderAClosureCaptures(_ label: String, reversed: Bool) async throws {
+		// The closure of `Screen`’s place captures the builder of its fill’s own level as `up_builder`, beside the value of
+		// `Pane` that the fill takes.
+		try await expectChecksHold(for: Self.appWhoseClosureCapturesBuilder(beside: label, reversed: reversed), named: label)
+	}
+
 	@Test(arguments: WideLibrary.all, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachRoundTheValuesItIsForwarded_whenLibraryHandsOnSomeOfItsValues(_ library: WideLibrary, reversed: Bool) async throws {
@@ -245,6 +253,35 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			],
 			setUp: ["let screen = Root().outer.screen", #"let gadget = (screen.serviceBuilder.instantiate("name") as! LiveService).gadget as! LiveGadget"#],
 			checks: ["gadget.user === screen.user", "gadget.level === screen.level", "screen.user !== screen.level"],
+		)
+	}
+
+	/// An app whose library hands the fill of a place in an instantiator a value labeled `label` that `Pane` builds, beside
+	/// the level the fill’s own place needs.
+	private static func appWhoseClosureCapturesBuilder(beside label: String, reversed: Bool) -> App {
+		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, _ declarations: String...) -> String {
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, declaring: declarations, reversed: reversed)
+		}
+		return App(
+			modules: [
+				("Feature", [
+					"public protocol Service: AnyObject {}",
+					type("Screen", isSeam: true, #"@Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<String, any Service>"#),
+				]),
+				("Middle", [
+					"public protocol Gadget: AnyObject {}",
+					type("User"),
+					type("LiveService", fulfilling: "Service", "@Forwarded public let name: String", "@Received public let \(label): User", "@Instantiated public let gadget: any Gadget"),
+					type("Pane", "@Instantiated public let \(label): User", "@Instantiated public let screen: Screen"),
+					type("Outer", isSeam: true, "@Instantiated public let pane: Pane"),
+				]),
+				("App", [
+					type("LiveGadget", fulfilling: "Gadget"),
+					type("Root", isRoot: true, "@Instantiated public let outer: Outer"),
+				]),
+			],
+			setUp: ["let pane = Root().outer.pane", #"let service = pane.screen.serviceBuilder.instantiate("name") as! LiveService"#],
+			checks: ["service.\(label) === pane.\(label)", "service.gadget is LiveGadget"],
 		)
 	}
 
