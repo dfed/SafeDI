@@ -68,6 +68,9 @@ struct RootReads {
 		var isHandedOtherValue = false
 		/// Whether the function takes what makes the value and not the value (`markRowsHandedMakers(of:)`).
 		var takesMaker = false
+		/// Whether what makes the value has to give it away, for the initializer of an `actor` takes the value itself: in the
+		/// row's function, or in one the function hands what makes the value on to (`findMakersGivingValuesToActors()`).
+		var isGivenToActor = false
 		/// Whether a function that takes what makes the value makes it, and doesn't only hand its parameter on.
 		var isMadeByParameter = false
 		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
@@ -169,12 +172,15 @@ struct RootReads {
 		findMembersMadeForActors()
 		findRootItems()
 		findValuesMadeByParameters()
+		findMakersGivingValuesToActors()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
 
 	private var rowSteps = 0
 	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
 	private var rowsTakingMakers = [(function: Int, row: Int32)]()
+	/// The rows whose functions hand on what makes their value, by the row that takes it, each by its index in `rows`.
+	private var rowsHandingMakersOn = [Int: [Int]]()
 
 	/// The function that builds the body of index `body`, which the root reaches.
 	func function(ofBody body: Int32) -> Int {
@@ -493,6 +499,7 @@ struct RootReads {
 				rowSteps += 1
 				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)], rows[index(ofRow: above, in: caller)].exists {
 					if rows[index(ofRow: above, in: caller)].madeMember == nil {
+						rowsHandingMakersOn[taken, default: []].append(index(ofRow: above, in: caller))
 						toVisit.append((caller, above))
 					} else {
 						rows[index(ofRow: above, in: caller)].handsMakerOn = true
@@ -515,6 +522,37 @@ struct RootReads {
 				let taken = rows[index(ofRow: use.row, in: self.function(ofBody: call.body))]
 				return taken.isParameter && !taken.takesMaker
 			}
+		}
+	}
+
+	/// Finds the functions that take what makes a value for the initializer of an `actor` that takes the value itself, and those
+	/// that hand it on to them. A value that only a child of the actor takes isn’t given away: where the child is `Sendable`,
+	/// the actor takes nothing of the value with it.
+	///
+	/// The work is one look at each use of such a value, and one at each call that hands on what makes it.
+	private mutating func findMakersGivingValuesToActors() {
+		var toVisit = rowsTakingMakers.compactMap { function, row in
+			isTakenByActor(row, of: function) ? index(ofRow: row, in: function) : nil
+		}
+		while let taken = toVisit.popLast() {
+			guard !rows[taken].isGivenToActor else { continue }
+			rows[taken].isGivenToActor = true
+			let above = rowsHandingMakersOn[taken] ?? []
+			rowSteps += above.count
+			toVisit += above
+		}
+	}
+
+	/// Whether the initializer of an `actor` that the function `function` calls takes the value of its row `row`, itself or in a
+	/// level of a library's carriers: no such level that holds a plain builder is `Sendable`.
+	private mutating func isTakenByActor(_ row: Int32, of function: Int) -> Bool {
+		let body = bodies[functions[function].body]
+		let uses = body.uses(ofRow: Int(row))
+		rowSteps += uses.count
+		let isActor = body.scope.instantiable.declarationType == .actorType
+		return isActor && !body.reads(ofRow: Int(row)).isEmpty || uses.contains { use in
+			let called = bodies[Int(body.calls[Int(use.call)].body)]
+			return isActor && called.formsLevel || body.calls[Int(use.call)].isInPlace && called.scope.instantiable.declarationType == .actorType
 		}
 	}
 
