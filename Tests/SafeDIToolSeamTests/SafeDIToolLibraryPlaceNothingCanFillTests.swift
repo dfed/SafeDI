@@ -356,6 +356,18 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: oneModule.oneModule(reversed: reversed), probe: "[true, false]", splitProbe: "[(\(room)?.window0 as? Pane0) != nil, (\(room)?.window1 as? Pane1) != nil]", filesToDelete: &files)
 	}
 
+	/// The fill of the outer place leads to a required one, whose value SafeDI 2.4.6 never saw. Where the app has a type for that
+	/// one, one module builds both places: item 149 of the 2.4.8 list brings the value back.
+	@Test(arguments: WayToRequiredPlace.allCases, [(false, false), (false, true), (true, false), (true, true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesOuterPlaceNil_whenItsFillLeadsToRequiredPlaceInAnyForm(way: WayToRequiredPlace, app: (fillsRequiredPlace: Bool, isReversed: Bool)) async throws {
+		// One module can't leave out what fills a required place, and only prints the value written out.
+		let (split, oneModule) = (Self.app(leadingBy: way, appFillsRequiredPlace: app.fillsRequiredPlace), Self.app(leadingBy: way, appFillsRequiredPlace: true))
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: split.name, modules: split.modules(reversed: app.isReversed), oneModule: oneModule.oneModule(reversed: app.isReversed), probe: "[true, false]", splitProbe: "{ let den = (Root().town.street1.block.houseBuilder.instantiate() as? House)?.den as? Room1; return [den != nil, den?.window != nil] }()", filesToDelete: &files)
+	}
+
 	/// The caller works out the signature of the `Town` it calls, and hands the `Token` that the declared one takes.
 	@Test(arguments: NestedPlaces.allBuilt, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -875,6 +887,61 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		var testDescription: String {
 			rawValue
 		}
+	}
+
+	/// How the type that fills the outer place leads to the required one.
+	enum WayToRequiredPlace: String, CaseIterable {
+		/// It holds the library type whose tree holds the place.
+		case libraryType
+		/// It holds a builder of that library type.
+		case instantiator
+		case sendableInstantiator
+		/// It holds the place itself.
+		case ownProperty
+
+		/// The property of the type that fills the outer place.
+		var property: String {
+			switch self {
+			case .libraryType: "@Instantiated public let street2: Street2"
+			case .instantiator: "@Instantiated public let street2Builder: Instantiator<Street2>"
+			case .sendableInstantiator: "@Instantiated public let street2Builder: SendableInstantiator<Street2>"
+			case .ownProperty: "@Instantiated public let window: any Window2"
+			}
+		}
+	}
+
+	/// `Town` fills the place of `Room1`, which SafeDI 2.4.6 never asked for, with `Pane1`, which leads to a place for a
+	/// required `Window2` by `way`.
+	private static func app(leadingBy way: WayToRequiredPlace, appFillsRequiredPlace: Bool) -> LibraryOwnTreeApp {
+		let spare = "@Instantiated public let spare: Spare"
+		let modules: [(name: String, declarations: [String])] = [
+			("Plans", [
+				"public protocol Window1: Sendable {}\npublic protocol Window2: Sendable {}\npublic protocol Home: Sendable {}\npublic protocol Den: Sendable {}",
+				type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"]),
+			]),
+			("Houses", ["import Plans", type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let den: any Den"])]),
+			("Rooms", [
+				"import Plans",
+				type("Room1", isLibraryType: true, conformances: ", Den", fulfilling: "Den", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window1)?"]),
+				type("Room2", isLibraryType: true, ["@Instantiated public let window: any Window2"]),
+			]),
+			("Streets", [
+				"import Houses\nimport Plans\nimport Rooms",
+				type("Spare", []),
+				type("Street1", isLibraryType: true, ["@Instantiated public let block: Block", spare]),
+				type("Street2", isLibraryType: true, ["@Instantiated public let room2: Room2", spare]),
+			]),
+			("Towns", [
+				"import Houses\nimport Plans\nimport Rooms\nimport Streets",
+				type("Pane1", conformances: ", Window1", fulfilling: "Window1", [way.property]),
+				type("Town", isLibraryType: true, ["@Instantiated public let street1: Street1"]),
+			]),
+			("App", ["import Houses\nimport Plans\nimport Rooms\nimport Streets\nimport Towns"]
+				+ (appFillsRequiredPlace ? [type("Pane2", conformances: ", Window2", fulfilling: "Window2", [])] : [])
+				+ [type("Root", isRoot: true, ["@Instantiated public let town: Town"])]),
+		]
+		let text = modules.flatMap { ["// module: \($0.name) package: Town"] + $0.declarations }.joined(separator: "\n")
+		return LibraryOwnTreeApp(name: "required-place-by-\(way.rawValue)-\(appFillsRequiredPlace)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// `askedForBefore` says it of each place in place of `places`, and `townLeadsToInnermost` lets the
