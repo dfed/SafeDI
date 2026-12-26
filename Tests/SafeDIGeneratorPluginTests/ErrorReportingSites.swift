@@ -48,6 +48,11 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
+		// The loop that names a module's mock roots catches it, and what it holds is reported once for all of them.
+		"DependencyTreeGenerator.RefusedForFills": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/MockParameters/DependencyTreeGenerator+MockRootsFromParameterFacts.swift",
+			code: "catch let refused as RefusedForFills",
+		),
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,

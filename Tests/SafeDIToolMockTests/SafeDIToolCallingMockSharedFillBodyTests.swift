@@ -123,37 +123,27 @@ struct SafeDIToolCallingMockSharedFillBodyTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_fillBody_4090EA3CC5C36131(service: Service) -> any Api {
-		            func __safeDI_api() -> LiveApi {
-		                let c = C(service: service)
-		                return LiveApi(service: service, c: c)
-		            }
-		            let api: any Api = __safeDI_api()
-		            return api
-		        }
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
-		        func __safeDI_f0() -> F0 {
-		            func __safeDI_apiBuilder_F0_api(_ scope: F0.SafeDIMockScope_Api.api_Values) -> any Api {
-		                return __safeDI_fillBody_4090EA3CC5C36131(service: scope.service)
-		            }
-		            func __safeDI_apiBuilder_F0() -> F0.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { scope in __safeDI_apiBuilder_F0_api(scope) })
-		            }
+		        func __safeDI_apiBuilder() -> F0.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in __safeDI_api(service: values.service) })
+		        }
+		        func __safeDI_api(service: Service) -> LiveApi {
+		            let c = C(service: service)
+		            return LiveApi(service: service, c: c)
+		        }
+		        func __safeDI_f0(safeDIOverrides: F0.SafeDIOverrides) -> F0 {
 		            _ = F0.__safeDI_F0_mock_77EDE4998C4FD7E9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F0.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F0(), service: service, safeDIOverrides: safeDIOverrides.f0)
+		            return F0.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), service: service, safeDIOverrides: safeDIOverrides)
 		        }
-		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_f1() -> F1 {
-		            func __safeDI_apiBuilder_F1_api(_ scope: F1.SafeDIMockScope_Api.api_Values) -> any Api {
-		                return __safeDI_fillBody_4090EA3CC5C36131(service: scope.service)
-		            }
-		            func __safeDI_apiBuilder_F1() -> F1.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { scope in __safeDI_apiBuilder_F1_api(scope) })
-		            }
+		        let f0: F0 = __safeDI_f0(safeDIOverrides: safeDIOverrides.f0)
+		        func __safeDI_apiBuilder_() -> F1.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in __safeDI_api(service: values.service) })
+		        }
+		        func __safeDI_f1(safeDIOverrides: F1.SafeDIOverrides) -> F1 {
 		            _ = F1.__safeDI_F1_mock_3BD7C2857126556A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F1.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F1(), service: service, safeDIOverrides: safeDIOverrides.f1)
+		            return F1.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), service: service, safeDIOverrides: safeDIOverrides)
 		        }
-		        let f1: F1 = __safeDI_f1()
+		        let f1: F1 = __safeDI_f1(safeDIOverrides: safeDIOverrides.f1)
 		        return Root(service: service, f0: f0, f1: f1)
 		    }
 		}
