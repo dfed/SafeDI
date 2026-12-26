@@ -1436,6 +1436,82 @@ struct MockLibraryTypesApplication: Sendable {
 		"""# },
 	)
 
+	static let publicMockBeneathValueOnlyThreadSafeBuilderTakes = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Wick: AnyObject, Sendable { var name: String { get } }
+
+			public protocol Light: AnyObject, Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Deck: Instantiable, Sendable {
+			    init(light: any Light, gear: Gear) {
+			        self.light = light
+			        self.gear = gear
+			    }
+			    @Instantiated(fulfilledByType: "Beacon") let light: any Light
+			    @Instantiated let gear: Gear
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Dock: Instantiable, Sendable {
+			    init(light: any Light, gear: Gear) {
+			        self.light = light
+			        self.gear = gear
+			    }
+			    @Instantiated(fulfilledByType: "Beacon") let light: any Light
+			    @Instantiated let gear: Gear
+			}
+
+			@Instantiable
+			final class Gear: Instantiable, Sendable {
+			    init() {}
+			}
+			"""#),
+			Module(name: "Mid", dependencies: ["Feature"], types: #"""
+			import Feature
+
+			@Instantiable(fulfillingAdditionalTypes: [Light.self])
+			public final class Beacon: Instantiable, Light, Sendable {
+			    public init(wick: any Wick, deckAgain: SendableInstantiator<Deck>) {
+			        self.wick = wick
+			        self.deckAgain = deckAgain
+			    }
+			    @Instantiated(fulfilledByType: "Candle") let wick: any Wick
+			    @Instantiated let deckAgain: SendableInstantiator<Deck>
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feature", "Mid"], types: #"""
+			import Feature
+			import Mid
+
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(deck: Deck) {
+			        self.deck = deck
+			    }
+			    @Instantiated let deck: Deck
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Fair: Instantiable {
+			    public init(dock: Dock) {
+			        self.dock = dock
+			    }
+			    @Instantiated let dock: Dock
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Candle: Wick {
+		    init(name: String) { self.name = name }
+		    let name: String
+		}
+		describe("Screen.mock", Screen.mock(candle_WickSendableBuilder: { Candle(name: "screen") }), rounds: 2)
+		describe("Fair.mock", Fair.mock(candle_WickBuilder: { Candle(name: "plain") }, candle_WickSendableBuilder: { Candle(name: "thread-safe") }), rounds: 2)
+		"""# },
+	)
+
 	static let typeOutOfSightBuiltTwice = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""

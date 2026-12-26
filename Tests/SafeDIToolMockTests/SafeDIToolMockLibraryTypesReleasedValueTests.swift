@@ -411,6 +411,46 @@ struct SafeDIToolMockLibraryTypesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Deck`’s public mock stands beneath `Screen` and again beneath the thread-safe builder of the `Beacon` that fills its
+	/// place. `Screen`’s mock takes a thread-safe builder of the wick alone, which the `Beacon` outside that builder reads too,
+	/// while `Fair`’s mock takes one for each of the two.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsThreadSafeBuildersValueToTypeOutsideIt_whenMockTakesNoPlainBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBeneathValueOnlyThreadSafeBuilderTakes,
+			order: order,
+			printed: #"""
+			Screen.mock: Screen 1
+			  deck: Deck 2
+			    gear: Gear 3
+			    light: Beacon 4
+			      deckAgain(): Deck 5
+			        gear: Gear 6
+			        light: Beacon 7
+			          deckAgain(): Deck 8
+			            gear: Gear 9
+			            light: Beacon 10
+			              wick: Candle 11 name=screen
+			          wick: Candle 12 name=screen
+			      wick: Candle 13 name=screen
+			Fair.mock: Fair 1
+			  dock: Dock 2
+			    gear: Gear 3
+			    light: Beacon 4
+			      deckAgain(): Deck 5
+			        gear: Gear 6
+			        light: Beacon 7
+			          deckAgain(): Deck 8
+			            gear: Gear 9
+			            light: Beacon 10
+			              wick: Candle 11 name=thread-safe
+			          wick: Candle 12 name=thread-safe
+			      wick: Candle 13 name=plain
+			"""#,
+		)
+	}
+
 	/// The same loop closed through a `SendableInstantiator`.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
