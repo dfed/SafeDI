@@ -190,7 +190,7 @@ extension MockParameterFacts {
 		}
 		offeredUnread.subtract(required.map(\.asUnwrappedProperty))
 		let neitherReadNorOffered = MockTreeNamesFromWorld.unreadAndNotOffered(
-			offeredUnread.subtracting(pins.rootLevels[node]?.offeredUnreadOfTypeHeldTwice ?? []),
+			offeredUnread.subtracting(pins.rootLevels[node]?.offeredUnreadBesideLoop ?? []),
 			by: instantiable,
 			receivedProperties: received,
 			childProperties: rootChildren[index].map(\.property),

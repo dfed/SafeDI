@@ -1062,18 +1062,48 @@ extension MockLibraryTypesApplication {
 
 	/// The same mock where `Basket` declares nothing, so nothing reads the plain `leaf`. The program prints whether
 	/// `SafeDIOverrides.init` takes the value.
-	static func mockOfValueNothingReads(receivedAs receivedType: String, fromBuilder builder: String) -> Self {
+	static func mockOfValueNothingReads(receivedAs receivedType: String, fromBuilder builder: String, beside: BesideUnreadValue = .nothing) -> Self {
 		mockWhoseBuilderHidesValue(
 			receivedAs: receivedType,
 			fromBuilder: builder,
-			basket: "    public init() {}",
+			leafBuildsItself: beside == .loopOfLeaf,
+			basket: beside.basket,
 			program: #"""
 			print("offers a Tag:", "\(type(of: Screen.SafeDIOverrides.init))".contains("Tag"))
 			"""#,
 		)
 	}
 
-	private static func mockWhoseBuilderHidesValue(receivedAs receivedType: String, fromBuilder builder: String, basket: String, program: String) -> Self {
+	/// What the mock of `mockOfValueNothingReads(receivedAs:fromBuilder:beside:)` holds beside the value.
+	enum BesideUnreadValue: CaseIterable {
+		case nothing
+		/// `Basket` holds a `Leaf` too.
+		case secondLeaf
+		/// `Basket` builds itself again.
+		case loopOfBasket
+		/// `Leaf`, the type of the builder that hides the value, builds itself again.
+		case loopOfLeaf
+
+		/// What `Basket` declares.
+		fileprivate var basket: String {
+			switch self {
+			case .nothing, .loopOfLeaf:
+				"    public init() {}"
+			case .secondLeaf:
+				#"""
+				    public init(basketRow: Leaf) { self.basketRow = basketRow }
+				    @Instantiated public let basketRow: Leaf
+				"""#
+			case .loopOfBasket:
+				#"""
+				    public init(basketBuilder: Instantiator<Basket>) { self.basketBuilder = basketBuilder }
+				    @Instantiated public let basketBuilder: Instantiator<Basket>
+				"""#
+			}
+		}
+	}
+
+	private static func mockWhoseBuilderHidesValue(receivedAs receivedType: String, fromBuilder builder: String, leafBuildsItself: Bool = false, basket: String, program: String) -> Self {
 		Self(
 			modules: [
 				Module(name: "Feature", dependencies: [], types: #"""
@@ -1089,10 +1119,11 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable
 				public final class Leaf: Instantiable {
-				    public init(reader: Reader) {
-				        self.reader = reader
+				    public init(reader: Reader\#(leafBuildsItself ? ", leafAgainBuilder: Instantiator<Leaf>" : "")) {
+				        self.reader = reader\#(leafBuildsItself ? "; self.leafAgainBuilder = leafAgainBuilder" : "")
 				    }
 				    @Instantiated public let reader: Reader
+				    \#(leafBuildsItself ? "@Instantiated public let leafAgainBuilder: Instantiator<Leaf>" : "")
 				}
 
 				@Instantiable
@@ -1246,6 +1277,67 @@ extension MockLibraryTypesApplication {
 		program: { _ in #"""
 		describe("Page.mock", Page.mock())
 		describe("Page.mock, tag red", Page.mock(safeDIOverrides: .init(tag: Ribbon(color: "red"))))
+		"""# },
+	)
+
+	/// A public mock over a loop of `Bay`, `Dock` and `Crane`, in which `Bay` needs an `Engine` that `mock()` asks for. What
+	/// the mock publishes with `engine` holds the builders `Bay` declares before it.
+	static let publicMockOverLoopAsksForValueDeclaredAfterBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Engine {
+			    public init(power: Int) {
+			        self.power = power
+			    }
+			    let power: Int
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Harbor: Instantiable {
+			    public init(northCrane: Crane, southDock: Dock) {
+			        self.northCrane = northCrane
+			        self.southDock = southDock
+			    }
+			    @Instantiated let northCrane: Crane
+			    @Instantiated let southDock: Dock
+			}
+
+			@Instantiable
+			public final class Crane: Instantiable {
+			    public init(bayBuilder: Instantiator<Bay>) {
+			        self.bayBuilder = bayBuilder
+			    }
+			    @Instantiated let bayBuilder: Instantiator<Bay>
+			}
+
+			@Instantiable
+			public final class Bay: Instantiable {
+			    public init(engine: Engine, hookBuilder: Instantiator<Hook>, dockBuilder: Instantiator<Dock>) {
+			        self.engine = engine
+			        self.hookBuilder = hookBuilder
+			        self.dockBuilder = dockBuilder
+			    }
+			    @Instantiated let engine: Engine
+			    @Instantiated let hookBuilder: Instantiator<Hook>
+			    @Instantiated let dockBuilder: Instantiator<Dock>
+			}
+
+			@Instantiable
+			public final class Dock: Instantiable {
+			    public init(crane: LazilyInstantiated<Crane>) {
+			        self.crane = crane
+			    }
+			    @Instantiated let crane: LazilyInstantiated<Crane>
+			}
+
+			@Instantiable
+			public final class Hook: Instantiable {
+			    public init() {}
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Harbor.mock", Harbor.mock(engineBuilder: { Engine(power: 4) }), rounds: 2)
 		"""# },
 	)
 

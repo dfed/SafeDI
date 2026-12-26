@@ -961,8 +961,9 @@ struct TypeBodies: Sendable {
 			let positions = body.placesOfChildren.isEmpty
 				? Dictionary(declarations.children(of: declaration).enumerated().compactMap { position, child in declarations.graph.nodes[child.declaration].property.map { ($0, position) } }, uniquingKeysWith: { first, _ in first })
 				: body.placesOfChildren.mapValues { Int($0.inlinePosition) }
+			// A child without a position comes last, as it is built (`children(of:boundBy:in:)`).
 			body.reorderedCalls = body.calls.indices.sorted { [body] in
-				positions[body.items[Int(body.calls[$0].spot)].property, default: 0] < positions[body.items[Int(body.calls[$1].spot)].property, default: 0]
+				(positions[body.items[Int(body.calls[$0].spot)].property] ?? .max, $0) < (positions[body.items[Int(body.calls[$1].spot)].property] ?? .max, $1)
 			}
 		}
 		if bindsForTypesBeneath {
@@ -2258,9 +2259,10 @@ struct TypeBodies: Sendable {
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
 			let (rowsHandedThroughEntries, rowsRead) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
+			let hasPublicMock = roots.contains { bodies[$0].isPublicMock }
 			var rowsNotHandedOn = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded, isHiddenFromReader) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
 						bodies[index].calls[call].forms[row] = []
@@ -2270,6 +2272,7 @@ struct TypeBodies: Sendable {
 					var value = values[Int(bodies[index].rows[Int(above)].value)]
 					value.isGivenOnlyByOverride = true
 					value.isHandedOnInLoop = true
+					value.isHiddenFromReader = hasPublicMock && isHiddenFromReader
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
@@ -2600,12 +2603,13 @@ struct TypeBodies: Sendable {
 		leaveOutUnusedRows(Array(ownRows.keys))
 	}
 
-	/// The labels that anything in the module gives a value for: what a type builds, renames or is forwarded, what a mock takes
-	/// or offers an override for, and what a library hands on at a place. `nil` where no type instantiates only if available
-	/// what nothing in the module builds, as only such a read asks.
+	/// The labels that anything in the module gives a value for: what a type builds, renames or is forwarded, and what a mock
+	/// takes or offers an override for. What a library hands on at a place answers no such read
+	/// (`lookUp(_:at:inLevel:)`). `nil` where no type instantiates only if available what nothing in the module builds, as
+	/// only such a read asks.
 	///
 	/// Without this, such a read of a label nothing gives would go up through every type around it, as far as the mock, and
-	/// through every type of a loop. The work grows with the bodies' items and members, in a module that has such a read.
+	/// through every type of a loop. The work grows with the bodies' items, in a module that has such a read.
 	private func labelsGivenBesideUnprovidedReads() -> Set<String>? {
 		guard bodies.contains(where: { $0.reads.contains(where: \.isUnprovided) }) else { return nil }
 		var steps = 0
@@ -2616,10 +2620,6 @@ struct TypeBodies: Sendable {
 			}
 			labels.formUnion(body.forwarded.lazy.map(\.label))
 			steps += body.items.count + body.forwarded.count
-			for member in body.members {
-				labels.formUnion(member.fields.lazy.map(\.label))
-				steps += member.fields.count
-			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		return labels
@@ -2755,8 +2755,12 @@ struct TypeBodies: Sendable {
 
 	/// What `value`, read at the member `spot` of a level's body, finds there: the last of the member's fields that gives it,
 	/// as the nearest declaration of a label hides those before it, or `nil`, where the read goes on to the level's caller.
+	///
+	/// A library holds what its own types declare, never an override of a mock that calls it. So a value that only an override
+	/// gives isn't one of the fields, as it is no value a type forwards or builds (`valuesInOrder(_:for:at:in:)`), and nor is
+	/// one read past a type that instantiates it only if available.
 	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> (TypeBody.Answer?, ReadForm) {
-		guard body.members.indices.contains(Int(spot)) else { return (nil, []) }
+		guard !value.isGivenOnlyByOverride, !value.passesUnprovided, body.members.indices.contains(Int(spot)) else { return (nil, []) }
 		let member = body.members[Int(spot)]
 		for field in member.fields.indices.reversed() where member.fields[field].label == value.property.label {
 			let form = switch member.handedWrappers[field] {

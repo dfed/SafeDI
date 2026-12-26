@@ -740,6 +740,26 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A loop decides whether 2.4.6 offers such a value: any loop of the mock where the builder of its label is thread-safe,
+	/// and one that builds the builder's type again where it isn't. How many types hold that type decides nothing.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
+		(builder: "Instantiator", beside: MockLibraryTypesApplication.BesideUnreadValue.secondLeaf, isOffered: false),
+		(builder: "Instantiator", beside: .loopOfBasket, isOffered: false),
+		(builder: "Instantiator", beside: .loopOfLeaf, isOffered: true),
+		(builder: "SendableInstantiator", beside: .nothing, isOffered: false),
+		(builder: "SendableInstantiator", beside: .secondLeaf, isOffered: false),
+		(builder: "SendableInstantiator", beside: .loopOfBasket, isOffered: true),
+		(builder: "SendableInstantiator", beside: .loopOfLeaf, isOffered: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersOverrideOfUnreadValueAsReleased_whenLoopStandsBesideIt(order: MockLibraryTypesApplication.PropertyOrder, app: (builder: String, beside: MockLibraryTypesApplication.BesideUnreadValue, isOffered: Bool)) async throws {
+		try await expectReleasedPrint(
+			of: .mockOfValueNothingReads(receivedAs: "Tag", fromBuilder: app.builder, beside: app.beside),
+			order: order,
+			printed: "offers a Tag: \(app.isOffered)",
+		)
+	}
+
 	/// The same where the type that receives the value stands beneath thread-safe builders.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -781,6 +801,29 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			      tag: Ribbon 6 color=red
 			    tag: Ribbon 7 color=red
 			  tag: Ribbon 8 color=red
+			"""#,
+		)
+	}
+
+	/// The mock builds what stands before `engine` in the order in which it publishes it. It once built `engine` first and wrote
+	/// `nil` for a builder published with it, which didn’t compile.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsValueAfterBuildersPublishedWithIt_whenTypeOfLoopAsksForValueBesideBuilders(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockOverLoopAsksForValueDeclaredAfterBuilder,
+			order: order,
+			printed: #"""
+			Harbor.mock: Harbor 1
+			  northCrane: Crane 2
+			    bayBuilder(): Bay 3
+			      dockBuilder(): Dock 4
+			      engine: Engine 5 power=4
+			      hookBuilder(): Hook 6
+			  southDock: Dock 7
+			    crane(): Crane 8
+			      bayBuilder(): Bay 9
+			        engine: Engine 10 power=4
 			"""#,
 		)
 	}

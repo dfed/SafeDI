@@ -532,12 +532,13 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsLevelsOfInnerSeamOnce_whenItsLevelsAndPlacesReadingThemGrow() async throws {
 		// `Outer` calls `Inner`, whose `Model` stands beneath N pages and beside them: only the first route holds `onRefresh`.
 		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
-		// again for each place made it grow with N².
+		// again for each place made it grow by a factor. What is left of N², N(N - 1) / 2, is the size of the stored places: each
+		// holds the places its type builds before it, and each is read once ("Listed growth debt" in `generator-design.md`).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [26, 34, 50, 82])
+		#expect(steps == [49, 87, 211, 651])
 	}
 
 	@Test
@@ -545,12 +546,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsInnerRoutesNoFasterThanLevelsAndLabelsPair_whenEachLevelHoldsALabelOfItsOwn() async throws {
 		// The seams of the test above, where each of the N pages holds a label of its own, which one of the N places reads: the
 		// k pages above a label's each lead to it, so N² / 2 pairs of a level and a label are read, each a fixed number of
-		// times (2N² + 10N + 8 steps).
+		// times (4N² + 15N + 12 steps, and N(N - 1) / 2 for the places each place holds, as above).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo))
 		}
-		#expect(steps == [80, 216, 680, 2_376])
+		#expect(steps == [142, 416, 1_396, 5_084])
 	}
 
 	@Test
@@ -563,7 +564,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.innerSeamsWithALabelEach(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [80, 160, 320, 640])
+		#expect(steps == [128, 260, 528, 1_072])
 	}
 
 	@Test

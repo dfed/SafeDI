@@ -200,6 +200,22 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func publicMockPlans_resolveWhatEachModuleSeesOnce_whenLibrariesAreStacked() async throws {
+		var resolutions = [Int]()
+		for librariesBeneath in [4, 8, 12] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.stackedLibraries(Array(0...librariesBeneath)), integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			resolutions.append(workTotals.recorded.filter { $0.step == .resolvingWhatAPublicMocksModuleSees }.map(\.elementCount).reduce(0, +))
+		}
+		// Each library's own run asks once for each library beneath it, so the runs of a stack of n ask n * (n + 1) / 2 times.
+		// Each library's generator once asked again for every library beneath it.
+		#expect(resolutions == [10, 36, 78])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlans_foldPromotionFactsOfScopesWithHolesAlone_whenComputedForModuleBeneath() async throws {
 		// `Library1`'s run computes the plan of `Library0`'s public mock. Each of the two types it builds has a scope with
 		// holes and one without, and only the first is read. Folding both counted 24.

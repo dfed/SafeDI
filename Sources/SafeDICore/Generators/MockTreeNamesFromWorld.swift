@@ -1508,7 +1508,7 @@ extension MockTreeNamesFromWorld {
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		var offeredUnread = Set(receives.offeredUnread.map { world.propertyTable[Int($0)] }).subtracting(requiredReceivedProperties.map(\.asUnwrappedProperty))
 		let neitherReadNorOffered = Self.unreadAndNotOffered(
-			offeredUnread.subtracting(receives.offeredUnreadOfTypeHeldTwice.map { world.propertyTable[Int($0)] }),
+			offeredUnread.subtracting(receives.offeredUnreadBesideLoop.map { world.propertyTable[Int($0)] }),
 			by: world.scope(of: declaration).instantiable,
 			receivedProperties: receivedProperties,
 			childProperties: childrenInBuildOrder.map(\.property),
@@ -1537,8 +1537,8 @@ extension MockTreeNamesFromWorld {
 	/// Of `unread`, the values of the tree of `instantiable`'s mock that nothing reads (`TypeFactsReceives.offeredUnread`),
 	/// those `mock()` doesn’t offer. 2.4.6 offers such a value, so a test may set it, in a public mock; where the mock itself
 	/// builds two or more values under the label; where the value is read lazily while a `Sendable` builder has the label; and
-	/// where the type that builder builds is held as a value in two places (`TypeFactsReceives.offeredUnreadOfTypeHeldTwice`),
-	/// whose values `unread` leaves out. It offers no other.
+	/// where a loop stands beside it (`TypeFactsReceives.offeredUnreadBesideLoop`), whose values `unread` leaves out. It
+	/// offers no other.
 	static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
 		guard !unread.isEmpty, instantiable.generateMock != .public else { return [] }
 		var childrenByLabel = [String: [Property]]()
