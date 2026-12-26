@@ -135,8 +135,9 @@ extension DependencyTreeGenerator {
 	/// no seam bind it so. In a module that generates or calls one, only a property whose spelling can’t be a hole
 	/// (`canBeHole`), such as an array, is bound so. Any other is a hole (`populatePropertiesToGenerate`): a seam's tree takes
 	/// a builder that returns the optional, and a root's tree, which takes none, binds `nil` (`SeamHoles.takesBuilders`).
-	/// Every mock binds each so too, a public mock's and a seam's own included, which take no builder for it, a deliberate gap
-	/// from the seam's initializer ("Instantiated only if available" in `.claude/rules/test-design.md`).
+	/// An internal mock binds each so, a seam's own included, and takes no builder for it, a deliberate gap from the seam's
+	/// initializer ("Instantiated only if available" in `.claude/rules/test-design.md`). A public mock takes a builder for one
+	/// that can be a hole, as a seam does, and binds any other so.
 	static func unavailableDependency(_ dependency: Dependency) -> Scope.PropertyToGenerate {
 		.instantiated(
 			dependency.property,
