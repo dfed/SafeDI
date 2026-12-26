@@ -328,7 +328,7 @@ extension TypeFactsGraph {
 				}
 			}
 			// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller.
-			let (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
+			var (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
 			func rows(_ idsByEdge: [Int32: [Int32]]) -> BitRows {
 				BitRows(rowCount: graph.edgeCount, space: propertySpace) { edge, insert in
 					for id in idsByEdge[Int32(edge)] ?? [] {
@@ -337,23 +337,49 @@ extension TypeFactsGraph {
 					}
 				}
 			}
-			let hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
-			requiredIncludingFillsRows = ReadsFromAbove(
-				graph: graph,
-				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
-				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
-				hiddenAtEdge: hiddenFromCaller,
-			).rows
-			let onlyIfAvailableIncludingFillsRows = ReadsFromAbove(
-				graph: graph,
-				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
-				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-					provided(by: node, insert)
-					providesAFormRead(by: node, insert)
-				},
-				hiddenAtEdge: hiddenFromCaller,
-			).rows
-			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
+			func foldedIncludingFills(hiddenAtEdge hiddenFromCaller: BitRows) -> (required: BitRows, onlyIfAvailable: BitRows) {
+				let required = ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
+					hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
+					hiddenAtEdge: hiddenFromCaller,
+				).rows
+				let onlyIfAvailable = ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+					hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						provided(by: node, insert)
+						providesAFormRead(by: node, insert)
+					},
+					hiddenAtEdge: hiddenFromCaller,
+				).rows
+				return (required, onlyIfAvailable)
+			}
+			var hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
+			var rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
+			// A place built only if available whose fill reads a label no fill of it is handed stays `nil`
+			// (`DependencyTreeGenerator.placesLeftNil(for:of:)`), so all its fill reads is hidden from the caller. Found here and
+			// not from the findings, because every module that calls a library type works out that type's signature, and only the
+			// type's own module judges its fills.
+			let edgesOfPlacesLeftNil = fillsOfCalls.flatMap { fillsOfCall in
+				fillsOfCall.edgesOfPlacesLeftNil { edge in
+					let target = Int(graph.edgeTargets[Int(edge)])
+					return (
+						Set(rowsIncludingFills.required.columns(inRow: target).map { propertyValues[Int($0)].label }),
+						Set(rowsIncludingFills.onlyIfAvailable.columns(inRow: target).map { propertyValues[Int($0)].label }),
+					)
+				}
+			}
+			if !edgesOfPlacesLeftNil.isEmpty {
+				for edge in edgesOfPlacesLeftNil {
+					let target = Int(graph.edgeTargets[Int(edge)])
+					hiddenFromCallerIDsByEdge[edge, default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
+				}
+				hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
+				rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
+			}
+			requiredIncludingFillsRows = rowsIncludingFills.required
+			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			// Most nodes read nothing only if available, and gather no set of what they require.

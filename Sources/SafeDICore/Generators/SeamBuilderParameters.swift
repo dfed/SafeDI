@@ -1422,7 +1422,7 @@ extension DependencyTreeGenerator {
 		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
 		private var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
 		/// The places built only if available of every finding of a closer, the ones not reported among them.
-		private var optionalPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [SeamSignature.Hole]]()
+		private var optionalPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.OptionalPlace]]()
 
 		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			if let closer = finding.closer {
@@ -2353,12 +2353,30 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
 		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
 		/// can be another library's place. A call hands `nil` at its own, so these are kept apart from what the message names.
-		var optionalPlaces: [SeamSignature.Hole] {
-			optionalPlacesOfFindingsStoodFor ?? (hole.builtType.isOptional ? [hole] : [])
+		var optionalPlaces: [OptionalPlace] {
+			optionalPlacesOfFindingsStoodFor ?? (hole.builtType.isOptional ? [OptionalPlace(hole: hole, name: ownPlace)] : [])
 		}
 
 		/// `optionalPlaces` where the finding stands for others or names another place than its own.
-		fileprivate(set) var optionalPlacesOfFindingsStoodFor: [SeamSignature.Hole]?
+		fileprivate(set) var optionalPlacesOfFindingsStoodFor: [OptionalPlace]?
+
+		/// A place built only if available, with the place its finding names (`ownPlace`).
+		struct OptionalPlace {
+			let hole: SeamSignature.Hole
+			let name: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
+		}
+
+		/// What the first diagnostic says of `place` alone. A finding that names many places would else repeat all their names in
+		/// the comment of each.
+		func message(naming place: OptionalPlace) -> String {
+			var finding = self
+			if mergedPlaces != nil {
+				finding.mergedPlaces = [place.name]
+				finding.siblingsLeadingToPlaces = []
+			}
+			return finding.sourceDiagnostics.prefix(1).map(\.message).joined()
+		}
+
 		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merging(_:)`),
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
