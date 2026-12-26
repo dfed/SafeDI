@@ -62,9 +62,9 @@ struct SafeDIToolGraphFuzzerSoleSendableBuilderDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEverySeed() async throws {
 		// In the declared order, a graph with a porch beside two or more wings gets `nil` in the first round where `mock()` hands
-		// that round's place no `Sendable` builder set alone. In the other order, it loses a plain one where the mock's own
-		// code reads the first round's level through the `Sendable` builder. In the reversed order, a graph with a room reads the
-		// plain one in the first round where a member that takes a value leads to `Room` from what `Hall` is handed itself.
+		// that round's place no `Sendable` builder set alone. A graph without a room reads the plain one in the first round where
+		// the mock takes the call that enters the loop for one outside it. In the reversed order, a graph with a room does where a
+		// member that takes a value leads to `Room` from what `Hall` is handed itself.
 		let draws = Self.seeds.map(GraphFuzzerSoleSendableBuilderDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws.map(GraphFuzzerSoleSendableBuilderDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
