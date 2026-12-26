@@ -555,7 +555,9 @@ struct TypeBodies: Sendable {
 	/// A use, at the item `spot` of the type `body` builds, of the member of its library's enums for the property `label` that
 	/// returns `returned`, or is the place where that is `nil`; `nil` where the type has no such member. The type's plain enum
 	/// comes first, unless what the member returns goes on into a `@Sendable` function of the type's or no place hands the level.
-	private mutating func levelUse(ofMemberFor label: String, returning returned: TypeBody.Level?, isInSendableFunction: Bool, holeType: SeamSignature.HoleType, at spot: Int32, for dependency: Int32, in body: inout TypeBody) -> TypeBody.LevelUse? {
+	/// Where the use hands on a function of what the library that `returned` belongs to is forwarded, `valuesOfFunction` says of
+	/// how many values.
+	private mutating func levelUse(ofMemberFor label: String, returning returned: TypeBody.Level?, asFunctionOf valuesOfFunction: Int = 0, isInSendableFunction: Bool, holeType: SeamSignature.HoleType, at spot: Int32, for dependency: Int32, in body: inout TypeBody) -> TypeBody.LevelUse? {
 		guard let type = body.library, let library = libraries[type] else { return nil }
 		let describedType = body.isRoot ? nil : body.scope.instantiable.concreteInstantiable
 		let readsSendableFirst = isInSendableFunction || levelsNoPlaceHands.contains(SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: false, describedType: describedType))
@@ -563,9 +565,18 @@ struct TypeBodies: Sendable {
 			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: describedType)
 			guard let member = library.member(returning: returned, for: label, of: key) else { continue }
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
-			// A member of the `Sendable` family takes what the library it leads to is forwarded, which the call of that library hands
-			// it (`TypeBody.Level.forwarded`).
-			for field in isSendable ? [] : member.scopeEnum.cases[member.position].values?.fields ?? [] {
+			// The last values that a member of the `Sendable` family takes are what the library it leads to is forwarded, which the call
+			// of that library hands it (`TypeBody.Level.forwarded`). Before them come the values that the type's own `@Sendable`
+			// function binds, and a place in that family takes none.
+			let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
+			let fieldsTheTypeReads = if !isSendable {
+				fields[...]
+			} else if returned != nil {
+				fields.dropLast(valuesOfFunction)
+			} else {
+				fields[..<0]
+			}
+			for field in fieldsTheTypeReads {
 				use.fields.append(Int32(body.reads.count))
 				body.reads.append(read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency))
 			}
@@ -1570,7 +1581,7 @@ struct TypeBodies: Sendable {
 				bodies[index].reads = []
 				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
 				// The place's hole type is the innermost level's.
-				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
+				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), asFunctionOf: level.valuesInForwardedStruct > 0 ? level.valuesInForwardedStruct : level.forwarded.count, isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
 				swap(&bodies[index].reads, &caller.reads)
 				if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
 					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.

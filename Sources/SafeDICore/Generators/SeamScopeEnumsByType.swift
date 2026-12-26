@@ -248,9 +248,10 @@ extension DependencyTreeGenerator {
 		}
 		/// Drafts the cases of `child`, a call made for `property` by `type` or that is `type`'s own build where it fills a
 		/// place, for each builder it fills with a type whose tree leads to a place, in the order the call takes its builders.
-		/// `fields` is what a plain case carries, and `fieldsOfOwnLevel` what `child` is forwarded where the level is its own: a
+		/// `fields` is what a plain case carries, `fieldsReboundByCall` what the call's own builder function binds at its top
+		/// (`fieldsRebound(byCall:madeBy:seam:seamTypeAccess:proof:)`), and `fieldsOfOwnLevel` what `child` is forwarded where the level is its own: a
 		/// `@Sendable` case carries it on into a fill built in the function that binds it, which no case above does.
-		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, fieldsOfOwnLevel: [SeamSignature.Hole.Field], plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
+		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, fieldsReboundByCall: [SeamSignature.Hole.Field], fieldsOfOwnLevel: [SeamSignature.Hole.Field], plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
 			let plainFills = placeHolding.plainFillCasesByType[type, default: []]
 			let sendableOwnFills = placeHolding.sendableOwnFillCasesByType[type, default: []]
 			let sendableBeneathFills = placeHolding.sendableBeneathFillCasesByType[type, default: []]
@@ -278,6 +279,9 @@ extension DependencyTreeGenerator {
 			// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
 			// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
 			// is `@Sendable`.
+			// Where the call is made in a `@Sendable` function of its own, that function binds what the call rebinds, and nothing else
+			// that a fill beneath it reads.
+			let fieldsBoundInSendableFunction = child.buildsInSendableFunction && !fieldsReboundByCall.isEmpty ? fieldsReboundByCall : nil
 			for (innerKey, builderLabel) in Self.rootEnumKeys(of: calledBuilders) {
 				// The case of a place a seam the called seam calls passes up is named after the seam whose tree holds it, never
 				// after where that seam's call is among the called seam's properties.
@@ -290,7 +294,7 @@ extension DependencyTreeGenerator {
 						plainCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: fields()))
 					}
 					if sendableOwnFills.contains(fillCase) {
-						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: nil))
+						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: fieldsBoundInSendableFunction))
 					}
 					if sendableBeneathFills.contains(fillCase) {
 						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: true), fields: fieldsForwardedByFilledKey[innerKey], isSendableBeneath: true))
@@ -308,7 +312,7 @@ extension DependencyTreeGenerator {
 					let property = fulfilling.property
 					var plainFillCases = [DraftCase]()
 					var sendableFillCases = [DraftCase]()
-					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, fieldsOfOwnLevel: fieldsForwarded(toCall: fulfilling.call) ?? [], plainCases: &plainFillCases, sendableCases: &sendableFillCases)
+					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, fieldsReboundByCall: [], fieldsOfOwnLevel: fieldsForwarded(toCall: fulfilling.call) ?? [], plainCases: &plainFillCases, sendableCases: &sendableFillCases)
 					if !placeHolding.plainFillCasesByType[type, default: []].isEmpty, let innerKey = innerKey(handedUpBy: fulfilling.call, isSendable: false) {
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
 					}
@@ -414,7 +418,10 @@ extension DependencyTreeGenerator {
 				}
 				// A call's cases for the builders it fills, after the call's own.
 				if !plainFills.isEmpty || !sendableOwnFills.isEmpty || !sendableBeneathFills.isEmpty {
-					draftFillCases(of: child, property: property, type: type, fields: { Array(declarations[..<boundPosition()]) }, fieldsOfOwnLevel: [], plainCases: &plainCases, sendableCases: &sendableCases)
+					// A public mock reads the call's case where it makes the call's builder, outside the function that rebinds them.
+					let fieldsReboundByCall = bindsReceivesAgain ? [] : Self.fieldsRebound(byCall: child, madeBy: instantiable, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
+					let labelsReboundByCall = Set(fieldsReboundByCall.map(\.property.label))
+					draftFillCases(of: child, property: property, type: type, fields: { fieldsReboundByCall.isEmpty ? Array(declarations[..<boundPosition()]) : declarations[..<boundPosition()].filter { !labelsReboundByCall.contains($0.property.label) } + fieldsReboundByCall }, fieldsReboundByCall: fieldsReboundByCall, fieldsOfOwnLevel: [], plainCases: &plainCases, sendableCases: &sendableCases)
 				}
 			}
 			if !plainCases.isEmpty {
@@ -1365,6 +1372,24 @@ extension DependencyTreeGenerator {
 			fields.append(field(of: property))
 		}
 		return fields
+	}
+
+	/// The members of loops of builders that the builder function of `call`, a call `caller` makes, makes again at its top
+	/// (`SeamShapingNode.reboundProperties`), each as a field of a payload struct. The called seam has no level of its own that
+	/// carries them to what the call's fills lead to, as the level of a type built inline does (`levelDeclarations`), so the
+	/// call's cases for the builders it fills do.
+	private static func fieldsRebound(byCall call: some SeamShapingNode, madeBy caller: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> [SeamSignature.Hole.Field] {
+		GenerationWork.record(call.reboundProperties.count, by: .declaringLevelsOfHoleTypes)
+		return call.reboundProperties.map { property in
+			let access = proof.access(ofParameterTyped: property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, caller.moduleName]))
+			return SeamSignature.Hole.Field(
+				property: property,
+				access: min(access.level, seamTypeAccess),
+				accessCause: access.cause,
+				declaringType: caller.concreteInstantiable,
+				declarationLocation: caller.dependencies.first { $0.property == property }?.declarationLocation,
+			)
+		}
 	}
 
 	/// What the seam that `call` builds is forwarded, each as a field of a payload struct, in the order the seam declares it.
