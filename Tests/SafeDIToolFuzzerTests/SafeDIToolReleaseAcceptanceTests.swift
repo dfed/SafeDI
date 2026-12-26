@@ -48,7 +48,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let reason: String
 		/// The whole text of the break's details, where the seed is accepted for this one cause: another text fails as a break
 		/// that isn't listed. `nil` accepts any break of the class.
-		var expectedDetails: String? = nil
+		var expectedDetails: String?
 
 		/// Whether the seed is listed for what `verdict` shows.
 		func accounts(for verdict: GraphFuzzerReleaseVerdict) -> Bool {
