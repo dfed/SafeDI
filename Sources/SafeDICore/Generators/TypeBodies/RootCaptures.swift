@@ -21,7 +21,7 @@
 /// The wrappers that are not `Sendable` which the `@Sendable` functions of one root would capture
 /// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers, but for those in a loop of types that
 /// `isLeftToTheCompiler(_:of:)` names. Made only for a root whose answers find that
-/// one may be captured (`RootReads.mayCaptureNonSendableWrapper`), so a root that captures none pays nothing for it.
+/// one may be captured (`RootReads.mayCaptureNonSendableWrapper()`), so a root that captures none pays nothing for it.
 ///
 /// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
 /// in the order the function takes it. So the first chain it meets for a read is the shortest, and the first in that order
@@ -48,9 +48,9 @@ struct RootCaptures {
 	/// A declared wrapper on its way to what reads it.
 	private struct Wrapper {
 		let row: Int32
-		let property: Property
-		/// Where it is declared; `nil` for what a library root’s initializer is handed and its type declares nowhere.
-		let declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration?
+		var property: Property
+		/// Where it is declared; `nil` for what a mock binds, or a library root’s initializer is handed, and its type declares nowhere.
+		var declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration?
 		/// The outermost `@Sendable` function between the declaration and the state.
 		var builder: Builder?
 		/// Whether that function is one of a library's that builds a level of its places. The place beneath it that the wrapper
@@ -78,7 +78,7 @@ struct RootCaptures {
 		case .type, .libraryCall, .placeBuilder:
 			// What a level's function takes for what its places hold (`placeBuilder`) makes no call.
 			handed.builder = Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
-		case let .level(key):
+		case .level:
 			if let place = body.members[Int(call.spot)].place {
 				handed.builder = Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType)
 			} else {
@@ -114,14 +114,19 @@ struct RootCaptures {
 	private var statesByReceive = [Receive: [Int]]()
 	private var declarations = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]()
 	private var indexByDeclaration = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration: Int]()
+	/// By body: what its type instantiates and reads from above, by property.
+	private var dependenciesTakenFromAboveByBody = [Int: [Property: Int32]]()
+	/// By root's body: what its type declares and does not receive, by property.
+	private var dependenciesDeclaredByRoot = [Int: [Property: Int]]()
 	private var steps = 0
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
-	init(of reads: RootReads, in module: TypeBodies) {
+	/// - Parameter roots: The indexes of the roots' bodies that the walk starts from.
+	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies) {
 		self.reads = reads
 		self.module = module
-		visitedBodies.insert(reads.functions[0].body)
-		states.append(State(body: reads.functions[0].body, caller: nil))
+		visitedBodies.formUnion(roots)
+		states = roots.map { State(body: $0, caller: nil) }
 		var next = 0
 		while next < states.count {
 			visit(next)
@@ -129,6 +134,18 @@ struct RootCaptures {
 		}
 		nameOtherDeclarations()
 		GenerationWork.record(steps, by: .findingCapturesOfRoot)
+	}
+
+	init(of reads: RootReads, in module: TypeBodies) {
+		self.init(of: reads, from: [reads.functions[0].body], in: module)
+	}
+
+	/// The captures of every root of `module`, each root's own. One walk from all the roots together finds first whether any
+	/// root captures a wrapper, so only a module that is refused walks each root's functions once more.
+	static func captures(ofEveryRootOf module: TypeBodies) -> [ScopeGenerator.NonSendableWrapperCapture] {
+		let reads = RootReads(everyRootOf: module)
+		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module).captures.isEmpty else { return [] }
+		return module.roots.flatMap { RootCaptures(of: reads, from: [$0], in: module).captures }
 	}
 
 	private mutating func visit(_ index: Int) {
@@ -139,7 +156,8 @@ struct RootCaptures {
 				let called = module.bodies[Int(call.body)]
 				for row in called.rowsInParameterOrder.map(Int.init) {
 					steps += 1
-					guard reads.isHandedToParameter(call.answers[row], in: reads.function(ofBody: Int32(state.body))), let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
+					// What a mock's `@Sendable` function declares and nothing provides is `nil` there, whatever the mock takes.
+					guard !module.values[Int(called.rows[row].value)].isUnprovidedInSendableFunction, reads.isHandedToParameter(call.answers[row], in: reads.function(ofBody: Int32(state.body))), let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
 					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations.first)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
@@ -165,13 +183,26 @@ struct RootCaptures {
 			steps += 1
 			report(body.reads[Int(read)], of: passed, at: index)
 		}
+		// What a mock takes for a type that instantiates it is, to the types beneath, that type's declaration.
+		let declaredAgain = dependencyTakenFromAbove(passed.property, in: state.body)
+		var declared = passed
+		var ownDeclaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration?
+		if let declaredAgain {
+			ownDeclaration = declaration(of: declaredAgain, in: state.body)
+			declared.property = declaredAgain.property
+			declared.declaration = ownDeclaration
+		}
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
 			let call = body.calls[Int(use.call)]
-			let handed = handing(passed, answering: .row(passed.row), to: use.row, by: call, in: body, ofIndex: state.body)
+			let handed = handing(declared, answering: .row(passed.row), to: use.row, by: call, in: body, ofIndex: state.body)
 			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
 			let reached = reach(handed, in: Int(call.body), from: index)
-			states[reached].callers.append(index)
+			if let ownDeclaration {
+				states[reached].declarations.append(self.index(of: ownDeclaration))
+			} else {
+				states[reached].callers.append(index)
+			}
 		}
 		guard Int(passed.row) < body.handedUses.count else { return }
 		for use in body.handedUses[Int(passed.row)] where reads.reaches(body: use.body) {
@@ -192,6 +223,24 @@ struct RootCaptures {
 		!module.values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
 	}
 
+	/// The dependency of the type of the body of the index `index` that instantiates `property`, where the module can't build
+	/// it and a mock takes it for the type, which then reads it from above; found once for each body a wrapper reaches.
+	private mutating func dependencyTakenFromAbove(_ property: Property, in index: Int) -> (property: Property, dependency: Int32)? {
+		let body = module.bodies[index]
+		// A library's call reads what the library takes, and the root reads what the mock binds.
+		guard case .type = body.kind, !body.isRoot else { return nil }
+		let instantiable = body.scope.instantiable
+		if dependenciesTakenFromAboveByBody[index] == nil {
+			steps += body.reads.count
+			var taken = [Property: Int32]()
+			for read in body.reads where instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
+				taken[instantiable.dependencies[Int(read.dependency)].property.asUnwrappedProperty] = read.dependency
+			}
+			dependenciesTakenFromAboveByBody[index] = taken
+		}
+		return dependenciesTakenFromAboveByBody[index]?[property.asUnwrappedProperty].map { (instantiable.dependencies[Int($0)].property, $0) }
+	}
+
 	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
 	private mutating func reach(_ wrapper: Wrapper, in body: Int, from caller: Int) -> Int {
 		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil, isInLibrarysFunction: wrapper.isInLibrarysFunction)
@@ -207,13 +256,13 @@ struct RootCaptures {
 	/// Where the wrapper `declared`, which `answer` gives in the body of the index `body`, is declared: the body's type's
 	/// declaration, or, for what a library hands, each declaration of the field (`TypeBody.Member.declarationsOfFields`), the
 	/// first first.
-	private func declarations(of declared: (property: Property, dependency: Int32), answering answer: TypeBody.Answer, in body: Int) -> [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration] {
+	private mutating func declarations(of declared: (property: Property, dependency: Int32), answering answer: TypeBody.Answer, in body: Int) -> [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration] {
 		if case let .field(member, field) = answer {
 			module.bodies[body].members[Int(member)].declarationsOfFields[Int(field)].map {
 				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: $0.declaringType, declarationLocation: $0.declarationLocation)
 			}
 		} else {
-			declaration(of: declared.dependency, in: body).map { [$0] } ?? []
+			declaration(of: declared, in: body).map { [$0] } ?? []
 		}
 	}
 
@@ -227,22 +276,35 @@ struct RootCaptures {
 		}
 	}
 
-	/// The declaration of the wrapper that is the dependency `dependency` of the type of `body`; `nil` for what the initializer
-	/// of a library’s own root is handed for the types beneath it, which the root’s type declares nowhere.
-	private func declaration(of dependency: Int32, in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration? {
-		guard dependency >= 0 else { return nil }
+	/// The declaration of `declared`, a wrapper that the body of the index `body` binds; `nil` for what a mock binds, or
+	/// the initializer of a library’s own root is handed, for the types beneath it, which the root’s type declares nowhere.
+	private mutating func declaration(of declared: (property: Property, dependency: Int32), in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration? {
 		let instantiable = module.bodies[body].scope.instantiable
-		// An item of a library's call or level binds no dependency of the type (`TypeBody.Item.dependency`).
-		let declarationLocation = switch module.bodies[body].kind {
-		case .type:
-			instantiable.dependencies[Int(dependency)].declarationLocation
-		case .libraryCall, .level, .placeBuilder:
-			nil as Dependency.DeclarationLocation?
+		if module.bodies[body].isRoot {
+			if dependenciesDeclaredByRoot[body] == nil {
+				steps += instantiable.dependencies.count
+				var declared = [Property: Int]()
+				for (position, dependency) in instantiable.dependencies.enumerated() where !dependency.source.isReceived {
+					declared[dependency.property] = position
+				}
+				dependenciesDeclaredByRoot[body] = declared
+			}
+			return dependenciesDeclaredByRoot[body]?[declared.property].map {
+				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: instantiable.concreteInstantiable, declarationLocation: instantiable.dependencies[$0].declarationLocation)
+			}
+		} else {
+			// An item of a library's call or level binds no dependency of the type (`TypeBody.Item.dependency`).
+			let declarationLocation = switch module.bodies[body].kind {
+			case .type:
+				instantiable.dependencies[Int(declared.dependency)].declarationLocation
+			case .libraryCall, .level, .placeBuilder:
+				nil as Dependency.DeclarationLocation?
+			}
+			return ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
+				declaringType: instantiable.concreteInstantiable,
+				declarationLocation: declarationLocation,
+			)
 		}
-		return ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
-			declaringType: instantiable.concreteInstantiable,
-			declarationLocation: declarationLocation,
-		)
 	}
 
 	/// Reports `read`, which `wrapper` answers at the state of the index `index`, the first time a `@Sendable` function
@@ -286,7 +348,8 @@ struct RootCaptures {
 			sendableBuilderDeclaringType: builder.declaringType,
 			capturingSeamType: builder.seamType,
 			capturingFillSeamType: builder.fillSeamType,
-			wrapperProperty: wrapper.property,
+			// What a mock binds is declared nowhere, so a receive that needs the wrapper spells it.
+			wrapperProperty: declaration == nil && received.propertyType.isNonSendableWrapper && !received.typeDescription.isOptional ? received : wrapper.property,
 			wrapperDeclaringType: declaration?.declaringType,
 			wrapperDeclarationLocation: declaration?.declarationLocation,
 		))
