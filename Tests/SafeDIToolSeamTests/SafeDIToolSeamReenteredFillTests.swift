@@ -226,8 +226,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second()) })
 		        }
 		        @inline(never) func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values())
 		            let subBBuilder = Instantiator<SubB> {
-		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()))
+		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder)
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)

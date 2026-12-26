@@ -135,7 +135,7 @@ struct RootCode {
 	/// initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
 	///
 	/// A member that takes no value stays in the closure, which then captures the level alone, unless that would keep alive
-	/// what other members hold (`holdsMoreThanItReads(_:)`). The member is a closure the library's caller wrote, so it runs once
+	/// what other members hold (`holdsMoreThanItReads(_:in:)`). The member is a closure the library's caller wrote, so it runs once
 	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
 	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
@@ -156,7 +156,7 @@ struct RootCode {
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use),
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {
@@ -197,11 +197,18 @@ struct RootCode {
 	/// next round's level for every object, as 2.4.6 has it. A builder struct's member is read first in a loop too: the struct
 	/// holds functions, and the next round's level is made only when one of them is called. A read that the body hands on as a
 	/// closure itself stays in the closure.
-	private static func holdsMoreThanItReads(_ use: TypeBody.LevelUse) -> Bool {
+	///
+	/// So does a builder struct's member behind a `Sendable` wrapper: what it returns can be a level that isn't `Sendable`,
+	/// which the wrapper's closure may make but not capture. A carrier's constant is `Sendable` there, as its carrier is.
+	private static func holdsMoreThanItReads(_ use: TypeBody.LevelUse, in wrapperType: Property.PropertyType) -> Bool {
 		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0 else { return false }
 		let steps = use.way + [TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)]
 		return steps.contains { $0.scopeEnum.cases.count > 1 } && steps.allSatisfy { step in
-			ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) == nil || step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+			if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) == nil {
+				!wrapperType.isSendable
+			} else {
+				step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+			}
 		}
 	}
 

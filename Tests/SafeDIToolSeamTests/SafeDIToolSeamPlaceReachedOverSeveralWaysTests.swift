@@ -225,6 +225,242 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Garage` builds a `Rack` itself, which its `public` initializer takes no builder for, and `Car` leads to one through the
+	/// library type that fills its place, where such a place is left `nil`. Whichever way the walk of `Garage` comes to
+	/// `Rack` first, the place is asked for.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsInitializerCannotTakeBuilder_whenAPlaceOfNarrowerAccessIsAlsoReachedThroughACalledLibrary(carLeadsThereTwice: Bool, reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.garageApp(sparkAccess: "package", carLeadsThereTwice: carLeadsThereTwice), reversed: reversed)
+		#expect(diagnostics == """
+		Garages.swift:\(carLeadsThereTwice ? 36 : 33):1: error: SafeDI cannot generate the dependency tree of `Garage`: its generated `public` initializer, which `Garage`’s `public` access requires, cannot take `sparkOptionalBuilder: @escaping () -> (any Spark)?`, the builder for `Rack`’s `spark: (any Spark)?`, which no @Instantiable declaration that module `Garages` can see fulfills. `Spark` is declared `package`. Declare `Spark` `public`; declare `Garage` `package`; declare an @Instantiable type that fulfills `Spark` in module `Garages` or a module it lists among its SafeDI dependencies, so `Garage`’s tree builds it; or declare the dependency tree on a `package` type that instantiates `Garage`.
+		Garages.swift:4:1: note: `Spark` is declared `package` here.
+		Garages.swift:4:1-4:8: fixit: public
+		""")
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOnEveryWay_whenOneWayLeadsThroughACalledLibrary(carLeadsThereTwice: Bool, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.garageApp(sparkAccess: "public", carLeadsThereTwice: carLeadsThereTwice), reversed: reversed)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesBuilderOfTheOnePlaceInOneInitializer_whenThePlaceIsReachedThroughACalledLibraryFirst() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.garageApp(sparkAccess: "public", carLeadsThereTwice: false).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Garages"]?.generatedFiles == ["Garages.swift": generatedFileHeader + """
+		#if canImport(Cars)
+		import Cars
+		#endif
+		#if canImport(Motors)
+		import Motors
+		#endif
+
+		extension Garage {
+		    nonisolated public enum SafeDIScope_SparkOptional {
+		        nonisolated public struct car_driveBuilder_Values {}
+
+		        nonisolated public struct rack_Values {
+		            public let car: Car
+		        }
+
+		        nonisolated public enum Motor_Scope {
+		            nonisolated public struct drive_engineBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.drive_engineBuilder = drive_engineBuilder
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Rack_Scope {
+		            nonisolated public struct spark_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let spark: (spark_Values) -> __safeDI_Built
+
+		                public init(spark: @escaping (spark_Values) -> __safeDI_Built) {
+		                    self.spark = spark
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Piston_Scope {
+		            nonisolated public struct rack_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let rack: (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.rack = rack
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let car_driveBuilder: (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let rack: (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(car_driveBuilder: @escaping (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>, rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.car_driveBuilder = car_driveBuilder
+		                self.rack = rack
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_sparkOptionalBuilder: SafeDIScope_SparkOptional.__safeDI_Builder<(any Spark)?>) {
+		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_engineBuilder_Values())) })
+		        }
+		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
+		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Motor", declaringModule: "Motors"))
+		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
+		        }
+		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		            .init(engine: { __safeDI_engine(up: up.engine()) })
+		        }
+		        @inline(never) func __safeDI_engine(up: SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>) -> Piston {
+		            let rack: Rack = __safeDI_rack(up: up.rack(SafeDIScope_SparkOptional.Piston_Scope.rack_Values()))
+		            return Piston(rack: rack)
+		        }
+		        @inline(never) func __safeDI_rack(up: SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<(any Spark)?>) -> Rack {
+		            let spark: (any Spark)? = up.spark(SafeDIScope_SparkOptional.Rack_Scope.spark_Values())
+		            return Rack(spark: spark)
+		        }
+		        @inline(never) func __safeDI_car(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
+		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Car", declaringModule: "Cars"))
+		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
+		        }
+		        let car: Car = __safeDI_car(up: __safeDI_sparkOptionalBuilder.car_driveBuilder(SafeDIScope_SparkOptional.car_driveBuilder_Values()))
+		        let rack: Rack = __safeDI_rack(up: __safeDI_sparkOptionalBuilder.rack(SafeDIScope_SparkOptional.rack_Values(car: car)))
+		        self.init(car: car, rack: rack)
+		    }
+		}
+
+		extension Garage {
+		    public enum __safeDI_Garage_286835034AF71393 {}
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesBuilderOfTheOnePlaceInOneInitializer_whenThePlaceIsReachedThroughACalledLibraryLast() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.garageApp(sparkAccess: "public", carLeadsThereTwice: false).modules(reversed: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Garages"]?.generatedFiles == ["Garages.swift": generatedFileHeader + """
+		#if canImport(Cars)
+		import Cars
+		#endif
+		#if canImport(Motors)
+		import Motors
+		#endif
+
+		extension Garage {
+		    nonisolated public enum SafeDIScope_SparkOptional {
+		        nonisolated public struct rack_Values {}
+
+		        nonisolated public struct car_driveBuilder_Values {
+		            public let rack: Rack
+		        }
+
+		        nonisolated public enum Rack_Scope {
+		            nonisolated public struct spark_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let spark: (spark_Values) -> __safeDI_Built
+
+		                public init(spark: @escaping (spark_Values) -> __safeDI_Built) {
+		                    self.spark = spark
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Motor_Scope {
+		            nonisolated public struct drive_engineBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.drive_engineBuilder = drive_engineBuilder
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Piston_Scope {
+		            nonisolated public struct rack_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let rack: (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.rack = rack
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let rack: (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let car_driveBuilder: (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>, car_driveBuilder: @escaping (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.rack = rack
+		                self.car_driveBuilder = car_driveBuilder
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_sparkOptionalBuilder: SafeDIScope_SparkOptional.__safeDI_Builder<(any Spark)?>) {
+		        @inline(never) func __safeDI_rack(up: SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<(any Spark)?>) -> Rack {
+		            let spark: (any Spark)? = up.spark(SafeDIScope_SparkOptional.Rack_Scope.spark_Values())
+		            return Rack(spark: spark)
+		        }
+		        let rack: Rack = __safeDI_rack(up: __safeDI_sparkOptionalBuilder.rack(SafeDIScope_SparkOptional.rack_Values()))
+		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_engineBuilder_Values())) })
+		        }
+		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
+		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Motor", declaringModule: "Motors"))
+		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
+		        }
+		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		            .init(engine: { __safeDI_engine(up: up.engine()) })
+		        }
+		        @inline(never) func __safeDI_engine(up: SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>) -> Piston {
+		            let rack: Rack = __safeDI_rack(up: up.rack(SafeDIScope_SparkOptional.Piston_Scope.rack_Values()))
+		            return Piston(rack: rack)
+		        }
+		        @inline(never) func __safeDI_car(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
+		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Car", declaringModule: "Cars"))
+		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
+		        }
+		        let car: Car = __safeDI_car(up: __safeDI_sparkOptionalBuilder.car_driveBuilder(SafeDIScope_SparkOptional.car_driveBuilder_Values(rack: rack)))
+		        self.init(car: car, rack: rack)
+		    }
+		}
+
+		extension Garage {
+		    public enum __safeDI_Garage_B5F2ACD0B1DF704B {}
+		}
+		"""])
+	}
+
 	/// Two tests take their apps by the start of the name, so an app renamed would leave its test unnoticed.
 	@Test
 	func placeReachedOverSeveralWaysAppSources_holdEveryAppTestsTakeByTheStartOfItsName() {
@@ -456,6 +692,109 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 		\(type("Root", attributes: "@Instantiable(isRoot: true)", ["@Instantiated public let screen: Screen"]))
 		"""
+	}
+
+	/// A garage builds a car and a rack. The library of motors fills the car’s place and leaves one of its own open, which the
+	/// garage’s module fills with a piston that builds a rack too, and a second one on a shelf where `carLeadsThereTwice`.
+	private static func garageApp(sparkAccess: String, carLeadsThereTwice: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "place-reached-through-a-called-library",
+			text: """
+			// module: Cars package: shop
+			public protocol Drive {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Car: Instantiable {
+			    public init(drive: any Drive) {
+			        self.drive = drive
+			    }
+
+			    @Instantiated public let drive: any Drive
+			}
+
+			// module: Motors package: shop
+			import Cars
+
+			public protocol Engine {}
+
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Drive).self])
+			public final class Motor: Instantiable, Drive {
+			    public init(engine: any Engine) {
+			        self.engine = engine
+			    }
+
+			    @Instantiated public let engine: any Engine
+			}
+
+			// module: Garages package: shop
+			import Cars
+			import Motors
+
+			\(sparkAccess) protocol Spark {}
+
+			@Instantiable
+			public final class Rack: Instantiable {
+			    \(sparkAccess) init(spark: (any Spark)?) {
+			        self.spark = spark
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) \(sparkAccess) let spark: (any Spark)?
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(rack: Rack) {
+			        self.rack = rack
+			    }
+
+			    @Instantiated public let rack: Rack
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+			public final class Piston: Instantiable, Engine {
+			    public init(rack: Rack\(carLeadsThereTwice ? ", shelf: Shelf" : "")) {
+			        self.rack = rack\(carLeadsThereTwice ? "\n        self.shelf = shelf" : "")
+			    }
+
+			    @Instantiated public let rack: Rack\(carLeadsThereTwice ? "\n\n    @Instantiated public let shelf: Shelf" : "")
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Garage: Instantiable {
+			    public init(car: Car, rack: Rack) {
+			        self.car = car
+			        self.rack = rack
+			    }
+
+			    @Instantiated public let car: Car
+
+			    @Instantiated public let rack: Rack
+			}
+
+			// module: App package: shop
+			import Cars
+			import Garages
+			import Motors
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Spark).self])
+			public final class Plug: Instantiable, Spark {
+			    public init() {}
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(garage: Garage) {
+			        self.garage = garage
+			    }
+
+			    @Instantiated public let garage: Garage
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
 	}
 
 	/// A panel opens a screen from two places, and the screen leads to the header’s badge straight and through a footer, which

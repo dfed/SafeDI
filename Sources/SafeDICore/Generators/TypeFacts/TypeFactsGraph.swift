@@ -3498,10 +3498,10 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). A fact of the
+	/// further around a cycle, start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). A fact of the
 	/// parent's type in one tree, so every declaration of it there starts its children in one order. The graph's trees share
 	/// no node, and what one says of a type says nothing of another's.
-	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
+	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
 		let isReentered = graph.isReentered
@@ -3541,8 +3541,9 @@ struct TypeFactsGraph: Sendable {
 			TypeInTree(tree: nodes[node].key.tree, type: builtTypes[node])
 		}
 		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
-		// closes at the other.
-		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: typeInTree(builtBy:))
+		// closes at the other. In a mock that calls another module's public mock, a type the call takes in a fill is one node with
+		// the same type built for that property outside the call, so that a cycle entered outside the call closes inside its fill.
+		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, joinsEveryBuild: forMockGeneration && edgeIsFill.contains(true), builtType: typeInTree(builtBy:))
 		var successorsByValue = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
@@ -3571,14 +3572,14 @@ struct TypeFactsGraph: Sendable {
 			let type: TypeInTree
 			let property: Int32
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
+		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
 			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
 		}
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
+				let start: SiblingOrder.Start = buildsOnEveryWay?.everyWay(from: target, passes: source) == true ? .afterSiblings : .last
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}
@@ -3593,15 +3594,16 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// For each node, the first that builds the same type for the same property, where a lazily instantiated property is the
-	/// constant it stands for (`Property.asValidatedForDependencyCycles`): a scope closes a cycle on either.
-	static func declarationsByValue<BuiltType: Hashable>(nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], builtType: (Int) -> BuiltType) -> [Int] {
+	/// constant it stands for (`Property.asValidatedForDependencyCycles`): a scope closes a cycle on either. Every other
+	/// property stays a node for each of its declarations unless `joinsEveryBuild`.
+	static func declarationsByValue<BuiltType: Hashable>(nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], joinsEveryBuild: Bool = false, builtType: (Int) -> BuiltType) -> [Int] {
 		var declarationsByValue = Array(nodeProperties.indices)
 		let instances = Set(childProperties.lazy.map(\.instance).filter { $0 >= 0 })
-		guard !instances.isEmpty else { return declarationsByValue }
+		guard joinsEveryBuild || !instances.isEmpty else { return declarationsByValue }
 		var firstByTypeByProperty = [Int32: [BuiltType: Int]]()
 		for node in nodeProperties.indices {
 			let property = childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node]
-			guard instances.contains(property) else { continue }
+			guard joinsEveryBuild || instances.contains(property) else { continue }
 			let type = builtType(node)
 			let first = firstByTypeByProperty[property]?[type] ?? node
 			firstByTypeByProperty[property, default: [:]][type] = first
