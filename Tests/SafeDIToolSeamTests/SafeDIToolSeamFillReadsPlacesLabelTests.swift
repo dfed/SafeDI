@@ -129,6 +129,15 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 	/// Where the type that reads the place’s label stands, and what declares the app’s value of it.
 	enum FurtherWay: CaseIterable {
 		case fillAsRootsValue
+		/// The library type has a second place, and what fills either builds the type that reads the label. The library type declares
+		/// the label’s place first: beneath a place declared before it, the read is refused.
+		case readerBeneathTwoPlaces
+		/// The same with both places of one protocol, so that one type fills them.
+		case readerBeneathTwoPlacesOfOneType
+		/// The library type has a second place, whose type opens the library type again.
+		case loopThroughSecondPlace
+		/// The type that opens the library type again builds the reader too.
+		case readerBeneathTwoPlacesWithLoop
 		/// A type that the filling type builds reads the values.
 		case readByBuiltType
 		/// Another module’s library type calls the library type.
@@ -150,6 +159,8 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 	private mutating func expectInlineValues(_ way: FurtherWay, isReversed: Bool, isMock: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let probedPaths = switch way {
 		case .fillAsRootsValue, .readByBuiltType, .beneathTwoLibraries, .libraryIsTheCaller, .callInsideFill: [""]
+		case .readerBeneathTwoPlaces, .readerBeneathTwoPlacesOfOneType: [""]
+		case .loopThroughSecondPlace, .readerBeneathTwoPlacesWithLoop: ["", ".screen.nextRound", ".screen.nextRound.nextRound"]
 		case .lazyRootsValue: ["", ".gone.instance"]
 		case .laterRoundOfLibrarysLoop: ["", ".screen.rowBuilder.instantiate()", ".screen.rowBuilder.instantiate().screenBuilder.instantiate().rowBuilder.instantiate()"]
 		}
@@ -166,8 +177,8 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		func plainType(_ name: String, _ declarations: [String]) -> String {
 			seamFixtureType(named: name, isFinalClass: true, declarations: inOrder(declarations))
 		}
-		func library(_ name: String, _ declarations: [String]) -> String {
-			libraryType(seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: inOrder(declarations)))
+		func library(_ name: String, _ declarations: [String], keepsOrder: Bool = false) -> String {
+			libraryType(seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: keepsOrder ? declarations : inOrder(declarations)))
 		}
 		func filling(_ protocolName: String, _ declarations: [String]) -> String {
 			LibraryAppType("Real\(protocolName)", .fulfilling(protocolName), declarations).source(reversed: false, isInOneModule: false, isSendable: false)
@@ -180,18 +191,30 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		let gone = "@Instantiated public let gone: any Gone"
 		let readsGone = "@Received(onlyIfAvailable: true) public let gone: (any Gone)?"
 		let reads = ["@Received(onlyIfAvailable: true) public let screen: Screen?", readsGone]
+		let other = "@Instantiated public let other: any Other"
+		let reader = "@Instantiated public let reader: Reader"
+		let opensScreen = "@Instantiated public let screenBuilder: Instantiator<Screen>"
+		let nextRound = "extension Screen {\n\tvar nextRound: Screen { (other as! RealOther).screenBuilder.instantiate() }\n}"
 		// The sources of the library, of the library built on it where there is one, and of the app.
 		let (libraryTypes, middleTypes, appTypes): ([String], [String], [String]) = switch way {
 		case .fillAsRootsValue:
 			([library("Screen", [gone])], [], [filling("Gone", reads), root([screen, gone])])
+		case .readerBeneathTwoPlaces:
+			([library("Screen", [gone, other], keepsOrder: true)], [], [filling("Gone", [reader]), filling("Other", [reader]), plainType("Reader", [readsGone]), root([screen, gone])])
+		case .readerBeneathTwoPlacesOfOneType:
+			([library("Screen", [gone, "@Instantiated public let other: any Gone"], keepsOrder: true)], [], [filling("Gone", [reader]), plainType("Reader", [readsGone]), root([screen, gone])])
+		case .loopThroughSecondPlace:
+			([library("Screen", [gone, other])], [], [filling("Gone", [readsGone]), filling("Other", [opensScreen]), nextRound, root([screen, gone])])
+		case .readerBeneathTwoPlacesWithLoop:
+			([library("Screen", [gone, other], keepsOrder: true)], [], [filling("Gone", [reader]), filling("Other", [reader, opensScreen]), plainType("Reader", [readsGone]), nextRound, root([screen, gone])])
 		case .readByBuiltType:
-			([library("Screen", [gone])], [], [filling("Gone", ["@Instantiated public let reader: Reader"]), plainType("Reader", reads), root([screen, gone])])
+			([library("Screen", [gone])], [], [filling("Gone", [reader]), plainType("Reader", reads), root([screen, gone])])
 		case .beneathTwoLibraries:
 			([library("Screen", [gone])], [library("Shell", [screen])], [filling("Gone", ["@Received(onlyIfAvailable: true) public let shell: Shell?", readsGone]), root(["@Instantiated public let shell: Shell", gone])])
 		case .libraryIsTheCaller:
-			([library("Screen", [gone])], [filling("Gone", reads), library("Home", [screen, gone, "@Instantiated public let other: any Other"])], [filling("Other", reads), root(["@Instantiated public let home: Home"])])
+			([library("Screen", [gone])], [filling("Gone", reads), library("Home", [screen, gone, other])], [filling("Other", reads), root(["@Instantiated public let home: Home"])])
 		case .callInsideFill:
-			([library("Desk", [gone]), library("Screen", ["@Instantiated public let other: any Other"])], [], [filling("Gone", reads), filling("Other", ["@Instantiated public let desk: Desk"]), root([screen, gone])])
+			([library("Desk", [gone]), library("Screen", [other])], [], [filling("Gone", reads), filling("Other", ["@Instantiated public let desk: Desk"]), root([screen, gone])])
 		case .lazyRootsValue:
 			([library("Screen", [gone])], [], [filling("Gone", reads), root([screen, "@Instantiated public let gone: LazilyInstantiated<any Gone>"])])
 		case .laterRoundOfLibrarysLoop:
