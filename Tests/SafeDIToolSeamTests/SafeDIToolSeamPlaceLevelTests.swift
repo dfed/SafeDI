@@ -101,8 +101,9 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		            }
 		            return C(api: api, tBuilder: tBuilder)
 		        }
+		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(up: __safeDI_apiBuilder.tBuilder)
+		            __safeDI_tBuilder(up: __safeDI_apiBuilder_tBuilder)
 		        }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(tBuilder)
 		        let cBuilder = Instantiator<C> {

@@ -869,9 +869,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            let renamed: SendableInstantiator<Leaf>? = leaf // Declared as Reader.renamed
 		            return Reader(renamed: renamed)
 		        }
+		        let __safeDI_engineSendableBuilder_twin_Sendable = __safeDI_engineSendableBuilder.twin_Sendable
 		        @inline(never) @Sendable nonisolated func __safeDI_make_twin() -> SendableInstantiator<Leaf> {
 		            SendableInstantiator<Leaf> {
-		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin_Sendable.aBuilder_Sendable().b_Sendable().leaf(), up_above: __safeDI_engineSendableBuilder.twin_Sendable)
+		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin_Sendable.aBuilder_Sendable().b_Sendable().leaf(), up_above: __safeDI_engineSendableBuilder_twin_Sendable)
 		            }
 		        }
 		        let twin = __safeDI_make_twin()
@@ -901,9 +902,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            }
 		            return Mid(otherBuilder: otherBuilder)
 		        }
+		        let __safeDI_engineSendableBuilder_midBuilder_Sendable = __safeDI_engineSendableBuilder.midBuilder_Sendable
 		        let __safeDI_engineBuilder_midBuilder = __safeDI_engineBuilder.midBuilder(leaf, twin)
 		        let midBuilder = Instantiator<Mid> {
-		            __safeDI_midBuilder(up: __safeDI_engineBuilder_midBuilder, up_above: __safeDI_engineSendableBuilder.midBuilder_Sendable)
+		            __safeDI_midBuilder(up: __safeDI_engineBuilder_midBuilder, up_above: __safeDI_engineSendableBuilder_midBuilder_Sendable)
 		        }
 		        self.init(twin: twin, midBuilder: midBuilder)
 		    }

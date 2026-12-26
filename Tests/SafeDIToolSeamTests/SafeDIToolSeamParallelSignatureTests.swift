@@ -185,8 +185,9 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_bannerBuilder: __safeDI_BannerCarrier<any Banner>) {
 			        @inline(never) func __safeDI_session(up: __safeDI_BannerCarrier_Session<any Banner>) -> Session {
+			            let up_panelBuilder = up.panelBuilder
 			            let panelBuilder = Instantiator<Panel> {
-			                __safeDI_panelBuilder(up: up.panelBuilder, up_above: up)
+			                __safeDI_panelBuilder(up: up_panelBuilder, up_above: up)
 			            }
 			            let up_sideBuilder = up.sideBuilder(panelBuilder)
 			            let sideBuilder = Instantiator<Side> {

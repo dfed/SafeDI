@@ -218,6 +218,8 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 	/// What holds a builder of `Row`, which forwards a `token` of its own, beside a place whose fill reads the caller’s.
 	enum BuilderBesidePlace: CaseIterable {
 		case libraryType
+		/// The library type holds the builder as a `SendableInstantiator`.
+		case libraryTypeSendably
 		case typeBeneathLibraryType
 		/// A type that fills a place of a library type in another module, so that its level is a struct of builders.
 		case fillWithPlace
@@ -235,7 +237,18 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 			case .libraryType:
 				return CarrierCells.modules(
 					seam: ["public protocol Gadget {}", type("Token"), row, type("Home", isSeam: true, rowBuilder, gadget)],
-					app: app + ["@Instantiable(isRoot: true)\nstruct Root: Instantiable { @Instantiated let token: Token; @Instantiated let home: Home }"],
+					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
+				)
+			case .libraryTypeSendably:
+				let sendable = ", Sendable"
+				return CarrierCells.modules(
+					seam: [
+						"public protocol Gadget: Sendable {}",
+						type("Token", conformances: sendable),
+						type("Row", conformances: sendable, "@Forwarded public let token: Token", gadget),
+						type("Home", isSeam: true, "@Instantiated public let rowBuilder: SendableInstantiator<Row>", gadget),
+					],
+					app: app + [seamFixtureType(named: "Root", isRoot: true, declarations: [token, "@Instantiated public let home: Home"])],
 				)
 			case .typeBeneathLibraryType:
 				return CarrierCells.modules(
