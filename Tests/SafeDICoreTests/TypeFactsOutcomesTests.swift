@@ -156,65 +156,12 @@ struct TypeFactsOutcomesTests {
 	}
 
 	@Test
-	func outcomes_readsStatementBeforeSendableFunction_whenReadValueIsNotSendable() {
-		// The root passes its configuration (declaration 2) to the plain function 1 and the `@Sendable` function 2, which
-		// passes it on to the plain function 3: only the `@Sendable` function reads it before it, and a value of its own
-		// (declaration 8) that 2 passes 3 for a second read is a parameter.
-		let outcomes = World(
-			variants: [
-				.init(reads: [], calls: [.init(callee: 1, sources: [.bound(2)]), .init(callee: 2, sources: [.bound(2)])]),
-				.init(reads: [.valueOutsideSendableFunctions]),
-				.init(reads: [.valueOutsideSendableFunctions], family: .sendable, calls: [.init(callee: 3, sources: [.passedThrough(0), .bound(8)])]),
-				.init(reads: [.valueOutsideSendableFunctions, .valueOutsideSendableFunctions]),
-			],
-		).outcomes
-
-		// The root's call of 2 is the second edge.
-		#expect((1...3).map { Array(outcomes.outcomes(of: $0)) } == [
-			[.captured(2)],
-			[.readBeforeSendableFunction(2, before: 1)],
-			[.captured(2), .parameter],
-		])
-	}
-
-	@Test
-	func outcomes_readsStatementBeforeOutermostSendableFunction_whenSendableFunctionCallsAnother() {
-		// The root's call of the `@Sendable` function 1 is edge 0, and 1 calls the `@Sendable` function 2 at edge 1: the
-		// configuration (declaration 2) is read once, before edge 0, and both capture that local.
-		let outcomes = World(
-			variants: [
-				.init(reads: [], calls: [.init(callee: 1, sources: [.bound(2)])]),
-				.init(reads: [.valueOutsideSendableFunctions], family: .sendable, calls: [.init(callee: 2, sources: [.passedThrough(0)])]),
-				.init(reads: [.valueOutsideSendableFunctions], family: .sendable),
-			],
-		).outcomes
-
-		#expect((1...2).map { Array(outcomes.outcomes(of: $0)) } == [[.readBeforeSendableFunction(2, before: 0)], [.readBeforeSendableFunction(2, before: 0)]])
-	}
-
-	@Test
-	func outcomes_makesStatementParameter_whenTwoSendableFunctionsOpenedAtDifferentEdgesShareVariant() {
-		// The root opens the `@Sendable` functions 1 and 2 at edges 0 and 1, and each passes the configuration it read
-		// before it on to the shared `@Sendable` function 3, which no one local reaches.
-		let outcomes = World(
-			variants: [
-				.init(reads: [], calls: [.init(callee: 1, sources: [.bound(2)]), .init(callee: 2, sources: [.bound(2)])]),
-				.init(reads: [.valueOutsideSendableFunctions], family: .sendable, calls: [.init(callee: 3, sources: [.passedThrough(0)])]),
-				.init(reads: [.valueOutsideSendableFunctions], family: .sendable, calls: [.init(callee: 3, sources: [.passedThrough(0)])]),
-				.init(reads: [.valueOutsideSendableFunctions], family: .sendable),
-			],
-		).outcomes
-
-		#expect(Array(outcomes.outcomes(of: 3)) == [.parameter])
-	}
-
-	@Test
 	func cellRule_followsChannel_whenMadeFromRead() {
-		let rules = [ReadChannel.value, .optional, .alias, .madeAgain, .override, .fill, .family, .carrier, .mock].map {
+		let rules = [ReadChannel.value, .optional, .optionalValue, .alias, .mock, .inlinePlaceBuilder].map {
 			TypeFactsOutcomes.Input.CellRule(channel: $0)
 		}
 
-		#expect(rules == [.value, .value, .value, .value, .valueOutsideSendableFunctions, .value, .keysVariant, .keysVariant, .keysVariant])
+		#expect(rules == [.value, .value, .value, .value, .keysVariant, .keysVariant])
 	}
 
 	@Test
@@ -312,10 +259,9 @@ private struct World {
 	}
 
 	struct Variant {
-		init(reads: [TypeFactsOutcomes.Input.CellRule], isInline: Bool = false, family: VariantFamily = .plain, calls: [Call] = [], rootSource: Int32? = nil, rootSources: [Int32?]? = nil) {
+		init(reads: [TypeFactsOutcomes.Input.CellRule], isInline: Bool = false, calls: [Call] = [], rootSource: Int32? = nil, rootSources: [Int32?]? = nil) {
 			self.reads = reads
 			self.isInline = isInline
-			self.family = family
 			self.calls = calls
 			self.rootSources = rootSources ?? reads.map { _ in rootSource }
 		}
@@ -323,7 +269,6 @@ private struct World {
 		let reads: [TypeFactsOutcomes.Input.CellRule]
 		/// Whether every call of the variant builds it in line in its caller’s body.
 		let isInline: Bool
-		let family: VariantFamily
 		let calls: [Call]
 		/// What the world binds for each read, read only of the root.
 		let rootSources: [Int32?]
@@ -332,14 +277,11 @@ private struct World {
 	let variants: [Variant]
 
 	var input: TypeFactsOutcomes.Input {
-		var input = TypeFactsOutcomes.Input(readOffsets: [0], cellRules: [], families: [], callOffsets: [0], callees: [], callEdges: [], buildsInCallersBody: [], sourceOffsets: [0], sources: [], sourceIsBeingBuilt: [], rootSources: variants[0].rootSources.map { $0.map { AnswerSource.bound($0, answer: 0) } ?? .none })
+		var input = TypeFactsOutcomes.Input(readOffsets: [0], cellRules: [], callOffsets: [0], callees: [], buildsInCallersBody: [], sourceOffsets: [0], sources: [], sourceIsBeingBuilt: [], rootSources: variants[0].rootSources.map { $0.map { AnswerSource.bound($0, answer: 0) } ?? .none })
 		for variant in variants {
 			input.cellRules += variant.reads
 			input.readOffsets.append(Int32(input.cellRules.count))
-			input.families.append(variant.family)
 			for call in variant.calls {
-				// Each call is its own edge, numbered in call order.
-				input.callEdges.append(Int32(input.callees.count))
 				input.callees.append(call.callee)
 				input.buildsInCallersBody.append(variants[Int(call.callee)].isInline)
 				input.sources += call.sources
@@ -357,21 +299,17 @@ private struct World {
 }
 
 extension TypeFactsOutcomes {
-	/// The outcome of each read of `variant`, in its read order, from the fold’s three columns.
+	/// The outcome of each read of `variant`, in its read order, from the fold’s two columns.
 	func outcomes(of variant: Int32) -> [Outcome] {
-		zip(zip(forms(of: variant), declarations(of: variant)), boundBefore(of: variant)).map {
-			Outcome(form: $0.0, declaration: $0.1, boundBefore: $1)
+		zip(forms(of: variant), declarations(of: variant)).map {
+			Outcome(form: $0, declaration: $1)
 		}
 	}
 }
 
 extension TypeFactsOutcomes.Outcome {
 	static func captured(_ declaration: Int32) -> Self {
-		.init(form: .captured, declaration: declaration, boundBefore: -1)
-	}
-
-	static func readBeforeSendableFunction(_ declaration: Int32, before edge: Int32) -> Self {
-		.init(form: .readBeforeSendableFunction, declaration: declaration, boundBefore: edge)
+		.init(form: .captured, declaration: declaration)
 	}
 }
 

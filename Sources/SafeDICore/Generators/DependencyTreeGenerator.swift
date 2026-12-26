@@ -618,7 +618,6 @@ public actor DependencyTreeGenerator {
 		}
 
 		let typeDescription: TypeDescription
-		let instantiable: Instantiable
 		let sourceFilePath: String?
 		let built: Built
 		/// The modules the root's file imports for the types its tree builds, the union over the declarations its tree is
@@ -646,7 +645,6 @@ public actor DependencyTreeGenerator {
 
 		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission] = [], unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
-			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
 			self.built = built
 			self.fulfillers = fulfillers

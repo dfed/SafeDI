@@ -36,6 +36,3 @@ struct CallGuard: Hashable, Sendable {
 	}
 }
 
-/// A built closure's index in its call's record.
-typealias BuiltClosureID = Int32
-

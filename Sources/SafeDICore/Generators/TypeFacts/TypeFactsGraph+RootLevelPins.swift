@@ -297,8 +297,6 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
-			offeredUnread: offeredUnread,
-			offeredUnreadBesideLoop: offeredUnread.filter { labelsBesideLoop.contains(properties[Int($0)].label) },
 		)
 	}
 }

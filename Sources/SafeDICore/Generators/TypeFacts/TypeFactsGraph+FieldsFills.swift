@@ -25,7 +25,6 @@ extension TypeFactsGraph {
 		let fills: [TypeFactsFill]
 		let fillPathEntries: [TypeFactsFillPathEntry]
 		let fillFields: [TypeFactsFillField]
-		let fillSitePathLabels: [Int32]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		let fillCaseKeys: TypeFactsInterner<String>
 		let fillCaseKeyIDs: [Int32]
@@ -72,7 +71,6 @@ extension TypeFactsGraph {
 		var fillFieldRunStarts = [TypeFactsGraph.FillFieldRunKey: Int32]()
 		// The first position of each label in each run laid out, by where the run starts, which the module made once.
 		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
-		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
 		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
@@ -132,10 +130,6 @@ extension TypeFactsGraph {
 			} else {
 				nil
 			}
-			let sitePathStart = Int32(fillSitePathLabels.count)
-			for property in hole.pathBeforePropertyInItsFill {
-				fillSitePathLabels.append(ids.id(ofLabel: property.label))
-			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
 			for (label, memo) in handedMemoByLabel.sorted(by: { $0.key < $1.key }) {
@@ -152,8 +146,6 @@ extension TypeFactsGraph {
 				fieldStart: fieldStart,
 				fieldCount: fieldCount,
 				refusal: refusal,
-				sitePathStart: sitePathStart,
-				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
@@ -161,7 +153,7 @@ extension TypeFactsGraph {
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))
 		}
-		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
+		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
 	}
 }
 

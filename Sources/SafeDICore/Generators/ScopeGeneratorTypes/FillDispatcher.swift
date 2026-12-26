@@ -40,13 +40,7 @@ import SwiftSyntax
 struct FillDispatcher: Sendable {
 	struct Case: Sendable {
 		let name: String
-		/// Whether a place's case carries a payload struct, which every case does but one of a `@Sendable` enum nested by
-		/// type, whose place is held in a `Sendable` wrapper.
-		var carriesPayload = true
 		let hasForwardedValue: Bool
-		/// For a place's case of a level on a carried route, whether the place is held in an instantiator, so the case's member
-		/// returns the builder the wrapper keeps over the struct of the fill's level, which takes the forwarded value.
-		var returnsWrapperBuilder = false
 		/// The fill or dispatcher the case is handed to, or `nil` when every place it reaches is passed up: in a seam's call,
 		/// whose dispatcher then hands the case to `passUp`. A call of another module's public mock passes no place up by
 		/// route: it declares level functions only for the builders it fills, every place of each.
@@ -64,9 +58,6 @@ struct FillDispatcher: Sendable {
 		/// Whether the case's level is a carrier's `let` child (`SeamSignature.ScopeEnum.Case.isLetChildOfCarrier`), which the
 		/// caller's carrier is formed with, not a closure that forms it.
 		var isLetChild = false
-		/// How a member of a seam's carrier takes the case's values (`SeamCarrierValues`): the struct of the run they end,
-		/// then each value after it; `nil` where the case's values travel positionally or as a payload struct.
-		var carrierUse: SeamCarrierValues.Use?
 
 		/// Whether the case's enum is of a seam the called seam calls, which binds the case's deferred parameters from a
 		/// call of its own: their memo holds what that call passed, which no declaration of the caller's is.
@@ -79,23 +70,13 @@ struct FillDispatcher: Sendable {
 		}
 
 		struct Target: Sendable {
-			var name: String
 			let key: String
 			/// Whether the target is a dispatcher that takes `passUp`.
 			let takesPassUp: Bool
-			/// For a level function an enclosing call declares, which a call inside its fill reuses by name, the structs it
-			/// takes (`FillDispatcher.carriedInnerScopes`): this call's level function hands it its own struct of each type
-			/// under the reused function's name for it. Empty for every other target.
-			var reusedCarriedInnerScopes = [CarriedInnerScope]()
 		}
 	}
 
 	let key: String
-	var functionName: String
-	/// What the call's allocator was asked to claim for `functionName`, which names the dispatcher apart from the call's
-	/// fills and the dispatchers claimed before it (`FillNames`).
-	let functionNameStem: String
-	let enumType: TypeDescription
 	let returnType: TypeDescription
 	let isSendableFamily: Bool
 	/// Whether a place the enum reaches is passed up, which the dispatcher hands to `passUp`.
@@ -105,10 +86,6 @@ struct FillDispatcher: Sendable {
 	var takesValuesOfOuterTypes = false
 	/// The seam whose extension declares the enum.
 	var seamType: TypeDescription?
-	/// For the dispatcher of a seam's root enum, the name of the scope value it is handed where a fill it leads to takes
-	/// that value (`SeamHoles.innerScope(at:innerKey:)`): the dispatcher's parameter is named so, and every dispatcher and
-	/// fill it leads to takes the value under it.
-	var innerScopeName: String?
 	/// Whether the call is of a public mock, whose caller declares a level function per level and per set of values its
 	/// routes bind.
 	var decidesPerRoute = false
@@ -117,20 +94,6 @@ struct FillDispatcher: Sendable {
 	/// case of the calling seam carries the scope value the call hands its fills (`SeamHoles.innerScope(at:innerKey:)`),
 	/// which its dispatchers, in their enum form, pass on.
 	var returnsBuilderStruct = false
-	/// For a level function of a seam's builder struct on the route to a place inside a fill of the call, one per hole type
-	/// and family of the calling seam whose places the fill holds, in the order of their names
-	/// (`SeamHoles.innerScopes(at:innerKey:)`): the name and type of the parameter each fill there takes the struct of its
-	/// own level under, and the name the function takes the struct of its level that the caller's member for the call's case
-	/// returns under, claimed by the call's allocator apart from every name in scope there. The function hands each level
-	/// beneath it, and each fill, what that struct's member returns.
-	var carriedInnerScopes = [CarriedInnerScope]()
-
-	struct CarriedInnerScope: Sendable {
-		let name: String
-		let type: TypeDescription
-		let upName: String
-	}
-
 	/// The memo a fill takes of a label some route hands it as the memo of a deferred parameter a level on a carried route
 	/// holds (see `memosHanded(toFillOf:labels:readingSendableWrapper:among:)`): the form of that parameter, and its deferral.
 	struct HandedMemo: Hashable {
@@ -192,7 +155,7 @@ struct FillDispatcher: Sendable {
 	/// Where the fill's tree also reads the label as a `SendableLazilyInstantiated` of the memo's form
 	/// (`readingSendableWrapper`, by that wrapper's instance property) and every route that hands a memo hands that one, the
 	/// fill takes it although another route hands the value, which that route makes the memo of: the caller's declaration of
-	/// the wrapper itself at the root dispatcher (`FillCallerReads.memoArgumentByMemo`). So the tree reads the wrapper where
+	/// the wrapper itself at the root dispatcher. So the tree reads the wrapper where
 	/// it reads the wrapper and its instance where it reads the value, as inline reads one declaration both ways; a
 	/// `LazilyInstantiated` it would take instead is no `SendableLazilyInstantiated`. Where a route hands a seam's
 	/// `LazilyInstantiated` instead, which no `@Sendable` function can capture, the fill takes a `LazilyInstantiated`, and those
@@ -355,7 +318,7 @@ struct FillDispatcher: Sendable {
 	}
 
 	/// A dispatcher of an enum, for the routes of one family's root enum, or `nil` for one that serves every route that
-	/// reaches the enum (see `dispatchers(of:filledSites:enclosingDispatchers:builderKeysDispatchedOverTheEnum:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:decidesPerRoute:)`).
+	/// reaches the enum (see `dispatchers(of:filledSites:decidesPerRoute:)`).
 	struct Instance: Hashable {
 		let enumKey: SeamSignature.ScopeEnum.Key
 		/// Whether the routes are the `@Sendable` root enum's, where the instance serves one family.
@@ -370,8 +333,7 @@ struct FillDispatcher: Sendable {
 	}
 
 	/// The dispatchers a call that passes `calledBuilders` and fills the places of `filledSites` declares, in the order
-	/// its arguments first reach them with an explicit stack: one for each enum that reaches a filled place, which no
-	/// enclosing call declares.
+	/// its arguments first reach them with an explicit stack: one for each enum that reaches a filled place.
 	///
 	/// A public mock's caller passes up a place it does not fill, so a dispatcher that reaches one takes `passUp`. The plain
 	/// and the `@Sendable` root enum of a hole type hold the same enums nested by type, but each one's routes reach only its
@@ -379,17 +341,10 @@ struct FillDispatcher: Sendable {
 	/// none (`DependencyTreeGenerator.holesFilled(byCallsOf:in:)`), so an enum both roots reach is filled on both roots'
 	/// routes alike, and one dispatcher serves both.
 	/// - Parameters:
-	///   - enclosingCarriedInnerScopes: The structs each level function of `enclosingDispatchers` takes, by its key.
 	///   - decidesPerRoute: Whether the call is of a public mock (see `FillDispatcher.decidesPerRoute`).
 	static func dispatchers(
 		of calledBuilders: CalledBuilders,
 		filledSites: Set<SeamSignature.Hole.Site>,
-		enclosingDispatchers: [String: String],
-		fillNames: [String: String],
-		names: inout GeneratedNameAllocator,
-		innerScopeNameByKey: [SeamSignature.ScopeEnum.Key: String] = [:],
-		carriedInnerScopesByKey: [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]] = [:],
-		enclosingCarriedInnerScopes: [String: [CarriedInnerScope]] = [:],
 		decidesPerRoute: Bool = false,
 	) -> [FillDispatcher] {
 		let enumsByKey = calledBuilders.enumsByKey
@@ -427,28 +382,10 @@ struct FillDispatcher: Sendable {
 			guard builderStructKeys.insert(key).inserted else { continue }
 			builderStructKeysToVisit += enumsByKey[key]?.cases.compactMap(SeamSignature.ScopeEnum.heldKey(of:)) ?? []
 		}
-		// The hole types of the builders whose enums an enclosing call declares dispatchers over, found once for the call.
-		var holeTypesEnclosingDispatchersServe = Set<SeamSignature.HoleType>()
-		for builder in calledBuilders.builders where !enclosingDispatchers.isEmpty && enclosingDispatchers[Self.key(of: builder.enumKey)] != nil {
-			holeTypesEnclosingDispatchersServe.insert(builder.enumKey.holeType)
-		}
-		// Whether each enum's dispatcher returns its builder struct, found once for each enum the call asks about, which each
-		// instance and each case that holds the enum asks again.
-		var returnsBuilderStructByKey = [SeamSignature.ScopeEnum.Key: Bool]()
 		/// Whether the dispatcher of the enum of `key` returns its builder struct (`FillDispatcher.returnsBuilderStruct`).
-		/// An enclosing call that declares its dispatchers over the enum, which this call reuses, keeps it from declaring
-		/// any of its own of the hole type. A public mock's caller's dispatchers are the struct's levels by other means.
+		/// A public mock's caller's dispatchers are the struct's levels by other means.
 		func returnsBuilderStruct(_ key: SeamSignature.ScopeEnum.Key) -> Bool {
-			if let found = returnsBuilderStructByKey[key] {
-				return found
-			} else {
-				let returns = !decidesPerRoute
-					&& builderStructKeys.contains(key)
-					&& !innerScopeNameByKey.keys.contains { $0.seamType == key.seamType && $0.holeType == key.holeType && carriedInnerScopesByKey[$0] == nil }
-					&& !holeTypesEnclosingDispatchersServe.contains(key.holeType)
-				returnsBuilderStructByKey[key] = returns
-				return returns
-			}
+			!decidesPerRoute && builderStructKeys.contains(key)
 		}
 		// The enums each family's routes reach that lead to a filled place, in the order the builders first reach them.
 		var reachedKeys = [SeamSignature.ScopeEnum.Key]()
@@ -460,7 +397,6 @@ struct FillDispatcher: Sendable {
 			while let key = keysToVisit.popLast() {
 				guard reachesFilledSite(from: key, onRoutesOf: family),
 				      visited.insert(key).inserted,
-				      enclosingDispatchers.isEmpty || enclosingDispatchers[Self.key(of: key, returnsBuilderStruct: returnsBuilderStruct(key))] == nil,
 				      let scopeEnum = enumsByKey[key]
 				else { continue }
 				if familiesByKey[key] == nil {
@@ -491,22 +427,6 @@ struct FillDispatcher: Sendable {
 		// The instance that dispatches each reached enum, with its dispatcher's key, spelled once: one instance serves every
 		// family that reaches the enum, which a caller fills on every family's routes alike.
 		let instancesToDeclare = reachedKeys.map(keyedInstance(of:))
-		// The call's own dispatchers' names, read before the enclosing calls', which they hide: the enclosing calls' are read
-		// where they are, never copied, since a call deep in a chain of fills has every call above it enclosing it.
-		var dispatcherNames = [String: String]()
-		// Each declared instance's name stem, in the order of `instancesToDeclare`: `nil` for one of no enum of the call.
-		var dispatcherNameStems = [String?]()
-		for (instance, dispatcherKey) in instancesToDeclare {
-			let stem = enumsByKey[instance.enumKey].map { scopeEnum in
-				// An enum nested by type is named after its own enum too.
-				let enumName = scopeEnum.rootTypeName == nil ? "" : "_\(scopeEnum.typeName)"
-				return ScopeGenerator.functionName(toBuildPropertyNamed: "\(scopeEnum.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: instance.enumKey.seamType))\(enumName)".spelledAsIdentifier)
-			}
-			dispatcherNameStems.append(stem)
-			if let stem {
-				dispatcherNames[dispatcherKey] = names.claim(stem)
-			}
-		}
 		// The places a case nested by type stands for are filled by the fill of the first that the builders reach: each hole's
 		// index by its site, the first at a site, found the first time a case has two filled sites to order.
 		var holeIndexBySite: [SeamSignature.Hole.Site: Int]?
@@ -519,8 +439,7 @@ struct FillDispatcher: Sendable {
 		for (instance, dispatcherKey) in instancesToDeclare {
 			dispatcherKeys[dispatcherKey] = instance.enumKey
 		}
-		var dispatchers = zip(instancesToDeclare, dispatcherNameStems).compactMap { declared, functionNameStem -> FillDispatcher? in
-			let (instance, dispatcherKey) = declared
+		var dispatchers = instancesToDeclare.compactMap { instance, dispatcherKey -> FillDispatcher? in
 			let key = instance.enumKey
 			let family = instance.family
 			guard let scopeEnum = enumsByKey[key] else { return nil }
@@ -535,7 +454,7 @@ struct FillDispatcher: Sendable {
 					let filledSite = candidateSites.count < 2 ? candidateSites.first : candidateSites.min { holeIndex(of: $0) < holeIndex(of: $1) }
 					guard let site = filledSite, let hole = holesBySite[site] else { return nil }
 					let targetKey = ScopeGenerator.fillKey(of: hole)
-					return Case(name: enumCase.name, carriesPayload: enumCase.values != nil, hasForwardedValue: hole.forwardedType != nil, target: Case.Target(name: fillNames[targetKey] ?? "", key: targetKey, takesPassUp: false), values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
+					return Case(name: enumCase.name, hasForwardedValue: hole.forwardedType != nil, target: Case.Target(key: targetKey, takesPassUp: false), values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _),
 				     let .fill(_, _, innerKey, _, _):
@@ -551,7 +470,7 @@ struct FillDispatcher: Sendable {
 					return Case(
 						name: dispatcherCase.name,
 						hasForwardedValue: false,
-						target: Case.Target(name: dispatcherNames[targetKey] ?? enclosingDispatchers[targetKey] ?? "", key: targetKey, takesPassUp: takesPassUp(innerKey, onRoutesOf: target.family), reusedCarriedInnerScopes: enclosingCarriedInnerScopes[targetKey] ?? []),
+						target: Case.Target(key: targetKey, takesPassUp: takesPassUp(innerKey, onRoutesOf: target.family)),
 						values: dispatcherCase.values,
 						isFillCase: dispatcherCase.isFillCase,
 						carriedInnerKey: dispatcherCase.carriedInnerKey,
@@ -562,12 +481,8 @@ struct FillDispatcher: Sendable {
 			}
 			// A seam's enum of a seam the called seam calls carries the deferred parameters that call passed.
 			let carriesDeferredFields = !decidesPerRoute && !calledSeamTypes.contains(key.seamType)
-			let carrierValues = calledBuilders.carrierValuesBySeam[key.seamType]
 			var dispatcher = FillDispatcher(
 				key: dispatcherKey,
-				functionName: dispatcherNames[dispatcherKey] ?? "",
-				functionNameStem: functionNameStem ?? "",
-				enumType: scopeEnum.type,
 				// The most explicit of the places' spellings, as the called seam's builder spells it (`builtTypeByHoleType`).
 				returnType: builtTypeByHoleType[key.holeType] ?? key.holeType.builtType,
 				isSendableFamily: key.isSendable,
@@ -575,16 +490,11 @@ struct FillDispatcher: Sendable {
 				cases: cases.map { dispatcherCase in
 					var dispatcherCase = dispatcherCase
 					dispatcherCase.carriesDeferredFields = carriesDeferredFields
-					// As `calledBuilders.carrierUse(ofEnum:fields:)` finds it.
-					if let fields = dispatcherCase.values, !fields.isEmpty, let carrierValues {
-						dispatcherCase.carrierUse = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
-					}
 					return dispatcherCase
 				},
 			)
 			dispatcher.takesValuesOfOuterTypes = key.describedType != nil
 			dispatcher.seamType = key.seamType
-			dispatcher.innerScopeName = key.describedType == nil ? innerScopeNameByKey[key] : nil
 			dispatcher.decidesPerRoute = decidesPerRoute
 			dispatcher.returnsBuilderStruct = instance.returnsBuilderStruct
 			return dispatcher
@@ -592,9 +502,6 @@ struct FillDispatcher: Sendable {
 		// A seam's case for a builder the call's caller fills with a type whose tree leads to a place returns the called seam's
 		// struct over the struct of the fill's own level: a level function for each level of the called seam, and of each seam it
 		// passes a place up from, carrying that struct, whose places return the fill's own level's struct.
-		// The fill's level each level function of a seam the called seam calls on the way to a fill leads to, by the function's
-		// key: where this call's own caller carries a struct to that level, the function carries it too.
-		var fillLevelKeyByCarriedDispatcherKey = [String: SeamSignature.ScopeEnum.Key]()
 		// A public mock's caller's dispatchers are each a level function that returns the level's struct, as one that returns
 		// its builder struct is.
 		func returnsLevelStruct(_ dispatcher: FillDispatcher) -> Bool {
@@ -613,9 +520,8 @@ struct FillDispatcher: Sendable {
 			}
 			var carriedDispatchers = [FillDispatcher]()
 			var declaredLevels = Set<CarriedLevel>()
-			// The function each carried level's key names, and the first dispatcher over each enum that returns its level's struct,
-			// each looked up once per level: a call has as many levels as places.
-			var functionNameByCarriedDispatcherKey = [String: String]()
+			// The first dispatcher over each enum that returns its level's struct, looked up once per level: a call has as many
+			// levels as places.
 			let levelDispatcherIndexByKey = Dictionary(
 				dispatchers.indices.compactMap { index in
 					returnsLevelStruct(dispatchers[index]) ? dispatcherKeys[dispatchers[index].key].map { ($0, index) } : nil
@@ -630,15 +536,13 @@ struct FillDispatcher: Sendable {
 				return generic.map { ReservedName.levelType(ofEnum: fillLevelEnum.type, built: $0) }
 			}
 			/// What declaring `level`'s function needs, or `nil` where it declares none.
-			func parts(of level: CarriedLevel) -> (nearestFillLevelKey: SeamSignature.ScopeEnum.Key, ownFillLevelKey: SeamSignature.ScopeEnum.Key, fillLevelDispatcher: FillDispatcher, fillLevelEnum: SeamSignature.ScopeEnum, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
-				guard let nearestFillLevelKey = level.fillLevelKeys.first,
-				      let ownFillLevelKey = level.fillLevelKeys.last,
+			func parts(of level: CarriedLevel) -> (fillLevelDispatcher: FillDispatcher, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
+				guard let ownFillLevelKey = level.fillLevelKeys.last,
 				      let fillLevelDispatcher = levelDispatcherIndexByKey[ownFillLevelKey].map({ dispatchers[$0] }),
-				      let fillLevelEnum = enumsByKey[nearestFillLevelKey],
 				      let scopeEnum = enumsByKey[level.key],
 				      let returnType = carriedReturnType(of: level.fillLevelKeys[...], builtType: fillLevelDispatcher.returnType)
 				else { return nil }
-				return (nearestFillLevelKey, ownFillLevelKey, fillLevelDispatcher, fillLevelEnum, scopeEnum, returnType)
+				return (fillLevelDispatcher, scopeEnum, returnType)
 			}
 			/// The level a case of `level` leads on to: `nil` for a place's case where the places are the fill's own level's,
 			/// and for a fill's case that leads no further.
@@ -655,16 +559,6 @@ struct FillDispatcher: Sendable {
 					innerEnumType == nil ? nil : CarriedLevel(key: innerKey, fillLevelKeys: [fillLevelKey] + level.fillLevelKeys)
 				}
 			}
-			/// The name of `level`'s function before it is claimed: the builder label of the nearest fill's level, the stems of
-			/// that level's seam and `level`'s, and, for a nested enum or where `qualifiesEnum`, the enum's name.
-			func unclaimedFunctionName(of level: CarriedLevel, nearestFillLevelKey: SeamSignature.ScopeEnum.Key, fillLevelEnum: SeamSignature.ScopeEnum, scopeEnum: SeamSignature.ScopeEnum, qualifiesEnum: Bool) -> String {
-				let enumName = if qualifiesEnum {
-					"_" + [scopeEnum.rootTypeName, scopeEnum.typeName].compactMap(\.self).joined(separator: "_")
-				} else {
-					scopeEnum.rootTypeName == nil ? "" : "_\(scopeEnum.typeName)"
-				}
-				return "\(fillLevelEnum.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: nearestFillLevelKey.seamType))_\(DependencyTreeGenerator.seamStem(of: level.key.seamType))\(enumName)"
-			}
 			// The levels the cases below lead to, each with the case it carries.
 			var carriedFillCases = [(index: Int, caseIndex: Int, level: CarriedLevel)]()
 			for index in dispatchers.indices where returnsLevelStruct(dispatchers[index]) {
@@ -677,34 +571,14 @@ struct FillDispatcher: Sendable {
 					carriedFillCases.append((index, caseIndex, CarriedLevel(key: innerKey, fillLevelKeys: [fillLevelKey])))
 				}
 			}
-			// The enums of the levels that declare a function, by the name each would take: two levels of one builder label and
-			// seam pair whose enums are roots, as a seam's plain and `@Sendable` root enums or two root enums under one fill's
-			// builder are, would take one name, which the allocator would name apart in the order it meets them, the builder
-			// labels' order. Each such level takes its enum's name instead, and none keeps the bare one.
-			var enumKeysByUnclaimedFunctionName = [String: Set<SeamSignature.ScopeEnum.Key>]()
-			var levelsToReach = carriedFillCases.map(\.level)
-			var reachedLevels = Set<CarriedLevel>()
-			while let level = levelsToReach.popLast() {
-				guard reachedLevels.insert(level).inserted, let levelParts = parts(of: level) else { continue }
-				enumKeysByUnclaimedFunctionName[unclaimedFunctionName(of: level, nearestFillLevelKey: levelParts.nearestFillLevelKey, fillLevelEnum: levelParts.fillLevelEnum, scopeEnum: levelParts.scopeEnum, qualifiesEnum: false), default: []].insert(level.key)
-				levelsToReach += levelParts.scopeEnum.cases.compactMap { nextLevel(after: $0, of: level) }
-			}
 			/// The target of a case that leads to `level`, declaring its function and those of the levels beneath it first.
 			func carriedTarget(_ level: CarriedLevel) -> Case.Target? {
-				guard case let (nearestFillLevelKey, ownFillLevelKey, fillLevelDispatcher, fillLevelEnum, scopeEnum, returnType)? = parts(of: level) else { return nil }
+				guard case let (fillLevelDispatcher, scopeEnum, returnType)? = parts(of: level) else { return nil }
 				let key = carriedDispatcherKey(of: level)
 				if declaredLevels.insert(level).inserted {
-					let unclaimedName = unclaimedFunctionName(of: level, nearestFillLevelKey: nearestFillLevelKey, fillLevelEnum: fillLevelEnum, scopeEnum: scopeEnum, qualifiesEnum: false)
-					let qualifiesEnum = enumKeysByUnclaimedFunctionName[unclaimedName, default: []].count > 1
-					let functionNameStem = ScopeGenerator.functionName(toBuildPropertyNamed: unclaimedFunctionName(of: level, nearestFillLevelKey: nearestFillLevelKey, fillLevelEnum: fillLevelEnum, scopeEnum: scopeEnum, qualifiesEnum: qualifiesEnum).spelledAsIdentifier)
-					let functionName = names.claim(functionNameStem)
-					functionNameByCarriedDispatcherKey[key] = functionNameByCarriedDispatcherKey[key] ?? functionName
 					let index = carriedDispatchers.count
 					carriedDispatchers.append(FillDispatcher(
 						key: key,
-						functionName: functionName,
-						functionNameStem: functionNameStem,
-						enumType: scopeEnum.type,
 						returnType: returnType,
 						isSendableFamily: level.key.isSendable,
 						takesPassUp: false,
@@ -715,27 +589,21 @@ struct FillDispatcher: Sendable {
 						// Every place of the called seam's builder is filled with the one fulfilling type, whose own level the fill's
 						// struct is: the call's, or a seam's further out on the route, itself carried.
 						let target: Case.Target? = if case .place = enumCase.kind, level.fillLevelKeys.count == 1 {
-							Case.Target(name: fillLevelDispatcher.functionName, key: fillLevelDispatcher.key, takesPassUp: false)
+							Case.Target(key: fillLevelDispatcher.key, takesPassUp: false)
 						} else {
 							nextLevel(after: enumCase, of: level).flatMap(carriedTarget)
 						}
-						var dispatcherCase = Case(name: enumCase.name, carriesPayload: enumCase.values != nil, hasForwardedValue: false, target: target, values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
+						var dispatcherCase = Case(name: enumCase.name, hasForwardedValue: false, target: target, values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 						// The called seam's levels are bound by calls the caller's seam makes.
 						dispatcherCase.carriesDeferredFields = true
 						dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
-						dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, fields: enumCase.values?.fields ?? [])
-						// A place's site path ends at its property.
-						if case let .place(sites) = enumCase.kind {
-							dispatcherCase.returnsWrapperBuilder = sites.first?.path.last?.propertyType.isAnyInstantiator ?? false
-						}
 						return dispatcherCase
 					}
 					carriedDispatchers[index].cases = cases
 					carriedDispatchers[index].takesValuesOfOuterTypes = true
 					carriedDispatchers[index].returnsBuilderStruct = true
-					fillLevelKeyByCarriedDispatcherKey[key] = ownFillLevelKey
 				}
-				return Case.Target(name: functionNameByCarriedDispatcherKey[key] ?? "", key: key, takesPassUp: false)
+				return Case.Target(key: key, takesPassUp: false)
 			}
 			for (index, caseIndex, level) in carriedFillCases {
 				guard let target = carriedTarget(level) else { continue }
@@ -752,66 +620,6 @@ struct FillDispatcher: Sendable {
 				dispatchers[index].cases[caseIndex] = carriedCase
 			}
 			dispatchers += carriedDispatchers
-		}
-		// The level functions on the route from the called seam's root to a place inside a fill take the struct of their level.
-		// A fill that holds places of several hole types or families of the calling seam is handed a struct for each, so its
-		// level functions take each under a name of its own, after the fill's parameter it leads to, which names the builder
-		// whose route leads there: never a position, which would move to another type when the types are renamed.
-		// A level reached from two roots takes the list of the root whose key spells first. Every root here is the called
-		// seam's root of a hole type and family, and a level a root reaches has its hole type, so two roots that share a level
-		// differ only in family, and the `@Sendable` root's list comes first, whatever the names. That is the list the level
-		// needs: the `@Sendable` root reaches it from inside a `@Sendable` function, so each place beneath it is built in one on
-		// that route, and a case whose places are built in one on one route and not on another, with a fill that holds a place,
-		// is rejected (`placeInsideFillOfCaseOfBothRootEnums`); each fill beneath the level that the list reaches is a fill of a
-		// `@Sendable` place, which takes the `@Sendable` family's structs.
-		var carriedInnerScopesByLevel = [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]]()
-		for (rootKey, carried) in carriedInnerScopesByKey.sorted(by: { $0.key.spelling < $1.key.spelling }) {
-			var keysToVisit = [rootKey]
-			while let key = keysToVisit.popLast() {
-				guard carriedInnerScopesByLevel[key] == nil else { continue }
-				carriedInnerScopesByLevel[key] = carried
-				keysToVisit += enumsByKey[key]?.cases.compactMap(SeamSignature.ScopeEnum.heldKey(of:)) ?? []
-			}
-		}
-		if !carriedInnerScopesByLevel.isEmpty {
-			// A level function takes the values its cases' targets read under their labels beside the struct of its level, so
-			// that struct's name is claimed apart from every label a carried level's cases hold too, which stay unclaimed: no
-			// other name moves for them.
-			var labelsOfCarriedLevels = Set<String>()
-			for key in carriedInnerScopesByLevel.keys {
-				for enumCase in enumsByKey[key]?.cases ?? [] {
-					labelsOfCarriedLevels.formUnion((enumCase.values?.fields ?? []).map(\.property.label))
-				}
-			}
-			func claimUpName(_ base: String) -> String {
-				var name = base
-				while labelsOfCarriedLevels.contains(name) || names.taken.contains(name) {
-					name = "\(name)_".spelledAsJoinedIdentifier
-				}
-				return names.claim(name)
-			}
-			var upNameByCarriedName = [String: String]()
-			var singleUpName: String?
-			for (_, carried) in carriedInnerScopesByKey.sorted(by: { $0.key.spelling < $1.key.spelling }) {
-				if carried.count == 1 {
-					singleUpName = singleUpName ?? claimUpName("up")
-				} else {
-					for carriedInnerScope in carried where upNameByCarriedName[carriedInnerScope.name] == nil {
-						upNameByCarriedName[carriedInnerScope.name] = claimUpName("up_\(carriedInnerScope.name.dropFirst(ReservedName.builderFunctionNamePrefix.count))")
-					}
-				}
-			}
-			dispatchers = dispatchers.map { dispatcher in
-				var dispatcher = dispatcher
-				guard returnsLevelStruct(dispatcher), let key = dispatcherKeys[dispatcher.key] ?? fillLevelKeyByCarriedDispatcherKey[dispatcher.key], let carried = carriedInnerScopesByLevel[key] else { return dispatcher }
-				dispatcher.carriedInnerScopes = carried.map { CarriedInnerScope(name: $0.name, type: $0.type, upName: (carried.count == 1 ? singleUpName : upNameByCarriedName[$0.name]) ?? "") }
-				// A deeper seam's root on the route takes the struct of its level as a level nested by type does; the called seam's
-				// root is handed it by the call.
-				if carriedInnerScopesByKey[key] == nil {
-					dispatcher.takesValuesOfOuterTypes = true
-				}
-				return dispatcher
-			}
 		}
 		return dispatchers
 	}

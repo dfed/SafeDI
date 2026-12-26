@@ -147,7 +147,6 @@ final class ConstructionInterner: Sendable {
 
 	fileprivate init(
 		typeClass: ChunkedTable<TypeClassID>,
-		typeAlike: ChunkedTable<TypeAlikeID>,
 		labelClass: ChunkedTable<LabelClassID>,
 		propertyClass: ChunkedTable<PropertyClassID>,
 		propertyValidatedForDependencyCycles: ChunkedTable<PropertyID>,
@@ -157,7 +156,6 @@ final class ConstructionInterner: Sendable {
 	) {
 		self.values = values
 		self.typeClass = typeClass
-		self.typeAlike = typeAlike
 		self.labelClass = labelClass
 		self.propertyClass = propertyClass
 		self.propertyValidatedForDependencyCycles = propertyValidatedForDependencyCycles
@@ -237,7 +235,6 @@ final class ConstructionInterner: Sendable {
 
 	private let values: Values
 	private let typeClass: ChunkedTable<TypeClassID>
-	private let typeAlike: ChunkedTable<TypeAlikeID>
 	private let labelClass: ChunkedTable<LabelClassID>
 	private let propertyClass: ChunkedTable<PropertyClassID>
 	private let propertyValidatedForDependencyCycles: ChunkedTable<PropertyID>
@@ -359,7 +356,6 @@ final class ConstructionInterner: Sendable {
 		func snapshot() -> ConstructionInterner {
 			ConstructionInterner(
 				typeClass: typeClass,
-				typeAlike: typeAlike,
 				labelClass: labelClass,
 				propertyClass: propertyClass,
 				propertyValidatedForDependencyCycles: propertyValidatedForDependencyCycles,

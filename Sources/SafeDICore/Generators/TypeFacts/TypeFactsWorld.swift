@@ -57,24 +57,18 @@ typealias WorldLabelID = Int32
 typealias ReadID = Int32
 /// An answer by value (`TypeFactsAnswer`), interned per world.
 typealias AnswerID = Int32
-/// A module's name, interned per world.
-typealias ModuleID = Int32
 /// A strongly connected component of the graph.
 typealias ComponentID = Int32
 /// A cycle's identity (A4): the property as cycle validation sees it with the concrete type built.
 typealias CycleID = Int32
 
 /// What one read of a variant comes to in its body (the outcomes fold, `TypeFactsOutcomes`), which the mock writer reads:
-/// passing `nil` is `none` here, and a read bound before a `@Sendable` function is `readBeforeSendableFunction`;
-/// `keysVariant` is a read with no outcome of its own, whose answer keys the variant.
+/// passing `nil` is `none` here; `keysVariant` is a read with no outcome of its own, whose answer keys the variant.
 enum TypeFactsOutcome: UInt8, Sendable {
 	/// Nothing answers the read: the body is passed `nil`, or the read has no value.
 	case none
 	/// The body reads the value its enclosing body binds, by capture.
 	case captured
-	/// The value is bound before the `@Sendable` function that would capture it, outside that function
-	/// (`boundBefore(of:)` names the edge that opens it).
-	case readBeforeSendableFunction
 	/// The body takes the value as a parameter of its function.
 	case parameter
 	/// The answer keys the variant and is no value the body is handed (family, carrier, what a mock root pins).
@@ -212,7 +206,11 @@ protocol TypeFactsRecordReads {
 }
 
 /// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVariantCount {
+protocol TypeFactsWorld: TypeFactsRecordReads {
+	/// The facts of a declaration’s edges: their build positions, what each opens and passes.
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
+	/// How many variants the world holds, for a walk that visits every one of them.
+	var variantCount: Int { get }
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
@@ -248,12 +246,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// The variant a root's body is.
 	func rootVariant(_ root: Int) -> VariantID
 	func family(of variant: VariantID) -> VariantFamily
-	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
-	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:startsAgainBeneathFills:)`).
-	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
-	/// Whether the fold of closing calls met a variant again on a path that closes its cycles apart from the first path's,
-	/// so that `isMadeSendableByClosingCall(_:)` holds for the first path alone.
-	var dropsClosingOfVariantMetAgain: Bool { get }
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -271,9 +263,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
 	/// Called by exactly one call and off every cycle; not whether the body is a function.
 	func isCalledOnce(_ variant: VariantID) -> Bool
-	/// For each read of the variant, parallel to `keys(of:)`: the offset of the edge that opens the `@Sendable` function a
-	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
-	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
 	/// What arrives at a root's reads from outside the world (`TypeFactsReadArrivals`): `nil` alone at a root nothing
 	/// calls, also an answer where a caller passes the root its reads (a seam's caller, a mock's parameters). There a read
 	/// of a label the root's subtree receives as required gets the answer alone (`TypeFactsReadArrivals.init(world:)`).
@@ -365,15 +354,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		graph.isOnCycle(Int(declaration))
 	}
 
-	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
-	var holdsReenteredFill: Bool {
-		graph.holdsReenteredFill
-	}
-
-	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
-		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
-	}
-
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
 		graph.firstRoute(to: Int(declaration)).map(Int32.init)
 	}
@@ -405,10 +385,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 			return nil
 		}
 		return madeAgainSetByNode[Int(declaration)]
-	}
-
-	func madeAgainProperties(of variant: VariantID) -> [Property] {
-		(madeAgain?.reboundDeclarations(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []).compactMap { graph.nodes[Int($0)].property }
 	}
 
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges {
@@ -515,10 +491,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		outcomes.forms(of: variant)
 	}
 
-	func boundBefore(of variant: VariantID) -> ArraySlice<Int32> {
-		outcomes.boundBefore(of: variant)
-	}
-
 	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool {
 		outcomes.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
 	}
@@ -607,7 +579,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		switch read.channel {
 		case .value, .optional, .optionalValue:
 			break
-		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
+		case .alias, .mock, .inlinePlaceBuilder:
 			return nil
 		}
 		let keys = keys(of: variant)

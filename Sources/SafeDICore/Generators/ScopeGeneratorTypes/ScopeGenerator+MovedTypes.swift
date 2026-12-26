@@ -28,9 +28,7 @@ extension ScopeGenerator {
 	typealias CycleEdge = SafeDICore.CycleEdge
 	typealias DeclaringModulesSight = SafeDICore.DeclaringModulesSight
 	typealias DefaultParameter = SafeDICore.DefaultParameter
-	typealias FillCallerReads = SafeDICore.FillCallerReads
 	typealias FillDispatcher = SafeDICore.FillDispatcher
-	typealias FillFieldSelection = SafeDICore.FillFieldSelection
 	typealias FillPlace = SafeDICore.FillPlace
 	typealias FillStructBindings = SafeDICore.FillStructBindings
 	typealias FlatParameterMockDefault = SafeDICore.FlatParameterMockDefault

@@ -58,7 +58,7 @@ struct MockRootTreeChecks: Sendable {
 		}
 		GenerationWork.record(childRecords.count, by: .promotingMockRoot)
 		// A public mock's own hole sites, the root's own and those its children's trees hold, are places, whose builders its
-		// facts shape (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`), as
+		// facts shape (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`), as
 		// are the places its calls pass up (`TreeHoldings.holeSite` holds both): the check of fills is asked of its world, as a
 		// call's fills are, and judges no site no call fills.
 		let holdsOwnHoleSite = isPublicMock && (holdings.holeSite || PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate))

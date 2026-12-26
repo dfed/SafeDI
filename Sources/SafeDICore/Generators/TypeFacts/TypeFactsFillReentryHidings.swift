@@ -38,20 +38,12 @@ extension TypeFactsGraph {
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
 			holeArguments: scope.holeArguments,
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
 			// Made once for the call's record (`callDispatchers(ofCall:)`).
-			madeDispatchers: callDispatchers(ofCall: call),
+			dispatchers: callDispatchers(ofCall: call) ?? [],
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		// A place's first fill stands for every way to it.
-		for (fill, _, _) in callFills.fills where declarationsByKey[fill.key] == nil {
+		for (fill, _, _) in callFills where declarationsByKey[fill.key] == nil {
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 			var seenLabels = Set<String>()

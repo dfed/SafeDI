@@ -364,7 +364,7 @@ public struct TypeFactsReport: Sendable {
 			}
 			line += " calls \(Array(calls)) sources [\(sources.joined(separator: ", "))]"
 			line += world.isCalledOnce(variant) ? " once" : ""
-			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" }) bound before \(Array(world.boundBefore(of: variant)))"
+			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" })"
 			lines.append(line)
 			if !calls.isEmpty {
 				let answers = calls.indices.map { index in

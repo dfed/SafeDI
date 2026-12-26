@@ -48,9 +48,6 @@ struct TypeFactsSendableConfigurations: Sendable {
 		return targets
 	}
 
-	/// The concrete types, as spelled, whose configuration takes the `Sendable` form.
-	let typeNames: Set<String>
-
 	/// A declaration's key in the tree's cycle lookup.
 	private struct CycleKey: Hashable {
 		let property: PropertyClassID

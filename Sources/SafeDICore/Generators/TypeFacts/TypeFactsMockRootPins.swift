@@ -20,7 +20,7 @@
 
 /// What a mock root's world pins: the receives only if available that the mock passes `nil`, as production always does,
 /// because a required receive of their label pins the one declaration both read to a form they cannot read
-/// (`DependencyTreeGenerator.receivesPassedNilInMockTree`, `NearestDeclarations.resolvingPassesNil(to:receivedBy:on:)`).
+/// (`DependencyTreeGenerator.receivesPassedNilInMockTree`).
 /// It is the producer of the mock root's pins, which the facts no longer owe, made from the graph's nodes and edges,
 /// never from the walk.
 ///

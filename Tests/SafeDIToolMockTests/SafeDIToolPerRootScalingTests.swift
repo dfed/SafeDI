@@ -293,9 +293,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCallPathLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.namingValuesBindings: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
-		.reservingNamesOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -348,7 +346,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingDeclarationsHiddenByReenteringCalls: Unit(of: .tree, asserting: .noInteraction),
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
-		.readingFormsWhereCallsMerge: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		// Folds each mock root's own world, as release 2.4.6 folds the receives its pins apply to: "Each mock root writes its own
 		// tree" under "Listed growth debt". `SafeDIToolMockLibraryTypesGrowthTests` holds what it adds per mock and type.

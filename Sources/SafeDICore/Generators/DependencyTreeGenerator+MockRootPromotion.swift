@@ -1069,7 +1069,7 @@ extension DependencyTreeGenerator {
 	/// lists those by the concrete type that declares each (`MockReceivesPassedNil.pinnedWhereverBuilt`). One above it
 	/// pins it only in the places beneath that required receive, so the walk lists only its label
 	/// (`MockReceivesPassedNil.labelsPinnedFromAbove`), and the mock judges each place of a receive of the label against
-	/// the required receives above that place (`NearestDeclarations.recordRequiredReceives(of:)`): a type the trees build
+	/// the required receives above that place: a type the trees build
 	/// twice, pinned in one place and not in the other, is passed `nil` in the one and keeps what the mock binds in the
 	/// other, as in production.
 	///

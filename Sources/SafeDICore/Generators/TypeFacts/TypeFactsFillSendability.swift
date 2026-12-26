@@ -78,27 +78,18 @@ enum TypeFactsFillSendability {
 	}
 
 	/// The dispatchers the tree declares for the call `scope` makes where no enclosing call declares one of their enums
-	/// (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
-	/// which `FillsOfCall` reads too: their names, which decide nothing here, from an allocator of their own. Each make is
-	/// counted (`GenerationWork.Step.makingFillSendabilityDispatchers`).
+	/// (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:decidesPerRoute:)`), which `FillsOfCall` reads too. Each
+	/// make is counted (`GenerationWork.Step.makingFillSendabilityDispatchers`).
 	static func callDispatchers(of scope: ConstructionScope) -> [ScopeGenerator.FillDispatcher] {
 		guard let calledBuilders = scope.calledBuilders else { return [] }
 		GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
 		var filledSites = Set<SeamSignature.Hole.Site>()
-		// The placeholder names a call's records give its fills where no name is read, which read these where no enclosing call declares a function.
-		var fillNames = [String: String]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledSites.insert(hole.site)
-			let fillKey = ScopeGenerator.fillKey(of: hole)
-			fillNames[fillKey] = "fill \(fillKey)"
 		}
-		var names = GeneratedNameAllocator(reserving: [])
 		return ScopeGenerator.FillDispatcher.dispatchers(
 			of: calledBuilders,
 			filledSites: filledSites,
-			enclosingDispatchers: [:],
-			fillNames: fillNames,
-			names: &names,
 			decidesPerRoute: scope.publicMockCall != nil,
 		)
 	}

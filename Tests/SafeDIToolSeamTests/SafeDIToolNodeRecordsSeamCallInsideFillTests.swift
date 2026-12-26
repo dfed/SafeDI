@@ -26,8 +26,7 @@ import Testing
 
 /// A seam's own tree that calls another module's seam and fills its place with a type whose tree calls a third seam, whose
 /// hole nothing on the way fills: the call inside the fill passes the hole's builder up to the calling seam's own builder,
-/// through the struct of the fill's level. A fill built in a plain function is handed that struct
-/// (`FillCallerReads.innerScopeParameters`); one built in a `@Sendable` function captures it where the calling seam's tree
+/// through the struct of the fill's level. A fill built in a plain function is handed that struct; one built in a `@Sendable` function captures it where the calling seam's tree
 /// binds it, at the top of the call's function. Its records find the call through the fill, lay it out, and build the
 /// values the tree builds.
 struct SafeDIToolNodeRecordsSeamCallInsideFillTests: ~Copyable {

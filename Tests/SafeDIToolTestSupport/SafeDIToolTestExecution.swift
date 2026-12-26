@@ -397,9 +397,6 @@ func executeSafeDIToolTest(
 			// The check parses the code, whose nesting may overflow the small stack a test generates on.
 			let membersReadApart = await onWideStack { GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles) }
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)
-			// A fill's shared body is a function only where two or more fills of its root call it (`FillBodyCallerChecks`).
-			let bodiesCalledFewerThanTwice = FillBodyCallerChecks.bodiesCalledFewerThanTwice(in: generatedFiles)
-			#expect(bodiesCalledFewerThanTwice.isEmpty, "\(bodiesCalledFewerThanTwice.joined(separator: "\n"))", sourceLocation: sourceLocation)
 		}
 
 		let moduleInfoFile = try moduleInfoOutput.map { try ModuleInfoFile(moduleInfoData: Data(contentsOf: $0)) }
@@ -548,12 +545,6 @@ func generateUnderTestObservers(
 			try await SeamSignatureObservation.$width.withValue(4) {
 				try await generate()
 			}
-		}
-	}
-	// A call names its fills’ and dispatchers’ functions as its records alone would (`FillNamesChecks`).
-	observers.append { generate in
-		try await FillNamesChecks.checking(handingOn: FillNamesObservation.observer) {
-			try await generate()
 		}
 	}
 	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`). A world's report draws every

@@ -356,8 +356,7 @@ public struct SeamSignature: Sendable {
 
 			/// Whether the field is bound by a public mock's root, before its tree, from a value it receives: a parameter of
 			/// `mock()`, or a received dependency the mock builds where its caller passes `nil`. A call of the mock from another
-			/// module's generated mock hands it such a value from the caller's scope, whose own declaration a fill then reads
-			/// (`Scope`'s `callersOwnLabels(amongLabelsOf:at:reading:handedFrom:by:)`).
+			/// module's generated mock hands it such a value from the caller's scope, whose own declaration a fill then reads.
 			public var isBoundByPublicMockRoot: Bool {
 				storage.values.isBoundByPublicMockRoot
 			}
@@ -1488,54 +1487,6 @@ public struct SeamSignature: Sendable {
 			/// Whether the case is a call's for a builder it fills, which leads into what the fill builds.
 			public let leadsIntoFill: Bool
 
-			/// The call of a case's member on a route: the name the seam's tree binds the struct it returns under, the type of
-			/// the struct it is handed, as the seam's extension spells it, that struct's fields, the type of the struct it
-			/// returns, the builder struct of the enum the case holds, the path of the property the call is made for, and
-			/// whether it is made at the top of that property's own builder function rather than just before it: a member of a
-			/// `@Sendable` enum whose property is built in a `@Sendable` function, since what it returns can be a plain struct,
-			/// which that function could not capture. The next step's call, or the place's, is made on its result.
-			/// Only the generation of the seam's own tree reads a member call, never a call of the seam, so it is no field of a
-			/// step, which a module info file stores: the root of the seam's tree holds each route's member calls beside the
-			/// route (`ShapedBuilders.routeMembersBySite`, `CallRoute.routeMembers`), one per step, `nil` for a step
-			/// that makes none.
-			public struct Member: Sendable {
-				public init(bindingName: String, valuesType: TypeDescription, fields: [Field], levelType: TypeDescription, bindingPathLength: Int, isCalledInsideFunction: Bool) {
-					self.bindingName = bindingName
-					self.valuesType = valuesType
-					self.fields = fields
-					self.levelType = levelType
-					self.bindingPathLength = bindingPathLength
-					self.isCalledInsideFunction = isCalledInsideFunction
-				}
-
-				public let bindingName: String
-				public let valuesType: TypeDescription
-				public let fields: [Field]
-				public let levelType: TypeDescription
-				/// How many properties of the path of the place or call the route leads to, from the seam's root, lead to the
-				/// property the call is made for. A length, not the path: a route holds a step per level, so a path per step
-				/// would grow with the square of the place's depth.
-				public let bindingPathLength: Int
-				public let isCalledInsideFunction: Bool
-
-				/// The path, from the seam's root, of the property the call is made for, on the route to the place or call at
-				/// `sitePath`.
-				public func bindingPath(onRouteTo sitePath: [Property]) -> [Property] {
-					Array(sitePath.prefix(bindingPathLength))
-				}
-
-				/// The member call bound under `bindingName`.
-				func named(_ bindingName: String) -> Member {
-					Member(bindingName: bindingName, valuesType: valuesType, fields: fields, levelType: levelType, bindingPathLength: bindingPathLength, isCalledInsideFunction: isCalledInsideFunction)
-				}
-
-				/// The member call made for the property `length` properties from the seam's root lead to: the only part of a
-				/// member call the path it is on decides.
-				func atBindingPathLength(_ length: Int) -> Member {
-					Member(bindingName: bindingName, valuesType: valuesType, fields: fields, levelType: levelType, bindingPathLength: length, isCalledInsideFunction: isCalledInsideFunction)
-				}
-			}
-
 			/// This step with its inner scope bound at the property `length` properties from the seam's root lead to: the only
 			/// part of a step the path it is on decides.
 			public func atBindingPathLength(_ length: Int) -> Self {
@@ -1575,7 +1526,8 @@ public struct SeamSignature: Sendable {
 				}
 
 				/// How many properties of the path of the place or call the route leads to, from the seam's root, lead to the
-				/// call (`Member.bindingPathLength` says why a length).
+				/// call. A length, not the path: a route holds a step per level, so a path per step would grow with the square of
+				/// the place's depth.
 				public let callPathLength: Int
 				public let innerKey: ScopeEnum.Key
 				public let enumType: TypeDescription
@@ -1676,13 +1628,6 @@ public struct SeamSignature: Sendable {
 		public var forwardedType: TypeDescription? {
 			property.typeDescription.forwardedTypeOfWrapper
 		}
-
-		/// The type of the payload struct the place's case carries, qualified by `seamType` when it is given, or `nil` for a
-		/// case that carries no values: a place held in a `Sendable` wrapper, in a `@Sendable` enum.
-		public func valuesType(qualifiedBy seamType: TypeDescription?) -> TypeDescription? {
-			guard let enumPlace, let valuesTypeName = enumPlace.valuesTypeName else { return nil }
-			return .nested(name: valuesTypeName, parentType: enumPlace.enumType(qualifiedBy: seamType), generics: [])
-		}
 	}
 
 	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = []) {
@@ -1698,46 +1643,14 @@ public struct SeamSignature: Sendable {
 		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
 	}
 
-	/// How the seam's tree hands an inner seam's enum up from a call whose case is in an enum nested by type: the call's path,
-	/// the inner enum, the cases that lead from the root enum to the call's case, and the values the call's owner binds
-	/// before it, which the closure the call passes builds. Only the seam's own generation reads a route, never a call, so
-	/// it is no field of a signature, which a module info file stores: the root of the seam's tree holds the seam's routes
-	/// (`ShapedBuilders.callRoutes`), and neither the call shape nor the guard covers them.
-	public struct CallRoute: Sendable {
-		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false) {
-			self.sitePath = sitePath
-			self.innerKey = innerKey
-			self.rootKey = rootKey
-			self.route = route
-			self.routeMembers = routeMembers
-			self.caseName = caseName
-			self.memberValuesType = memberValuesType
-			self.handsFillLevelStruct = handsFillLevelStruct
-			self.reentersEnclosingFill = reentersEnclosingFill
-		}
-
+	/// The route from a root enum nested by type to a call's case: the cases on it hold the scope values its fills take, whose
+	/// names the seam's own generation settles. No caller reads a route, so it is no field of a signature.
+	struct CallRoute {
 		/// The properties from the seam's root to the call's property.
-		public let sitePath: [Property]
-		public let innerKey: ScopeEnum.Key
-		/// The root enum whose builder takes the inner enum.
-		public let rootKey: ScopeEnum.Key
-		public let route: [Hole.RouteStep]
-		/// The member call each step of `route` makes, in its order, or `nil` for a step that makes none.
-		public let routeMembers: [Hole.RouteStep.Member?]
-		/// The call's own case, which holds the inner enum and nothing else.
-		public let caseName: String
-		/// Where the call's enum declares a builder struct, the type of the empty struct the call's own member takes, as the
-		/// seam's extension spells it: the call passes the inner seam the struct that member returns. `nil` where the enum
-		/// declares none.
-		public let memberValuesType: TypeDescription?
-		/// Whether the call is the fulfiller of a fill whose case `route` ends on: it is handed the struct of the fill's own level,
-		/// which the fill is handed, and has no case of its own (`caseName` is empty).
-		public let handsFillLevelStruct: Bool
-		/// Whether the call, inside a fill, re-enters an enclosing call's fill by name, for the builder whose root enum is
-		/// `innerKey`'s: the member of the case `route` ends on returns the called seam's struct, which the call hands that
-		/// call's level function, under the name of the fill's parameter it stands for. It has no
-		/// case of its own (`caseName` is empty) and hands up nothing.
-		public let reentersEnclosingFill: Bool
+		let sitePath: [Property]
+		/// The root enum the route starts at.
+		let rootKey: ScopeEnum.Key
+		let route: [Hole.RouteStep]
 	}
 
 	/// The seam's concrete type.

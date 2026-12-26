@@ -1345,14 +1345,6 @@ actor ScopeGenerator: Sendable {
 		/// which hides `mock()`'s binding of the label there: `mock()` binds the override under a name apart, which the type
 		/// binds the label from (read review A-19).
 		var unavailableDependencyPropertiesHiddenBeneath = Set<Property>()
-		/// Those of `unavailableDependencyProperties` a visit unsure whether it is inside a `@Sendable` function names
-		/// (`MockTreeNamesFromWorld`), on a cycle whose component holds a `Sendable` wrapper: whether a body of the tree reads
-		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it.
-		var unavailableDependencyPropertiesUncertainVisitsName = [Property]()
-		/// Those of `unavailableDependencyPropertiesUncertainVisitsName` that no certain visit outside every `@Sendable`
-		/// function names: `mock()` takes an override of one only where some body reads it. One a certain visit names too,
-		/// that no body reads, refuses the root.
-		var unavailableDependencyPropertiesOnlyUncertainVisitsName = [Property]()
 		/// The places inside the fills of the tree's calls of other modules' public mocks (`FillPlace`), in the order the calls
 		/// are generated, each a place of a builder `mock()` takes. The query and a public mock's promotion read a tree that
 		/// holds no internal mock's call, so their names leave these four empty (`treeNames(of:readsFills:)`).
@@ -2333,23 +2325,6 @@ extension Property.PropertyType {
 }
 
 extension SeamSignature.Hole.Field {
-	/// This field, declaring `property`, a form of its own property, and keeping everything else it holds.
-	func withProperty(_ property: Property) -> SeamSignature.Hole.Field {
-		SeamSignature.Hole.Field(
-			property: property,
-			access: access,
-			accessCause: accessCause,
-			declaringType: declaringType,
-			declarationLocation: declarationLocation,
-			isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable,
-			parameterTakingType: parameterTakingType,
-			deferral: deferral,
-			bindsMemo: bindsMemo,
-			isSeamParameter: isSeamParameter,
-			isBoundByPublicMockRoot: isBoundByPublicMockRoot,
-		)
-	}
-
 	/// The field as a fill that reads it from its struct binds it: a deferred parameter's binds the memo, its
 	/// `LazilyInstantiated` (or `SendableLazilyInstantiated`), under the field's label, so the fill's tree reads its instance
 	/// where it reads the value and the value is created when the tree reads it, as inline. The field keeps its own property,
@@ -2396,8 +2371,7 @@ extension SeamSignature.Hole.Field {
 	}
 
 	/// The field's label in the type a function that is handed it takes it as (`boundTypeAsFunctionParameter`), with no type
-	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it
-	/// (`ScopeGenerator.FillCallerReads.memoArgumentByMemo`).
+	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it.
 	var memoProperty: Property {
 		// safedi-source-rule: allow parameterWithoutEscapingNames — the field is compared with another under this one spelling: it is no parameter’s.
 		Property(label: property.label, typeDescription: boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []))

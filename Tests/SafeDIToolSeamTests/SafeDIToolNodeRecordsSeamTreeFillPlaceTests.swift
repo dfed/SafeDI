@@ -26,7 +26,7 @@ import Testing
 
 /// A seam's own tree that calls another module's seam and fills its place with a type whose tree builds a place of the
 /// calling seam: the fill is handed the struct of its own level, which each level function on the call's carried route takes
-/// as `up` (`FillDispatcher.carriedInnerScopes`, `SeamHoles.innerScope(at:innerKey:)`), and the fill's tree builds the place
+/// as `up`, and the fill's tree builds the place
 /// from it, inside the call's function. Its records lay it out, and build the values the tree builds.
 struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 	// MARK: Initialization

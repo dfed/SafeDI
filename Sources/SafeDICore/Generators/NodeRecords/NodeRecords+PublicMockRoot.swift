@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What a public mock's root names that the records of its world read, where an internal mock's root names nothing of
-/// the kind (`MockRootNames.publicMock`).
+/// What a public mock's root names that the records of its world read, where an internal mock’s root names nothing of
+/// the kind.
 ///
 /// A public mock's body differs from an internal mock's where its nodes read it: a configured node is built by its type's
 /// construction function (`Type.__safeDI_init(…, safeDIBuilder:)`, `MockLowering.PublicConstructionRecord`), handed the
@@ -36,9 +36,6 @@ struct PublicMockRootNames: Sendable {
 	/// The parameter `mock()` takes for a promoted child where it is not the child's binding name
 	/// (`PublicMockPlan.promotedParameterNames`).
 	let promotedParameterNames: [Property: String]
-	/// The values the tree receives by value whose wrapper `mock()` takes in their place, which the tree reads as the
-	/// wrapper's instance (`MockLowering.RootSignature.instancesReadThroughWrapperParameters`).
-	let instancesReadThroughWrapperParameters: Set<Property>
 
 	/// The module-level configuration of `type`, a configured type, as a node's function takes it.
 	func configurationType(of type: TypeDescription) -> TypeDescription? {

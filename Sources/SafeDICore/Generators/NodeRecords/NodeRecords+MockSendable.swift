@@ -27,7 +27,7 @@
 /// beneath it, so the local can cross into the function.
 ///
 /// A wrapper an actor is sent that is not `@Sendable` (an `Instantiator`, erased or not, or a `LazilyInstantiated` the
-/// actor builds) reads its override so too (`isWrapperSentToActor(_:in:)`): its closure is sent with it, so it captures
+/// actor builds) reads its override so too: its closure is sent with it, so it captures
 /// the local, and hands it to the wrapper's function.
 ///
 /// A node on a cycle reads no local: its function takes the places the mock's cycles enter, and is handed its
@@ -38,51 +38,8 @@
 /// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is
 /// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's.
 extension NodeRecords {
-	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function
-	/// where the root's body builds it, and so declares both. A wrapper an actor is sent (`isWrapperSentToActor(_:in:)`)
-	/// is built in a function the root's body declares once, before the local, so it is handed the local.
-	static func capturesOverridesLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		!isWrapperSentToActor(declaration, in: world) && world.isBuiltByRootAlone(declaration)
-	}
-
 	/// The type of the configuration of a node of `instantiable`'s type.
 	static func mockConfigurationType(of instantiable: Instantiable) -> TypeDescription {
 		.nested(name: ScopeGenerator.mockConfigurationStructName, parentType: instantiable.concreteInstantiable, generics: [])
-	}
-
-	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.
-	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		switch world.kind(of: declaration) {
-		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
-			true
-		case .constant, .instantiator, .erasedInstantiator, .lazy, .alias, .hole:
-			false
-		}
-	}
-
-	/// Whether a node of a mock root's world is a wrapper an actor's initializer is sent: an `Instantiator`, erased or
-	/// not, or a `LazilyInstantiated`, built by an actor the mock builds with its initializer. The wrapper's closure would
-	/// capture the overrides the actor's function was handed, which are not `Sendable`, so its override is read into a
-	/// local before it, as a `@Sendable` function's is, and as the walk writes it (`isInsideActorArgument` in
-	/// `MockLowering+Walk.swift`).
-	static func isWrapperSentToActor(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		switch world.kind(of: declaration) {
-		case .instantiator, .erasedInstantiator, .lazy:
-			world.isSentToActor(declaration)
-		case .constant, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
-			false
-		}
-	}
-
-	/// Whether a node of a mock root's world, or its root, is an actor the mock builds with its initializer, which is
-	/// sent each of its arguments.
-	static func isActorBuiltWithInitializer(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		isActorBuiltWithInitializer(world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
-	}
-
-	/// Whether a node of `instantiable` built by `construction` is an actor the mock builds with its initializer, as
-	/// `isActorBuiltWithInitializer(_:in:)` finds it.
-	static func isActorBuiltWithInitializer(_ instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> Bool {
-		instantiable.declarationType == .actorType && !(construction == .handWrittenMock && instantiable.mockInitializer != nil)
 	}
 }

@@ -80,7 +80,7 @@ extension TypeFactsGraph {
 		let readValues = ids.readValues
 		var readsListed = Set<Int32>()
 		func list(_ id: Int32) {
-			if readValues[Int(id)].channel.asksAboutLabel, readsListed.insert(id).inserted {
+			if readsListed.insert(id).inserted {
 				readsByLabel[readValues[Int(id)].label, default: []].append(id)
 			}
 		}

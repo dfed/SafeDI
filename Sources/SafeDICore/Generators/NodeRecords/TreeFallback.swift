@@ -24,7 +24,7 @@ enum TreeFallback: Hashable, Sendable {
 	/// A seam's own root built as a tree, and why.
 	case seamOwnRootTree(SeamOwnRootTreeReason)
 	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
-	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
+	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`).
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
 	/// A mock whose code needs a value that neither `mock()`'s parameters nor its overrides hold: the value, and the type
 	/// that needs it (`MockTypeBodies`).

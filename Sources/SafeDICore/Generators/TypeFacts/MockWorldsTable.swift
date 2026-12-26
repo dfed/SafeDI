@@ -42,7 +42,7 @@
 ///   (`loopDeclarations(of:nodesByComponent:)`), whose made-again calls and levels are decided over the loop's parents; a
 ///   declaration merely beneath a member, which reads nothing a member rebinds, stays shareable;
 /// - is a hole, a fill, or a call of another module's public mock: a hole of a public mock's world is a place, bound
-///   from the builder its mock takes, a fill reads the values of the scope that makes the call (`FillCallerReads`), and a
+///   from the builder its mock takes, a fill reads the values of the scope that makes the call, and a
 ///   call's record follows the answers its callers pass it upward; and nothing of a world that holds a hole is shared,
 ///   since its carriers are a fact of a type over the whole world;
 /// - receives a label only if available that the module's worlds declare lazily anywhere: what a `nil` answer keys as
@@ -87,7 +87,6 @@ struct MockWorldsTable: Sendable {
 		self.interning = interning
 		self.edgeOffsets = edgeOffsets
 		self.edgeTargets = edgeTargets
-		mockedTypes = worlds.map(\.mockedType)
 		self.worldRootDeclarations = worldRootDeclarations
 
 		var nodesByComponent = [[Int]](repeating: [], count: graph.componentCount)
@@ -281,11 +280,6 @@ struct MockWorldsTable: Sendable {
 		}
 	}
 
-	/// The ID of the declaration whose key equals `declaration`'s, or `nil` where no world holds one.
-	func declarationID(of declaration: TypeFactsDeclaration) -> Int32? {
-		interning.declarationID(of: declaration)
-	}
-
 	/// The declaration whose ID is `id`, an ID of this table.
 	func declaration(ofID id: Int32) -> TypeFactsDeclaration {
 		interning.declaration(ofID: id)
@@ -333,7 +327,6 @@ struct MockWorldsTable: Sendable {
 	private let edgeTargets: [Int32]
 	/// Whether each declaration is shareable.
 	let shareableByDeclaration: [Bool]
-	private let mockedTypes: [TypeDescription]
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]
 }

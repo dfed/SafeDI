@@ -86,18 +86,12 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.innerScopeNames`): one element per property of each path, once for each path. Looked up
 		/// prefix by prefix, a chain of n fills hashed n³ properties.
 		case findingCallPathLevels
-		/// Naming the struct each member call on the routes to a seam's places returns (`DependencyTreeGenerator.memberBindingNames`):
-		/// each binding takes the names it must avoid.
-		case namingValuesBindings
 		/// Declaring the levels a seam's or a public mock's builders are handed (`ScopeGenerator.ownScopeTypeDeclarations`):
 		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
 		/// in a `@Sendable` level is forwarded, once for each called seam. Finding the levels
 		/// an actor keeps (`DependencyTreeGenerator.markLevelsKeptByActors`) reads each case twice and each level once more. It
 		/// grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
-		/// Reserving the names a seam call's fills and dispatchers avoid: the enclosing calls' fills and the names the seam
-		/// whose tree holds the call binds, which each call takes.
-		case reservingNamesOfACall
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
 		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
 		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
@@ -304,9 +298,6 @@ public struct GenerationWork: Sendable {
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
 		case findingOwedFacts
-		/// Reading, where two calls of one variant are merged, the forms its subtree reads: one element per read of the row of
-		/// the variant's declaration, once per merge that needs them (`TypeFactsGraph.formsReadByLabel(beneath:)`).
-		case readingFormsWhereCallsMerge
 		/// Ordering the parameters of each builder function a lazy cycle closes on (`TypeFactsGraph.parameterOrder(of:among:in:)`):
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
@@ -319,7 +310,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
 		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
 		case findingReceivesHandedOnInLoops
-		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:hasRoot:recordFacts:)`): each
+		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:hasRoot:recordFacts:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
 		/// Joining what reaches each optional read of a world over the calls that pass it through (`SlotPasses.join(_:)`): each

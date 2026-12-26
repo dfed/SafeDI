@@ -255,13 +255,8 @@ extension DependencyTreeGenerator {
 		let mockContext = ScopeGenerator.MockContext(
 			mockConditionalCompilation: mockConditionalCompilation,
 			flatParameterMockDefaults: flatParameterMockDefaults,
-			cycleEdges: cycleEdges,
-			handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
-			foreignPublicMocks: foreignPublicMocks,
-			foreignPublicMockTypesCalled: Set(foreignPublicMocks.keys.filter { typeDescriptionToScopeMap[$0]?.publicMockCall != nil }),
-			moduleRecordFacts: frozenModuleRecordFacts,
 			typeBodies: typeBodies,
 		)
 		let unbuiltLowerings = try await BoundedConcurrency.map(unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { root, _ in

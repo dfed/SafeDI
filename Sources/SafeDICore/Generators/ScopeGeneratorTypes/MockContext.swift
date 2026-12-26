@@ -29,24 +29,6 @@ struct MockContext {
 	let mockConditionalCompilation: String?
 	/// The hand-written mock a flat parameter of `mock()` of each type defaults to (see `FlatParameterMockDefault`).
 	let flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault]
-	/// Globally-computed feedback arc set (see
-	/// `DependencyTreeGenerator.computeCycleEdges`). Alphabetical-DFS
-	/// selection makes every root walking the same graph agree on which
-	/// back-edges are pruned — required because shared
-	/// `SafeDIMockConfiguration` structs are emitted once per type and
-	/// must have a consistent shape regardless of which root is being
-	/// generated. Consumed by both struct generation and override-path
-	/// navigation inside `mock()` bodies.
-	///
-	/// Contrast with a scope's `isPropertyCycle`, which is a
-	/// per-root syntactic flag and differs between roots for the same
-	/// underlying cycle.
-	let cycleEdges: Set<CycleEdge>
-	/// For each concrete type with a hand-written mock, the mock's default-valued parameters. A type's
-	/// `SafeDIMockConfiguration` takes its defaults from them (`generateConfigurationStruct`), and a property
-	/// built with `init` beneath a pruned edge passes the struct's default for each of them
-	/// (`MockLowering.argumentsSurfacedWithoutOverride(of:usesMockInitializer:handWrittenDefaults:)`).
-	let handWrittenMockDefaultParameters: [TypeDescription: [DefaultParameter]]
 	/// The concrete types whose `SafeDIMockConfiguration` is `@Sendable`-typed, from
 	/// `TypeFactsSendableConfigurations` across every root. Such a struct stores each labeled
 	/// default-valued parameter as a `@Sendable` closure, which the mock body calls where it builds the type,
@@ -54,16 +36,6 @@ struct MockContext {
 	let sendableConfigurationTypeNames: Set<String>
 	/// What the module's public mocks share, when the module generates one (`generateMock: .public`).
 	let publicMockContext: PublicMockContext?
-	/// The public mocks other modules generate, by type, whose declarations decide which places of one the mock builds
-	/// inline are holes of its module (`ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)`).
-	let foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]
-	/// The types among `foreignPublicMocks` whose public mocks the module's mock trees call, which no tree builds inline
-	/// (`DependencyTreeGenerator.publicMockCalls(in:foreignPublicMockPlans:)`).
-	let foreignPublicMockTypesCalled: Set<TypeDescription>
-	/// The facts of every record the driver's serial phase reached in the module's mock graphs, frozen, which each
-	/// root's lowering reads rather than makes again (`TypeFactsRecordFacts.ByRecord.init(reading:)`). It holds those
-	/// records and their facts for as long as the context lives, which ends with the mock pass.
-	let moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen
 	/// The bodies of the types the module's mocks build, which every mock root is written from; `nil` where the module
 	/// holds something they do not build yet, and each root is laid out from its node records.
 	let typeBodies: MockTypeBodies

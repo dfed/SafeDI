@@ -86,10 +86,6 @@ extension MockLowering {
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
 		let namesDeclaredInBuilderFunctions: Set<String>
-		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
-		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
-		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
-		var labelsPassedNilByPublicMockCalls = Set<String>()
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -162,7 +158,7 @@ extension MockLowering {
 		}
 
 		/// The builder `mock()` takes for the places of each hole type and family that a place of another module's public mock
-		/// its world builds inline reads (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): the builder
+		/// its world builds inline reads: the builder
 		/// its calls fill places of, else the one its calls pass up, as the walk reads `buildersByFamily`
 		/// (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 		var inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
@@ -269,9 +265,7 @@ extension MockLowering {
 			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
 				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
 				bindings[parameter.property] = MockPlaceBuilderBinding(
-					dependency: parameter.property,
 					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
-					builder: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)),
 					text: ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
 				)
 			}
@@ -312,9 +306,7 @@ extension MockLowering {
 				}
 				for place in builder.places {
 					placeBuilderBindings[place.property] = MockPlaceBuilderBinding(
-						dependency: place.property,
 						property: Property(label: place.label, typeDescription: place.property.typeDescription),
-						builder: Property(label: builder.internalName, typeDescription: builderType),
 						text: ScopeGenerator.SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription).binding,
 					)
 				}
@@ -334,9 +326,7 @@ extension MockLowering {
 				for place in builder.fillPlaces where (!place.isInsideSendableFunction || !propertiesBoundOutsideSendableFunctions.contains(place.dependency.property)) && placeBuilderBindings[place.dependency.property] == nil && fillPlaceBuilderBindings[place.dependency.property] == nil {
 					let isAlsoFlatParameter = flatParameterProperties.contains(place.dependency.property)
 					let binding = MockPlaceBuilderBinding(
-						dependency: place.dependency.property,
 						property: place.dependency.property,
-						builder: builderProperty,
 						text: ScopeGenerator.SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
 					)
 					if isAlsoFlatParameter {
@@ -580,7 +570,6 @@ extension ScopeGenerator {
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
-		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
 		// An override that a type binds beneath another declaration of its label, which hides `mock()`'s binding of the
 		// label there, is bound under a name apart, which the type binds the label from, as 2.4.5 binds it from the override
 		// there (read review A-19: `T7`'s `v2: Q?`, beneath `T5`'s `v2: Instantiator<T6>`). Its field keeps the label.

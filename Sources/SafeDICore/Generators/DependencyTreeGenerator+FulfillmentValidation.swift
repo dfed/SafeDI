@@ -169,7 +169,7 @@ extension DependencyTreeGenerator {
 
 	/// Throws the error for each place among `places`, the places of the public mock of `instantiable`, that forwards another
 	/// value than the first place of the builder among `builders` whose enums reach it, since a builder's places must forward
-	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`)
+	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`)
 	/// both shape its builders and ask this.
 	func throwIfPublicMockBuildersPlacesForwardOtherValues(of instantiable: Instantiable, places: [SeamSignature.Hole], builders: ShapedBuilders) throws {
 		let enumsByKey = Dictionary(builders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -259,7 +259,7 @@ extension DependencyTreeGenerator {
 			let nodes = walk.graph.nodes
 			guard walk.cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count, declaration: { nodes[$0] }).twins.contains(where: { $0 >= 0 }) else { continue }
 			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), hasRoot: true, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, hasRoot: true, recordFacts: &recordFacts)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
 			}

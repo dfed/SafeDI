@@ -107,8 +107,7 @@ enum SourceRule: String, CaseIterable {
 	/// `level`, `child`, `callee`, `caller`, `member`, `home`, `root`, or a name ending `Declaration`, `Variant` or
 	/// `Parent`), what `??` gives in place of such a name or of a `min()` or `max()`, a subscript's index, or a value in
 	/// the initial value of a binding typed with `VariantID` or `DeclarationID`. A world of several roots seeds a variant
-	/// per root, so the records read the root as their source gives it (`NodeRecordVariantFacts.rootVariant` and
-	/// `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
+	/// per root, so the records read the root as their source gives it (`rootVariant` and `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
 	case nodeRecordsRootLiteral
 	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
 	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or

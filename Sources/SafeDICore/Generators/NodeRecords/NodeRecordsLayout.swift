@@ -22,13 +22,4 @@
 struct NodeRecordsLayout: Sendable {
 	/// The extension that declares the root's generated initializer.
 	let code: String
-	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
-	/// which the tier omission check judges from the world.
-	let seamCallOmitsProvidedValue: Bool
-	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`), whose world is judged for the
-	/// values the tiers its seam calls omit where `seamCallOmitsProvidedValue`.
-	init(code: String, seamCallOmitsProvidedValue: Bool = false) {
-		self.code = code
-		self.seamCallOmitsProvidedValue = seamCallOmitsProvidedValue
-	}
 }

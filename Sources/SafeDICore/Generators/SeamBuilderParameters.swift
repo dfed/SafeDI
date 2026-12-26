@@ -115,7 +115,7 @@ extension DependencyTreeGenerator {
 	/// What the calls present adds to the holes of the places they pass up and of the own sites they present back
 	/// (`presentations(of:…)`), as in the tree's walk. A public mock's own sites are read here too, for a plan another
 	/// module computes, with its root level in place of `parameters`
-	/// (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`), for a tree that holds no call,
+	/// (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`), for a tree that holds no call,
 	/// no fill and no cycle.
 	/// - Parameters:
 	///   - builderFunctionNames: The builder functions the seam's tree declares, a hole site's included, read from its facts

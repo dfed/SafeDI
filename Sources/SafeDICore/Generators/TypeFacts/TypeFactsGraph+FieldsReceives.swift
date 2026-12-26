@@ -407,7 +407,6 @@ extension TypeFactsGraph {
 					followsEdge: followsEdge,
 				).rows,
 				required: requiredRows,
-				passedByCalls: passedByCalls,
 				// Of a type that one route builds inside a `@Sendable` function and another outside every one, only the first
 				// counts: each function that the type opens itself, with all that its calls pass, and no value it binds above.
 				// The calls inside fills count too: the mock's code would capture what it hands them there.

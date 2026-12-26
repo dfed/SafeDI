@@ -120,8 +120,6 @@ struct PublicMockCallReceiveRows: Sendable {
 	let receivedOnlyIfAvailableByOthers: BitRows
 	/// What each node's subtree requires (`TypeFactsReceives.required`).
 	let required: BitRows
-	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
-	let passedByCalls: BitRows
 	/// What each node's subtree, the fills of its calls included, passes, of the same, from a call built inside a `@Sendable`
 	/// function: a mock binds no override of such a value, which the function could not capture
 	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
@@ -165,13 +163,6 @@ struct TypeFactsReceives: Sendable {
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
 	var publicMockCallRows: PublicMockCallReceiveRows?
-	/// At a mock root's level, what the root receives only at places that a declaration of the label in another form or a
-	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
-	var offeredUnread = [Int32]()
-	/// Those of `offeredUnread` for whose label the mock binds a builder that a loop stands beside
-	/// (`offersUnreadBesideLoop(ofLabelOf:isOnLoop:mockReachesLoop:)`), and all of them where the mock’s tree calls another
-	/// module’s public mock that takes a builder, or takes builders for its own places.
-	var offeredUnreadBesideLoop = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without

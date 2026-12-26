@@ -21,25 +21,9 @@
 // The records of what a seam call passes for a builder it fills, and of each fill: what the engine spells and hoists by
 // record identity, with no text and no allocated name (`lanes/node-records-fills/field-map.md`). A call's record refers to each fill by the index of the fill's place among its children.
 
-/// What the tree a fill builds reads from above it, which decides the values the fill binds and takes
-/// (`ScopeGenerator.FillFieldSelection`, `ScopeGeneratorUnderConstruction.callerReads(of:child:)`):
-/// the tree's from its generator, node records' from the world's facts.
-struct FillTreeReadFacts: Sendable {
-	/// The properties the tree receives from above it.
-	let received: Set<Property>
-	/// Those of `received` some receive requires.
-	let required: Set<Property>
-	/// Whether the tree reads the scope values the fill is handed (`ScopeGenerator.readsFillInnerScopes`).
-	let readsInnerScopes: Bool
-	/// The fields a site inside the fill carries (`ScopeGenerator.fieldsCarriedBySites`).
-	let fieldsCarriedBySites: Set<Property>
-
-	/// Whether the tree reads `field`: its form, its optional, or the instance of the wrapper it declares.
-	func reads(_ field: Property) -> Bool {
-		Self.reads(field, among: received)
-	}
-
-	/// Whether `received` holds a read of `field` (`reads(_:)`).
+/// What the tree a fill builds reads from above it, which decides the values the fill binds and takes.
+enum FillTreeReadFacts {
+	/// Whether `received` holds a read of `field`: its form, its optional, or the instance of the wrapper it declares.
 	static func reads(_ field: Property, among received: Set<Property>) -> Bool {
 		received.contains(field)
 			|| received.contains(field.asOptionalProperty)

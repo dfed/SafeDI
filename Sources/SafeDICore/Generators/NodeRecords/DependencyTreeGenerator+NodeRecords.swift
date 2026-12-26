@@ -32,32 +32,6 @@ extension DependencyTreeGenerator {
 		solvedCycleFunctionParameters(of: world).map { world.unpassableCycleLabelValues(of: $0) } ?? []
 	}
 
-	/// The error of the first place of `world`, in declaration order, built as an erased instantiator whose first generic
-	/// argument is not the `@Forwarded` properties of the type it builds, which node records refuse
-	/// and the tree reported where it built the place. Read only for a root its records do
-	/// not lay out, so that the error is reported in place of their refusal. A fill's place, which the tree checked seeing
-	/// through its hole's modules, is not read: its world is refused as a fill's.
-	static func erasedInstantiatorForwardedPropertiesMismatch(in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
-		for parent in 0..<DeclarationID(world.declarationCount) {
-			let parentInstantiable = world.scope(of: parent).instantiable
-			for child in world.edges(from: parent) {
-				let node = world.graph.nodes[Int(child)]
-				guard node.key.leaf == .none, !node.key.isFill, let property = node.property,
-				      let error = ErasedInstantiatorForwardedPropertiesMismatchError(
-				      	property: property,
-				      	declarationLocation: parentInstantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
-				      	parent: parentInstantiable.concreteInstantiable,
-				      	builtInstantiable: node.scope.instantiable,
-				      	declaringModuleNames: [],
-				      	declaredTypeNames: declaredTypeNames,
-				      )
-				else { continue }
-				return error
-			}
-		}
-		return nil
-	}
-
 	/// The error of the first of `fillHoles`, fill edges of `graph` in edge order, whose hole is an erased instantiator
 	/// that does not forward the properties of the type that fills it, seen through the modules of the library that holds the
 	/// hole (`SeamSignature.Hole.declaringModuleNames`).
