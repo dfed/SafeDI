@@ -2525,15 +2525,16 @@ struct TypeBodies: Sendable {
 	/// that takes it on. So does the row of an actor that hands its level only to instances whose
 	/// declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the level then.
 	///
-	/// Where a builder’s closure can’t give its level away because the member that returns it is handed such a value, as in a
-	/// loop whose level takes the values of each round, the function that builds the actor takes a closure that reads the
-	/// level, and calls it where the initializer takes the level (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the
-	/// initializer take what a closure returns, and no plain parameter. SafeDI 2.4.6 read the level there too. A level’s
-	/// member at a place held in a builder calls the level it is handed with `$0`, which another closure would hide, so what it
-	/// calls keeps the parameter.
+	/// Where a caller can’t give its level away because the member that returns it is handed such a value, as in a loop whose
+	/// level takes the values of each round, and the actor’s initializer takes the level itself, the function that builds the
+	/// actor takes a closure that reads the level, and calls it where the initializer takes the level
+	/// (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the initializer take what a closure returns, and no plain
+	/// parameter. SafeDI 2.4.6 read the level there too. The closure’s result is `sending`, and the caller reads the level
+	/// inside the closure, so Swift checks what the level is handed there: it refuses a value that isn’t `Sendable` and that the
+	/// caller keeps.
 	///
-	/// It visits each call of the module once, and each row at most three times for each call that hands it on, and nothing in
-	/// a module that builds no actor.
+	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
+	/// module that builds no actor.
 	private mutating func markLevelsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
@@ -2582,12 +2583,20 @@ struct TypeBodies: Sendable {
 		}
 		var sent = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
+		// The rows whose level an actor’s initializer takes itself, or in a builder or lazy wrapper that isn’t `Sendable`. What an
+		// instance of another type holds goes with it only where the instance isn’t `Sendable`, which Swift finds out and SafeDI
+		// can’t: an extension may say it is.
+		var takenByActorsThemselves = Set<RowOfBody>()
 		for index in actors {
 			let sendableItems = itemsSurelySendable(ofBody: index)
 			for call in bodies[index].calls {
 				steps += 1 + 2 * call.answers.count
 				guard !sendableItems.contains(call.spot) || call.answers.contains(where: { isTakenWithoutBeingSendable($0, sendableItems: sendableItems, in: index) }) else { continue }
-				toVisit += call.answers.compactMap { rowHeld(by: $0, for: call.spot, closuresReadMembers: false, in: index) }
+				let held = call.answers.compactMap { rowHeld(by: $0, for: call.spot, closuresReadMembers: false, in: index) }
+				toVisit += held
+				if bodies[index].isLibraryCall || bodies[index].items[Int(call.spot)].property.propertyType.isNonSendableWrapper {
+					takenByActorsThemselves.formUnion(held)
+				}
 			}
 			steps += bodies[index].items.count
 			for item in bodies[index].items {
@@ -2599,10 +2608,10 @@ struct TypeBodies: Sendable {
 					in: index,
 				) {
 					toVisit.append(held)
+					takenByActorsThemselves.insert(held)
 				}
 			}
 		}
-		let takenByActors = toVisit
 		// The rows that take their level from each row, and those that some caller hands a level it can’t give away.
 		var takers = [RowOfBody: [RowOfBody]]()
 		var notGivenAway = [RowOfBody]()
@@ -2615,7 +2624,7 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !bodies[caller].items[Int(made.spot)].property.propertyType.isConstant {
+					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself {
 						readWithValues.append(taken)
 					}
 				}
@@ -2639,13 +2648,9 @@ struct TypeBodies: Sendable {
 			steps += 1 + takers[taken, default: []].count
 			readWithValues += takers[taken, default: []]
 		}
-		var readByClosures = Set<RowOfBody>()
-		for taken in takenByActors where mayHoldValues.contains(taken) && !readByClosures.contains(taken) {
-			steps += callers[taken.body].count
-			if !callers[taken.body].contains(where: { bodies[$0.body].formsLevel && bodies[$0.body].items[Int(bodies[$0.body].calls[$0.call].spot)].property.propertyType.isAnyInstantiator }) {
-				readByClosures.insert(taken)
-				bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
-			}
+		let readByClosures = takenByActorsThemselves.intersection(mayHoldValues)
+		for taken in readByClosures {
+			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
 		}
 		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {

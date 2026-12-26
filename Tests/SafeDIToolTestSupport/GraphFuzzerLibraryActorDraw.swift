@@ -1,0 +1,293 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+
+/// A draw from the template (`GraphFuzzerTemplateDraw`) of a library type `Sheet` that is an actor, has an open place that the
+/// app fills, and is built where Swift 6 lets the generated code hand the actor's initializer only what it surely gives away:
+/// by a library type `Page` that forwards a user, in a place of another library's `Frame`, or by the sheet before it.
+///
+/// Every type's name starts with `A<seed>_`, so that the comparator compiles many seeds' graphs into one batch, in Swift 6.
+///
+/// What each probe reads: the user and the note that the app's `Pin`, which fills the place of `Sheet`, holds, for two pages
+/// with a user each, by each way to a `Sheet` and up to three sheets deep. Where a sheet builds the next one, a probe keeps
+/// the first sheet's builder alone and reads that its note is gone.
+///
+/// The axes of the shape matrix the draw draws:
+/// - What `Sheet` is (an actor, a class): drawn, a class once in four.
+/// - Where `Sheet` stands: drawn, held by `Page`, by a builder or itself, in the place of `Frame`, or both. The place holds an instance, a lazy
+///   value, or a builder, plain or `Sendable`, which forwards a note or nothing.
+/// - Whether a sheet builds the next one, by a plain or a `Sendable` builder: drawn.
+/// - Declaration order: drawn, each type's properties as listed or reversed.
+/// - Integrations: both are drawn.
+///
+/// Cells not drawn, each with its reason:
+/// - A value that SafeDI can't tell is `Sendable` and that isn't: Swift 6 refuses it in an actor without SafeDI too.
+/// - A place filled only if available: it is read off the same level.
+/// - A `Sheet` in a loop of several types: `GraphFuzzerBuilderForActorDraw` draws the builders, and
+///   `SafeDIToolSeamLevelSentToActorTests` holds the levels.
+/// - A mock: it hands the place's value on, and no level.
+///
+/// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
+/// (`GraphFuzzerTemplateOracle`).
+enum GraphFuzzerLibraryActorDraw {
+	/// "Actr" in ASCII.
+	static let randomSeedMask: UInt64 = 0x41637472
+
+	/// How the place of `Frame` holds a `Sheet`.
+	enum Place: CaseIterable, Equatable {
+		case value
+		case lazy
+		case builder
+		case sendableBuilder
+
+		var isBuilder: Bool {
+			self == .builder || self == .sendableBuilder
+		}
+	}
+
+	/// How a sheet builds the next one.
+	enum Again: CaseIterable, Equatable {
+		case instantiator
+		case sendableInstantiator
+
+		func spelling(of type: String) -> String {
+			switch self {
+			case .instantiator:
+				"Instantiator<\(type)>"
+			case .sendableInstantiator:
+				"SendableInstantiator<\(type)>"
+			}
+		}
+	}
+
+	/// One seed's draw, before it is spelled as source.
+	struct Draw: Equatable {
+		let seed: UInt64
+		let isActor: Bool
+		/// The place of `Frame` that `Sheet` fills, or `nil` where `Page` holds no `Frame`.
+		let place: Place?
+		/// Whether `Page` holds a `Sheet`, or a builder of it.
+		let isBuiltByPage: Bool
+		/// Whether `Sheet` is forwarded a note.
+		let forwardsNote: Bool
+		let again: Again?
+		/// Whether `Frame`, `Page`, `Sheet` and `Pin`, in this order, declare their properties in reverse.
+		let isReversed: [Bool]
+		let integration: MultiModuleIntegration
+		/// Whether `Page` holds the `Sheet` itself, and no builder of it.
+		let isHeldByPage: Bool
+
+		/// What starts the name of each of the graph's types.
+		var typePrefix: String {
+			"A\(seed)_"
+		}
+	}
+
+	static func draw(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let place = random.percentChance(25) ? nil : random.element(of: Place.allCases)
+		// A place that holds an instance or a lazy value has no note to forward.
+		let isActor = random.percentChance(75)
+		let isBuiltByPage = place == nil || random.percentChance(50)
+		let forwardsNote = place?.isBuilder != false && random.percentChance(65)
+		return Draw(
+			seed: seed,
+			isActor: isActor,
+			place: place,
+			isBuiltByPage: isBuiltByPage,
+			forwardsNote: forwardsNote,
+			again: random.percentChance(60) ? random.element(of: Again.allCases) : nil,
+			isReversed: (0..<4).map { _ in random.percentChance(50) },
+			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			// Only a builder forwards a note.
+			isHeldByPage: isBuiltByPage && !forwardsNote && random.percentChance(50),
+		)
+	}
+
+	/// The graph of `draw` for the template's oracle.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
+		GraphFuzzerTemplateOracle.Graph(name: "library actor seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+	}
+
+	static func modules(of draw: Draw) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		func declaration(_ declared: String, macro: String = "@Instantiable", isActor: Bool = false, isReversed: Bool = false, members: [(attribute: String, label: String, type: String)]) -> String {
+			let members = isReversed ? members.reversed() : members
+			// The probes read the instances of an actor without waiting for it, but not its builder, which isn’t `Sendable`.
+			func modifier(of type: String) -> String {
+				isActor && !type.contains("Instantiator<") ? "nonisolated " : ""
+			}
+			return """
+			\(macro)
+			public \(isActor ? "actor" : "final class") \(declared) {
+			    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(members.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+
+			\(members.map { "    \($0.attribute) \(modifier(of: $0.type))public let \($0.label): \($0.type)\n" }.joined())}
+
+			"""
+		}
+		let libraryMacro = "@Instantiable(generateDependencyTree: true)"
+		let note = draw.forwardsNote ? "\(prefix)Note" : "()"
+		let placeMember: (attribute: String, label: String, type: String)? = draw.place.map { place in
+			switch place {
+			case .value:
+				("@Instantiated", "content", "any \(prefix)Content")
+			case .lazy:
+				("@Instantiated", "content", "LazilyInstantiated<any \(prefix)Content>")
+			case .builder:
+				(#"@Instantiated(fulfilledByType: "\#(prefix)Content")"#, "contentBuilder", "ErasedInstantiator<\(note), any \(prefix)Content>")
+			case .sendableBuilder:
+				(#"@Instantiated(fulfilledByType: "\#(prefix)Content")"#, "contentBuilder", "SendableErasedInstantiator<\(note), any \(prefix)Content>")
+			}
+		}
+		let frames = """
+		import SafeDI
+
+		public protocol \(prefix)Content {}
+
+		public final class \(prefix)Note: Sendable {
+		    public init() {}
+		}
+
+
+		""" + (placeMember.map { declaration("\(prefix)Frame: Instantiable", macro: libraryMacro, isReversed: draw.isReversed[0], members: [$0]) } ?? "")
+		let again = draw.again.map { [(attribute: "@Instantiated", label: "againBuilder", type: $0.spelling(of: "\(prefix)Sheet"))] } ?? []
+		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
+		let social = """
+		import Frames
+		import SafeDI
+
+		public protocol \(prefix)Badge: Sendable {}
+
+		public final class \(prefix)User: Sendable {
+		    public init() {}
+		}
+
+
+		""" + declaration(
+			"\(prefix)Page: Instantiable",
+			macro: libraryMacro,
+			isReversed: draw.isReversed[1],
+			members: [(attribute: "@Forwarded", label: "user", type: "\(prefix)User")]
+				+ (draw.place == nil ? [] : [(attribute: "@Instantiated", label: "frame", type: "\(prefix)Frame")])
+				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: draw.isHeldByPage ? "sheet" : "sheetBuilder", type: draw.isHeldByPage ? "\(prefix)Sheet" : "Instantiator<\(prefix)Sheet>")] : []),
+		) + "\n" + declaration(
+			"\(prefix)Sheet: Instantiable, \(prefix)Content",
+			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
+			isActor: draw.isActor,
+			isReversed: draw.isReversed[2],
+			members: [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + [(attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")] + again,
+		)
+		let app = """
+		import Frames
+		import SafeDI
+		import Social
+
+
+		""" + declaration(
+			"\(prefix)Pin: Instantiable, \(prefix)Badge, @unchecked Sendable",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
+			isReversed: draw.isReversed[3],
+			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again).map { (attribute: "@Received", label: $0.label, type: $0.type) },
+		) + "\n" + declaration(
+			"\(prefix)Root: Instantiable",
+			macro: "@Instantiable(isRoot: true)",
+			members: [(attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>")],
+		)
+		return [
+			ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: [frames]),
+			ModuleFixture(name: "Social", packageName: "shop", swiftFileContent: [social], dependencies: ["Frames"]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [app], dependencies: ["Frames", "Social"]),
+		]
+	}
+
+	/// The ways to a first `Sheet` from a `Page`, each as the code of a probe spells it with a note named `note`.
+	static func waysToSheets(of draw: Draw) -> [(name: String, expression: String)] {
+		let argument = draw.forwardsNote ? "note" : ""
+		let filled: [(name: String, expression: String)] = switch draw.place {
+		case nil:
+			[]
+		case .value:
+			[("frame", ".frame.content")]
+		case .lazy:
+			[("frame", ".frame.content.instance")]
+		case .builder, .sendableBuilder:
+			[("frame", ".frame.contentBuilder.instantiate(\(argument))")]
+		}
+		return filled.map { ($0.name, "(page\($0.expression) as! \(draw.typePrefix)Sheet)") } + (draw.isBuiltByPage ? [("page", draw.isHeldByPage ? "page.sheet" : "page.sheetBuilder.instantiate(\(argument))")] : [])
+	}
+
+	/// The probes of `draw`'s graph.
+	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		let pin = "badge as! \(prefix)Pin"
+		return waysToSheets(of: draw).flatMap { way in
+			let nextArgument = draw.forwardsNote ? "notes[round]" : ""
+			let rounds = draw.again == nil ? "" : """
+			 for round in 1...2 {
+			    pin = pin.againBuilder.instantiate(\(nextArgument)).\(pin)
+			    read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === notes[round]" : ""))
+			}
+			"""
+			let values = GraphFuzzerTemplateDraw.ProbePath(
+				name: "\(way.name).values",
+				expression: """
+				{ () -> String in
+				    let root = \(prefix)Root()
+				    var read = [Bool]()
+				    for _ in 0..<2 {
+				        let (user, notes) = (\(prefix)User(), [\(prefix)Note(), \(prefix)Note(), \(prefix)Note()])
+				        let (page, note) = (root.pageBuilder.instantiate(user), notes[0])
+				        \(draw.again == nil ? "let" : "var") pin = \(way.expression).\(pin)
+				        read.append(pin.user === user\(draw.forwardsNote ? " && pin.note === note" : " && note === notes[0]"))
+				        \(rounds)
+				    }
+				    return read.description
+				}()
+				""",
+				expected: Array(repeating: true, count: draw.again == nil ? 2 : 6).description,
+			)
+			guard draw.again != nil, draw.forwardsNote else { return [values] }
+			return [
+				values,
+				GraphFuzzerTemplateDraw.ProbePath(
+					name: "\(way.name).noteOfKeptBuilder",
+					expression: """
+					{ () -> String in
+					    let page = \(prefix)Root().pageBuilder.instantiate(\(prefix)User())
+					    weak var kept: \(prefix)Note?
+					    let builder = {
+					        let note = \(prefix)Note()
+					        kept = note
+					        return (\(way.expression).\(pin)).againBuilder
+					    }()
+					    let isKept = kept != nil
+					    return "\\(isKept) \\((builder.instantiate(\(prefix)Note()).\(pin)).user === page.user)"
+					}()
+					""",
+					expected: "false true",
+				),
+			]
+		}
+	}
+}
