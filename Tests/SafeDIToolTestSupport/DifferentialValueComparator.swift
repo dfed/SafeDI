@@ -1334,7 +1334,7 @@ enum DifferentialValueOracle {
 			} + group.writtenSamples.map { sample in
 				"describer.registerWrittenSample(of: (\(sample.type)).self) { \(sample.expression) }"
 			} + group.probes.map { probe in
-				"describer.describe(probe: \(swiftStringLiteral(of: probe.name))\(group.judgesRetention ? ", judgingRetention: true" : "")) { (\(probe.expression(in: role))) as Any }"
+				"describer.describe(probe: \(swiftStringLiteral(of: probe.name))\(group.judgesRetention ? ", judgingRetention: true" : "")\(probe.knownRightExpression == nil ? "" : ", countingInstancesNotMet: false")) { (\(probe.expression(in: role))) as Any }"
 			}).joined(separator: "\n")
 		}.joined(separator: "\n")
 		return """
@@ -1575,7 +1575,10 @@ enum DifferentialValueOracle {
 
 		/// - Parameter judgingRetention: Whether to judge, after describing the probe's value, what each SafeDI wrapper it
 		///   holds keeps alive once the value is released (`describeRetention(of:)`).
-		public func describe(probe name: String, judgingRetention: Bool = false, value: () -> Any) {
+		/// - Parameter countingInstancesNotMet: Whether to count the instances built that the probe did not meet, where the
+		///   limits count them. A probe whose two paths evaluate different expressions passes `false`: one path may build an
+		///   instance around the value that the other has no use for, such as the root in `RetainRoot().retainHome`.
+		public func describe(probe name: String, judgingRetention: Bool = false, countingInstancesNotMet: Bool = true, value: () -> Any) {
 			alarm(probeTimeLimitInSeconds)
 			probeName = name
 			numberedSamples.removeAll()
@@ -1595,7 +1598,9 @@ enum DifferentialValueOracle {
 			describe(probeValue, label: "", owner: "probe", indent: 0)
 			describeDeferredInstances()
 			describeCreationOrder()
-			describeInstancesNotMet()
+			if countingInstancesNotMet {
+				describeInstancesNotMet()
+			}
 			self.probeValue = nil
 			if judgingRetention {
 				describeRetention(of: value)
