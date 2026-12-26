@@ -1,1 +1,1 @@
-running 3: 3 parts, 0 macbuilds, 0 values; shared build 12ff6fd9bade39a2d3c04cfeace1302479c14e55-release; load 5/7/16 on 18 cores
+running 3: 3 parts, 0 macbuilds, 0 values; matrix texts; matrix texts; shared build 12ff6fd9bade39a2d3c04cfeace1302479c14e55-release; load 18/10/16 on 18 cores
