@@ -1765,12 +1765,18 @@ public struct SeamSignature: Sendable {
 	/// module that reads it can declare another type of the described type's name. What the own fills lead to is the rest of
 	/// what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
 	func sitesReachedBesideFulfillersLevels() -> Set<Hole.Site> {
-		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		Self.sitesReachedBesideFulfillersLevels(from: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
+	}
+
+	/// `sitesReachedBesideFulfillersLevels()` of the signature whose builders and scope enums a call holds
+	/// (`CalledBuilders`): one rule for the driver, which leaves a refused fill out, and for the facts, which then ask the
+	/// caller for nothing the fill reads (`ScopeRecord.labelsLeavingPlaceNilBySite`).
+	static func sitesReachedBesideFulfillersLevels(from builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<Hole.Site> {
 		var sites = Set<Hole.Site>()
 		var visitedKeys = Set<ScopeEnum.Key>()
 		var keysToVisit = builders.map(\.enumKey)
 		var visitedCases = 0
-		defer { GenerationWork.record(scopeEnums.count + visitedCases, by: .findingPlacesAskedForBefore) }
+		defer { GenerationWork.record(enumsByKey.count + visitedCases, by: .findingPlacesAskedForBefore) }
 		while let visitedKey = keysToVisit.popLast() {
 			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
 			visitedCases += scopeEnum.cases.count

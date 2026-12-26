@@ -357,19 +357,40 @@ extension TypeFactsGraph {
 			}
 			var hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
 			var rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
-			// A place built only if available whose fill reads a label no fill of it is handed stays `nil`
-			// (`DependencyTreeGenerator.placesLeftNil(for:of:)`), so all its fill reads is hidden from the caller. Found here and
-			// not from the findings, because every module that calls a library type works out that type's signature, and only the
-			// type's own module judges its fills.
-			let edgesOfPlacesLeftNil = fillsOfCalls.flatMap { fillsOfCall in
-				fillsOfCall.edgesOfPlacesLeftNil { edge in
-					let target = Int(graph.edgeTargets[Int(edge)])
-					return (
-						Set(rowsIncludingFills.required.columns(inRow: target).map { propertyValues[Int($0)].label }),
-						Set(rowsIncludingFills.onlyIfAvailable.columns(inRow: target).map { propertyValues[Int($0)].label }),
-					)
+			// A place built only if available that SafeDI 2.4.6 never asked for stays `nil` where its fill reads a label no fill
+			// of it is handed (`DependencyTreeGenerator.placesLeftNil(for:of:)`), so all its fill reads is hidden from the
+			// caller. Found here and not from the findings, because every module that calls a library type works out that type's
+			// signature, and only the type's own module judges its fills. Every place is judged by the reads as they are with
+			// every fill made, as the findings are; a place that 2.4.6 asked for is never left `nil`, and what a place beneath
+			// it left `nil` would read is hidden from its own reads by the second fold.
+			// The labels each fill's tree reads, once however many places the type fills.
+			var labelsReadByTarget = [Int32: (required: Set<String>, onlyIfAvailable: Set<String>)]()
+			var comparedLabelCount = 0
+			func labelsRead(byTarget target: Int32) -> (required: Set<String>, onlyIfAvailable: Set<String>) {
+				if let known = labelsReadByTarget[target] {
+					return known
+				} else {
+					let required = rowsIncludingFills.required.columns(inRow: Int(target)).map { propertyValues[Int($0)].label }
+					let onlyIfAvailable = rowsIncludingFills.onlyIfAvailable.columns(inRow: Int(target)).map { propertyValues[Int($0)].label }
+					comparedLabelCount += required.count + onlyIfAvailable.count
+					let labels = (required: Set(required), onlyIfAvailable: Set(onlyIfAvailable))
+					labelsReadByTarget[target] = labels
+					return labels
 				}
 			}
+			/// Whether the tree of an edge's fill reads one of `labels`, `ownLabel` only if it requires it: the smaller set is
+			/// looked up in the other, so that a place that lacks many labels costs no more than what its fill reads.
+			func fillReads(_ labels: Set<String>, atEdge edge: Int32, butOnlyIfAvailable ownLabel: String) -> Bool {
+				func contain(_ readLabels: Set<String>, where isCompared: (String) -> Bool) -> Bool {
+					let (fewer, more) = readLabels.count < labels.count ? (readLabels, labels) : (labels, readLabels)
+					comparedLabelCount += fewer.count
+					return fewer.contains { isCompared($0) && more.contains($0) }
+				}
+				let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
+				return contain(readLabels.required) { _ in true } || contain(readLabels.onlyIfAvailable) { $0 != ownLabel }
+			}
+			let edgesOfPlacesLeftNil = fillsOfCalls.flatMap { $0.edgesOfPlacesLeftNil(fillReads: fillReads) }
+			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
 			if !edgesOfPlacesLeftNil.isEmpty {
 				for edge in edgesOfPlacesLeftNil {
 					let target = Int(graph.edgeTargets[Int(edge)])

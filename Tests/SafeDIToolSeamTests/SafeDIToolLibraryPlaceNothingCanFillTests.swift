@@ -178,6 +178,24 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	/// One error stands for the windows of one type. Each comment names its own window alone, so the comments grow with the windows and not with their square.
+	/// The fill of a place that SafeDI 2.4.6 asked for builds a library type that leads to a place it never asked for. Only the
+	/// inner place stays `nil`, so the fill around it still gets the `Token` that it receives.
+	@Test(arguments: NestedPlaces.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillEveryValueItReads_whenPlaceInsideThatFillIsLeftNil(places: NestedPlaces, reversed: Bool) async throws {
+		let app = Self.app(places)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(places.expected)", splitProbe: places.probe, filesToDelete: &files)
+	}
+
+	/// The caller works out the signature of the `Town` it calls, and hands the `Token` that the declared one takes.
+	@Test(arguments: NestedPlaces.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_worksOutSignatureTheLibraryDeclares_whenPluginBuildsLibraryWithPlaceInsideFillLeftNil(places: NestedPlaces, reversed: Bool) async throws {
+		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.app(places).modules(reversed: reversed), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesOnePlaceInEachComment_whenOneTypeFillsSeveralWindowsLeftNil() async throws {
@@ -265,7 +283,47 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [22, 42, 82])
+		#expect(steps == [60, 116, 228])
+	}
+
+	/// Each place is compared with the labels that its fill can't be handed, and what the one type that fills them all reads is
+	/// gathered once, not once for each place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesLeftNilInProportionToPlaces_whenOneTypeFillsEveryWindow() async throws {
+		var steps = [Int]()
+		for windows in [4, 8, 16] {
+			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
+			try await steps.append(findingPlacesLeftNil(in: modules))
+		}
+		#expect(steps == [12, 24, 48])
+	}
+
+	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesLeftNilInProportionToLibraries_whenFillOfEachPlaceClosesACycle() async throws {
+		var steps = [Int]()
+		for streets in [4, 8, 16] {
+			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
+			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
+		}
+		#expect(steps == [12, 24, 48])
+	}
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private func findingPlacesLeftNil(in modules: [ModuleFixture]) async throws -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer {
+			for file in files {
+				try! FileManager.default.removeItem(at: file)
+			}
+		}
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(0) { $1.step == .findingPlacesLeftNil ? $0 + $1.elementCount : $0 }
 	}
 
 	/// A comment that named every window left `nil` named 256, 1,024 and 4,096 of them.
@@ -393,8 +451,12 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	private static func app(roomCalledBy callers: CallersOfRoom) -> LibraryOwnTreeApp {
-		let shells = callers.shellBuilders.map { "@Instantiated public let \($0): \($0 == "shellBuilder" ? "Instantiator" : "SendableInstantiator")<Shell>" }
-		let roots = zip(["Root", "SecondRoot"], callers.streetsOfRoots).map { root, streets in
+		app(streetsOfRoots: callers.streetsOfRoots, shellBuilders: callers.shellBuilders, name: "place-closes-cycle-\(callers.rawValue)")
+	}
+
+	private static func app(streetsOfRoots: [[String]], shellBuilders: [String], name: String) -> LibraryOwnTreeApp {
+		let shells = shellBuilders.map { "@Instantiated public let \($0): \($0 == "shellBuilder" ? "Instantiator" : "SendableInstantiator")<Shell>" }
+		let roots = zip(["Root", "SecondRoot"], streetsOfRoots).map { root, streets in
 			type(root, isRoot: true, streets.map { "@Instantiated public let \($0.lowercased()): \($0)" })
 		}
 		let text = """
@@ -415,8 +477,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Houses
 		import Plans
 		import Rooms
-		\(type("Street", isLibraryType: true, ["@Instantiated public let block: Block"]))
-		\(type("Avenue", isLibraryType: true, ["@Instantiated public let block: Block"]))
+		\(Set(streetsOfRoots.joined() + ["Avenue", "Street"]).sorted().reversed().map { type($0, isLibraryType: true, ["@Instantiated public let block: Block"]) }.joined(separator: "\n"))
 		// module: App package: Town
 		import Houses
 		import Plans
@@ -425,7 +486,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		\(type("Pane", conformances: ", Window", fulfilling: "Window", ["@Instantiated public let shellBuilder: Instantiator<Shell>"]))
 		\(roots.joined(separator: "\n"))
 		"""
-		return LibraryOwnTreeApp(name: "place-closes-cycle-\(callers.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// Who builds the `Street`, beside the `Pane` in its module.
@@ -462,6 +523,99 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 		let app = app(lampMadeBy: .house)
 		return LibraryOwnTreeApp(name: "\(app.name)-\(caller.rawValue)", text: app.text.components(separatedBy: "// module: App")[0] + modules.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// Places inside the fills of places. The fill of each but the innermost builds the library type that leads to the next one,
+	/// and the fill of the innermost reads a `Lamp` that no builder can hand it.
+	enum NestedPlaces: String, CaseIterable, CustomTestStringConvertible {
+		case tokenRequired
+		case tokenRequiredAndRootHasLamp
+		case tokenOnlyIfAvailable
+		case tokenOnlyIfAvailableAndRootHasLamp
+		case threeDeep
+		/// SafeDI 2.4.6 never asked for the outer place either.
+		case neverAskedForBefore
+
+		/// Whether SafeDI 2.4.6 asked for each place, the outermost first.
+		var askedForBefore: [Bool] {
+			switch self {
+			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp: [true, false]
+			case .threeDeep: [true, true, false]
+			case .neverAskedForBefore: [false, false]
+			}
+		}
+
+		var rootHasLamp: Bool {
+			switch self {
+			case .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailableAndRootHasLamp: true
+			case .tokenRequired, .tokenOnlyIfAvailable, .threeDeep, .neverAskedForBefore: false
+			}
+		}
+
+		var isTokenRequired: Bool {
+			switch self {
+			case .tokenRequired, .tokenRequiredAndRootHasLamp, .threeDeep, .neverAskedForBefore: true
+			case .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp: false
+			}
+		}
+
+		/// For each place, whether it is built, and for each but the innermost, whether its fill has the `Token`.
+		var probe: String {
+			var street = "Root().town.street1"
+			var values = [String]()
+			for (index, isAskedForBefore) in askedForBefore.enumerated() {
+				let number = index + 1
+				let room = isAskedForBefore ? "\(street).yard.room" : "((\(street).block.houseBuilder.instantiate() as? House\(number))?.den as? Room\(number))?"
+				let pane = "(\(room).window as? Pane\(number))"
+				values.append("\(pane) != nil")
+				if number < askedForBefore.count {
+					values.append("(\(pane)?.token as Token?) != nil")
+				}
+				street = "\(pane)?.street\(number + 1)"
+			}
+			return "[\(values.joined(separator: ", "))]"
+		}
+
+		/// What `probe` gives.
+		var expected: [Bool] {
+			switch self {
+			case .tokenRequired, .tokenRequiredAndRootHasLamp, .tokenOnlyIfAvailable, .tokenOnlyIfAvailableAndRootHasLamp: [true, true, false]
+			case .threeDeep: [true, true, true, true, false]
+			case .neverAskedForBefore: [false, false, false]
+			}
+		}
+
+		var testDescription: String {
+			rawValue
+		}
+	}
+
+	private static func app(_ places: NestedPlaces) -> LibraryOwnTreeApp {
+		let imports = "import Houses\nimport Plans\nimport Rooms\nimport Streets"
+		let token = places.isTokenRequired ? "@Received public let token: Token" : "@Received(onlyIfAvailable: true) public let token: Token?"
+		var (plans, houses, rooms, streets, panes) = ([type("Lamp", []), type("Token", [])], ["import Plans"], ["import Plans"], ["import Houses\nimport Plans\nimport Rooms"], [String]())
+		for (index, isAskedForBefore) in places.askedForBefore.enumerated() {
+			let number = index + 1
+			plans.append("public protocol Window\(number): Sendable {}\npublic protocol Home\(number): Sendable {}\npublic protocol Den\(number): Sendable {}")
+			rooms.append(type("Room\(number)", isLibraryType: true, conformances: ", Den\(number)", fulfilling: "Den\(number)", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window\(number))?"]))
+			if isAskedForBefore {
+				// An ordinary type of the library leads to the place.
+				streets.append(type("Yard\(number)", ["@Instantiated public let lamp: Lamp", "@Instantiated public let room: Room\(number)"]))
+				streets.append(type("Street\(number)", isLibraryType: true, ["@Instantiated public let yard: Yard\(number)"]))
+			} else {
+				// A library type that fills the place of another one leads to it.
+				plans.append(type("Block\(number)", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\(number)\") public let houseBuilder: ErasedInstantiator<(), any Home\(number)>"]))
+				houses.append(type("House\(number)", isLibraryType: true, conformances: ", Home\(number)", fulfilling: "Home\(number)", ["@Instantiated public let lamp: Lamp", "@Instantiated public let den: any Den\(number)"]))
+				streets.append(type("Street\(number)", isLibraryType: true, ["@Instantiated public let block: Block\(number)"]))
+			}
+			let isInnermost = number == places.askedForBefore.count
+			panes.append(type("Pane\(number)", conformances: ", Window\(number)", fulfilling: "Window\(number)", isInnermost ? ["@Received public let lamp: Lamp"] : [token, "@Instantiated public let street\(number + 1): Street\(number + 1)"]))
+		}
+		let town = type("Town", isLibraryType: true, ["@Instantiated public let street1: Street1"])
+		let root = type("Root", isRoot: true, ["@Instantiated public let token: Token"] + (places.rootHasLamp ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated public let town: Town"])
+		let modules = [("Plans", plans), ("Houses", houses), ("Rooms", rooms), ("Streets", streets), ("Towns", [imports] + panes + [town]), ("App", [imports, "import Towns", root])]
+		let text = modules.flatMap { name, declarations in ["// module: \(name) package: Town"] + declarations }.joined(separator: "\n")
+		return LibraryOwnTreeApp(name: "places-inside-fills-\(places.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// The path a diagnostic cites `moduleName`’s file by: the plugin’s runs read relative paths and cite resolved ones.

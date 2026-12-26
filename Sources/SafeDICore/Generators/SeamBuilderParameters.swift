@@ -1426,7 +1426,9 @@ extension DependencyTreeGenerator {
 
 		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			if let closer = finding.closer {
-				optionalPlacesByCloser[closer, default: []].append(contentsOf: finding.optionalPlaces)
+				let optionalPlaces = finding.optionalPlaces
+				GenerationWork.record(optionalPlaces.count, by: .findingPlacesLeftNil)
+				optionalPlacesByCloser[closer, default: []].append(contentsOf: optionalPlaces)
 				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
 					return
 				} else {
