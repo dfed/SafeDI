@@ -169,6 +169,7 @@ extension NodeRecords {
 			takesOverrideFills: records.rootCallsByLabel.keys.contains { builders[$0] != nil && records.overrideFillsByLabel[$0] != nil },
 			isSpelledInPlace: true,
 			isInsideFillTree: isInsideFillTree,
+			readsNoOverrideInsideFillTree: true,
 			ownStructRoute: ownStructRoute,
 		)
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:

@@ -49,6 +49,11 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
+	/// Whether the mocks of a module `MockTypeBodies.supports` takes are written from its types' bodies
+	/// (`MockTypeBodies`), as they are wherever no test turns it off. A test of the node records that still lay out every
+	/// other module's mocks does, to state them on a small module.
+	@TaskLocal public static var writesMocksFromTypeBodies = true
+
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
 	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
