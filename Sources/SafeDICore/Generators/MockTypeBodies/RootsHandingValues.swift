@@ -48,6 +48,7 @@ struct RootsHandingValues {
 		var handing = buildingSendableFunction
 		// Around a loop, a type outside `@Sendable` functions has to declare such a value.
 		handing = handing.subtracting(buildingLoop.subtracting(mocks { !$0.isSendable && $0.declaresUnprovidedValue }))
+		handing = handing.subtracting(mocks(where: Self.evaluatesValueInItsFunction))
 		handing = handing.subtracting(mocksGivingNilToRenamingReaders(handingDeclaredValue: valuesAnsweredApart.rootsHandingDeclaredValue(reaching: mocks, startingWith: empty)))
 		handing = handing.subtracting(mocksBuildingSendableFunctionOtherwise())
 		self.roots = Set(roots.enumerated().lazy.filter { handing.contains($0.offset) }.map(\.element))
@@ -126,6 +127,19 @@ struct RootsHandingValues {
 				mocksOfAll.formUnion(mocks[body])
 			}
 		}
+	}
+
+	/// Whether the function of `body` evaluates a value each time it runs: one that nothing in the module builds and `mock()`
+	/// takes as a `@Sendable` autoclosure, or the default of an initializer’s parameter declared as one.
+	private static func evaluatesValueInItsFunction(_ body: TypeBody) -> Bool {
+		guard !body.isRoot else { return false }
+		return body.items.contains { item in
+			if case .evaluated(_, _, isBuilder: false) = item.kind {
+				true
+			} else {
+				false
+			}
+		} || body.mockConstruction.fieldArguments.contains { MockLowering.isSendableAutoclosure($0.argument.typeDescription) }
 	}
 
 	private var buildingLoop: PositionSet {
