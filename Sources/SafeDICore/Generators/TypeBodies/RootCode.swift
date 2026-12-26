@@ -514,7 +514,7 @@ struct RootCode {
 			for row in module.bodies[Int(call.body)].rowsInParameterOrder {
 				let taken = reads.rows[reads.index(ofRow: row, in: called)]
 				guard taken.exists, taken.capturedValue == nil else { continue }
-				let source = source(of: reads.answer(toRow: Int(row), handedBy: call), given: call.forms[Int(row)], in: function)
+				let source = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], in: function)
 				if let name = source.nameInsideClosure, seen.insert(name).inserted {
 					captures.append("\(name) = \(source.expression)")
 				}
@@ -745,7 +745,7 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedValue == nil else { return nil }
-			let found = source(of: reads.answer(toRow: Int(row), handedBy: call), given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
 			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)

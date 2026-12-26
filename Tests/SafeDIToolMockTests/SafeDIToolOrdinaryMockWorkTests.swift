@@ -122,6 +122,28 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type of the chain builds the next, a value only if available, which nothing provides, and a type in a
+	/// thread-safe builder: each mock asks whether that builder is handed its override. A mock has functions for every type
+	/// further down the chain, so what the mocks write grows with the square of its length, and the work no faster than that.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsInWorkThatGrowsWithWhatTheMocksWrite_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideUnprovidedValue() async throws {
+		var steps = [Int]()
+		for length in [10, 20, 30, 40] {
+			let chain = (0..<length).map { link in
+				Self.type(
+					"Link\(link)",
+					(link + 1 < length ? ["@Instantiated next: Link\(link + 1)"] : []) + ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated leafBuilder: SendableInstantiator<Leaf>"],
+					hasMock: true,
+				)
+			}
+			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + [Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])])]).work[.settlingReadsOfRoot, default: 0])
+		}
+		#expect(steps[0] > 0)
+		// The square of the length, and no higher power, has equal second differences.
+		#expect(steps[3] - 2 * steps[2] + steps[1] == steps[2] - 2 * steps[1] + steps[0], "\(steps)")
+	}
+
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
 	/// loops its functions are in.
 	@Test

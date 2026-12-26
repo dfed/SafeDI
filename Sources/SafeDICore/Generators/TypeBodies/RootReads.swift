@@ -198,25 +198,32 @@ struct RootReads {
 		return form
 	}
 
-	/// What answers the row `row` of the body that `call` calls, under this root.
-	func answer(toRow row: Int, handedBy call: TypeBody.Call) -> TypeBody.Answer {
-		leavesOut(row, handedBy: call) ? .nothing : call.answers[row]
+	/// What answers the row `row` of the body that `call`, of the function `caller`, calls, under this root.
+	func answer(toRow row: Int, handedBy call: TypeBody.Call, of caller: Int) -> TypeBody.Answer {
+		leavesOut(row, handedBy: call, of: caller) ? .nothing : call.answers[row]
 	}
 
-	/// Whether `call` hands `nil` for what nothing provides because a `@Sendable` function makes the call again
-	/// (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
-	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call) -> Bool {
+	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
+	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
+	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
 		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
 		let value = values[Int(held.value)]
-		return (value.passesUnprovided || !held.readers.contains(.receiving)) && !(handsUnprovidedValues && !overridesReceived.contains(value.property))
+		return (value.passesUnprovided || !held.readers.contains(.receiving)) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
+	}
+
+	/// Whether a `@Sendable` function gets `value`, which nothing provides, where `answer` finds it in the function `caller`:
+	/// under a root whose `@Sendable` functions are handed such values, or past a type that instantiates it only if available.
+	private func handsUnprovided(_ value: TypeBody.ReadValue, answeredBy answer: TypeBody.Answer, in caller: Int) -> Bool {
+		handsUnprovidedValues && !overridesReceived.contains(value.property)
+			|| value.passesUnprovided && isHandedPastUnprovided(value, answeredBy: answer, in: caller)
 	}
 
 	/// The form `call` of the function `caller` hands the row `called`, which its own row `row` answers. A plain wrapper a
 	/// library makes around a value it is handed is no declaration that could be made `Sendable`, so a row a `@Sendable`
 	/// function captures takes its instance.
 	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
-		guard !leavesOut(row, handedBy: call) else { return [] }
+		guard !leavesOut(row, handedBy: call, of: caller) else { return [] }
 		let form = form(of: call.answers[row], given: call.forms[row], in: caller)
 		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
 		return form.subtracting(.isLazy)
@@ -279,9 +286,7 @@ struct RootReads {
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
 			let value = reads.values[Int(held.value)]
-			guard reads.handsUnprovidedValues && !reads.overridesReceived.contains(value.property) || !value.isUnprovidedInSendableFunction
-				|| value.passesUnprovided && reads.isHandedPastUnprovided(value, answeredBy: call.answers[row], in: caller)
-			else { return false }
+			guard !value.isUnprovidedInSendableFunction || reads.handsUnprovided(value, answeredBy: call.answers[row], in: caller) else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
@@ -350,7 +355,7 @@ struct RootReads {
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootValue != Row.severalValues else { return false }
 			let value: Int32
-			switch reads.answer(toRow: row, handedBy: call) {
+			switch reads.answer(toRow: row, handedBy: call, of: caller) {
 			case let .item(index):
 				value = caller == 0 ? index : Row.severalValues
 			case let .forwarded(position):
