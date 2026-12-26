@@ -34,13 +34,15 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - The way back to the place: drawn (`Way`), from the fill itself, from a type it builds, or through two builders in turn.
+///   `draw(seed:liveReadsNote:leadsThroughSecondLibrary:)` draws the ways through another library type of `Base`, `Second`,
+///   which opens `Row` itself and binds a value of `Screen`’s type in half of them.
 /// - Whether the builder that closes the loop is `Sendable`: drawn, but for `Way.row` (below).
 /// - Whether `Caller` opens `Screen` with a `Sendable` builder: drawn.
 /// - How `Row` holds `badge`: drawn, by value, lazily and through an instantiator.
 /// - Whether `extra` is built only if available: drawn. Declaration order in `Fill`: drawn.
 /// - A library between: drawn. Integrations: both are drawn.
-/// - Whether `Live` reads a value that `Screen` binds: the caller of `draw(seed:liveReadsNote:)` says. Where a
-///   `Sendable` builder builds a reader without a new `Screen` (`Draw.isRefused`), SafeDI refuses it, as release 2.4.6 does.
+/// - Whether `Live` reads a value that `Screen` binds: the caller of the draw says. Where a `Sendable` builder builds a reader
+///   without a library type that binds the value anew (`Draw.isRefused`), SafeDI refuses it, as release 2.4.6 does.
 ///
 /// Cells not drawn, each with its reason:
 /// - A plain builder in `Way.row`: SafeDI refuses it, as release 2.4.6 does.
@@ -68,6 +70,13 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case child
 		/// `Fill` holds a builder of `Other`, which holds a plain builder of `Screen`; both read `extra`.
 		case inTurn
+		/// `Fill` holds a builder of `Second`, a library type beside `Screen` that opens `Row` itself.
+		case secondLibrary
+		/// `Fill` holds a builder of `Other`, which holds a plain builder of `Second`.
+		case secondLibraryInTurn
+
+		static let throughOneLibrary: [Way] = [.row, .screen, .screenByAnotherLabel, .child, .inTurn]
+		static let throughSecondLibrary: [Way] = [.secondLibrary, .secondLibraryInTurn]
 	}
 
 	/// How `Row` holds the place that `Fill` fills.
@@ -92,27 +101,32 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		let integration: MultiModuleIntegration
 		/// Whether `Screen` binds a `Note` that `Live` receives only if available.
 		let liveReadsNote: Bool
+		/// Whether `Second` binds a `Note` of its own, where the way back leads through it.
+		let secondLibraryBindsNote: Bool
 
-		/// What starts the name of each of the graph's types.
+		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
-			"\(liveReadsNote ? "N" : "S")\(seed)_"
+			let isThroughSecondLibrary = Way.throughSecondLibrary.contains(way)
+			return "\(isThroughSecondLibrary ? "T" : "")\(liveReadsNote ? "N" : "S")\(seed)_"
 		}
 
-		/// Whether SafeDI refuses the graph: a `Sendable` builder builds a type that has the place `extra` without a new `Screen`,
-		/// in a `@Sendable` function that can’t capture the note, which needn’t be `Sendable`.
+		/// Whether SafeDI refuses the graph: a `Sendable` builder builds a type that has the place `extra` without a library type
+		/// that binds a new note, in a `@Sendable` function that can’t capture the note, which needn’t be `Sendable`.
 		var isRefused: Bool {
 			switch way {
 			case .row, .child, .inTurn:
 				liveReadsNote && loopIsSendable
 			case .screen, .screenByAnotherLabel:
 				false
+			case .secondLibrary, .secondLibraryInTurn:
+				liveReadsNote && loopIsSendable && !secondLibraryBindsNote
 			}
 		}
 	}
 
-	static func draw(seed: UInt64, liveReadsNote: Bool = false) -> Draw {
+	static func draw(seed: UInt64, liveReadsNote: Bool = false, leadsThroughSecondLibrary: Bool = false) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
-		let way = random.element(of: Way.allCases)
+		let way = random.element(of: leadsThroughSecondLibrary ? Way.throughSecondLibrary : Way.throughOneLibrary)
 		return Draw(
 			seed: seed,
 			way: way,
@@ -124,13 +138,14 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			libraryIsBetween: random.percentChance(40),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 			liveReadsNote: liveReadsNote,
+			secondLibraryBindsNote: random.percentChance(50) && leadsThroughSecondLibrary,
 		)
 	}
 
 	/// The graph of `draw` for the template's oracle.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
-		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)\(draw.liveReadsNote ? " with a note" : "")", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)\(draw.liveReadsNote ? " with a note" : "")\(Way.throughSecondLibrary.contains(draw.way) ? " through a second library" : "")", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
 	}
 
 	/// The modules of `draw`: `Base`, `Upper` above it, `Outer` above both and `App` above all, each in a package of its own.
@@ -161,10 +176,11 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case .screen: builder("screenBuilder", of: "Screen", isSendable: draw.loopIsSendable)
 		case .screenByAnotherLabel: builder("againBuilder", of: "Screen", isSendable: draw.loopIsSendable)
 		case .child: link
-		case .inTurn: builder("otherBuilder", of: "Other", isSendable: draw.loopIsSendable)
+		case .inTurn, .secondLibraryInTurn: builder("otherBuilder", of: "Other", isSendable: draw.loopIsSendable)
+		case .secondLibrary: builder("secondBuilder", of: "Second", isSendable: draw.loopIsSendable)
 		}
 		let beneathFill = switch draw.way {
-		case .row, .screen, .screenByAnotherLabel:
+		case .row, .screen, .screenByAnotherLabel, .secondLibrary:
 			[String]()
 		case .child:
 			[
@@ -173,14 +189,19 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			]
 		case .inTurn:
 			[declaration(of: "\(prefix)Other", members: withExtra(builder("againBuilder", of: "Screen", isSendable: false)))]
+		case .secondLibraryInTurn:
+			[declaration(of: "\(prefix)Other", members: [builder("secondBuilder", of: "Second", isSendable: false)])]
 		}
+		let note = Member(attribute: "@Instantiated", label: "note", type: "\(prefix)Note")
 		let base = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Badge: Sendable {}\n",
 			"public protocol \(prefix)Extra: Sendable {}\n",
 			declaration(of: "\(prefix)Row", members: [badge]),
-			declaration(of: "\(prefix)Screen", macro: seam, members: [builder("rowBuilder", of: "Row", isSendable: false)] + (draw.liveReadsNote ? [Member(attribute: "@Instantiated", label: "note", type: "\(prefix)Note")] : [])),
-		] + (draw.liveReadsNote ? [declaration(of: "\(prefix)Note")] : [])
+			declaration(of: "\(prefix)Screen", macro: seam, members: [builder("rowBuilder", of: "Row", isSendable: false)] + (draw.liveReadsNote ? [note] : [])),
+		] + (Way.throughSecondLibrary.contains(draw.way) ? [
+			declaration(of: "\(prefix)Second", macro: seam, members: [builder("rowBuilder", of: "Row", isSendable: false)] + (draw.liveReadsNote && draw.secondLibraryBindsNote ? [note] : [])),
+		] : []) + (draw.liveReadsNote ? [declaration(of: "\(prefix)Note")] : [])
 		let upper = [
 			"import Base\nimport SafeDI\n",
 			declaration(of: "\(prefix)Fill", macro: fulfilling("Badge"), conformances: ", \(prefix)Badge", members: withExtra(wayBack)),
@@ -229,6 +250,8 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case .screenByAnotherLabel: "note(holder.extra); holder = \(fill(ofRow: "holder.againBuilder.instantiate().rowBuilder.instantiate()"))"
 		case .child: "note(holder.extra); holder = holder.backBuilder.instantiate().link"
 		case .inTurn: "note(holder.extra); let other = holder.otherBuilder.instantiate(); note(other.extra); holder = \(fill(ofRow: "other.againBuilder.instantiate().rowBuilder.instantiate()"))"
+		case .secondLibrary: "note(holder.extra); holder = \(fill(ofRow: "holder.secondBuilder.instantiate().rowBuilder.instantiate()"))"
+		case .secondLibraryInTurn: "note(holder.extra); holder = \(fill(ofRow: "holder.otherBuilder.instantiate().secondBuilder.instantiate().rowBuilder.instantiate()"))"
 		}
 		let hasNote = draw.liveReadsNote ? ", live.note != nil" : ""
 		func probe(_ name: String, opensOneBefore: Bool) -> GraphFuzzerTemplateDraw.ProbePath {

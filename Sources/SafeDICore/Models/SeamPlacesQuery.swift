@@ -40,6 +40,11 @@ extension SeamSignature.Places {
 		/// The uncarried declaration `answer` is for a place of the case at `caseIndex`, reached along `route`, with the graph's
 		/// declaration it is made from and the level that declares it.
 		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int, along route: Route) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
+			uncarriedDeclarationAndGraphDeclaration(of: answer) { sendableFunction(at: $0, of: caseIndex, along: route) }
+		}
+
+		/// The same where `function` says which `@Sendable` function is opened at a level of the route.
+		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, function sendableFunction: (Int) -> SeamSignature.Places.SendableFunctionOpened) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
 			let reason: SeamSignature.Hole.UncarriedDeclaration.Reason
 			let builtAfter: Property?
 			let declaration: SeamSignature.Places.Declaration
@@ -53,7 +58,7 @@ extension SeamSignature.Places {
 			case let .boundOutsideSendableFunction(level, index, functionLevel):
 				declaration = places.declaration(level: level, declaration: index)
 				declaringLevel = level
-				let function = sendableFunction(at: functionLevel, of: caseIndex, along: route)
+				let function = sendableFunction(functionLevel)
 				reason = .boundOutsideSendableFunction(functionProperty: function.property, function: function.function, isForwarded: declaration.isForwarded, cycleParameter: declaration.cycleParameterOrigin, alias: declaration.alias)
 				builtAfter = nil
 			}

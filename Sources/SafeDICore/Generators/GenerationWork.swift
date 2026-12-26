@@ -282,7 +282,8 @@ public struct GenerationWork: Sendable {
 		case findingSeamReceivers
 		/// Finding the steps down the edges of a scope on the way to the calls that close a cycle on one above it
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
-		/// visit, a scope's edges counted once per walk that passes it.
+		/// visit, a scope's edges counted once per walk that passes it. The levels above a call that enters a fill again count
+		/// too, once per call, and the values of the places beneath that fill, once per place.
 		case findingSeamReentrySteps
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
