@@ -298,6 +298,10 @@ public struct GenerationWork: Sendable {
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
 		/// each way.
 		case comparingFormsOfSeamWays
+		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
+		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once. The places
+		/// in the tree of a declaration are not read, only counted.
+		case hashingFormsOfSeamWays
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no

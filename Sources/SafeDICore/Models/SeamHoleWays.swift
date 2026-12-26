@@ -176,6 +176,7 @@ extension SeamSignature.Hole {
 			hasher.combine(facts.reenteringPlaceFields.count)
 			hasher.combine(facts.declarationsHiddenByFields.count)
 			hashOfContents = hasher.finalize()
+			GenerationWork.record(facts.fields.count + facts.uncarriedDeclarations.count + facts.cycleReentryDeclarations.count, by: .hashingFormsOfSeamWays)
 		}
 
 		static func == (left: Self, right: Self) -> Bool {

@@ -3527,6 +3527,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			}
 		}
 		#expect(stepsThatGrowFaster == loop.heldWork)
+		// A step that grows with the cube of the size adds eight times as much from 24 to 48 as from 12 to 24, and none adds more.
+		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 8 * (counts[1] - counts[0]) } == [:])
 	}
 
 	@Test
@@ -4858,7 +4860,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			case .ringEnteredAtEveryType:
 				// The mock's caller can leave the loop at each type for each way in, so as many ways as the types' square lead to the
 				// types, and most steps look at each way once. The ways are compared by the labels of the types above them, which adds
-				// another factor of the size: the cube, as 2.4.6's time on this shape grows with it.
+				// another factor of the size: the cube, as 2.4.6’s time on this shape grows with it. A form of a label that is hashed
+				// (`hashingFormsOfSeamWays`) is hashed once, however often the set of known forms grows.
 				[
 					.answeringReadsFromAbove: [986, 2_834, 9_122],
 					.collectingCycleReentriesFromFacts: [132, 552, 2_256],

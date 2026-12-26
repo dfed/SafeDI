@@ -192,6 +192,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
 		// Finding what a type builds on every way to its places runs only where a type leads back to itself, which no seam
 		// shape here does: `SafeDIToolLibraryOwnTreeGrowthTests` counts it.
+		// The forms that ways to one place tell of a label are hashed only where there are more than nine, which no seam shape
+		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -242,6 +244,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingLoopsOfMock,
 			.findingBuildsOnEveryWayToPlaces,
 			.findingPlacesSendableBuildersFill,
+			.hashingFormsOfSeamWays,
 			.findingClosuresOfValues,
 			.findingMembersOfFillersLevels,
 			.findingMockLoopLevelsBeneathEveryPlace,
