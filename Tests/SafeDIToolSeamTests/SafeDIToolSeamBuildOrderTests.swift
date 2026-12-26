@@ -162,6 +162,40 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		#expect(orders["Root"] == [["token", "office"]])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSeamAndItsSiblingInDeclaredOrder_whenFillReadsOnlyIfAvailableTheLabelOfThePlaceItFills(reversesProperties: Bool) async throws {
+		// `RealEngine` fills `Car`’s place `engine` and reads `engine` only if available. The value being built for the place
+		// answers that read with `nil`, not `Root`’s own `engine`, so `Root` builds its properties as it declares them.
+		let rootProperties = ["@Instantiated public let car: Car", "@Instantiated public let engine: any Engine"]
+		let modules = [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Engine: AnyObject {}",
+					seamFixtureType(named: "Car", isSeam: true, declarations: ["@Instantiated public let engine: any Engine"]),
+				],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "Other",
+				swiftFileContent: [
+					seamFixtureType(named: "RealEngine", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let engine: (any Engine)?"], conformances: ", Engine")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Engine.self])\n"),
+					seamFixtureType(named: "Root", isRoot: true, declarations: reversesProperties ? rootProperties.reversed() : rootProperties),
+				].map { "import Feature\n\n" + $0 },
+				dependencies: ["Feature"],
+			),
+		]
+		var files = [URL]()
+		defer { filesToDelete.append(contentsOf: files) }
+		let orders = try await TypeFactsBuildOrderObservation.orders {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
+		}
+		#expect(orders["Root"] == [reversesProperties ? ["engine", "car"] : ["car", "engine"]])
+	}
+
 	// MARK: WaysIntoLoop
 
 	/// How a seam builds the first type of the loop.
