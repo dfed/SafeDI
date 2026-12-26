@@ -1,0 +1,5 @@
+kind matrix
+set smallest
+texts 7
+limit 5400
+asked 2026-12-26T03:39:55Z
