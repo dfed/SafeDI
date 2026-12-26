@@ -45,6 +45,9 @@ import Foundation
 /// - A property typed as a type nothing declares: the base corpus draws it (`addingDependencyInstantiatedOnlyIfAvailable`).
 /// - An implicitly unwrapped property: the macro refuses it.
 /// - The SwiftPM plugin’s integration and a mock: other draws run them, and a mock binds such a property in code of its own.
+///
+/// Cost: the ordinary suite judges 40 seeds (`SafeDIToolGraphFuzzerUnbuildableSpellingDrawTests`), with its other tests
+/// in less than 60 s of processor time in a debug build.
 enum GraphFuzzerUnbuildableSpellingDraw {
 	/// "ArrayNil" in ASCII.
 	static let randomSeedMask: UInt64 = 0x41727261794E696C

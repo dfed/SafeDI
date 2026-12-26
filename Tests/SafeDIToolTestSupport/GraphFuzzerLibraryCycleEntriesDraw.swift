@@ -48,6 +48,9 @@ import Foundation
 /// - A cycle through what fills another library’s place: `SafeDIToolSeamCallAgainstOneModuleTests` lists such apps.
 /// - A cycle entered in one way: the other draws of a library’s cycles do that.
 /// - The SwiftPM plugin’s integration and a mock: other draws run them, and neither decides which builder a call is handed.
+///
+/// Cost: the ordinary suite judges 49 seeds (`SafeDIToolGraphFuzzerLibraryCycleEntriesDrawTests`), with its other tests
+/// in less than 80 s of processor time in a debug build.
 enum GraphFuzzerLibraryCycleEntriesDraw {
 	/// "TwoDoors" in ASCII.
 	static let randomSeedMask: UInt64 = 0x54776F446F6F7273

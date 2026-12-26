@@ -47,6 +47,9 @@ import Testing
 /// - Spellings of a place’s type: `GraphFuzzerSpellingDraw` draws them at a library’s place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it.
+///
+/// Cost: the ordinary suite judges 120 seeds (`SafeDIToolGraphFuzzerLibraryNamesDrawTests`), with its other tests in
+/// less than 150 s of processor time in a debug build.
 enum GraphFuzzerLibraryNamesDraw {
 	/// "LibNames" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C69624E616D6573

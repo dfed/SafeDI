@@ -45,6 +45,9 @@
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 40 seeds (`SafeDIToolGraphFuzzerPlaceLabelledLikeForwardedValueDrawTests`), with its
+/// other tests in less than 40 s of processor time in a debug build.
 enum GraphFuzzerPlaceLabelledLikeForwardedValueDraw {
 	/// "LikeForw" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C696B65466F7277

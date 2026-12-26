@@ -49,6 +49,9 @@ import Foundation
 ///   reads the token, and Swift refuses the capture of a token that isn’t `Sendable`.
 /// - `Sendable` types beside a plain `Instantiator`: the wrapper alone decides which family of levels a builder takes.
 /// - The SwiftPM plugin’s integration, a mock and a lazy wrapper: other draws run them, and neither reaches this closure.
+///
+/// Cost: the ordinary suite judges 52 seeds (`SafeDIToolGraphFuzzerBuilderBesidePlaceDrawTests`), with its other tests
+/// in less than 90 s of processor time in a debug build.
 enum GraphFuzzerBuilderBesidePlaceDraw {
 	/// "KeepLess" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4B6565704C657373
