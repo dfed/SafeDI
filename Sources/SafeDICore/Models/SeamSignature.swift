@@ -2991,6 +2991,9 @@ public struct SeamCall: Sendable {
 	/// calls is of a module with a required place beneath a fulfiller’s own level
 	/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`).
 	var leavesNoPlaceNil = false
+	/// Whether the callers of the tree are asked for what the fills read whose place stays `nil`, too
+	/// (`DependencyTreeGenerator.settleLoop(_:context:baseFrozenScopeMap:)`).
+	var makesRefusedFills = false
 
 	/// The `SeamSignature.guardTypeName` of the signature the call was generated from.
 	public let guardTypeName: String

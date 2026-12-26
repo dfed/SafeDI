@@ -435,7 +435,8 @@ extension TypeFactsGraph {
 					source: graph.source(ofEdge:),
 					canStayNil: edgesThatCanStayNil.contains,
 				)
-				for (step, _) in stepsLeftNil {
+				let makesRefusedFills = fillsOfCalls.contains { $0.scope.seamCall?.makesRefusedFills == true }
+				for (step, _) in stepsLeftNil where !makesRefusedFills {
 					let target = Int(graph.edgeTargets[step])
 					hiddenFromCallerIDsByEdge[Int32(step), default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
 				}
@@ -443,8 +444,10 @@ extension TypeFactsGraph {
 				placesLeftNil = fillsOfCalls.flatMap { call in
 					call.placesLeftNil(atEdges: edgesLeftNil) { nodes[Int(graph.edgeTargets[$0])].scope.instantiable.concreteInstantiable }
 				}
-				hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
-				rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
+				if !makesRefusedFills {
+					hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
+					rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
+				}
 			}
 			requiredIncludingFillsRows = rowsIncludingFills.required
 			fillRows = (boundRows, hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
