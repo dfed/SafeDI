@@ -685,13 +685,21 @@ struct RootReads {
 	/// function can make none of the members itself: it takes the function that makes the builder, and so does each function
 	/// that only hands the builder on to it. Swift counts what such a parameter gives as the function's own, as it does what a
 	/// function beside it gives, so nothing is asked about what is `Sendable`.
+	///
+	/// A function whose own type is no `actor`, and that hands the builder to none of the actors it constructs in place, keeps
+	/// it as a parameter. Swift ties what a function returns to the functions it takes, so an `actor` that takes the result
+	/// would be refused: "sending 'holder' risks causing data races". An actor can’t take the builder in anything else such a
+	/// function makes either, since the function's own type holds that too.
 	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
-		var toVisit = constructingActors.flatMap { index in
+		var toVisit = [(function: Int, row: Int32)]()
+		for index in constructingActors {
 			let body = bodies[functions[index].body]
-			return body.rows.indices.filter { row in
+			let isActor = body.scope.instantiable.declarationType == .actorType
+			for (row, held) in body.rows.enumerated() {
 				let taken = rows[functions[index].firstRow + row]
-				return taken.isParameter && !taken.isHandedOtherValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper
-			}.map { (function: index, row: Int32($0)) }
+				guard taken.isParameter, !taken.isHandedOtherValue, values[Int(held.value)].property.propertyType.isNonSendableWrapper, isActor || isTakenByActor(Int32(row), of: index) else { continue }
+				toVisit.append((index, Int32(row)))
+			}
 		}
 		guard !toVisit.isEmpty else { return }
 		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)

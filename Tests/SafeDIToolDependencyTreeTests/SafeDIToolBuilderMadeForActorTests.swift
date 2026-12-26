@@ -1072,6 +1072,35 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerBehindTwoChildrenOfActor])
 	}
 
+	/// `Holder` takes the builder and builds an actor of its own, `Clock`, which takes nothing. `Holder`’s function takes the
+	/// builder as it is: if it took what makes it, Swift would refuse the app, for `Screen` would take a value tied to a function.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftAccepts_whenChildOfActorHoldsBuilderAndBuildsActorThatTakesNone() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithActorBesideBuilderInChildOfActor(ledgerConformances: ", Sendable"),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfActorBesideBuilderInChildOfActor])
+	}
+
+	/// The same app and the same code, in which `Root` and an actor would share `Ledger`, which isn’t `Sendable`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenChildOfActorThatBuildsAnotherActorWouldShareClass() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithActorBesideBuilderInChildOfActor(ledgerConformances: ""),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfActorBesideBuilderInChildOfActor])
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("sending value of non-Sendable type 'Instantiator<Service>' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// `Screen` only hands on what makes the builder, so it makes none.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2808,6 +2837,78 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 			),
 		]
 	}
+
+	/// `Root` and `Home` each declare the loop of `Service` and `Screen`, an actor whose child `Holder` takes the builder and
+	/// builds the actor `Clock`.
+	private static func modulesWithActorBesideBuilderInChildOfActor(ledgerConformances: String) -> [ModuleFixture] {
+		let loop = ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]
+		return [
+			ModuleFixture(
+				name: "App",
+				packageName: "shop",
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop),
+					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+					seamFixtureType(named: "Ledger", isFinalClass: true, declarations: [], conformances: ledgerConformances),
+					seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let ledger: Ledger", "@Received public let screenBuilder: Instantiator<Screen>"]),
+					actor(named: "Screen", declarations: ["@Instantiated public let holder: Holder"]),
+					seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Received public let serviceBuilder: Instantiator<Service>", "@Instantiated public let clock: Clock"]),
+					actor(named: "Clock", declarations: []),
+				],
+			),
+		]
+	}
+
+	private static let codeOfActorBesideBuilderInChildOfActor = generatedFileHeader + """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_giveAway<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }
+	        @Sendable nonisolated func __safeDI_giveAway<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }
+	        let ledger = Ledger()
+	        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+	            Service(ledger: ledger, screenBuilder: screenBuilder)
+	        }
+	        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+	            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+	            let holder: Holder = __safeDI_holder(serviceBuilder: serviceBuilder)
+	            return Screen(holder: holder)
+	        }
+	        func __safeDI_holder(serviceBuilder: Instantiator<Service>) -> Holder {
+	            let clock = Clock()
+	            return Holder(serviceBuilder: serviceBuilder, clock: clock)
+	        }
+	        func __safeDI_home() -> Home {
+	            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+	                Instantiator<Service> {
+	                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+	                }
+	            }
+	            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+	                Instantiator<Screen> {
+	                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_giveAway(__safeDI_make_serviceBuilder_(), to: Holder.self) })
+	                }
+	            }
+	            let serviceBuilder = __safeDI_make_serviceBuilder_()
+	            let screenBuilder = __safeDI_make_screenBuilder_()
+	            return Home(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+	        }
+	        let home: Home = __safeDI_home()
+	        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+	            Instantiator<Service> {
+	                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+	            }
+	        }
+	        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+	            Instantiator<Screen> {
+	                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_giveAway(__safeDI_make_serviceBuilder(), to: Holder.self) })
+	            }
+	        }
+	        let serviceBuilder = __safeDI_make_serviceBuilder()
+	        let screenBuilder = __safeDI_make_screenBuilder()
+	        self.init(ledger: ledger, home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+	    }
+	}
+	"""
 
 	private static func codeOfLedgerBehindChildOfActor(named name: String) -> String {
 		generatedFileHeader + """
