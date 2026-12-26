@@ -60,14 +60,6 @@ extension SeamSignature.Hole {
 		/// way, so the hole's `typesToOwner`, which are its first way's, can lack them.
 		public fileprivate(set) var typesTakingParameters: [PathType]
 
-		/// The facts with no sibling named that a declaration is built after.
-		fileprivate var namingNoSiblingBuiltBefore: Self {
-			guard uncarriedDeclarations.contains(where: { $0.builtAfter != nil }) else { return self }
-			var facts = self
-			facts.uncarriedDeclarations = uncarriedDeclarations.map(\.namingNoSiblingBuiltBefore)
-			return facts
-		}
-
 		/// Whether the facts are those of `other` but for the sibling a declaration is built after.
 		fileprivate func tellsAlike(_ other: Self) -> Bool {
 			// One expression of all comparisons takes Swift 6.2 five seconds to check, near “the compiler is unable to type-check
@@ -128,8 +120,7 @@ extension SeamSignature.Hole {
 	}
 
 	/// What the ways looked at so far tell of one label, each form once. A few forms are compared one by one, the first and
-	/// the last new one before the others, since most ways tell a label as one of those did: hashing a form costs as much as
-	/// comparing it with many.
+	/// the last new one before the others, since most ways tell a label as one of those did.
 	private struct KnownFacts {
 		init(first: FactsOfOtherWay) {
 			self.first = first
@@ -142,9 +133,9 @@ extension SeamSignature.Hole {
 				guard !others.dropLast().contains(where: facts.tellsAlike) else { return false }
 			} else {
 				if hashedForms.isEmpty {
-					hashedForms = Set(others.map(\.namingNoSiblingBuiltBefore))
+					hashedForms = Set(others.map(HashedForm.init(facts:)))
 				}
-				guard hashedForms.insert(facts.namingNoSiblingBuiltBefore).inserted else { return false }
+				guard hashedForms.insert(HashedForm(facts: facts)).inserted else { return false }
 			}
 			others.append(facts)
 			return true
@@ -156,7 +147,47 @@ extension SeamSignature.Hole {
 		/// The forms other than the first.
 		private var others = [FactsOfOtherWay]()
 		/// `others`, once there are more than are compared one by one.
-		private var hashedForms = Set<FactsOfOtherWay>()
+		private var hashedForms = Set<HashedForm>()
+	}
+
+	/// The facts one way tells of a label, equal to those that tell it alike (`FactsOfOtherWay.tellsAlike(_:)`).
+	private struct HashedForm: Hashable {
+		init(facts: FactsOfOtherWay) {
+			self.facts = facts
+			// A declaration can name every place of the tree it builds, each with its path, and the set hashes a form again
+			// whenever it grows. So a form is hashed once, by what tells forms apart, and only equal hashes compare the rest.
+			var hasher = Hasher()
+			for field in facts.fields {
+				hasher.combine(field.property)
+			}
+			for declaration in facts.uncarriedDeclarations {
+				hasher.combine(declaration.property)
+				hasher.combine(declaration.declaringType)
+				hasher.combine(declaration.declarationLocation)
+				hasher.combine(declaration.reason)
+				hasher.combine(declaration.placesInTree.count)
+			}
+			for declaration in facts.cycleReentryDeclarations {
+				hasher.combine(declaration.declaringType)
+				hasher.combine(declaration.closedOnBuiltType)
+				hasher.combine(declaration.reenteringType)
+			}
+			hasher.combine(facts.reenteringCallDeclarations.count)
+			hasher.combine(facts.reenteringPlaceFields.count)
+			hasher.combine(facts.declarationsHiddenByFields.count)
+			hashOfContents = hasher.finalize()
+		}
+
+		static func == (left: Self, right: Self) -> Bool {
+			left.facts.tellsAlike(right.facts)
+		}
+
+		func hash(into hasher: inout Hasher) {
+			hasher.combine(hashOfContents)
+		}
+
+		private let facts: FactsOfOtherWay
+		private let hashOfContents: Int
 	}
 
 	/// The hole as ways to its place hold it, together every fact the hole holds of each label: the hole's own way first,
