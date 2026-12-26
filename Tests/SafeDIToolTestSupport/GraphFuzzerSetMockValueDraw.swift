@@ -136,7 +136,7 @@ enum GraphFuzzerSetMockValueDraw {
 		let typesWithDefaultValue: [String]
 		/// Whether `Other` builds `Vault` too.
 		let otherBuildsVault: Bool
-		/// Whether every type declares its properties in reverse.
+		/// Whether every type’s declaration order is reversed.
 		let isReversed: Bool
 
 		var typePrefix: String {
