@@ -47,16 +47,20 @@ struct SafeDIToolGraphFuzzerSoleSendableBuilderDrawTests {
 			for hasPorch in [false, true] {
 				#expect(draws.count { $0.hasPorch == hasPorch } >= Self.floor, "porch \(hasPorch), reversed \(isReversed)")
 			}
-			for wingCount in 0...3 {
+			for wingCount in 1...3 {
 				#expect(draws.count { $0.wingCount == wingCount } >= Self.floor, "\(wingCount) wings, reversed \(isReversed)")
 			}
+			// The order of a type's properties once decided which builder the first round of these graphs read.
+			#expect(draws.count { $0.hasPorch && $0.wingCount >= 2 } >= Self.floorOfPorchBesideWings, "porch beside two or more wings, reversed \(isReversed)")
 		}
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEverySeed() async throws {
-		// Seeds 0 and 29 get `nil` in the first round where `mock()` hands that round's place no `Sendable` builder set alone.
+		// In the declared order, a graph with a porch beside two or more wings gets `nil` in the first round where `mock()` hands
+		// that round's place no `Sendable` builder set alone. In the other order, it loses a plain one where the mock's own
+		// code reads the first round's level through the `Sendable` builder.
 		let draws = Self.seeds.map(GraphFuzzerSoleSendableBuilderDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws.map(GraphFuzzerSoleSendableBuilderDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
@@ -66,6 +70,7 @@ struct SafeDIToolGraphFuzzerSoleSendableBuilderDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<40)
-	private static let floor = 2
+	private static let seeds = Array(UInt64(0)..<72)
+	private static let floor = 6
+	private static let floorOfPorchBesideWings = 10
 }

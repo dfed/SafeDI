@@ -22,13 +22,15 @@ import Foundation
 import Testing
 
 /// The draw of a public mock that takes two builders for one place, a plain one and a `Sendable` one, where a test passes
-/// only the `Sendable` one. `House` has the mock and opens `Hall`, whose `lamp` nothing builds. A `Sendable` builder leads
+/// neither, one alone or both. `House` has the mock and opens `Hall`, whose `lamp` nothing builds. A `Sendable` builder leads
 /// from `Hall` back to `House`, on its own or through `Porch`, so the first `Hall` may stand outside every `@Sendable`
-/// function and each later one stands in one. Up to three `Wing`s of `House` lead back to it beside `Hall`.
+/// function and each later one stands in one. One to three `Wing`s of `House` lead back to it beside `Hall`.
 ///
-/// The probes walk three rounds of the loop and read the name of the lamp in each round's hall: `nil` where the test passes
-/// no builder, and the passed lamp in every round where it passes the `Sendable` builder alone, as in SafeDI 2.4.6. The
-/// plain builder isn't probed: 2.4.6 reads it in the first round of some of these graphs and in no round of others.
+/// The probes walk three rounds of the loop and read the name of the lamp in each round's hall. The code that builds a
+/// round decides which builder fills it: plain code builds the first, and reads the plain builder, or the `Sendable` one
+/// where the test passes that alone. A `@Sendable` function builds every later one, and can call the `Sendable` builder
+/// alone. A running app whose types fill both places gives the same. SafeDI 2.4.6's mock reads the plain builder in no
+/// round of any of these graphs.
 ///
 /// Every type's name starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
@@ -37,6 +39,8 @@ import Testing
 /// Cells not drawn, each with its reason:
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation.
 /// - A required place: a caller has to pass every builder of one, so no test can leave the plain one out.
+/// - No `Wing`: without a type that leads back beside `Hall`, `mock()` takes no plain builder in half of the graphs, so there
+///   is no choice to judge.
 /// - Several modules: `mock()` hands its builders on in the mocked type's own module.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerSoleSendableBuilderDraw {
@@ -69,7 +73,7 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 			seed: seed,
 			hallEdge: random.element(of: [.value, .instantiator]),
 			hasPorch: random.percentChance(50),
-			wingCount: random.element(of: Array(0...3)),
+			wingCount: random.element(of: Array(1...3)),
 			isReversed: random.percentChance(50),
 		)
 	}
@@ -110,7 +114,8 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 		public protocol \(prefix)Lamp: Sendable {}
 
 		public final class \(prefix)PassedLamp: \(prefix)Lamp {
-		    public init() {}
+		    public init(_ name: String) { self.name = name }
+		    public let name: String
 		}
 
 
@@ -118,24 +123,30 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": source])]
 	}
 
-	/// The probes of `draw`'s graph, each reading whether the halls of three rounds of the loop hold a lamp.
+	/// The probes of `draw`'s graph, each reading the name of the lamp in the halls of three rounds of the loop.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let rounds = 0..<3
-		func probe(_ name: String, arguments: String, lamp: String) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
+		func probe(_ name: String, plain: String? = nil, sendable: String? = nil) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
+			let arguments = [
+				plain.map { "s\(draw.seed)_LampOptionalBuilder: { \(prefix)PassedLamp(\"\($0)\") }" },
+				sendable.map { "s\(draw.seed)_LampOptionalSendableBuilder: { \(prefix)PassedLamp(\"\($0)\") }" },
+			].compactMap(\.self).joined(separator: ", ")
 			// Each name is a typed constant of its own: three `??` in one array literal take the compiler seconds to check.
 			let statements = rounds.flatMap { round in
 				[
 					"let house\(round) = " + (round == 0 ? "\(prefix)House.mock(\(arguments))" : "hall\(round - 1)\(draw.hasPorch ? ".porch.instantiate()" : "").tour.instantiate().house"),
 					"let hall\(round) = house\(round).hall\(draw.hallEdge.step)",
-					"let lamp\(round): String = hall\(round).lamp == nil ? \"nil\" : \"passed\"",
+					"let lamp\(round): String = (hall\(round).lamp as? \(prefix)PassedLamp)?.name ?? \"nil\"",
 				]
 			} + ["return [\(rounds.map { "lamp\($0)" }.joined(separator: ", "))].joined(separator: \" \")"]
-			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: rounds.map { _ in lamp }.joined(separator: " "))
+			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: rounds.map { ($0 == 0 ? plain ?? sendable : sendable) ?? "nil" }.joined(separator: " "))
 		}
 		return [
-			probe("neither", arguments: "", lamp: "nil"),
-			probe("thread-safe alone", arguments: "s\(draw.seed)_LampOptionalSendableBuilder: { \(prefix)PassedLamp() }", lamp: "passed"),
+			probe("neither"),
+			probe("plain alone", plain: "plain"),
+			probe("thread-safe alone", sendable: "thread-safe"),
+			probe("both", plain: "plain", sendable: "thread-safe"),
 		]
 	}
 

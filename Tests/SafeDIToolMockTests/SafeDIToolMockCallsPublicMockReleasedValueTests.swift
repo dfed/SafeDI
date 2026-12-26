@@ -1319,6 +1319,35 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Panel` is forwarded `leaf` as a `LazilyInstantiated`, and what fills its places and those of `Middle`, which it builds,
+	/// reads `leaf` as a `Leaf` only if available. The running app is the measure here, not SafeDI 2.4.6's mock: an app of the
+	/// same types gives `nil` at every place, in both property orders. 2.4.6's mock gave the forwarded value beneath
+	/// `Middle` alone.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNothingToFill_whenLibraryTypeAboveItOrAboveItsBuilderIsForwardedItsLabelInAnotherForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .libraryTypeAndTypeItBuildsLeavePlacesOpenBeneathForwardedLabel,
+			order: order,
+			printed: #"""
+			Home.mock: shelf nil
+			  Panel: row nil
+			  Panel, only if available: row nil
+			  Middle: row nil
+			  Middle, only if available: row nil
+			  built Middle: row nil
+			  built Middle, only if available: row nil
+			Home.mock, leaf set: shelf set
+			  Panel: row nil
+			  Panel, only if available: row nil
+			  Middle: row nil
+			  Middle, only if available: row nil
+			  built Middle: row nil
+			  built Middle, only if available: row nil
+			"""#,
+		)
+	}
+
 	/// `Home` receives `brand` as a `String`, and what fills the place of the public mock it calls reads `brand` as a `Brand`
 	/// only if available: the `Brand` a test sets arrives there, and `Cellar` hands on its own.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
