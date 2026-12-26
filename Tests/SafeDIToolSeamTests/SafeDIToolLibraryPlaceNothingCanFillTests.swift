@@ -376,7 +376,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [16, 32, 64])
+		#expect(steps == [12, 24, 48])
 	}
 
 	/// The walk up from the innermost place climbs every fill around it.
@@ -417,6 +417,72 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			placesNamed.append((output.modules["App"]?.generatedFiles["App.swift"] ?? "").components(separatedBy: "for `Room`’s `window").count - 1)
 		}
 		#expect(placesNamed == [16, 32, 64])
+	}
+
+	/// Each value a builder can't be handed is printed once to put it in source order, however many it is compared with.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_printsWhyPlacesAreNilInProportionToPlaces_whenEveryWindowIsLeftNil() async throws {
+		var steps = [Int]()
+		for windows in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.app(lampMadeBy: .house, windows: windows).modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .printingFillFindingsToOrder ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [8, 16, 32])
+	}
+
+	/// The first look at the fills stops at the first value a window can't be handed, since the window is `nil` for one as for
+	/// all. A run that found each value of each window found 64, 256 and 1,024 of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhyPlacesAreNilInProportionToPlaces_whenEveryWindowReadsAsManyHiddenValues() async throws {
+		var steps = [Int]()
+		for size in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.app(lampMadeBy: .house, windows: size, lamps: size).modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .printingFillFindingsToOrder ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [8, 16, 32])
+	}
+
+	/// `Aide`, declared above `Pane`, reads one hidden value and `Pane` another. `Pane` is built first, yet the reason named is
+	/// the one that stands first in the source.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesReasonStandingFirstInSource_whenPlaceLeftNilReadsSeveralHiddenValues() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, lamps: 3, aideReadsFirstLamp: true).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let comments = (output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
+		#expect(comments == [
+			"// `window` of `Room` is `nil`: `Aide` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.",
+		])
+	}
+
+	/// `Street` calls `Room` itself too, where SafeDI 2.4.6 asked for the place, beside a `Lamp` and a `Bulb` of its own. The
+	/// first look stops at one of the two in either order of the properties, and the run reports both.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsFindingOfEveryValue_whenPlaceAskedForBeforeReadsSeveralHiddenValues(reversed: Bool) async {
+		let modules = Self.app(lampMadeBy: .house, streetCallsRoom: true, streetMakesBulb: true).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			(reversed ? ["bulb: Bulb", "lamp: Lamp"] : ["lamp: Lamp", "bulb: Bulb"]).enumerated().map { index, value in
+				"""
+				\(fixtures["App"]!["App.swift"]):\(8 + index):2: error: `Pane` receives `\(value)`, which `Street` builds where it calls `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Street`’s values. Declare `@Received let \(value)` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+				\(fixtures["Streets"]!["Streets.swift"]):\(8 + index):2: note: `Street` declares `\(value)` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	// MARK: Apps
@@ -809,7 +875,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return "(\(house).den\(maker == .forwarded ? "Builder.instantiate()" : "") as! Room).window != nil"
 	}
 
-	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false, lamps: Int = 1, streetMakesBulb: Bool = false, aideReadsFirstLamp: Bool = false) -> LibraryOwnTreeApp {
 		let forwarded = maker == .forwarded ? "Lamp" : "()"
 		let lampOfHouse = switch maker {
 		case .house: "@Instantiated public let lamp: Lamp"
@@ -819,6 +885,12 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		let den = maker == .forwarded && !roomBuildsHouseAgain
 			? "@Instantiated(fulfilledByType: \"Room\") public let denBuilder: SendableErasedInstantiator<(), any Den>"
 			: "@Instantiated public let den: any Den"
+		let numbersOfMoreLamps = (1..<lamps).map(String.init)
+		let moreLampsOfHouse = numbersOfMoreLamps.map { "@Instantiated public let lamp\($0): Lamp\($0)" }
+		let lampsOfPane = (aideReadsFirstLamp ? ["@Instantiated public let aide: Aide"] : ["@Received public let lamp: Lamp"])
+			+ numbersOfMoreLamps.map { "@Received public let lamp\($0): Lamp\($0)" }
+			+ (streetMakesBulb ? ["@Received public let bulb: Bulb"] : [])
+		let madeByStreet = ["@Instantiated public let lamp: Lamp"] + (streetMakesBulb ? ["@Instantiated public let bulb: Bulb"] : [])
 		let numbers = [""] + (1..<windows).map(String.init)
 		let numbersOfPanes = onePaneFillsEveryWindow ? [""] : numbers
 		let windowsOfRoom = numbers.map { isWindowRequired ? "@Instantiated public let window\($0): any Window\($0)" : "@Instantiated(onlyIfAvailable: true) public let window\($0): (any Window\(onePaneFillsEveryWindow ? "" : $0))?" }
@@ -830,11 +902,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		public protocol Home: Sendable {}
 		public protocol Den: Sendable {}
 		public protocol Yard: Sendable {}
-		\(type("Lamp", []))
-		\(type("Block", isLibraryType: true, (maker == .block ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<\(forwarded), any Home>"]))
+		\(([""] + numbersOfMoreLamps).map { type("Lamp\($0)", []) }.joined(separator: "\n"))
+		\(streetMakesBulb ? type("Bulb", []) + "\n" : "")\(type("Block", isLibraryType: true, (maker == .block ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<\(forwarded), any Home>"]))
 		// module: Houses package: Town
 		import Plans
-		\(type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", [lampOfHouse, den] + placeOfHouse))
+		\(type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", [lampOfHouse] + moreLampsOfHouse + [den] + placeOfHouse))
 		// module: Rooms package: Town
 		import Plans
 		\(type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", nextHouse + windowsOfRoom))
@@ -842,13 +914,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Houses
 		import Plans
 		import Rooms
-		\(type("Street", isLibraryType: true, ["@Instantiated public let block: Block"] + (streetCallsRoom ? ["@Instantiated public let lamp: Lamp", "@Instantiated public let room: Room"] : [])))
+		\(type("Street", isLibraryType: true, ["@Instantiated public let block: Block"] + (streetCallsRoom ? madeByStreet + ["@Instantiated public let room: Room"] : [])))
 		// module: App package: Town
 		import Houses
 		import Plans
 		import Rooms
 		import Streets
-		\(numbersOfPanes.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", ["@Received public let lamp: Lamp"]) }.joined(separator: "\n"))
+		\(aideReadsFirstLamp ? type("Aide", ["@Received public let lamp: Lamp"]) + "\n" : "")\(numbersOfPanes.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", lampsOfPane) }.joined(separator: "\n"))
 		\(houseHasYard ? type("Fence", conformances: ", Yard", fulfilling: "Yard", []) : "")
 		\(callsRoomToo ? type("Hut", ["@Instantiated public let lamp: Lamp", "@Instantiated public let room: Room"]) : "")
 		\(type("Root", isRoot: true, ["@Instantiated public let street: Street"] + (callsRoomToo ? ["@Instantiated public let hut: Hut"] : [])))
