@@ -34,6 +34,10 @@ import Testing
 /// of its own, which `Attic`'s `nil` hides from `Note`. A look-up that passes `Attic`'s declaration by hands `Note` the value
 /// of `Loft`, or refuses the mock where a `@Sendable` function builds `Attic` and nothing above holds a value.
 ///
+/// `Lobby`, a fourth mocked type, instantiates `outside: Outside` and is built again by its `Gate`. `Closet`, which `Lobby` or
+/// `Gate` builds, instantiates `outside: Outside?` only if available. The value `mock()` takes reaches `Lobby` in every round. A
+/// mock that counts it as a value nothing provides hands the next round `nil`, which doesn't compile.
+///
 /// The probe hands each parameter and each forwarded property an `Outside` with a name of its own and reads the names back:
 /// `Room` and its `Desk` hold the value the mock took for `Room`, `Hall` and its `Desk` the one the mock took for `Hall`, and
 /// `Guest` and its `Desk` the forwarded one. SafeDI 2.4.6 gives the same names.
@@ -49,8 +53,10 @@ import Testing
 ///   an override and not a parameter of `mock()`. `SafeDIToolMockUnprovidedValueTests` holds those shapes.
 /// - Two parents of which one provides the label: `Guest` is forwarded its own `outside`, and `Room` instantiates one
 ///   beside it, which is that cell.
-/// - A loop: `SafeDIToolPublicMockReleasedValueTests` and `SafeDIToolPublicMockPassedBuilderReleasedValueTests` hold the
-///   loops of a public mock.
+/// - A loop of a public mock: `SafeDIToolPublicMockReleasedValueTests` and `SafeDIToolPublicMockPassedBuilderReleasedValueTests` hold
+///   them.
+/// - What `Closet` holds: 2.4.6 hands it an override in some rounds alone, which
+///   `SafeDIToolMockLoopUnprovidedReleasedValueTests` holds.
 /// - The integrations apart: `Kit` is a module without a dependency tree and holds only the value, so both integrations
 ///   write `App` alike.
 enum GraphFuzzerUnprovidedMockValueDraw {
@@ -110,6 +116,25 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 		let loftReceivesValue: Bool
 	}
 
+	/// The fourth mock's types: `Lobby`, `Gate` and `Closet`.
+	struct Lobby: Equatable {
+		/// "UnprovLo" in ASCII, a stream of its own, so that the rest of a seed's graph is drawn as without these types.
+		static let randomSeedMask: UInt64 = 0x556E70726F764C6F
+
+		/// How `Lobby` builds `Gate`.
+		let gateEdge: Edge
+		/// How `Gate` builds `Lobby` again: in an instantiator, without which SafeDI rejects the loop.
+		let lobbyEdge: Edge
+		/// Whether `Gate` builds `Closet`, and not `Lobby`.
+		let gateHoldsCloset: Bool
+
+		/// Whether a loop is entered plainly and goes on in a `@Sendable` function, so that a plain and a `@Sendable` function
+		/// build `Gate`.
+		var buildsGateInTwoForms: Bool {
+			gateEdge != .sendableInstantiator && lobbyEdge == .sendableInstantiator
+		}
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -124,6 +149,7 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 		let attic: Attic
+		let lobby: Lobby
 
 		var typePrefix: String {
 			"V\(seed)_"
@@ -153,6 +179,7 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		var atticRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Attic.randomSeedMask)
+		var lobbyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Lobby.randomSeedMask)
 		return Draw(
 			seed: seed,
 			hallDeclaration: random.element(of: HallDeclaration.allCases),
@@ -165,6 +192,11 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 				edge: atticRandom.element(of: Edge.allCases),
 				noteEdge: atticRandom.element(of: Edge.allCases),
 				loftReceivesValue: atticRandom.percentChance(50),
+			),
+			lobby: Lobby(
+				gateEdge: lobbyRandom.element(of: Edge.allCases),
+				lobbyEdge: lobbyRandom.element(of: [.instantiator, .sendableInstantiator]),
+				gateHoldsCloset: lobbyRandom.percentChance(50),
 			),
 		)
 	}
@@ -204,6 +236,7 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			[("@Instantiated", "outside", outside), desk]
 		}
 		let guest = draw.guestEdge.map { [(attribute: "@Instantiated", label: "guest", type: $0.spelling(of: "\(prefix)Guest"))] } ?? []
+		let closet = [(attribute: "@Instantiated", label: "closet", type: "\(prefix)Closet")]
 		let declarations = [
 			type("Desk", [("@Received", "outside", outside)]),
 			type("Room", [("@Instantiated", "outside", outside), desk]),
@@ -212,6 +245,9 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			type("Note", [("@Received", "outside", "\(outside)?")]),
 			type("Attic", [("@Instantiated(onlyIfAvailable: true)", "outside", "\(outside)?"), ("@Instantiated", "note", draw.attic.noteEdge.spelling(of: "\(prefix)Note"))]),
 			type("Loft", attribute: "@Instantiable(generateMock: true)", (draw.attic.loftReceivesValue ? [("@Received", "outside", outside)] : []) + [("@Instantiated", "attic", draw.attic.edge.spelling(of: "\(prefix)Attic"))]),
+			type("Closet", [("@Instantiated(onlyIfAvailable: true)", "outside", "\(outside)?")]),
+			type("Gate", [("@Instantiated", "lobby", draw.lobby.lobbyEdge.spelling(of: "\(prefix)Lobby"))] + (draw.lobby.gateHoldsCloset ? closet : [])),
+			type("Lobby", attribute: "@Instantiable(generateMock: true)", [("@Instantiated", "outside", outside), ("@Instantiated", "gate", draw.lobby.gateEdge.spelling(of: "\(prefix)Gate"))] + (draw.lobby.gateHoldsCloset ? [] : closet)),
 		] + (guest.isEmpty ? [] : [type("Guest", [("@Forwarded", "outside", outside), desk, ("@Instantiated", "room", "\(prefix)Room")])])
 		return [
 			ModuleFixture(name: "Kit", packageName: "kitpkg", swiftFileContentByFilePath: ["Kit.swift": kit]),
@@ -253,9 +289,15 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			reads += [("guest.outside", "guest"), ("guest.desk.outside", "guest"), ("guest.room.outside", "room"), ("guest.room.desk.outside", "room")]
 		}
 		let loftArgument = draw.attic.loftReceivesValue ? "outside: \(prefix)Outside(\"loft\")" : ""
+		let nextLobby = "gate\(draw.lobby.gateEdge.step).lobby\(draw.lobby.lobbyEdge.step)"
 		return [
 			probe("hall", statements, reads),
 			probe("annex", ["let annex = \(prefix)Annex.mock(outside: \(prefix)Outside(\"annex\"))", "let room = annex.room\(draw.annexEdge.step)"], [("room.outside", "annex"), ("room.desk.outside", "annex")]),
+			probe(
+				"lobby",
+				["let lobby = \(prefix)Lobby.mock(outside: \(prefix)Outside(\"lobby\"))", "let second = lobby.\(nextLobby)", "let third = second.\(nextLobby)"],
+				[("lobby.outside", "lobby"), ("second.outside", "lobby"), ("third.outside", "lobby")],
+			),
 			.init(
 				name: "loft",
 				expression: "{ () -> String in let loft = \(prefix)Loft.mock(\(loftArgument)); let attic = loft.attic\(draw.attic.edge.step); let note = attic.note\(draw.attic.noteEdge.step); return [attic.outside, note.outside].map { $0?.name ?? \"nil\" }.joined(separator: \" \") }()",
