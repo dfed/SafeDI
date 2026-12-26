@@ -142,25 +142,69 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// Each mocked type of the chain builds the next, a value only if available, which nothing provides, and a type in a
-	/// thread-safe builder: whether a mock’s types get the value from one another here and from the mock there is found for
-	/// all the mocks at once, although each reaches every type further down the chain.
+	/// thread-safe builder. `Peek` reads the value of each, and `Vault`’s. Whether a mock’s types get the value from the mock
+	/// here and from one another there is found for all the mocks at once, although each reaches every type further down the
+	/// chain. Each mock also walks its own functions, of which it has some for every type further down, so that work grows with
+	/// the square of the chain’s length, and no faster.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsValuesAnsweredApartInWorkThatGrowsWithTheMocks_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideUnprovidedValue() async throws {
-		var steps = [Int]()
+	mutating func generate_settlesUnprovidedValuesInWorkThatGrowsWithTheMocks_whenEachMockedTypeOfChainHasThreadSafeBuilderBesideOne() async throws {
+		let vault = [
+			Self.type("Vault", ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated peek: Peek"]),
+			Self.type("Peek", ["@Received(onlyIfAvailable:true) lamp: Int?"]),
+			Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"]),
+		]
+		var costs = [Cost]()
 		for length in [10, 20, 30, 40] {
 			let chain = (0..<length).map { link in
 				Self.type(
 					"Link\(link)",
-					(link + 1 < length ? ["@Instantiated next: Link\(link + 1)"] : []) + ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated leafBuilder: SendableInstantiator<Leaf>"],
+					(link + 1 < length ? ["@Instantiated next: Link\(link + 1)"] : ["@Instantiated vault: Vault"])
+						+ ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated peek: Peek", "@Instantiated leafBuilder: SendableInstantiator<Leaf>"],
 					hasMock: true,
 				)
 			}
-			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + [Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])])]).work[.findingMockValuesAnsweredApart, default: 0])
+			try await costs.append(cost(ofFiles: ["Chain.swift": Self.file(chain + vault)]))
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[1] - steps[0] == steps[2] - steps[1], "\(steps)")
-		#expect(steps[2] - steps[1] == steps[3] - steps[2], "\(steps)")
+		let onceForTheModule = costs.map { $0.work[.findingMockValuesAnsweredApart, default: 0] }
+		#expect(onceForTheModule[0] > 0)
+		#expect(onceForTheModule[1] - onceForTheModule[0] == onceForTheModule[2] - onceForTheModule[1], "\(onceForTheModule)")
+		#expect(onceForTheModule[2] - onceForTheModule[1] == onceForTheModule[3] - onceForTheModule[2], "\(onceForTheModule)")
+		let onceForEachMock = costs.map { $0.work[.settlingReadsOfRoot, default: 0] }
+		#expect(onceForEachMock[0] > 0)
+		// The square of the length, and no higher power, has equal second differences.
+		#expect(onceForEachMock[3] - 2 * onceForEachMock[2] + onceForEachMock[1] == onceForEachMock[2] - 2 * onceForEachMock[1] + onceForEachMock[0], "\(onceForEachMock)")
+	}
+
+	/// Each mocked type has a value of its own label that `Peek` reads of it and of `Vault`. Which mocks do so is kept in sets of
+	/// 64 such reads, so each body, row and call takes one more step for every 64 mocks, however many there are.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsValuesAnsweredApartInOneMoreStepForEach64_whenEachMockedTypeHasValueOfItsOwnLabel() async throws {
+		var slopes = [Int]()
+		for mockCounts in [[40, 60], [80, 120], [140, 180]] {
+			var steps = [Int]()
+			for mockCount in mockCounts {
+				let types = (0..<mockCount).flatMap { mock in
+					[
+						Self.type("Screen\(mock)", [
+							"@Instantiated(onlyIfAvailable:true) lamp\(mock): Int?",
+							"@Instantiated peek: Peek\(mock)",
+							"@Instantiated vault: Vault\(mock)",
+							"@Instantiated leafBuilder: SendableInstantiator<Leaf\(mock)>",
+						], hasMock: true),
+						Self.type("Vault\(mock)", ["@Instantiated(onlyIfAvailable:true) lamp\(mock): Int?", "@Instantiated peek: Peek\(mock)"]),
+						Self.type("Peek\(mock)", ["@Received(onlyIfAvailable:true) lamp\(mock): Int?"]),
+						Self.type("Leaf\(mock)", ["@Instantiated(onlyIfAvailable:true) lamp\(mock): Int?"]),
+					]
+				}
+				try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingMockValuesAnsweredApart, default: 0])
+			}
+			#expect((steps[1] - steps[0]).isMultiple(of: mockCounts[1] - mockCounts[0]), "\(steps)")
+			slopes.append((steps[1] - steps[0]) / (mockCounts[1] - mockCounts[0]))
+		}
+		#expect(slopes[1] > slopes[0], "\(slopes)")
+		#expect(slopes[2] - slopes[1] == slopes[1] - slopes[0], "\(slopes)")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which

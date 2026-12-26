@@ -29,8 +29,8 @@
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
-/// - no type that reads the value from above only if available gets a nearer declaration’s in one place and another’s
-///   elsewhere (`RowsAnsweredApart`);
+/// - no type that reads the value from above only if available gets the mocked type’s own in one place and a nearer
+///   declaration’s elsewhere (`RowsAnsweredApart`);
 /// - a mocked type built again in a `@Sendable` function builds no type that builds another in a function, as a configured
 ///   or a wrapped one is;
 /// - the mock doesn’t build an actor beside a type whose `Sendable` configuration holds a value for a parameter;
@@ -52,7 +52,7 @@ struct MockUnprovidedValues: Sendable {
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
-		rootsReadingValueAnsweredApart = RowsAnsweredApart(in: module).rootsReachingBothAnswers(among: module.roots)
+		rootsReadingValueAnsweredApart = RowsAnsweredApart(in: module).rootsReachingBothAnswers()
 	}
 
 	private var rootsBuildingActorBesideField = Set<Int>()
@@ -85,14 +85,15 @@ struct MockUnprovidedValues: Sendable {
 	}
 
 	/// The rows of the module’s bodies that a type reads only if available, itself or through the types that hand them on, and
-	/// that some call answers with what a type around it declares and nothing provides, and another otherwise.
+	/// that some mocked type answers itself, and a type beneath some mocked type with what it declares and nothing provides.
+	/// What a type in between makes or is forwarded isn’t an answer that counts.
 	///
 	/// Which mocks reach both answers of one row is found with no walk per mock: what a body reaches is what it answers
-	/// itself and what the bodies it calls reach, and a loop of bodies reaches one set. A function that the mocks share is
-	/// taken as if each wrote its own.
+	/// itself and what the bodies it calls reach, and a loop of bodies reaches one set. A function that the mocks share
+	/// answers as one that each writes.
 	///
-	/// Made once per module. The work grows with the module’s bodies, their reads and what their calls hand, and takes for each
-	/// call and each row handed on one step per 64 such rows.
+	/// Made once per module. The work grows with the module’s bodies, their reads and what their calls hand. A module that has
+	/// such rows takes for each body and row, and for each call and row handed on, one more step per 64 of them.
 	private struct RowsAnsweredApart {
 		init(in module: TypeBodies) {
 			var rowCount = 0
@@ -102,25 +103,21 @@ struct MockUnprovidedValues: Sendable {
 			}
 			rowsBeneath = [Set<Int>](repeating: [], count: rowCount)
 			answeredByDeclaration = [Set<Int>](repeating: [], count: module.bodies.count)
-			answeredOtherwise = answeredByDeclaration
 			calledBodies = module.bodies.map { Set($0.calls.map { Int($0.body) }) }
 			var steps = module.bodies.count + rowCount
 			for (index, body) in module.bodies.enumerated() {
 				steps += body.reads.count + body.calls.reduce(0) { $0 + $1.answers.count }
 				add(body, at: index, in: module)
 			}
-			let answeredApart = rowsHanded(answeredByDeclaration).intersection(rowsHanded(answeredOtherwise)).intersection(readOnlyIfAvailable)
+			let answeredApart = rowsHanded(answeredByDeclaration).intersection(rowsHanded(Array(answeredByRoot.values))).intersection(readOnlyIfAvailable)
 			for (position, row) in answeredApart.sorted().enumerated() {
 				positionByRow[row] = position
-			}
-			if !positionByRow.isEmpty {
-				steps += (rowsBeneath + calledBodies).reduce(0) { $0 + $1.count } * RowSet(count: positionByRow.count).words.count
 			}
 			GenerationWork.record(steps, by: .findingMockValuesAnsweredApart)
 		}
 
-		/// The roots among `roots` whose types reach both answers of one row.
-		func rootsReachingBothAnswers(among roots: [Int]) -> Set<Int> {
+		/// The roots that answer such a row themselves and build a type that answers it otherwise.
+		func rootsReachingBothAnswers() -> Set<Int> {
 			guard !positionByRow.isEmpty else { return [] }
 			let empty = RowSet(count: positionByRow.count)
 			let readBeneathRow = Self.union(
@@ -128,16 +125,12 @@ struct MockUnprovidedValues: Sendable {
 				reachedBy: rowsBeneath,
 				startingWith: empty,
 			)
-			func reached(_ rowsByBody: [Set<Int>]) -> [RowSet] {
-				Self.union(
-					of: rowsByBody.map { rows in rows.reduce(into: empty) { $0.formUnion(readBeneathRow[$1]) } },
-					reachedBy: calledBodies,
-					startingWith: empty,
-				)
+			func read(in rows: Set<Int>) -> RowSet {
+				GenerationWork.record((rows.count + 1) * empty.words.count, by: .findingMockValuesAnsweredApart)
+				return rows.reduce(into: empty) { $0.formUnion(readBeneathRow[$1]) }
 			}
-			let reachedByDeclaration = reached(answeredByDeclaration)
-			let reachedOtherwise = reached(answeredOtherwise)
-			return Set(roots.filter { reachedByDeclaration[$0].intersects(reachedOtherwise[$0]) })
+			let reachedByDeclaration = Self.union(of: answeredByDeclaration.map(read(in:)), reachedBy: calledBodies, startingWith: empty)
+			return Set(answeredByRoot.lazy.filter { root, rows in reachedByDeclaration[root].intersects(read(in: rows)) }.map(\.key))
 		}
 
 		/// Some of the rows answered apart, a bit for each.
@@ -164,6 +157,7 @@ struct MockUnprovidedValues: Sendable {
 
 		/// By node: the union of its own set in `sets` and those of every node that `arrows` lead to from it.
 		private static func union(of sets: [RowSet], reachedBy arrows: [Set<Int>], startingWith empty: RowSet) -> [RowSet] {
+			GenerationWork.record(arrows.reduce(arrows.count) { $0 + $1.count } * empty.words.count, by: .findingMockValuesAnsweredApart)
 			let componentByNode = ScopeGenerator.stronglyConnectedComponents(of: arrows)
 			// Tarjan’s algorithm finishes a component after every component it reaches.
 			var sets = sets
@@ -201,14 +195,12 @@ struct MockUnprovidedValues: Sendable {
 						rowsBeneath[firstRowByBody[index] + Int(above)].insert(called)
 					case .row:
 						answeredByDeclaration[index].insert(called)
-					case let .item(item), let .made(item):
-						if !body.isRoot, TypeBodies.isUnprovided(body.items[Int(item)]) {
-							answeredByDeclaration[index].insert(called)
-						} else {
-							answeredOtherwise[index].insert(called)
+					case let .item(item) where !body.isRoot && TypeBodies.isUnprovided(body.items[Int(item)]):
+						answeredByDeclaration[index].insert(called)
+					case .field, .forwarded, .handed, .item, .level, .made, .nothing, .notBoundYet:
+						if body.isRoot {
+							answeredByRoot[index, default: []].insert(called)
 						}
-					case .field, .forwarded, .handed, .level, .nothing, .notBoundYet:
-						answeredOtherwise[index].insert(called)
 					}
 				}
 			}
@@ -227,9 +219,10 @@ struct MockUnprovidedValues: Sendable {
 		/// By body: the index of its first row among those of all bodies.
 		private var firstRowByBody = [Int]()
 		private var readOnlyIfAvailable = Set<Int>()
-		/// By body: the rows that its calls answer so.
+		/// By body: the rows that its calls answer with what a type declares and nothing provides.
 		private var answeredByDeclaration: [Set<Int>]
-		private var answeredOtherwise: [Set<Int>]
+		/// By root: the rows that its calls answer.
+		private var answeredByRoot = [Int: Set<Int>]()
 		/// By row: the rows its body hands it on as.
 		private var rowsBeneath: [Set<Int>]
 		private let calledBodies: [Set<Int>]
