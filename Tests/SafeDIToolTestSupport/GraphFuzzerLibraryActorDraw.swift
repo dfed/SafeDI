@@ -32,7 +32,7 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What `Sheet` is (an actor, a class): drawn, a class once in four.
-/// - Where `Sheet` stands: drawn, by a builder of `Page`, in the place of `Frame`, or both. The place holds an instance, a lazy
+/// - Where `Sheet` stands: drawn, held by `Page`, by a builder or itself, in the place of `Frame`, or both. The place holds an instance, a lazy
 ///   value, or a builder, plain or `Sendable`, which forwards a note or nothing.
 /// - Whether a sheet builds the next one, by a plain or a `Sendable` builder: drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
@@ -84,7 +84,7 @@ enum GraphFuzzerLibraryActorDraw {
 		let isActor: Bool
 		/// The place of `Frame` that `Sheet` fills, or `nil` where `Page` holds no `Frame`.
 		let place: Place?
-		/// Whether `Page` holds a builder of `Sheet`.
+		/// Whether `Page` holds a `Sheet`, or a builder of it.
 		let isBuiltByPage: Bool
 		/// Whether `Sheet` is forwarded a note.
 		let forwardsNote: Bool
@@ -92,6 +92,8 @@ enum GraphFuzzerLibraryActorDraw {
 		/// Whether `Frame`, `Page`, `Sheet` and `Pin`, in this order, declare their properties in reverse.
 		let isReversed: [Bool]
 		let integration: MultiModuleIntegration
+		/// Whether `Page` holds the `Sheet` itself, and no builder of it.
+		let isHeldByPage: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -102,16 +104,21 @@ enum GraphFuzzerLibraryActorDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let place = random.percentChance(25) ? nil : random.element(of: Place.allCases)
+		// A place that holds an instance or a lazy value has no note to forward.
+		let isActor = random.percentChance(75)
+		let isBuiltByPage = place == nil || random.percentChance(50)
+		let forwardsNote = place?.isBuilder != false && random.percentChance(65)
 		return Draw(
 			seed: seed,
-			isActor: random.percentChance(75),
+			isActor: isActor,
 			place: place,
-			isBuiltByPage: place == nil || random.percentChance(50),
-			// A place that holds an instance or a lazy value has no note to forward.
-			forwardsNote: place?.isBuilder != false && random.percentChance(65),
+			isBuiltByPage: isBuiltByPage,
+			forwardsNote: forwardsNote,
 			again: random.percentChance(60) ? random.element(of: Again.allCases) : nil,
 			isReversed: (0..<4).map { _ in random.percentChance(50) },
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			// Only a builder forwards a note.
+			isHeldByPage: isBuiltByPage && !forwardsNote && random.percentChance(50),
 		)
 	}
 
@@ -183,7 +190,7 @@ enum GraphFuzzerLibraryActorDraw {
 			isReversed: draw.isReversed[1],
 			members: [(attribute: "@Forwarded", label: "user", type: "\(prefix)User")]
 				+ (draw.place == nil ? [] : [(attribute: "@Instantiated", label: "frame", type: "\(prefix)Frame")])
-				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: "sheetBuilder", type: "Instantiator<\(prefix)Sheet>")] : []),
+				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: draw.isHeldByPage ? "sheet" : "sheetBuilder", type: draw.isHeldByPage ? "\(prefix)Sheet" : "Instantiator<\(prefix)Sheet>")] : []),
 		) + "\n" + declaration(
 			"\(prefix)Sheet: Instantiable, \(prefix)Content",
 			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
@@ -227,7 +234,7 @@ enum GraphFuzzerLibraryActorDraw {
 		case .builder, .sendableBuilder:
 			[("frame", ".frame.contentBuilder.instantiate(\(argument))")]
 		}
-		return filled.map { ($0.name, "(page\($0.expression) as! \(draw.typePrefix)Sheet)") } + (draw.isBuiltByPage ? [("page", "page.sheetBuilder.instantiate(\(argument))")] : [])
+		return filled.map { ($0.name, "(page\($0.expression) as! \(draw.typePrefix)Sheet)") } + (draw.isBuiltByPage ? [("page", draw.isHeldByPage ? "page.sheet" : "page.sheetBuilder.instantiate(\(argument))")] : [])
 	}
 
 	/// The probes of `draw`'s graph.

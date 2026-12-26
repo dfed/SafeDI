@@ -391,7 +391,11 @@ extension DependencyTreeGenerator {
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
 						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
 						// alone.
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: forwardedFields.isEmpty ? nil : forwardedFields))
+						// What the called library is forwarded too, as one that builds itself again is, each place beneath reads
+						// from that library, so a builder that hands it on would keep a value nothing reads.
+						let forwardedAgain = Set(child.builtInstantiable?.dependencies.filter { $0.source == .forwarded }.map(\.property) ?? [])
+						let fields = forwardedFields.filter { !forwardedAgain.contains($0.property) }
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: fields.isEmpty ? nil : fields))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}
