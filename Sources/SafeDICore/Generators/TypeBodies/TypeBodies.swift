@@ -2407,7 +2407,8 @@ struct TypeBodies: Sendable {
 	/// A level read from a member may refer to every value the member is handed. Swift 6.2 lets an actor’s initializer take it
 	/// only if each of those values is `Sendable` (“sending value of non-Sendable type … risks causing data races”), and SafeDI
 	/// knows that only of a type that says so itself. 2.4.6 never lists such a place among those that the caller fills: it hands
-	/// `nil`. A place that a call outside every fill leads to is listed there too, so the compiler refuses it as before.
+	/// `nil`. A place that a call outside every fill leads to is listed there too, and the app’s type fills it here as there, also
+	/// where a type that fills the actor’s own place leaves it open.
 	///
 	/// It visits each answer of the module’s calls once, and each row at most once for each call of its body, and nothing in a
 	/// module that builds no actor.
@@ -2437,9 +2438,7 @@ struct TypeBodies: Sendable {
 				let made = bodies[caller].calls[call]
 				if case let .level(use) = made.answers[taken.row], let member = bodies[caller].levelUses[Int(use)].member {
 					let value = bodies[taken.body].rows[taken.row].value
-					guard let level = values[Int(value)].level,
-					      level.keys.last?.describedType != nil || isOnlyInsideFills[caller],
-					      !takesOnlySendableValues(member)
+					guard isOnlyInsideFills[caller], !takesOnlySendableValues(member), let level = values[Int(value)].level
 					else { continue }
 					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
 					bodies[caller].levelUses.append(TypeBody.LevelUse(level: value, levelMadeAround: level, spot: made.spot))
@@ -2452,8 +2451,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whether each body is a function of the levels of a library that fills a place wherever it is called: a library lists the
-	/// places of such levels only for a fill inside a fill, as it does those of a level that ends in that of a library that
-	/// fills a place and is filled itself.
+	/// places of such levels only for a fill inside a fill.
 	///
 	/// Found once for the module, from the levels of libraries called outside every fill down through what their functions
 	/// call: it visits each call at most twice.
