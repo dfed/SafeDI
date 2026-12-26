@@ -93,7 +93,7 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		try await expectInlineValues(outerPlace: "other: any Other", isReversed: isReversed, isMock: isMock)
 	}
 
-	/// The root’s value of the label is of another type, which nothing connects with the places. Handing it to a type that
+	/// The root’s value of the label is of another type, which reads nothing and which nothing connects with the places. Handing it to a type that
 	/// fills a place compiles, so only the values tell.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -141,6 +141,8 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		case lazyRootsValue
 		/// The library type opens a type of its own that holds the place and opens the library type again.
 		case laterRoundOfLibrarysLoop
+		/// The root holds a builder of the library type, whose place and the root’s value are only there if available.
+		case builderOfLibraryType
 	}
 
 	// MARK: Private
@@ -152,6 +154,7 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		case .fillAsRootsValue, .readByBuiltType, .beneathTwoLibraries, .libraryIsTheCaller, .callInsideFill: [""]
 		case .lazyRootsValue: ["", ".gone.instance"]
 		case .laterRoundOfLibrarysLoop: ["", ".screen.rowBuilder.instantiate()", ".screen.rowBuilder.instantiate().screenBuilder.instantiate().rowBuilder.instantiate()"]
+		case .builderOfLibraryType: ["", ".screenBuilder.instantiate()"]
 		}
 		try await expectInlineValues(isMock: isMock, probedPaths: probedPaths, sourceLocation: sourceLocation) { libraryType in
 			Self.modules(way, isReversed: isReversed, isMock: isMock, libraryType: libraryType)
@@ -178,6 +181,7 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		}
 		let screen = "@Instantiated public let screen: Screen"
 		let gone = "@Instantiated public let gone: any Gone"
+		let goneIfAvailable = "@Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?"
 		let readsGone = "@Received(onlyIfAvailable: true) public let gone: (any Gone)?"
 		let reads = ["@Received(onlyIfAvailable: true) public let screen: Screen?", readsGone]
 		// The sources of the library, of the library built on it where there is one, and of the app.
@@ -196,6 +200,8 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 			([library("Screen", [gone])], [], [filling("Gone", reads), root([screen, "@Instantiated public let gone: LazilyInstantiated<any Gone>"])])
 		case .laterRoundOfLibrarysLoop:
 			([library("Screen", ["@Instantiated public let rowBuilder: Instantiator<Row>"]), plainType("Row", [gone, "@Instantiated public let screenBuilder: Instantiator<Screen>"])], [], [filling("Gone", reads), root([screen, gone])])
+		case .builderOfLibraryType:
+			([library("Screen", [goneIfAvailable])], [], [filling("Gone", ["@Received(onlyIfAvailable: true) public let screenBuilder: Instantiator<Screen>?", readsGone]), root(["@Instantiated public let screenBuilder: Instantiator<Screen>", goneIfAvailable])])
 		}
 		let middle = middleTypes.isEmpty ? [] : [ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middleTypes.map { "import Library\n\n\($0)" }, dependencies: ["Library"])]
 		let imports = middle.isEmpty ? "import Library" : "import Library\nimport Middle"
