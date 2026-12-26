@@ -114,12 +114,135 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(Self.valueNobodyReceives, reversed: reversed)
 	}
 
+	/// `Yard` reads the level that a `@Sendable` function made, which can’t take the title of the `Room` around it, and `Sign`
+	/// receives a title. The library’s signature says that a `Pane` reading the title gets none, so only such an app is refused.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenOnlyAnotherTypeReceivesTheValueThatTheLevelInHandLacks(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.titleBesideThePlace(paneReadsTitle: false), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenTheFillReadsTheValueThatTheLevelInHandLacks(reversed: Bool) async {
+		let modules = Self.titleBesideThePlace(paneReadsTitle: true).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			[("Attic", "Room"), reversed ? ("Room", "Attic") : ("Room", "Room")].map { outer, inner in
+				"""
+				\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `title: Title?`, which `Room` declares between where `\(outer)` instantiates `yardBuilder: Instantiator<Yard>` and where `\(inner)` instantiates it again. Inline, the `Yard` built again receives `Room`’s `title`, but SafeDI hands the builder for `Yard`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let title: Title?` on `Yard`, so each `Yard` receives the `title` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 21 : 23):2: note: `Room` declares `title: Title` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `House` builds a `Room` itself and through a builder. The loop that comes back to `Attic` makes the lamp anew in both, and
+	/// `Attic` has no level of its own for it, which only the way through the `Room` that `House` holds can tell the place of.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenHouseHoldsATypeOfTheLoopItselfAndThroughABuilder(reversed: Bool) async {
+		let modules = Self.roomHeldTwice.modules(reversed: reversed)
+		let waysAround = [
+			(outer: "House", property: "room: Room", inner: "Attic", builtAgain: "Room"),
+			(outer: "House", property: "roomBuilder: Instantiator<Room>", inner: "Attic", builtAgain: "Room"),
+			(outer: "Room", property: "attic: Attic", inner: "Door", builtAgain: "Attic"),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			waysAround.filter { !reversed || $0.property != "roomBuilder: Instantiator<Room>" }.map { wayAround in
+				"""
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `\(wayAround.outer)` instantiates `\(wayAround.property)` and where `\(wayAround.inner)` instantiates it again. Inline, the `\(wayAround.builtAgain)` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 10 : 11):2: note: `Door` declares `lamp: Lamp` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `House` leads to the loop of `Shed` and `Nook` twice, once through the loop of `Door`. `Nook` is handed the level of the
 	/// `Shed` around it, since a level that it made itself would leave out the lamp of the `Shed` that it builds.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPaneTheLampOfItsOwnRound_whenALevelMadeOnTheWayRoundWouldLeaveItOut(reversed: Bool) async throws {
 		try await compareWithOneModule(Self.lampInTheInnerLoop, reversed: reversed)
+	}
+
+	/// `Yard` makes a lamp and then the builder that calls `Door` again, so each later `Pane` reads the lamp of the `Yard` that
+	/// opened its round. A `Yard` that declares the builder first has no lamp yet to hand over, and the app is refused.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenYardMakesTheLampBeforeTheBuilderThatCallsTheDoorAgain() async throws {
+		try await compareWithOneModule(Self.lampBeforeTheCall, reversed: false)
+	}
+
+	/// A round of these rings opens in a `@Sendable` function that the title of the round before stays outside of, beside a way
+	/// back through the fill `Page`, on which another type is the last. Each round’s title has to be told apart on either way.
+	@Test(arguments: RingApp.leavingTitleOutside, [false, true])
+	mutating func generate_throwsValueOutsideSendableFunction_whenTheRingComesBackThroughAFillToo(app: (ring: RingApp, refusal: RingApp.Refusal), reversed: Bool) async {
+		let modules = app.ring.app.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(app.refusal.readerAndLine.line):2: error: `\(app.refusal.readerAndLine.name)` receives \(app.refusal.error)
+			\(fixtures["Home"]!["Home.swift"]):\(app.refusal.makerAndLine.line + (reversed ? 1 : 0)):2: note: `\(app.refusal.makerAndLine.name)` declares `title: Title` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The way through the fill enters the ring a second time and builds each of its types again, `Ring1` beneath `Ring1` among
+	/// them. The later one runs the function of the first, which takes the title.
+	@Test(arguments: RingApp.handingEveryRoundItsTitle, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsTitle_whenTheWayThroughAFillEntersTheRingTwice(ring: RingApp, reversed: Bool) async throws {
+		try await compareWithOneModule(ring.app, reversed: reversed)
+	}
+
+	/// `Shelf` makes a title before it builds `Drawer`, and `Drawer` makes its own after the builder that calls `Board` again. The
+	/// call has only the older title to hand on, where one module gives `Drawer`’s.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenTheCallHasOnlyAnOlderTitleThanItsOwnTypes(shelfCallsToo: Bool) async {
+		let call = shelfCallsToo ? ["@Instantiated public let boardBuilder: Instantiator<Board>"] : []
+		let modules = Self.titleMadeTwice(
+			shelf: ["@Instantiated public let title: Title"] + call + ["@Instantiated public let drawer: Drawer"],
+			drawer: ["@Instantiated public let boardBuilder: Instantiator<Board>", "@Instantiated public let title: Title"],
+		).modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `RealMark` receives `title: Title?`, which `Drawer` declares between the builder for `Stand`’s `cover: any Cover` (`cover` of `coverBuilder`) and the call by which `Drawer` instantiates `Board` again (`boardBuilder`), but that call passes the builder on as module `Home` fills it, which cannot hand it `Drawer`’s values. Declare `@Received(onlyIfAvailable: true) let title: Title?` on `Board`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Row` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Home"]!["Home.swift"]):\(shelfCallsToo ? 13 : 12):2: note: `Drawer` declares `title: Title` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The other way about: `Shelf`’s title comes after `Drawer`, and `Drawer` makes its own before the call, which hands it on.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheTitleOfTheCallingType_whenTheTypeAboveMakesItsOwnTooLate() async throws {
+		let app = Self.titleMadeTwice(
+			shelf: ["@Instantiated public let drawer: Drawer", "@Instantiated public let title: Title"],
+			drawer: ["@Instantiated public let title: Title", "@Instantiated public let boardBuilder: Instantiator<Board>"],
+		)
+		try await compareWithOneModule(app, reversed: false)
+	}
+
+	/// `Attic` stands on no way to the place that leads around the loop once, but the fill comes back to it with the level of an
+	/// earlier round, and each step from there to `Porch` has a level of its own to hand that on with.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenATypeBesideTheWayToThePlaceHandsBackAnEarlierRound(reversed: Bool) async {
+		let modules = Self.atticBesideTheWay.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			[("porchBuilder: Instantiator<Porch>", "Yard", "Porch"), ("yard: Yard", "Attic", "Yard")].map { property, reenteringType, type in
+				"""
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `House` instantiates `\(property)` and where `\(reenteringType)` instantiates it again. Inline, the `\(type)` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Porch`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 11 : 10):2: note: `Door` declares `lamp: Lamp` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	// MARK: Apps
@@ -226,6 +349,43 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
+	private static func titleBesideThePlace(paneReadsTitle: Bool) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Houses package: Port
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Title", "", []))
+		\(type("Sign", "", ["@Received public let title: Title"]))
+		\(type("Yard", "", ["@Instantiated public let window: any Window", "@Instantiated public let room: SendableLazilyInstantiated<Room>"]))
+		\(type("Room", "", ["@Instantiated public let yardBuilder: Instantiator<Yard>", "@Instantiated public let attic: SendableLazilyInstantiated<Attic>", "@Instantiated public let title: Title"]))
+		\(type("Attic", "", ["@Instantiated public let yardBuilder: Instantiator<Yard>", "@Instantiated public let sign: LazilyInstantiated<Sign>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let roomBuilder: Instantiator<Room>"]))
+		// module: App package: Port
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", paneReadsTitle ? ["@Received(onlyIfAvailable: true) public let title: Title?"] : []))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "title-beside-the-place-\(paneReadsTitle)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static let roomHeldTwice = LibraryOwnTreeApp(name: "room-held-twice", text: """
+	// module: Doors package: Port
+	public protocol Hall: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	\(type("Door", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall", "@Instantiated public let lamp: Lamp"]))
+	// module: Houses package: Port
+	import Doors
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let attic: Attic"]))
+	\(type("Attic", "", ["@Instantiated public let roomBuilder: Instantiator<Room>", "@Instantiated public let doorBuilder: Instantiator<Door>"]))
+	\(type("Room", "", ["@Instantiated public let window: any Window", "@Instantiated public let attic: Attic"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let roomBuilder: Instantiator<Room>", "@Instantiated public let room: Room"]))
+	// module: App package: Port
+	import Doors
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
 	private static let lampInTheInnerLoop = LibraryOwnTreeApp(name: "lamp-in-the-inner-loop", text: """
 	// module: Doors package: Port
 	public protocol Hall: AnyObject, Sendable {}
@@ -246,6 +406,74 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
+	private static let lampBeforeTheCall = LibraryOwnTreeApp(name: "lamp-before-the-call", text: """
+	// module: Doors package: Port
+	public protocol Hall: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	\(type("Porch", "", ["@Instantiated public let hall: any Hall"]))
+	\(type("Door", "generateDependencyTree: true", ["@Instantiated public let porchBuilder: Instantiator<Porch>"]))
+	// module: Houses package: Port
+	import Doors
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let window: any Window", "@Instantiated public let yard: Yard"]))
+	\(type("Yard", "", ["@Instantiated public let lamp: Lamp", "@Instantiated public let doorBuilder: Instantiator<Door>"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let lamp: Lamp", "@Instantiated public let door: Door"]))
+	// module: App package: Port
+	import Doors
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	private static let atticBesideTheWay = LibraryOwnTreeApp(name: "attic-beside-the-way", text: """
+	// module: Doors package: Port
+	public protocol Hall: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	\(type("Door", "generateDependencyTree: true", ["@Instantiated public let lamp: Lamp", "@Instantiated public let hall: any Hall"]))
+	// module: Houses package: Port
+	import Doors
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Porch", "", ["@Instantiated public let attic: Attic", "@Instantiated public let window: any Window"]))
+	\(type("Attic", "", ["@Instantiated public let yard: Yard", "@Instantiated public let doorBuilder: Instantiator<Door>"]))
+	\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let attic: Attic"]))
+	\(type("Yard", "", ["@Instantiated public let porchBuilder: Instantiator<Porch>"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let yard: Yard", "@Instantiated public let porchBuilder: Instantiator<Porch>"]))
+	// module: App package: Port
+	import Doors
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	/// `Page` fills `Stand`’s place with a `Shelf` that holds a `Drawer`, and calls of `Board` beneath them lead to the place that
+	/// the app’s `RealMark` fills, which reads a title.
+	private static func titleMadeTwice(shelf: [String], drawer: [String]) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Core package: Port
+		public protocol Cover: AnyObject, Sendable {}
+		public protocol Row: AnyObject, Sendable {}
+		public protocol Mark: AnyObject, Sendable {}
+		\(type("Title", "", []))
+		\(type("Stand", "", ["@Instantiated public let cover: any Cover"]))
+		\(type("Board", "generateDependencyTree: true", ["@Instantiated public let row: any Row"]))
+		\(type("Desk", "generateDependencyTree: true", ["@Instantiated public let standBuilder: Instantiator<Stand>"]))
+		\(type("Office", "generateDependencyTree: true", ["@Instantiated public let desk: Desk", "@Instantiated public let board: Board"]))
+		// module: Home package: Port
+		import Core
+		\(type("Shelf", "", shelf))
+		\(type("Drawer", "", drawer))
+		\(type("Page", "fulfillingAdditionalTypes: [Cover.self]", conformance: "Cover", ["@Instantiated public let shelf: Shelf"]))
+		\(type("Line", "fulfillingAdditionalTypes: [Row.self]", conformance: "Row", ["@Instantiated public let mark: any Mark"]))
+		\(type("Home", "generateDependencyTree: true", ["@Instantiated public let office: Office"]))
+		// module: App package: Port
+		import Core
+		import Home
+		\(type("RealMark", "fulfillingAdditionalTypes: [Mark.self]", conformance: "Mark", ["@Received(onlyIfAvailable: true) public let title: Title?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let home: Home"]))
+		"""
+		return LibraryOwnTreeApp(name: "title-made-twice", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	private static func ringApp(titleIsRequired: Bool) -> LibraryOwnTreeApp {
 		let title = "@Received public let title: Title"
 		let text = """
@@ -265,7 +493,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		import Core
 		import Home
 		\(type("RealMark", "fulfillingAdditionalTypes: [(any Mark).self]", conformance: "Mark", [titleIsRequired ? title : "@Received(onlyIfAvailable: true) public let title: Title?"]))
-		\(type("Main", "isRoot: true", ["@Instantiated public let home: Home"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let home: Home"]))
 		"""
 		return LibraryOwnTreeApp(name: "ring-\(titleIsRequired)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
@@ -416,6 +644,185 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			import Houses
 			\(panes.joined(separator: "\n"))
 			\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+			"""
+			return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+	}
+
+	/// A ring of `Home`’s types, `Ring0` first, whose rounds open in `@Sendable` functions, and a `Board`, whose place `Page` fills
+	/// with a type that leads back into the ring.
+	struct RingApp: CustomTestStringConvertible {
+		let name: String
+		let board: [String]
+		let rings: [[String]]
+		let page: [String]
+		let homesRing: String
+		let mark: [String]
+		/// The type that `RealMark` builds, where it doesn’t read the title itself.
+		var reader: [String]?
+
+		/// What SafeDI says of an app that it refuses.
+		struct Refusal {
+			let readerAndLine: (name: String, line: Int)
+			/// What the error says that the reader receives.
+			let error: String
+			let makerAndLine: (name: String, line: Int)
+		}
+
+		var testDescription: String {
+			name
+		}
+
+		private static let receivesTitle = "@Received public let title: Title"
+		private static let readsTitle = "@Received(onlyIfAvailable: true) public let title: Title?"
+		private static let makesTitle = "@Instantiated public let title: Title"
+
+		static let leavingTitleOutside: [(ring: RingApp, refusal: Refusal)] = [
+			(
+				ring: RingApp(
+					name: "the ring comes back through a fill to the type that made the title",
+					board: [receivesTitle],
+					rings: [
+						["@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
+						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let open: LazilyInstantiated<Ring0>"],
+						[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
+					],
+					page: [receivesTitle, "@Instantiated public let back: LazilyInstantiated<Ring2>"],
+					homesRing: "Ring2",
+					mark: [receivesTitle],
+				),
+				refusal: Refusal(
+					readerAndLine: ("RealMark", 6),
+					error: "`title: Title`, which `Ring0`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring0`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					makerAndLine: ("Ring2", 19),
+				),
+			),
+			(
+				ring: RingApp(
+					name: "a type beneath the mark reads the title",
+					board: [receivesTitle],
+					rings: [
+						[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
+						[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
+						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>", "@Instantiated public let open: LazilyInstantiated<Ring0>", "@Instantiated public let board: Instantiator<Board>"],
+					],
+					page: [receivesTitle, "@Instantiated public let back: Instantiator<Ring0>"],
+					homesRing: "Ring0",
+					mark: ["@Instantiated public let reader: Reader"],
+					reader: [readsTitle],
+				),
+				refusal: Refusal(
+					readerAndLine: ("Reader", 11),
+					error: "`title: Title?`, which `Ring1`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring2>`, because a cycle inside `Ring1`’s tree passes it (`Ring0` declares `title: Title`), and SafeDI hands the builder for `Ring2`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring2` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					makerAndLine: ("Ring0", 5),
+				),
+			),
+			(
+				ring: RingApp(
+					name: "the fill comes back to the last of four types",
+					board: [receivesTitle],
+					rings: [
+						["@Instantiated public let next: SendableInstantiator<Ring1>"],
+						["@Instantiated public let mark: any Mark", "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let board: SendableInstantiator<Board>"],
+						[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring3>"],
+						["@Instantiated public let round: SendableInstantiator<Ring0>"],
+					],
+					page: ["@Instantiated public let back: Ring3"],
+					homesRing: "Ring2",
+					mark: [readsTitle],
+				),
+				refusal: Refusal(
+					readerAndLine: ("RealMark", 6),
+					error: "`title: Title?`, which `Ring3`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring3`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					makerAndLine: ("Ring2", 17),
+				),
+			),
+			(
+				ring: RingApp(
+					name: "the mark is built only if available",
+					board: [],
+					rings: [
+						[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
+						[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
+						["@Instantiated(onlyIfAvailable: true) public let mark: (any Mark)?", receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>", "@Instantiated public let open: LazilyInstantiated<Ring0>", "@Instantiated public let board: LazilyInstantiated<Board>"],
+					],
+					page: ["@Instantiated public let back: SendableInstantiator<Ring1>"],
+					homesRing: "Ring0",
+					mark: [readsTitle],
+				),
+				refusal: Refusal(
+					readerAndLine: ("RealMark", 6),
+					error: "`title: Title?`, which `Ring1`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring2>`, because a cycle inside `Ring1`’s tree passes it (`Ring0` declares `title: Title`), and SafeDI hands the builder for `Ring2`’s `mark: (any Mark)?` (`mark` of `markOptionalSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring2` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					makerAndLine: ("Ring0", 5),
+				),
+			),
+			(
+				ring: RingApp(
+					name: "the title is declared by the type that opens the round",
+					board: [],
+					rings: [
+						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
+						[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
+						[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
+					],
+					page: ["@Instantiated public let back: SendableInstantiator<Ring2>"],
+					homesRing: "Ring1",
+					mark: [readsTitle],
+				),
+				refusal: Refusal(
+					readerAndLine: ("RealMark", 6),
+					error: "`title: Title?`, which `Ring2` declares outside the `@Sendable` function that builds `round: SendableInstantiator<Ring0>`, and SafeDI hands the builder for `Ring0`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring0`, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					makerAndLine: ("Ring2", 19),
+				),
+			),
+		]
+
+		static let handingEveryRoundItsTitle = [
+			RingApp(
+				name: "the fill comes back to the type that makes the title",
+				board: [],
+				rings: [
+					[makesTitle, "@Instantiated public let next: Ring1", "@Instantiated public let board: SendableInstantiator<Board>"],
+					["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: Ring2"],
+					[receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
+				],
+				page: ["@Instantiated public let back: SendableInstantiator<Ring0>"],
+				homesRing: "Ring2",
+				mark: [readsTitle],
+			),
+			RingApp(
+				name: "the type that makes the title builds the mark’s type in its own function",
+				board: [receivesTitle],
+				rings: [
+					["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
+					[makesTitle, "@Instantiated public let round: Instantiator<Ring0>", "@Instantiated public let board: SendableInstantiator<Board>"],
+				],
+				page: [receivesTitle, "@Instantiated public let back: SendableInstantiator<Ring1>"],
+				homesRing: "Instantiator<Ring0>",
+				mark: ["@Instantiated public let reader: Reader"],
+				reader: [receivesTitle],
+			),
+		]
+
+		var app: LibraryOwnTreeApp {
+			let ringTypes = rings.enumerated().map { index, declarations in type("Ring\(index)", "", declarations) }
+			let appTypes = [type("RealMark", "fulfillingAdditionalTypes: [(any Mark).self]", conformance: "Mark", mark)] + (reader.map { [type("Reader", "", $0)] } ?? [])
+			let text = """
+			// module: Core package: Port
+			public protocol Mark: Sendable {}
+			public protocol Row: Sendable {}
+			\(type("Title", "", []))
+			\(type("Board", "generateDependencyTree: true", board + ["@Instantiated public let row: any Row"]))
+			// module: Home package: Port
+			import Core
+			\(ringTypes.joined(separator: "\n"))
+			\(type("Page", "fulfillingAdditionalTypes: [(any Row).self]", conformance: "Row", page))
+			\(type("Home", "generateDependencyTree: true", ["@Instantiated public let ring: \(homesRing)", Self.makesTitle]))
+			// module: App package: Port
+			import Core
+			import Home
+			\(appTypes.joined(separator: "\n"))
+			\(type("Root", "isRoot: true", ["@Instantiated public let home: Home"]))
 			"""
 			return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}

@@ -118,7 +118,8 @@ struct SeamLevelsOfSteps {
 			levelsReadInSendableFunctions[LeveledType(holeType: key.holeType, type: type), default: []].append(key)
 			for enumCase in scopeEnum.cases {
 				work += 1
-				if let held = Self.heldLevel(of: enumCase), let property = enumCase.property, !held.key.isSendable {
+				let property = Self.property(of: enumCase, isOwnCase: key.seamType == seamType)
+				if let held = Self.heldLevel(of: enumCase), let property, !held.key.isSendable {
 					stepsToPlainLevels[key.holeType, default: []].insert(Step(type: type, property: property, fill: held.fill))
 				}
 				let heldKeys: [SeamSignature.ScopeEnum.Key] = switch enumCase.kind {
@@ -127,7 +128,7 @@ struct SeamLevelsOfSteps {
 				case let .nested(heldKey, _, _): [heldKey]
 				case let .inner(innerKey, _, _): [innerKey]
 				}
-				if let property = enumCase.property {
+				if let property {
 					levelsByCase[LevelCase(level: key, property: property), default: []] += heldKeys
 				}
 				toVisit += heldKeys.filter { keysReadInSendableFunctions.insert($0).inserted }
@@ -141,6 +142,16 @@ struct SeamLevelsOfSteps {
 		self.holeTypesByType = holeTypesByType
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
+	}
+
+	/// The property that `enumCase` is for: of a called library type’s cases, only that of a place, which its sites name. The
+	/// library type’s other cases name none where they were read from a file, and its own module has to get the same answer.
+	private static func property(of enumCase: SeamSignature.ScopeEnum.Case, isOwnCase: Bool) -> Property? {
+		if isOwnCase {
+			enumCase.property
+		} else {
+			enumCase.placeSites.first?.path.last
+		}
 	}
 
 	/// The level of the type that the property of `enumCase` builds, or of the type that fills the place of what it calls.

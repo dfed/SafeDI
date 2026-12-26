@@ -125,9 +125,11 @@ struct SeamCycleReentryMemo {
 		GenerationWork.record(optionalPlaces.count * route.count, by: .findingValuesMadeAnew)
 		for loop in loops {
 			guard let builtType = type(ofFrame: loop.frame) else { continue }
+			// Where the frame’s own function is a `@Sendable` one, it reads its level itself, also for a call beneath that closes on it.
+			let ownFunctionsProperty = route[loop.frame - 1].opensSendableFunction ? loop.property : nil
 			let placesLeftNil = levelsByFrameAndPlace.filter { place, levelsByFrame in
 				guard let levels = levelsByFrame[loop.frame] else { return false }
-				return handedLevels(to: builtType, leadingTo: place.holeType, by: loop.reenteringSteps, in: levelsOfSteps).contains { $0.isDisjoint(with: levels) }
+				return handedLevels(to: builtType, leadingTo: place.holeType, by: loop.reenteringSteps, butCallsOf: ownFunctionsProperty, in: levelsOfSteps).contains { $0.isDisjoint(with: levels) }
 			}
 			if !placesLeftNil.isEmpty {
 				leavingNil.append((loop, Set(placesLeftNil.map(\.place))))
@@ -137,14 +139,15 @@ struct SeamCycleReentryMemo {
 	}
 
 	/// The levels of `type` that lead to places of `holeType` and that a `@Sendable` function can hand it, for each of `steps`, which
-	/// build it again: each such set of levels once, as a type has few.
-	private mutating func handedLevels(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by steps: Set<SeamLevelsOfSteps.Step>, in levelsOfSteps: SeamLevelsOfSteps) -> Set<Set<SeamSignature.ScopeEnum.Key>> {
-		let key = LeveledType(type: type, holeType: holeType)
+	/// build it again: each such set of levels once, as a type has few. A step that builds the type for `ownFunctionsProperty`
+	/// itself calls a function that needs none.
+	private mutating func handedLevels(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by steps: Set<SeamLevelsOfSteps.Step>, butCallsOf ownFunctionsProperty: Property?, in levelsOfSteps: SeamLevelsOfSteps) -> Set<Set<SeamSignature.ScopeEnum.Key>> {
+		let key = LeveledType(type: type, holeType: holeType, ownFunctionsProperty: ownFunctionsProperty)
 		if let known = levelsHandedInSendableFunctions[key] {
 			return known
 		} else {
 			GenerationWork.record(steps.count, by: .findingValuesMadeAnew)
-			let handed = Set(steps.map { levelsOfSteps.levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: $0) })
+			let handed = Set(steps.filter { $0.fill != nil || $0.property != ownFunctionsProperty }.map { levelsOfSteps.levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: $0) })
 			levelsHandedInSendableFunctions[key] = handed
 			return handed
 		}
@@ -153,6 +156,7 @@ struct SeamCycleReentryMemo {
 	private struct LeveledType: Hashable {
 		let type: TypeDescription
 		let holeType: SeamSignature.HoleType
+		let ownFunctionsProperty: Property?
 	}
 
 	private var levelsHandedInSendableFunctions = [LeveledType: Set<Set<SeamSignature.ScopeEnum.Key>>]()

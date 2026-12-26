@@ -49,7 +49,7 @@ struct SeamLoopsThroughFills {
 
 	/// Whether some loop of the tree comes back through what fills a place.
 	mutating func holdLoop(in world: TypeFactsGraph, from root: DeclarationID) -> Bool {
-		guard !world.fills.isEmpty else { return false }
+		guard mayHoldLoop(in: world) else { return false }
 		let tree = tree(from: root, in: world)
 		return tree.nodes.contains { part in
 			parts[part].isPlace && tree.index(of: part).map(tree.isOnCycle) == true
@@ -70,7 +70,7 @@ struct SeamLoopsThroughFills {
 	/// to a declaration are walked once for each place that a level of its type leads to, and only where some step comes back
 	/// without a level, so the work grows with the steps of the loops times how many of them share such a step.
 	mutating func loops(along frames: [DeclarationID?], leavingThrough properties: [Property?], toPlacesOf holeTypes: [SeamSignature.HoleType]?, levels: SeamLevelsOfSteps, in world: TypeFactsGraph) -> [Loop] {
-		guard !world.fills.isEmpty, let root = frames.first.flatMap(\.self) else { return [] }
+		guard mayHoldLoop(in: world), let root = frames.first.flatMap(\.self) else { return [] }
 		_ = tree(from: root, in: world)
 		var loops = [Loop]()
 		for (frame, declaration) in frames.enumerated().dropFirst() {
@@ -107,6 +107,33 @@ struct SeamLoopsThroughFills {
 				}
 			}
 		}
+		// What a type beneath the route hands back up to it is told once, by the first type it comes back to, and not where the
+		// route itself leads through such a type.
+		var labelsByHoleType = [SeamSignature.HoleType: Set<String>]()
+		for loop in loops {
+			labelsByHoleType[loop.place.holeType, default: []].formUnion(loop.declarationsBetween.map(\.property.label))
+		}
+		for (frame, declaration) in frames.enumerated().dropFirst() {
+			guard let declaration, let property = world.graph.nodes[Int(declaration)].property else { continue }
+			let type = world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
+			let holeTypesOfLevels = levels.holeTypes(ofLevelsOf: type)
+			for holeType in holeTypes?.filter(holeTypesOfLevels.contains) ?? holeTypesOfLevels {
+				let place = SeamLevelsOfSteps.Place(holeType: holeType, handing: handing)
+				let declarationsBetween = boundBeforeEarlierLevels(of: place, levels: levels)[type, default: []].compactMap { between in
+					between.property.label == property.label || !labelsByHoleType[holeType, default: []].insert(between.property.label).inserted ? nil : SeamCycleReentryBetween(
+						property: between.property,
+						declaringType: between.declaringType,
+						declarationLocation: between.declarationLocation,
+						parameterTakingType: nil,
+						closedOnProperty: property,
+						reenteringType: between.reenteringType,
+					)
+				}
+				if !declarationsBetween.isEmpty {
+					loops.append(Loop(frame: frame, declaration: declaration, declarationsBetween: declarationsBetween, place: place))
+				}
+			}
+		}
 		return loops
 	}
 
@@ -116,7 +143,7 @@ struct SeamLoopsThroughFills {
 	///
 	/// The loops are found once for the tree, in proportion to its steps.
 	mutating func loops(comingBackTo declaration: DeclarationID, from root: DeclarationID, in world: TypeFactsGraph) -> ComingBack? {
-		guard !world.fills.isEmpty else { return nil }
+		guard mayHoldLoop(in: world) else { return nil }
 		_ = tree(from: root, in: world)
 		return findLoopsByType()[world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable]?.comingBack
 	}
@@ -145,6 +172,8 @@ struct SeamLoopsThroughFills {
 	/// What the loops through a fill do to a type that they come back to.
 	private struct LoopsOfType {
 		let comingBack: ComingBack
+		/// The loops that share a type, as one number.
+		let component: Int32
 		/// The first type that builds the type again on such a loop with a step into a `@Sendable` function.
 		var reenteringType: TypeDescription?
 		/// Every step that builds it again on one.
@@ -157,7 +186,7 @@ struct SeamLoopsThroughFills {
 	///
 	/// The loops are found once for the tree, in proportion to its steps.
 	mutating func loopsInSendableFunctions(along frames: [DeclarationID?], in world: TypeFactsGraph) -> [LoopInSendableFunction] {
-		guard !world.fills.isEmpty, let root = frames.first.flatMap(\.self) else { return [] }
+		guard mayHoldLoop(in: world), let root = frames.first.flatMap(\.self) else { return [] }
 		_ = tree(from: root, in: world)
 		guard !stepsIntoSendableFunctions.isEmpty else { return [] }
 		let loopsByType = findLoopsByType()
@@ -212,7 +241,7 @@ struct SeamLoopsThroughFills {
 					labelsBoundOnLoops: labelsByComponent[component, default: []],
 					labelsBoundByType: labelsByFirstPart[part, default: []],
 					isInSendableFunction: componentsThroughSendableFunctions.contains(component),
-				))
+				), component: component)
 			}
 			for (source, part) in parts.enumerated() {
 				guard let component = componentByPart[source], componentsThroughFills.contains(component), componentsThroughSendableFunctions.contains(component) else { continue }
@@ -325,7 +354,24 @@ struct SeamLoopsThroughFills {
 	private var stepsIntoSendableFunctions = Set<Step>()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
+	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	private var boundByPart = [Int: [Bound]]()
+	/// The type that a part builds, for each that `partsByType` holds.
+	private var typeByPart = [Int: TypeDescription]()
+
+	private var knownMayHoldLoop: Bool?
+
+	/// Whether the seam's tree has a filled place, and a loop or a fill that is entered again, which the world's loops leave out.
+	/// Without them no loop comes back through a fill, and the tree is never read. The declarations are looked at once.
+	private mutating func mayHoldLoop(in world: TypeFactsGraph) -> Bool {
+		if let knownMayHoldLoop {
+			return knownMayHoldLoop
+		} else {
+			let mayHoldLoop = !world.fills.isEmpty && (world.graph.holdsReenteredFill || world.graph.nodes.indices.contains(where: world.graph.isOnCycle))
+			knownMayHoldLoop = mayHoldLoop
+			return mayHoldLoop
+		}
+	}
 
 	private mutating func tree(from root: DeclarationID, in world: TypeFactsGraph) -> OrderedGraph<Int> {
 		if let knownTree {
@@ -358,6 +404,7 @@ struct SeamLoopsThroughFills {
 				numberByPartID[id] = part
 				if case let .type(instantiable) = binders.first {
 					partsByType[instantiable.concreteInstantiable, default: []].append(part)
+					typeByPart[part] = instantiable.concreteInstantiable
 				}
 			}
 			parts[part].binders += binders
@@ -515,6 +562,69 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		return boundOnWaysRound
+	}
+
+	/// What each type of a loop misses because a type beneath it was handed the level of an earlier round and hands on what
+	/// that leads to: each step from there back to the type has a level, so none of them tells of it. A label that some type
+	/// on the way binds anew is left out. `reenteringType` is the type that builds this one again.
+	///
+	/// The loops are read once for each place, in proportion to their steps times the labels that they carry.
+	private mutating func boundBeforeEarlierLevels(of place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps) -> [TypeDescription: [Bound]] {
+		if let known = boundBeforeEarlierLevelsByPlace[place] {
+			return known
+		} else {
+			let loopsByType = findLoopsByType()
+			var steps = 0
+			var lost = [Int: [Bound]]()
+			var labelsLost = [Int: Set<String>]()
+			var toVisit = [Int]()
+			for part in parts.indices where !parts[part].isPlace {
+				guard let type = typeByPart[part], loopsByType[type] != nil, levels.holeTypes(ofLevelsOf: type).contains(place.holeType) else { continue }
+				let key = TypeAndPlace(type: type, place: place)
+				let bound: [Bound]
+				if let known = boundOnWaysRound[key] {
+					bound = known
+				} else {
+					bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: levels.steps(to: type, leadingTo: place))
+					boundOnWaysRound[key] = bound
+				}
+				guard !bound.isEmpty else { continue }
+				lost[part] = bound
+				labelsLost[part] = Set(bound.map(\.property.label))
+				toVisit.append(part)
+			}
+			var handedBack = [TypeDescription: [Bound]]()
+			var labelsHandedBack = [TypeDescription: Set<String>]()
+			var position = 0
+			while position < toVisit.count {
+				let source = toVisit[position]
+				let handedOn = lost[source, default: []]
+				for target in parts[source].beneath {
+					steps += 1 + handedOn.count
+					let type = typeByPart[target]
+					if let type {
+						guard let loop = loopsByType[type]?.component, loop == typeByPart[source].flatMap({ loopsByType[$0]?.component }) ?? loop, levelsByStep[Step(source: source, target: target)]?.isSubset(of: levels.steps(to: type, leadingTo: place)) != false else { continue }
+					}
+					let labelsBound = Set(bound(byPart: target).map(\.property.label))
+					var isNew = false
+					for var bound in handedOn where !labelsBound.contains(bound.property.label) && labelsLost[target, default: []].insert(bound.property.label).inserted {
+						bound.reenteringType = parts[source].type
+						lost[target, default: []].append(bound)
+						isNew = true
+						if let type, labelsHandedBack[type, default: []].insert(bound.property.label).inserted {
+							handedBack[type, default: []].append(bound)
+						}
+					}
+					if isNew {
+						toVisit.append(target)
+					}
+				}
+				position += 1
+			}
+			GenerationWork.record(steps, by: .findingValuesMadeAnew)
+			boundBeforeEarlierLevelsByPlace[place] = handedBack
+			return handedBack
+		}
 	}
 
 	/// What a part of a loop binds for the parts beneath it, listed once.

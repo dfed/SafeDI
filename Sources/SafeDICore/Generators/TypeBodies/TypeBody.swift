@@ -407,6 +407,7 @@ struct TypeBody: Sendable {
 					}
 				}
 			}
+			holes = signature.holes
 			var steps = 0
 			while let chain = chainsToVisit.popLast() {
 				steps += 1
@@ -422,6 +423,34 @@ struct TypeBody: Sendable {
 			}
 		}
 
+		/// By the hole type of a place, the labels whose readers the signature has refused among what fills it: those that it lists for
+		/// some place of the hole type as bound outside a `@Sendable` function, or made anew on the way round a loop.
+		///
+		/// Each place is read once.
+		func labelsRefusedByHoleType() -> [SeamSignature.HoleType: Set<String>] {
+			var labelsByHoleType = [SeamSignature.HoleType: Set<String>]()
+			var steps = 0
+			func note(_ uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], _ cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration], at holeType: SeamSignature.HoleType) {
+				steps += 1 + uncarriedDeclarations.count + cycleReentryDeclarations.count
+				for declaration in uncarriedDeclarations {
+					if case .boundOutsideSendableFunction = declaration.reason {
+						labelsByHoleType[holeType, default: []].insert(declaration.property.label)
+					}
+				}
+				for declaration in cycleReentryDeclarations {
+					labelsByHoleType[holeType, default: []].insert(declaration.property.label)
+				}
+			}
+			for hole in holes {
+				note(hole.uncarriedDeclarations, hole.cycleReentryDeclarations, at: hole.holeType)
+				for facts in hole.factsOfOtherWays {
+					note(facts.uncarriedDeclarations, facts.cycleReentryDeclarations, at: hole.holeType)
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			return labelsByHoleType
+		}
+
 		let type: TypeDescription
 		/// The names under which the library's generated initializer reads its parameters, which none of its functions takes.
 		let parameterNames: Set<String>
@@ -433,6 +462,8 @@ struct TypeBody: Sendable {
 		/// `scopeEnums` by key.
 		let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		let carrierValues: SeamCarrierValues
+		/// The places that the library’s signature lists.
+		private let holes: [SeamSignature.Hole]
 		/// What each type hands at each property that holds an open place or leads to one, `nil` being the library type itself:
 		/// the labels of its values, all bound before the property. What a library type that the property opens is forwarded isn't
 		/// among them.

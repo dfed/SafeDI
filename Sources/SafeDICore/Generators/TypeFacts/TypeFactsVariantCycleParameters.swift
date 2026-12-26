@@ -67,6 +67,11 @@ struct TypeFactsVariantCycleParameters {
 		return route.map { declaration in
 			guard let declaration else { return [] }
 			let group = cycleGroups[Int(declaration)]
+			// A later round of a loop builds a declaration that the route builds above already. Its call closes the cycle on that
+			// function, so its place is the one above, and the route goes on from there.
+			if group >= 0, let earlier = membersAboveByGroup[group]?.firstIndex(of: declaration) {
+				membersAboveByGroup[group]?.removeSubrange(earlier...)
+			}
 			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
 			if group >= 0 {
 				membersAboveByGroup[group, default: []].append(declaration)

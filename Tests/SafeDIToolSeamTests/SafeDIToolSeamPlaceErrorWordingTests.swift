@@ -99,35 +99,37 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 		}
 	}
 
-	/// `DefaultFirst` declares `x` and calls `SubB` again, and its `SubB`’s builder is the one `Middle` fills for `Top`.
-	@Test(arguments: [false, true])
+	/// `DefaultFirst` calls `SubB` again and then declares `x`, and its `SubB`’s builder is the one `Middle` fills for `Top`. One
+	/// that declares `x` first hands it over
+	/// (`SafeDIToolSeamReenteredFillTests.generate_handsTheValueDeclaredBeforeTheCall_whenAFillBuildsTheLibraryAgain`).
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesWhatIsDeclaredBetweenTheBuilderAndTheCall_whenTheReaderReceivesItOnlyIfAvailable(reversed: Bool) async {
+	mutating func generate_namesWhatIsDeclaredBetweenTheBuilderAndTheCall_whenTheReaderReceivesItOnlyIfAvailable() async {
 		await expectError(in: Self.modulesCallingAgain(
 			valueBetween: true,
 			reader: "@Received(onlyIfAvailable: true) let x: X?",
-			reversed: reversed,
+			reversed: true,
 		)) { fixtures in
 			"""
 			\(fixtures["App"]!["DefaultGadget.swift"]):10:5: error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):\(reversed ? 11 : 10):5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
 
 	/// `Host` declares `x` too, so every `Top` has one to receive.
-	@Test(arguments: [false, true])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_asksForTheValueAboveEveryPlaceOfTheLibrary_whenTheReaderRequiresIt(reversed: Bool) async {
+	mutating func generate_asksForTheValueAboveEveryPlaceOfTheLibrary_whenTheReaderRequiresIt() async {
 		await expectError(in: Self.modulesCallingAgain(
 			valueBetween: true,
 			valueOnHost: true,
 			reader: "@Received let x: X",
-			reversed: reversed,
+			reversed: true,
 		)) { fixtures in
 			"""
 			\(fixtures["App"]!["DefaultGadget.swift"]):10:5: error: `DefaultGadget` receives `x: X`, which `DefaultFirst` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received let x: X` on `SubB`, with `x` declared above every `SubB`, so SafeDI hands it to the builder; receive it only if available on `SubB` and `DefaultGadget`, with `@Received(onlyIfAvailable: true) let x: X?`; or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Middle"]!["DefaultFirst.swift"]):\(reversed ? 11 : 10):5: note: `DefaultFirst` declares `x: X` here.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):11:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
 	}
