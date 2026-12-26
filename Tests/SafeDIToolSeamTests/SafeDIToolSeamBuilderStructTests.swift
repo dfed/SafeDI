@@ -1478,18 +1478,22 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenFillOfReopenedLevelReadsValueTheRouteToItBinds() async {
-		// `Step` binds `mark` before it builds another `Screen` through `next`. Inline, the `Live` that fills the second
-		// screen's `monitor` reads the first step's `mark`; the level `next` reopens takes its builder from the member `Home`'s
-		// first screen called, which carries no `mark`, so the fill would read `nil`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Live.swift"]):10:5: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `cache: Cache` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.fixtures["mark"] ?? [], integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsReopenedLevelTheValuesItsRouteBinds_whenFillReadsValueTheLoopMakesAnew() async throws {
+		// `Step` binds `mark` before it builds another `Screen` through `next`, and each `Screen` makes a `cache`. As in one
+		// module, the `Live` in the second screen’s `monitor` reads the first step’s `mark`, and each its own screen’s `cache`.
+		let modules = Self.fixtures["mark"] ?? []
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		guard compileVerificationIsEnabled else { return }
+		let oneModule = [ModuleFixture(name: "App", packageName: "Other", swiftFileContent: modules.flatMap(\.swiftFileContent).map {
+			$0.replacingOccurrences(of: "import Feature\n\n", with: "").replacingOccurrences(of: "(generateDependencyTree: true)", with: "")
+		})]
+		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
