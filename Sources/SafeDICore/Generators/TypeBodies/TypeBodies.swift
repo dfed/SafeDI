@@ -344,6 +344,7 @@ struct TypeBodies: Sendable {
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
 	private mutating func finish(forMockGeneration: Bool) {
 		if forMockGeneration {
+			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
 			let withoutValue = answersWithoutValue()
@@ -927,8 +928,8 @@ struct TypeBodies: Sendable {
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && body.isRoot:
-				// The root itself binds it, from its overrides.
-				continue
+				// The root binds it from its overrides, with no item.
+				body.declaresUnprovidedValue = true
 			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
 				// The root's overrides may hold what nothing builds.
 				body.declaresUnprovidedValue = true
@@ -2531,17 +2532,71 @@ struct TypeBodies: Sendable {
 
 	/// Whether each type that reads `row` instantiates its value only if available, where nothing in the module builds it, or
 	/// stands beneath a type that does.
-	private func isUnprovided(_ row: TypeBody.Row) -> Bool {
+	func isUnprovided(_ row: TypeBody.Row) -> Bool {
 		values[Int(row.value)].passesUnprovided || !row.readers.contains(.receiving)
+	}
+
+	/// A property as the calls on one loop of types tell it apart from the others that build its type: a constant and both lazy
+	/// wrappers of a label are one.
+	private struct CallOnLoop: Hashable {
+		init(of call: TypeBody.Call, from body: TypeBody, building type: Int) {
+			let property = body.items[Int(call.spot)].property
+			self.type = type
+			label = property.label
+			isInstantiator = property.propertyType.isInstantiator
+			isSendableInstantiator = isInstantiator && property.propertyType.isSendable
+		}
+
+		let type: Int
+		let label: String
+		let isInstantiator: Bool
+		let isSendableInstantiator: Bool
+	}
+
+	/// Marks each call of a plain function that a loop of types goes on around through a `Sendable` wrapper and makes again, for
+	/// a property of the same label, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
+	///
+	/// The work grows with the bodies and their calls, in a module where a type declares a value that nothing provides.
+	private mutating func markCallsRepeatedInSendableFunctions() {
+		guard bodies.contains(where: \.declaresUnprovidedValue), bodies.contains(where: \.isSendable) else { return }
+		GenerationWork.record(bodies.reduce(bodies.count) { $0 + 3 * $1.calls.count }, by: .answeringReadsFromAbove)
+		var typesByIdentity = [ObjectIdentifier: Int]()
+		let typeByBody = bodies.map { body in
+			let type = typesByIdentity[ObjectIdentifier(body.scope.identity)] ?? typesByIdentity.count
+			typesByIdentity[ObjectIdentifier(body.scope.identity)] = type
+			return type
+		}
+		var arrows = [Set<Int>](repeating: [], count: typesByIdentity.count)
+		for (index, body) in bodies.enumerated() {
+			arrows[typeByBody[index]].formUnion(body.calls.lazy.map { typeByBody[Int($0.body)] })
+		}
+		let loopByType = ScopeGenerator.stronglyConnectedComponents(of: arrows)
+		var loopsEnteringSendableFunctions = Set<Int>()
+		var callsInSendableFunctions = Set<CallOnLoop>()
+		for (index, body) in bodies.enumerated() {
+			for call in body.calls where bodies[Int(call.body)].isSendable && loopByType[typeByBody[Int(call.body)]] == loopByType[typeByBody[index]] {
+				callsInSendableFunctions.insert(CallOnLoop(of: call, from: body, building: typeByBody[Int(call.body)]))
+				if !body.isSendable {
+					loopsEnteringSendableFunctions.insert(loopByType[typeByBody[index]])
+				}
+			}
+		}
+		for (index, body) in bodies.enumerated() where !body.isSendable {
+			for (call, called) in body.calls.enumerated() where !bodies[Int(called.body)].isSendable {
+				let type = typeByBody[Int(called.body)]
+				bodies[index].calls[call].isRepeatedInSendableFunction = loopsEnteringSendableFunctions.contains(loopByType[type])
+					&& callsInSendableFunctions.contains(CallOnLoop(of: called, from: body, building: type))
+			}
+		}
 	}
 
 	/// Joins the row of what is read past a type that instantiates a value only if available, where nothing builds it
 	/// (`TypeBody.ReadValue.passesUnprovided`), with the row of what such a type itself gets, or else the row of the value
-	/// itself, where every call of the body answers the two alike, so that a function takes the value once. A `@Sendable`
-	/// function keeps both, since a mock decides for each whether the function may capture it.
+	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
+	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
+	/// capture it.
 	///
-	/// Two rows are alike until a call answers them differently, which each pair of rows above learns once from each it is
-	/// handed to. The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
+	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
 		var steps = 0
 		var ownRows = [RowOfBody: Int]()
@@ -2559,28 +2614,6 @@ struct TypeBodies: Sendable {
 			}
 		}
 		guard !ownRows.isEmpty else { return }
-		var rowsBeneath = [RowOfBody: [RowOfBody]]()
-		var rowsApart = [RowOfBody]()
-		for (index, body) in bodies.enumerated() {
-			for called in body.calls {
-				steps += called.answers.count
-				for row in called.answers.indices {
-					let past = RowOfBody(body: Int(called.body), row: row)
-					guard let own = ownRows[past], called.answers[row] != called.answers[own] || called.forms[row] != called.forms[own] else { continue }
-					if case let .row(above) = called.answers[row], case let .row(ownAbove) = called.answers[own], ownRows[RowOfBody(body: index, row: Int(above))] == Int(ownAbove) {
-						rowsBeneath[RowOfBody(body: index, row: Int(above)), default: []].append(past)
-					} else {
-						rowsApart.append(past)
-					}
-				}
-			}
-		}
-		while let row = rowsApart.popLast() {
-			steps += 1
-			if ownRows.removeValue(forKey: row) != nil {
-				rowsApart += rowsBeneath[row] ?? []
-			}
-		}
 		func joined(_ answer: TypeBody.Answer, in index: Int) -> TypeBody.Answer {
 			if case let .row(row) = answer, let own = ownRows[RowOfBody(body: index, row: Int(row))] {
 				.row(Int32(own))
@@ -2594,6 +2627,7 @@ struct TypeBodies: Sendable {
 				bodies[index].reads[read].answer = joined(bodies[index].reads[read].answer, in: index)
 			}
 			for call in bodies[index].calls.indices {
+				steps += bodies[index].calls[call].answers.count
 				for row in bodies[index].calls[call].answers.indices {
 					bodies[index].calls[call].answers[row] = joined(bodies[index].calls[call].answers[row], in: index)
 				}
@@ -2737,7 +2771,7 @@ struct TypeBodies: Sendable {
 	/// Whether `item` is what a type instantiates only if available and nothing in the module builds. The type reads it from
 	/// a mock's overrides and declares no value by it, so it hides nothing from a read made only if available, while a read that
 	/// requires the optional value gets this type's.
-	private static func isUnprovided(_ item: TypeBody.Item) -> Bool {
+	static func isUnprovided(_ item: TypeBody.Item) -> Bool {
 		if case .alias(_, _, _, reference: nil) = item.kind {
 			true
 		} else {

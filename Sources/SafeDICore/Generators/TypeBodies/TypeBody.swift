@@ -47,9 +47,8 @@ struct TypeBody: Sendable {
 		/// type. The mocks that are not public hand it an override.
 		var isHiddenFromReader = false
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
-		/// `mock()` takes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app. What the
-		/// mock makes for the types beneath the mocked type does, as in 2.4.6, and an override does where no other type receives it
-		/// (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
+		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
+		/// An override does where no other type receives it (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
 		var passesUnprovided = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
@@ -366,6 +365,10 @@ struct TypeBody: Sendable {
 		/// Whether the type is constructed where the item is bound, with no function: a constant of a type that binds nothing
 		/// and is forwarded nothing.
 		var isInPlace = false
+		/// Whether a `@Sendable` function on the loop of types that the called one is on makes the call again, where the loop
+		/// goes on around from here through a `Sendable` wrapper: a mock gives the types beneath the same of what nothing
+		/// provides in both.
+		var isRepeatedInSendableFunction = false
 	}
 
 	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
