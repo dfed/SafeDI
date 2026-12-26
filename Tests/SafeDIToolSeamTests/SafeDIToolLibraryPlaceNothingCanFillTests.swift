@@ -402,7 +402,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(.fillLeadsToPlaceAskedForBefore, askedForBefore: [false] + Array(repeating: true, count: places - 1))
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [73, 153, 313])
+		#expect(steps == [66, 138, 282])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

@@ -602,7 +602,12 @@ extension DependencyTreeGenerator {
 		// Every call holds one place per case of each library level, which the module's bodies are made from
 		// (`SeamWorld.declarations`).
 		let placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, signatures: seamRoots.values.compactMap { $0?.signature })
-		let seamScopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, placeWays: placeWays, leavingNil: placesLeftNil)
+		let seamScopeMap = makeSeamScopeMap(
+			reachableTypeDescriptions: Self.typesBuilt(beneath: validatedRootInstantiables, calling: seamRoots, within: reachableTypeDescriptions, in: typeDescriptionToFulfillingInstantiableMap),
+			seamRoots: seamRoots,
+			placeWays: placeWays,
+			leavingNil: placesLeftNil,
+		)
 		// A root that calls a seam whose builder it cannot fill is reported before any tree is generated.
 		try Self.validateRootsFillEveryHole(
 			roots: rootInstantiables.sorted().compactMap { seamScopeMap[$0] },
@@ -949,7 +954,7 @@ extension DependencyTreeGenerator {
 			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
 			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(
 				ofRecordsOf: baseFrozenScopeMap.table,
-				forKeys: Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures, in: instantiables),
+				forKeys: Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures.mapValues(\.self), in: instantiables),
 			) { record in
 				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
 			},
@@ -1368,7 +1373,8 @@ extension DependencyTreeGenerator {
 		let proof = context.proof
 		let scopeMap = Self.createSeamScopeMapping(
 			in: instantiables,
-			reachableTypeDescriptions: reachableTypeDescriptions,
+			// A call reads nothing beneath the library type it calls, so no scope is made there.
+			reachableTypeDescriptions: Self.typesBuilt(beneath: Set(seams.map(\.seam.concreteInstantiable)), calling: knownSeamRoots, within: reachableTypeDescriptions, in: instantiables),
 			seamRoots: knownSeamRoots,
 			ownSeamTypes: context.ownSeamTypes,
 			callerModule: context.callerModule,
@@ -1737,21 +1743,29 @@ extension DependencyTreeGenerator {
 		return reachableTypeDescriptions
 	}
 
-	/// The types the trees rooted at `roots`, a module's own seams, build in that module: those they reach without entering
-	/// a seam of `calledSeams`, the other modules' seams, and those that fill the places of each such seam they reach. A
-	/// stack of modules whose seams each call the next one's reads the types of one module here, not of every module beneath.
-	private static func typesBuilt(beneath roots: Set<TypeDescription>, calling calledSeams: [TypeDescription: ScopeGenerator.SeamRoot], in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+	/// The types the trees rooted at `roots` build: those they reach without entering a seam of `calledSeams` that is no
+	/// root, and those that fill the places of each such seam they reach. A stack of modules whose seams each call the next
+	/// one's reads the types of one module here, not of every module beneath.
+	/// - Parameter reachableTypeDescriptions: The types the trees reach through every seam (`typesReachable(fromRoots:in:)`),
+	///   where a place whose fulfilling type is none of them is passed up, or `nil` where every place is filled.
+	private static func typesBuilt(
+		beneath roots: Set<TypeDescription>,
+		calling calledSeams: [TypeDescription: ScopeGenerator.SeamRoot?],
+		within reachableTypeDescriptions: Set<TypeDescription>? = nil,
+		in instantiables: [TypeDescription: Instantiable],
+	) -> Set<TypeDescription> {
 		var builtTypes = Set<TypeDescription>()
 		var typesToVisit = Array(roots)
 		while let type = typesToVisit.popLast() {
 			guard builtTypes.insert(type).inserted, let instantiable = instantiables[type] else { continue }
-			if let calledSeam = calledSeams[instantiable.concreteInstantiable] {
-				for hole in calledSeam.signature.holes {
-					if let fulfiller = fulfillingInstantiable(of: hole, in: instantiables) {
-						typesToVisit.append(fulfiller.concreteInstantiable)
-					}
+			let calledSeam = calledSeams[instantiable.concreteInstantiable] ?? nil
+			for hole in calledSeam?.signature.holes ?? [] {
+				if let fulfiller = fulfillingInstantiable(of: hole, in: instantiables), reachableTypeDescriptions?.isDisjoint(with: fulfiller.instantiableTypes) != true {
+					typesToVisit.append(fulfiller.concreteInstantiable)
 				}
-			} else {
+			}
+			// A root's own tree is built here, also where another tree calls the root.
+			if calledSeam == nil || roots.contains(type) {
 				for dependency in instantiable.dependencies where dependency.isInstantiated {
 					typesToVisit.append(dependency.asInstantiatedType)
 				}
