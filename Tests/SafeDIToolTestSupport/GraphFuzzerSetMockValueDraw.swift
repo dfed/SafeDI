@@ -22,7 +22,7 @@ import Foundation
 
 /// The draw of a value that a test sets and nothing builds, read by types that a mock’s thread-safe builders make. `App`’s
 /// types read `lamp: Lamp?` only if available, and `Lamp`, a class of `Kit`, isn’t `@Instantiable`, so a mock takes the value
-/// as an override alone. Each graph holds two shapes, whose types have names of their own:
+/// as an override alone. Each graph holds three shapes, whose types have names of their own:
 ///
 /// - One mock: `Screen` instantiates `lamp` only if available and builds `First`, the top of a chain of one to three types
 ///   above `Leaf`, in one of five wrappers. Each type of the chain instantiates `lamp` only if available or doesn’t declare
@@ -35,10 +35,16 @@ import Foundation
 ///   thread-safe builder in half the graphs. `Hall` and `Vault` reach `Peek`, which receives `lamp`, directly or through
 ///   `Mid`, a type both of them share. Each of `Holder`, `Hall`, `Mid` and `Peek` has a parameter with a default value in most
 ///   graphs.
+/// - One mock whose value isn’t `Sendable` and has a reader that renames it: `Stage` and `Cabin` instantiate `bulb: Bulb?` only
+///   if available, and `Viewer` receives `bulb` only if available as `seen`. `Viewer` is built twice (`ViewerPlaces`): by
+///   `Stage` and by `Cabin`, which stands outside a thread-safe builder or in one, or twice by a `Cabin` in one. `Stage` also
+///   builds `Rear`, which instantiates `bulb` only if available, in a thread-safe wrapper.
 ///
 /// The probe sets `lamp` in the overrides of `Screen` and of `Main`, reads the name of the value that each type holds, and
 /// expects the set value everywhere, but for `Hall` and what stands beneath it, which hold the forwarded one. SafeDI 2.4.6
-/// gives the same names, and so does an app that builds the same types and a `Lamp`.
+/// gives the same names, and so does an app that builds the same types and a `Lamp`. It sets `bulb` in those of `Stage` and
+/// expects the set value outside thread-safe wrappers and `nil` inside, as SafeDI 2.4.6 gives. An app that builds the same
+/// types and a `Bulb` gives a value inside too; a mock that did would capture the override and not compile.
 ///
 /// Every type’s name starts with `T<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
@@ -49,7 +55,8 @@ import Foundation
 ///   type that receives `lamp` beside a type that instantiates it, a type of the chain that builds the next one in a
 ///   thread-safe builder, and the two shapes that `draw(seed:)` names.
 /// - A `Lamp` that isn’t `Sendable`: a mock that captures it in a thread-safe function doesn’t compile in SafeDI 2.4.6
-///   either.
+///   either. Nor does the third shape’s where `Stage` and a `Cabin` in a thread-safe wrapper build `Viewer` as one property,
+///   so they don’t.
 /// - Two parents of which one provides the label: `Peek` beneath `Hall` and beneath `Vault` is that cell.
 /// - A loop: `SafeDIToolMockLoopUnprovidedReleasedValueTests` holds the loops of a mock.
 /// - The integrations apart: `Kit` is a module without a dependency tree and holds only the value, so both integrations
@@ -57,6 +64,8 @@ import Foundation
 enum GraphFuzzerSetMockValueDraw {
 	/// "SetValue" in ASCII.
 	static let randomSeedMask: UInt64 = 0x53657456616C7565
+	/// "Viewer" in ASCII. The third shape’s stream.
+	static let viewerRandomSeedMask: UInt64 = 0x566965776572
 
 	/// How a type builds another.
 	enum Edge: String, CaseIterable, Equatable {
@@ -111,6 +120,16 @@ enum GraphFuzzerSetMockValueDraw {
 		let declaresValue: Bool
 	}
 
+	/// Where the third shape builds `Viewer`.
+	enum ViewerPlaces: CaseIterable, Equatable {
+		/// In `Stage` and in a `Cabin` that stands outside thread-safe wrappers.
+		case outsideTwice
+		/// In `Stage` and in a `Cabin` that a thread-safe wrapper builds.
+		case outsideAndInside
+		/// As two properties of a `Cabin` that a thread-safe wrapper builds.
+		case insideTwice
+	}
+
 	/// One seed’s draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -138,9 +157,24 @@ enum GraphFuzzerSetMockValueDraw {
 		let otherBuildsVault: Bool
 		/// Whether every type’s declaration order is reversed.
 		let isReversed: Bool
+		let viewerPlaces: ViewerPlaces
+		/// How `Stage` builds `Cabin`.
+		let cabinEdge: Edge
+		/// How `Cabin` builds `Viewer`.
+		let viewerEdge: Edge
+		/// How `Stage`, or `Cabin` itself, builds the other `Viewer`.
+		let otherViewerEdge: Edge
+		/// Whether both types build `Viewer` under the same label.
+		let viewersShareLabel: Bool
+		/// How `Stage` builds `Rear`.
+		let rearEdge: Edge
 
 		var typePrefix: String {
 			"T\(seed)_"
+		}
+
+		var otherViewerLabel: String {
+			viewersShareLabel ? "viewer" : "otherViewer"
 		}
 
 		var screenLeafLabel: String {
@@ -178,6 +212,19 @@ enum GraphFuzzerSetMockValueDraw {
 		let screenLeafEdge = random.percentChance(90) ? random.element(of: Edge.allCases) : nil
 		let hallEdge = random.percentChance(70) ? Edge.sendableInstantiator : .instantiator
 		let hallReachesPeekThroughMid = random.percentChance(50) && !hallEdge.isThreadSafe
+		var viewerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask ^ viewerRandomSeedMask)
+		let threadSafe = Edge.allCases.filter(\.isThreadSafe)
+		let viewerPlaces = viewerRandom.element(of: ViewerPlaces.allCases)
+		let viewerEdge = viewerRandom.element(of: inner)
+		let otherViewerEdge = viewerRandom.element(of: inner)
+		let viewersCanShareLabel = switch viewerPlaces {
+		case .outsideTwice:
+			true
+		case .outsideAndInside:
+			viewerEdge != otherViewerEdge
+		case .insideTwice:
+			false
+		}
 		return Draw(
 			seed: seed,
 			chain: chain,
@@ -192,6 +239,12 @@ enum GraphFuzzerSetMockValueDraw {
 			typesWithDefaultValue: ["Holder", "Hall", "Mid", "Peek"].filter { _ in random.percentChance(70) },
 			otherBuildsVault: random.percentChance(30),
 			isReversed: random.percentChance(50),
+			viewerPlaces: viewerPlaces,
+			cabinEdge: viewerRandom.element(of: viewerPlaces == .outsideTwice ? inner : threadSafe),
+			viewerEdge: viewerEdge,
+			otherViewerEdge: otherViewerEdge,
+			viewersShareLabel: viewerRandom.percentChance(50) && viewersCanShareLabel,
+			rearEdge: viewerRandom.element(of: threadSafe),
 		)
 	}
 
@@ -200,6 +253,10 @@ enum GraphFuzzerSetMockValueDraw {
 		let prefix = draw.typePrefix
 		let kit = """
 		public final class \(prefix)Lamp: Sendable {
+		    public init(_ name: String) { self.name = name }
+		    public let name: String
+		}
+		public final class \(prefix)Bulb {
 		    public init(_ name: String) { self.name = name }
 		    public let name: String
 		}
@@ -227,6 +284,9 @@ enum GraphFuzzerSetMockValueDraw {
 		func built(_ name: String, _ edge: Edge) -> (attribute: String, label: String, type: String) {
 			("@Instantiated", name.lowercased(), edge.spelling(of: prefix + name))
 		}
+		let ownBulb = (attribute: "@Instantiated(onlyIfAvailable: true)", label: "bulb", type: "\(prefix)Bulb?")
+		let otherViewer = (attribute: "@Instantiated", label: draw.otherViewerLabel, type: draw.otherViewerEdge.spelling(of: "\(prefix)Viewer"))
+		let cabinBuildsBothViewers = draw.viewerPlaces == .insideTwice
 		let links = draw.chain.indices.map { index in
 			let next = index + 1 < draw.chain.count ? built(linkNames[index + 1], draw.chain[index + 1].edge) : built("Leaf", draw.leafEdge)
 			return type(linkNames[index], (draw.chain[index].declaresValue ? [ownValue] : []) + [next])
@@ -243,6 +303,10 @@ enum GraphFuzzerSetMockValueDraw {
 			type("Vault", [ownValue, built(draw.vaultReachesPeekThroughMid ? "Mid" : "Peek", .value)]),
 			type("Peek", [receivedValue]),
 			type("End", [ownValue]),
+			type("Stage", attribute: mocked, [ownBulb, built("Cabin", draw.cabinEdge), built("Rear", draw.rearEdge)] + (cabinBuildsBothViewers ? [] : [otherViewer])),
+			type("Cabin", [ownBulb, built("Viewer", draw.viewerEdge)] + (cabinBuildsBothViewers ? [otherViewer] : [])),
+			type("Viewer", [("@Received(fulfilledByDependencyNamed: \"bulb\", ofType: \(prefix)Bulb.self, onlyIfAvailable: true)", "seen", "\(prefix)Bulb?")]),
+			type("Rear", [ownBulb]),
 		] + (draw.hallReachesPeekThroughMid || draw.vaultReachesPeekThroughMid ? [type("Mid", [built("Peek", .value)])] : [])
 		return [
 			ModuleFixture(name: "Kit", packageName: "kitpkg", swiftFileContentByFilePath: ["Kit.swift": kit]),
@@ -250,11 +314,14 @@ enum GraphFuzzerSetMockValueDraw {
 		]
 	}
 
-	/// The probes of `draw`’s graph, one for each mock, each reading the names of the values that the mock’s types hold.
+	/// The probes of `draw`’s graph, one for each mock whose value it sets, each reading the names of the values that the mock’s types hold.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		func probe(_ name: String, _ statements: [String], _ reads: [(holder: String, name: String)]) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
-			let read = "return [\(reads.map { "\($0.holder).lamp" }.joined(separator: ", "))].map { $0?.name ?? \"nil\" }.joined(separator: \" \")"
+			probeOfValues(name, statements, reads.map { ("\($0.holder).lamp", $0.name) })
+		}
+		func probeOfValues(_ name: String, _ statements: [String], _ reads: [(value: String, name: String)]) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
+			let read = "return [\(reads.map(\.value).joined(separator: ", "))].map { $0?.name ?? \"nil\" }.joined(separator: \" \")"
 			return .init(name: name, expression: "{ () -> String in \((statements + [read]).joined(separator: "; ")) }()", expected: reads.map(\.name).joined(separator: " "))
 		}
 		func mock(_ name: String) -> String {
@@ -275,6 +342,7 @@ enum GraphFuzzerSetMockValueDraw {
 			reads.append(("screen.\(draw.screenLeafLabel)\(screenLeafEdge.step)", "set"))
 		}
 		reads.append(("screen.last\(draw.lastEdge.step)", "set"))
+		let nameInCabin = draw.cabinEdge.isThreadSafe ? "nil" : "set"
 		return [
 			probe("screen", statements, reads),
 			probe("main", ["let main = \(mock("Main"))", "let hall = main.holder.hall.instantiate(\(prefix)Lamp(\"own\"))"], [
@@ -283,6 +351,13 @@ enum GraphFuzzerSetMockValueDraw {
 				("main.end\(draw.endEdge.step)", "set"),
 				("hall", "own"),
 				("hall\(draw.hallReachesPeekThroughMid ? ".mid" : "").peek", "own"),
+			]),
+			probeOfValues("stage", ["let stage = \(prefix)Stage.mock(safeDIOverrides: .init(bulb: \(prefix)Bulb(\"set\")))", "let cabin = stage.cabin\(draw.cabinEdge.step)"], [
+				("stage.bulb", "set"),
+				("cabin.bulb", nameInCabin),
+				("cabin.viewer\(draw.viewerEdge.step).seen", nameInCabin),
+				("\(draw.viewerPlaces == .insideTwice ? "cabin" : "stage").\(draw.otherViewerLabel)\(draw.otherViewerEdge.step).seen", draw.viewerPlaces == .insideTwice ? nameInCabin : "set"),
+				("stage.rear\(draw.rearEdge.step).bulb", "nil"),
 			]),
 		]
 	}

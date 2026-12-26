@@ -30,7 +30,12 @@
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
 /// - outside `@Sendable` functions, no type that reads the value from above only if available and is built as one property
-///   gets the mocked type’s own in one place and a nearer declaration’s elsewhere (`RowsAnsweredApart`);
+///   gets the mocked type’s own in one place and a nearer declaration’s elsewhere (`RowsAnsweredApart`). For a type that
+///   reads it under another name (`@Received(fulfilledByDependencyNamed:ofType:onlyIfAvailable:)`), as many properties too;
+/// - no type that reads a value only if available under another name is built in a `@Sendable` function as one property and
+///   there or elsewhere as another, nor by one type that stands outside such a function and beneath one, where a nearer
+///   declaration answers the read. An app that builds the value gives it to the types of both places. The mock gives them
+///   2.4.6’s `nil`: it would have to capture the override, and where the value isn’t `Sendable` it would not compile;
 /// - a mocked type built again in a `@Sendable` function builds no type that builds another in a function, as a configured
 ///   or a wrapped one is;
 /// - the mock doesn’t build an actor beside a type whose `Sendable` configuration holds a value for a parameter;
@@ -51,11 +56,48 @@ struct MockUnprovidedValues: Sendable {
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
-		rootsReadingValueAnsweredApart = RowsAnsweredApart(in: module).rootsReachingBothAnswers()
+		bodiesReadingUnderAnotherName = Set(module.bodies.indices.lazy.filter { Self.readsUnderAnotherName(module.bodies[$0]) })
+		valuesAnsweredApart = RowsAnsweredApart(in: module, bodiesReadingUnderAnotherName: bodiesReadingUnderAnotherName)
+	}
+
+	/// Whether the type that `body` builds reads a value only if available under another name than the one it is declared as. A
+	/// body that calls another module’s type reads under that type’s names.
+	private static func readsUnderAnotherName(_ body: TypeBody) -> Bool {
+		guard case .type = body.kind else { return false }
+		return body.scope.instantiable.dependencies.contains { dependency in
+			if case .aliased(_, _, onlyIfAvailable: true) = dependency.source {
+				true
+			} else {
+				false
+			}
+		}
 	}
 
 	private var rootsBuildingActorBesideField = Set<Int>()
-	private var rootsReadingValueAnsweredApart = Set<Int>()
+	private var valuesAnsweredApart: RowsAnsweredApart?
+	private var bodiesReadingUnderAnotherName = Set<Int>()
+
+	/// Where a mock builds a type that reads a value only if available under another name.
+	private struct RenamingReader {
+		struct Place: Hashable {
+			let owner: ObjectIdentifier
+			let property: Property
+		}
+
+		var properties = Set<Property>()
+		var placesOutsideSendableFunctions = Set<Place>()
+		/// The places in `@Sendable` functions, each with the body of the type that builds the reader there.
+		var placesInSendableFunctions = [(place: Place, body: Int, isHandedDeclaredValue: Bool)]()
+
+		/// Whether the mock gives the types of its `@Sendable` functions `nil` for the reader.
+		/// - Parameter bodies: The bodies that a `@Sendable` function builds other than in a `Sendable` wrapper.
+		func isGivenNil(inPlaceBySendableFunctions bodies: Set<Int>) -> Bool {
+			!placesInSendableFunctions.isEmpty && properties.count > 1
+				|| placesInSendableFunctions.contains { place, body, isHandedDeclaredValue in
+					isHandedDeclaredValue && bodies.contains(body) && placesOutsideSendableFunctions.contains(place)
+				}
+		}
+	}
 
 	/// A type, built as one property.
 	private struct Built: Hashable {
@@ -87,7 +129,8 @@ struct MockUnprovidedValues: Sendable {
 	/// that some mocked type answers itself, and a type beneath some mocked type with what it declares and nothing provides.
 	/// What a type in between makes or is forwarded isn’t an answer that counts, nor is one given to a type that a `@Sendable`
 	/// function builds: 2.4.6 writes such a type again in each of them, so none is asked for both answers. Nor is one that is
-	/// built as two properties, since 2.4.6 writes a function for each.
+	/// built as two properties, since 2.4.6 writes a function for each. For a type that reads the value under another name,
+	/// both are answers that count.
 	///
 	/// Which mocks reach both answers of one row is found with no walk per mock: what a body reaches is what it answers
 	/// itself and what the bodies it calls reach, and a loop of bodies reaches one set. A function that the mocks share
@@ -97,7 +140,9 @@ struct MockUnprovidedValues: Sendable {
 	/// such rows takes for each body, row and row of a built property, and for each call and row handed on, one more step per
 	/// 64 of them.
 	private struct RowsAnsweredApart {
-		init(in module: TypeBodies) {
+		/// - Parameter bodiesReadingUnderAnotherName: The bodies whose type reads a value only if available under another name.
+		init(in module: TypeBodies, bodiesReadingUnderAnotherName: Set<Int>) {
+			self.bodiesReadingUnderAnotherName = bodiesReadingUnderAnotherName
 			var rowCount = 0
 			for body in module.bodies {
 				firstRowByBody.append(rowCount)
@@ -112,18 +157,28 @@ struct MockUnprovidedValues: Sendable {
 				add(body, at: index, in: module)
 			}
 			steps += rowsBeneath.count
-			let answeredApart = rowsHanded(answeredByDeclaration).intersection(rowsHanded(Array(answeredByRoot.values))).filter { row in
-				row >= rowCount && !rowsBeneath[row].isDisjoint(with: readOnlyIfAvailable)
+			let handedByDeclaration = rowsHanded(answeredByDeclaration)
+			let answeredApart = handedByDeclaration.intersection(rowsHanded(Array(answeredByRoot.values))).filter { row in
+				row < rowCount ? readUnderAnotherName.contains(row) : !rowsBeneath[row].isDisjoint(with: readUnderSameName)
 			}
-			for (position, row) in answeredApart.sorted().enumerated() {
+			for (position, row) in answeredApart.union(handedByDeclaration.intersection(readUnderAnotherName)).sorted().enumerated() {
 				positionByRow[row] = position
 			}
 			GenerationWork.record(steps, by: .findingMockValuesAnsweredApart)
+			findRowsReachedByDeclaration()
 		}
 
 		/// The roots that answer such a row themselves and build a type that answers it otherwise.
-		func rootsReachingBothAnswers() -> Set<Int> {
-			guard !positionByRow.isEmpty else { return [] }
+		private(set) var rootsReachingBothAnswers = Set<Int>()
+
+		/// Whether a type beneath `root` hands the type that `body` builds what it declares and nothing provides.
+		func isHandedDeclaredValue(_ body: Int, beneath root: Int) -> Bool {
+			guard let rows = rowsReachedByDeclarationByRoot[root] else { return false }
+			return rowsReadUnderAnotherNameByBody[body, default: []].contains { positionByRow[$0].map(rows.contains) == true }
+		}
+
+		private mutating func findRowsReachedByDeclaration() {
+			guard !positionByRow.isEmpty else { return }
 			let empty = RowSet(count: positionByRow.count)
 			let readBeneathRow = Self.union(
 				of: rowsBeneath.indices.map { row in RowSet(count: positionByRow.count, containing: positionByRow[row]) },
@@ -135,7 +190,8 @@ struct MockUnprovidedValues: Sendable {
 				return rows.reduce(into: empty) { $0.formUnion(readBeneathRow[$1]) }
 			}
 			let reachedByDeclaration = Self.union(of: answeredByDeclaration.map(read(in:)), reachedBy: calledBodies, startingWith: empty)
-			return Set(answeredByRoot.lazy.filter { root, rows in reachedByDeclaration[root].intersects(read(in: rows)) }.map(\.key))
+			rootsReachingBothAnswers = Set(answeredByRoot.lazy.filter { root, rows in reachedByDeclaration[root].intersects(read(in: rows)) }.map(\.key))
+			rowsReachedByDeclarationByRoot = Dictionary(roots.map { ($0, reachedByDeclaration[$0]) }, uniquingKeysWith: { first, _ in first })
 		}
 
 		/// Some of the rows answered apart, a bit for each.
@@ -153,6 +209,10 @@ struct MockUnprovidedValues: Sendable {
 				for index in words.indices {
 					words[index] |= other.words[index]
 				}
+			}
+
+			func contains(_ position: Int) -> Bool {
+				words[position / 64] & (1 << UInt64(position % 64)) != 0
 			}
 
 			func intersects(_ other: RowSet) -> Bool {
@@ -187,13 +247,24 @@ struct MockUnprovidedValues: Sendable {
 		}
 
 		private mutating func add(_ body: TypeBody, at index: Int, in module: TypeBodies) {
+			if body.isRoot {
+				roots.append(index)
+			}
 			for read in body.reads where !read.isRequired && !read.isUnprovided {
 				if case let .row(row) = read.answer {
-					readOnlyIfAvailable.insert(firstRowByBody[index] + Int(row))
+					if bodiesReadingUnderAnotherName.contains(index) {
+						readUnderAnotherName.insert(firstRowByBody[index] + Int(row))
+						rowsReadUnderAnotherNameByBody[index, default: []].append(firstRowByBody[index] + Int(row))
+					} else {
+						readUnderSameName.insert(firstRowByBody[index] + Int(row))
+					}
 				}
 			}
-			for call in body.calls where !module.bodies[Int(call.body)].isSendable {
-				let firstRow = firstRow(of: BuiltBody(body: call.body, property: body.items[Int(call.spot)].property), in: module)
+			for call in body.calls where !bodiesReadingUnderAnotherName.isEmpty || !module.bodies[Int(call.body)].isSendable {
+				// The rows of a body that a `@Sendable` function calls stand for no property, so only a reader under another name counts there.
+				let firstRow = module.bodies[Int(call.body)].isSendable
+					? firstRowByBody[Int(call.body)]
+					: firstRow(of: BuiltBody(body: call.body, property: body.items[Int(call.spot)].property), in: module)
 				for (row, answer) in call.answers.enumerated() where !module.isUnprovided(module.bodies[Int(call.body)].rows[row]) {
 					let called = firstRow + row
 					switch answer {
@@ -241,10 +312,15 @@ struct MockUnprovidedValues: Sendable {
 			let property: Property
 		}
 
+		private let bodiesReadingUnderAnotherName: Set<Int>
+		private var rowsReadUnderAnotherNameByBody = [Int: [Int]]()
+		private var roots = [Int]()
+		private var rowsReachedByDeclarationByRoot = [Int: RowSet]()
 		/// By body: the index of its first row among those of all bodies, which those of the bodies called for a property follow.
 		private var firstRowByBody = [Int]()
 		private var firstRowByBuiltBody = [BuiltBody: Int]()
-		private var readOnlyIfAvailable = Set<Int>()
+		private var readUnderSameName = Set<Int>()
+		private var readUnderAnotherName = Set<Int>()
 		/// By body: the rows that its calls answer with what a type declares and nothing provides.
 		private var answeredByDeclaration: [Set<Int>]
 		/// By root: the rows that its calls answer.
@@ -263,7 +339,7 @@ struct MockUnprovidedValues: Sendable {
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write. Neither that body nor one
 	///   beneath it declares such a value (`MockTypeHomes`).
 	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, isShared: (_ body: Int) -> Bool) -> Bool {
-		guard module.bodies[root].offersOverridesOfOnlyIfAvailable, !rootsBuildingActorBesideField.contains(root), !rootsReadingValueAnsweredApart.contains(root) else { return false }
+		guard module.bodies[root].offersOverridesOfOnlyIfAvailable, !rootsBuildingActorBesideField.contains(root), valuesAnsweredApart?.rootsReachingBothAnswers.contains(root) != true else { return false }
 		func built(by call: TypeBody.Call, of body: Int) -> Built {
 			Built(record: ObjectIdentifier(module.bodies[Int(call.body)].scope.identity), property: module.bodies[body].items[Int(call.spot)].property)
 		}
@@ -275,6 +351,8 @@ struct MockUnprovidedValues: Sendable {
 		var visitedBodies: Set = [root]
 		var formsByRecord = [ObjectIdentifier: FormsBuilt]()
 		var callersByBuilt = [Built: Set<ObjectIdentifier>]()
+		var renamingReadersByRecord = [ObjectIdentifier: RenamingReader]()
+		var bodiesBuiltInPlaceBySendableFunctions = Set<Int>()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
 		var buildsLoop = false
 		var callCount = 0
@@ -292,6 +370,18 @@ struct MockUnprovidedValues: Sendable {
 						}
 					}
 					callersByBuilt[built, default: []].insert(ObjectIdentifier(module.bodies[body].scope.identity))
+					if bodiesReadingUnderAnotherName.contains(Int(call.body)) {
+						let place = RenamingReader.Place(owner: ObjectIdentifier(module.bodies[body].scope.identity), property: built.property)
+						renamingReadersByRecord[built.record, default: RenamingReader()].properties.insert(built.property)
+						if module.bodies[body].isSendable {
+							renamingReadersByRecord[built.record]?.placesInSendableFunctions.append((place, body, valuesAnsweredApart?.isHandedDeclaredValue(Int(call.body), beneath: root) == true))
+						} else {
+							renamingReadersByRecord[built.record]?.placesOutsideSendableFunctions.insert(place)
+						}
+					}
+					if module.bodies[body].isSendable, !built.property.propertyType.isSendable {
+						bodiesBuiltInPlaceBySendableFunctions.insert(Int(call.body))
+					}
 					if isEntered(Int(call.body)), visitedBodies.insert(Int(call.body)).inserted {
 						pending.append(Int(call.body))
 					}
@@ -310,7 +400,7 @@ struct MockUnprovidedValues: Sendable {
 		}
 		GenerationWork.record(visitedBodies.count + callCount, by: .settlingReadsOfMock)
 		// Only a `@Sendable` function is asked what it is handed.
-		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
+		guard !builtInSendableFunctions.isEmpty, !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }), !renamingReadersByRecord.values.contains(where: { $0.isGivenNil(inPlaceBySendableFunctions: bodiesBuiltInPlaceBySendableFunctions) }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
 			(formsByRecord[record]?.propertyCount ?? 0) + (record == rootRecord ? 1 : 0)
