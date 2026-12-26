@@ -1549,8 +1549,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 	/// Seed 1270 draws the first graph of `fillBuildsTypeCallerBuildsToo/internal/plain`, the first of its block: an internal
 	/// calling mock whose fill instantiates `Dial`, which reads the caller's value, and `Knob`, which builds `Dial` again,
 	/// while the caller builds `Dial` too, before the called type. Its twin fills the place, and so does the mock, whose
-	/// values the probe compares with the twin's. It fails on the 2.4.7 tag, whose records refuse the root
-	/// (`publicMockCallFills`): a type the fill builds that a body outside the fill builds too had no body of its own.
+	/// values the probe compares with the twin's. It fails on the 2.4.7 tag, whose records refuse the root:
+	/// a type the fill builds that a body outside the fill builds too had no body of its own.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func callingMock_buildsTwinsValues_whenDrawnFillBuildsTypeCallerBuildsToo() async throws {

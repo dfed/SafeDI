@@ -1307,8 +1307,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 // MARK: - What a fill cannot do
 
 extension DependencyTreeGenerator {
-	/// What a root's fills are judged from: the findings its world answers
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
+	/// What a root's fills are judged from: the findings its world answers.
 	enum FillFindingsSource {
 		case facts(FillFindingsFromFacts.Recorded)
 	}
@@ -1953,7 +1952,7 @@ extension DependencyTreeGenerator {
 				checkReceive(of: receive.property, by: receive.readerType, declaredAt: receive.declarationLocation, onlyIfAvailable: receive.onlyIfAvailable, passingCall: receive.passingCall)
 			case let .closer(closer):
 				// Where the declaration lies on the path is read from the place judged, whose own fill another place's can stand
-				// for (`ScopeGenerator.FillStoodFor`): the two reach the declaration at depths of their own.
+				// for: the two reach the declaration at depths of their own.
 				// One that stands above the place on another way alone lies at no depth of the hole's own (`Hole.declarationsOnOtherWays`).
 				let declarationsBeneath = hole.fillPathDeclarationsBeneath(closer.closedOnDeclaration)
 				if declarationsBeneath != nil || hole.declarationsOnOtherWays.contains(closer.closedOnDeclaration) {

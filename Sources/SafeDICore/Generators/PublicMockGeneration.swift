@@ -1586,7 +1586,7 @@ struct PublicMockCall: Sendable {
 	/// mock takes (`PublicMockPlan.builders`); and its `scopeEnums` every enum they reach (`PublicMockPlan.scopeEnums`).
 	let calledBuilders: CalledBuilders
 	/// The parameter types of the closure that overrides the call where the mock takes no overrides and the call is made
-	/// through the leaf's mock method (`NodeRecords.publicMockCallOverrideClosureType(of:instantiable:calledFunction:builtAs:)`), spelled from
+	/// through the leaf's mock method, spelled from
 	/// the arguments that method takes (`DependencyTreeGenerator.publicMockLeafMockArguments(of:)`) once for the module's
 	/// calls of the type, never once per mock root that makes one. Memory: one string per called type, held with the call.
 	let leafMockOverrideClosureParameterTypes: String

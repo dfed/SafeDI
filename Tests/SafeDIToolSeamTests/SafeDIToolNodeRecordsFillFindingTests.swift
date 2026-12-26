@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records of a production root's filled seam call that the guess of a fill finding fires on
-/// (`FillFindingFacts.mayBeReported`): where the world finds nothing beneath the call, the root is laid out from its
+/// Node records of a production root's filled seam call that the guess of a fill finding fires on:
+/// where the world finds nothing beneath the call, the root is laid out from its
 /// records, as its tree writes it, rather than kept on its tree.
 struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 	// MARK: Initialization

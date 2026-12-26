@@ -157,7 +157,7 @@ struct TypeFactsVariants: Sendable {
 	}
 
 	/// The variants `worklist` found, with whether each is called once, which is joined over every call into it: only
-	/// once every seed is added (`TypeFactsGraph.SeededRounds`).
+	/// once every seed is added.
 	init(finishing worklist: Worklist, graph: OrderedGraph<some Hashable & Sendable>) {
 		let columns = worklist.columns
 		var callsOfVariant = [Int32](repeating: 0, count: columns.nodes.count)
@@ -187,7 +187,7 @@ struct TypeFactsVariants: Sendable {
 	/// calls into a variant (`isCalledOnce`) wait for the last round (`init(finishing:graph:)`).
 	///
 	/// It holds the variants' columns, the buckets that intern them and the loop contexts, for as long as its owner keeps
-	/// adding rounds: the mock worlds' shared graph's build (`TypeFactsGraph.SeededRounds`), or one initializer's.
+	/// adding rounds: the mock worlds' shared graph's build, or one initializer's.
 	struct Worklist: Sendable {
 		/// - Parameter keepsCycleApartBeneathMember: Whether a member made again keeps the nodes of its cycle beneath it
 		///   apart from other variants of them (`run(seeds:graph:reads:binding:family:key:madeAgain:bucket:offeredClass:)`):
@@ -452,8 +452,7 @@ struct TypeFactsVariants: Sendable {
 	let seedVariants: [Int32]
 
 	/// Whether each variant is called by exactly one call and its node is on no cycle: a fact the layout may use later to
-	/// build it in line. It is not whether a body is a function, which today's layout decides by its own rule
-	/// (`BuiltPlaceRecord.hasFunction`).
+	/// build it in line. It is not whether a body is a function, which today's layout decides by its own rule.
 	let isCalledOnce: [Bool]
 
 	/// The reads of edges' targets the worklist answered, summed over the variants it walked, for a test to count how its

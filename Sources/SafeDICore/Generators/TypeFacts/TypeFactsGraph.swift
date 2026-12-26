@@ -748,16 +748,16 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.holdsFillCopies
 	}
 
-	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded once ahead of a walk of the whole world
-	/// (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty until then.
+	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one,
+	/// folded once ahead of a walk of the whole world;
+	/// empty until then.
 	var reachedInsideSendableFunctionAnswers: [Bool] {
 		get { storage.fields.reachedInsideSendableFunctionAnswers }
 		set { changeFields { $0.reachedInsideSendableFunctionAnswers = newValue } }
 	}
 
-	/// Whether some body that builds each declaration is built beneath an actor's argument or a cycle
-	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded with `reachedInsideSendableFunctionAnswers`; empty until then.
+	/// Whether some body that builds each declaration is built beneath an actor's argument or a cycle,
+	/// folded with `reachedInsideSendableFunctionAnswers`; empty until then.
 	var reachedBeneathActorArgumentOrCycleAnswers: [Bool] {
 		get { storage.fields.reachedBeneathActorArgumentOrCycleAnswers }
 		set { changeFields { $0.reachedBeneathActorArgumentOrCycleAnswers = newValue } }
@@ -791,7 +791,7 @@ struct TypeFactsGraph: Sendable {
 	/// Whether the fold of closing calls dropped a closing of a variant met again
 	/// (`closingCallSendableMarks(of:rootVariants:)`): a path on which the variant's subtree
 	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
-	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`); a library's signature reads its marks.
+	/// refuse such a world; a library's signature reads its marks.
 	private(set) var dropsClosingOfVariantMetAgain: Bool {
 		get { storage.fields.dropsClosingOfVariantMetAgain }
 		set { changeFields { $0.dropsClosingOfVariantMetAgain = newValue } }
@@ -941,7 +941,7 @@ struct TypeFactsGraph: Sendable {
 			self.kind = Self.position(of: kind)
 		}
 
-		/// A form by the kind's position, as a frontier's rows carry it (`FrontierRows.FormRead`).
+		/// A form by the kind's position, as a frontier's rows carry it.
 		init(label: Int32, kindPosition: Int) {
 			self.label = label
 			kind = kindPosition
@@ -968,7 +968,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// What the seeds' answers and a frontier's rows read beside the graph's stored columns, which a build hands out and
 	/// never stores: the mock worlds' shared graph keeps it from its build with no seed, for its frontiers' rows
-	/// (`frontierRows(ofNode:inputs:unionFacts:)`) and its rounds of seeds (`SeededRounds`), and drops it once the rounds
+	/// (`frontierRows(ofNode:inputs:unionFacts:)`) and its rounds of seeds, and drops it once the rounds
 	/// end; every other caller drops it at once.
 	/// Held by one reference, so that a world's build, its answers and the stores that keep it share it without copying each
 	/// of its columns: its values never change once made.
@@ -1323,7 +1323,7 @@ struct TypeFactsGraph: Sendable {
 	/// The answers a graph's variants are keyed by, interned as the worklist meets them, with what interning them reads:
 	/// the graph's bindings and declarations by label, the fills' fields, each made-again set's rebound labels, what the
 	/// root is handed, and rule A's classes of what reaches each optional read. A graph built from its root interns them in
-	/// one walk; the mock worlds' shared graph keeps them between rounds of seeds (`SeededRounds`), so an answer interned
+	/// one walk; the mock worlds' shared graph keeps them between rounds of seeds, so an answer interned
 	/// before keeps its ID, and a later round's answers follow it.
 	///
 	/// It holds one entry per answer and the per-node and per-edge tables below for as long as its owner keeps it: one
@@ -2196,7 +2196,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The call parts of the module's filled calls of other modules' public mocks that a mock root's world reads rather
-	/// than makes (`MockWorldsGraph.callParts`): set by the root's lowering, empty in every other world.
+	/// than makes: set by the root's lowering, empty in every other world.
 	/// The dispatchers of `call`, a node that passes fills, as the tree declares them where no enclosing call declares one
 	/// of their enums, named apart from any call's names: made once for the call's record however many worlds and passes
 	/// read them (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`). `nil` for a node that passes no fill.
@@ -4209,7 +4209,7 @@ struct TypeFactsWalk {
 		// A call that its own fill's tree builds again, through no other call, and that a route outside the fills reaches
 		// too is copied whole, its fills with it: the copy reads no override, as 2.4.5 builds the call inside the fill, while
 		// the call outside reads the caller's. A call built again through another call's fill re-enters the enclosing call's
-		// functions instead (`NodeRecords.publicMockFilledCallRecords`).
+		// functions instead.
 		guard start.scope.publicMockCall == nil else { return isBuiltAgainByOwnFill(node, throughSeamCalls: true) }
 		guard !start.key.isFill, start.scope.seamCall == nil else { return false }
 		// A walk down to the calls, in one pass: a target still being walked closes a cycle that avoids every call.
@@ -4327,7 +4327,7 @@ struct TypeFactsWalk {
 	/// The keys of the fills a call's fills take beside their own: where a call inside a fill of the call is of another
 	/// call's type, on a cycle, and a call of its type encloses it through a fill on its first route without enclosing the
 	/// call, the call declares that enclosing call's levels again in its own place, which the inner call re-enters as it
-	/// does beneath the enclosing call itself (`NodeRecords.callsReenteredBeneath`): so the inner call's fills of those
+	/// does beneath the enclosing call itself: so the inner call's fills of those
 	/// keys are re-entered on every route, whichever call's fill holds it. Empty in nearly every world: only a call inside
 	/// a fill of a call of another type makes an entry.
 	static func keysTakenBeneathFills(of calls: [TypeFactsFillSendability.Call], in graph: OrderedGraph<TypeFactsDeclaration>) -> [Int: [Int32]] {
@@ -4382,7 +4382,7 @@ struct TypeFactsWalk {
 		return keysByCall
 	}
 
-	/// What a world's cycles are, as the per-type plan of cycles reads them (`NodeRecords.cycleVariants`).
+	/// What a world's cycles are, as the per-type plan of cycles reads them.
 	enum CycleShape {
 		/// No declaration of the world is on a cycle.
 		case none

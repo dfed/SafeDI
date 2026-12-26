@@ -726,7 +726,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndASendableFunctionCapturesAnInstantiator() async {
-		// The capture is folded from the root's world (`WorldCaptureFold`), whatever the root is laid out from, so the error
+		// The capture is folded from the root's world, whatever the root is laid out from, so the error
 		// is reported also where every root node records accept is laid out from them.
 		await assertThrowsError(
 			diagnostics: { fixtures in
@@ -779,7 +779,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		// `Detail`'s read only if available is passed `nil` there; and through `otherScreenBuilder`, built after `store`,
 		// whose `Detail` reads the wrapper from inside `detailBuilder`'s `@Sendable` function. Rule 1 keys the read alike
 		// either way, so one variant of `Detail` serves both calls, and the call that answers the read finds the capture
-		// whichever call the walk meets first (`DeclarationsAnsweringReads`): the world is refused, and its root keeps the
+		// whichever call the walk meets first: the world is refused, and its root keeps the
 		// tree whose check reports the capture.
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }

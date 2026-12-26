@@ -9899,7 +9899,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 	mutating func generate_reentersFirstCallsLevelsFromFillsOfSecondCall_whenOneFillingTypeFillsTwoHolesOfTwoCallsAndBuildsFirstCalledTypeAgain() async throws {
 		// As above, but `Host` also builds `Panel`, a second public mock of `Core` whose two holes `Fill` fills too. Each fill
 		// of `Panel` holds a call of `Screen` that re-enters `Host`'s call of `Screen`, whose level functions `Panel`'s call
-		// declares again (`NodeRecords.callsReenteredBeneath`), so the call of `Screen` inside every fill is entered again,
+		// declares again, so the call of `Screen` inside every fill is entered again,
 		// never built, and no fill is a member of a cycle built two ways (`TypeFactsWalk.keysTakenBeneathFills(of:in:)`).
 		// The walk builds the same values.
 		let modules = [

@@ -914,8 +914,8 @@ extension DependencyTreeGenerator {
 	/// caller's, which the enum's chain, the first build's, would otherwise lead a fill to. A build whose function does not
 	/// take it binds the field as the type's tree reads the label there, from the nearest declaration or the seam's
 	/// parameter, so it holds what inline reads: the label itself, or the instance of the `LazilyInstantiated` it names
-	/// where that is the seam's deferred parameter or a lazily instantiated declaration
-	/// (`SeamHoles.valuesArguments(of:readingInstancesOf:)`). Every build takes a label in one form: a parameter's form
+	/// where that is the seam's deferred parameter or a lazily instantiated declaration.
+	/// Every build takes a label in one form: a parameter's form
 	/// follows from the receivers in the type's own tree, which every build shares. A build in a `@Sendable` function counts
 	/// as any other: its function binds its parameters.
 	static func cycleParametersOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [LevelCycleParameter]] {

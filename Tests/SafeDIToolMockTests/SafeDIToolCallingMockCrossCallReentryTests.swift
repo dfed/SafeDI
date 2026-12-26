@@ -233,7 +233,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 	mutating func generate_reentersEnclosingCallsRootLevelFromEachCall_whenFillHoldsTwoCallsOfTypeHoldingInstantiatorOfEnclosingCalledType() async throws {
 		// As above, but `DefaultService` builds two `Book`s, `book` and `otherBook`, so two calls inside the fill re-enter the
 		// call of `Page` that encloses them. What that call holds beneath it is made once, for `book`, and read again for
-		// `otherBook` (`PublicMockFilledCallsMemo`); each call re-enters the root level function, as each of the production
+		// `otherBook`; each call re-enters the root level function, as each of the production
 		// twin’s calls of `Book`’s seam re-enters its call of `Page`’s.
 		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillBuildsAnotherBook: true)
 		let modules = graph.modules(.mock)

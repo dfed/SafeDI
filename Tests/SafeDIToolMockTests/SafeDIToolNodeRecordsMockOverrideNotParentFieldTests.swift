@@ -310,7 +310,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsRenameFromNameApart_whenTypeRenamesLabelRootNamesApart() async throws {
 		// `Third` renames `thing`, which the root names apart as `thing_Thing` beside `thing_Instantiator__Thing`, so its
-		// rename reads `thing_Thing`, the name of the form it renames, as the walk reads it (`mockNamesReadApart(in:)`).
+		// rename reads `thing_Thing`, the name of the form it renames, as the walk reads it.
 		let fixture = Self.fixture.merging([
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -1238,7 +1238,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		// As `mock_laysOutFromNodeRecords_whenRootChildNamedApartThatAnotherParentBuildsInLineIsOnCycle`, but `Step`'s cycle
 		// closes through `Page`, whose `stepBuilder` closes on the root's child named apart. That child's one record names
 		// its function by its label, since `Link`'s `Screen` builds it in line too, so the closing call refers to it by that
-		// name (`CycleFunctionNames`).
+		// name.
 		let fixture = [
 			"Screen.swift": seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Received let linkBuilder: Instantiator<Link>"])
 				.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(generateMock: true)"),
@@ -2777,7 +2777,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsRenameOnlyIfAvailableFromNameApart_whenDefaultValuedParameterHoldsLabelAndAnotherParentBuildsItInLine() async throws {
 		// A default-valued argument of `Root`'s initializer keeps the label `value` in `mock()`, so the root's place of
-		// `value: Value` keeps its name apart (`rootPlaceKeepsNameApart(_:in:)`), and the rename reads that name.
+		// `value: Value` keeps its name apart, and the rename reads that name.
 		let fixture = [
 			"Value.swift": "@Instantiable public final class Value: Instantiable { public init() {} }",
 			"Holder.swift": "@Instantiable public final class Holder: Instantiable { public init(value: Value) { self.value = value }; @Instantiated let value: Value }",

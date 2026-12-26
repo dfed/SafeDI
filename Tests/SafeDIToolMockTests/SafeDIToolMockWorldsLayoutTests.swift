@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Which mock worlds take rows where the mocks call their types' homes (`MockWorldsSharing.worldsLaidOut`): a world whose
+/// Which mock worlds take rows where the mocks call their types' homes: a world whose
 /// root is one call of its own type's home takes none.
 struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	// MARK: Initialization

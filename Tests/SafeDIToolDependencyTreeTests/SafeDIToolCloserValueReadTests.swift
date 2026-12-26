@@ -23,8 +23,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A closer of a loop passes the function it calls only the labels that function reads a value of
-/// (`TypeKeyLayout.valueReads`): a label the function reads only as `nil`, as a receive only if available of another type
+/// A closer of a loop passes the function it calls only the labels that function reads a value of:
+/// a label the function reads only as `nil`, as a receive only if available of another type
 /// than the declaration above reads it, is passed nothing.
 struct SafeDIToolCloserValueReadTests: ~Copyable {
 	// MARK: Initialization

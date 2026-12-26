@@ -28,7 +28,7 @@ import Testing
 /// per case (`SeamSignature.placesHandedToCallers`) and builds one fill for it, which is judged for every route to the
 /// case from the graph. A call that holds every place of a case, as one of places a seam passes up does, builds a fill
 /// for a case's other places only to judge each: one for the places that hand their fills the same values, with the
-/// others judged against it, each with its own place (`ScopeGenerator.FillStoodFor`).
+/// others judged against it, each with its own place.
 struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	// MARK: Initialization
 

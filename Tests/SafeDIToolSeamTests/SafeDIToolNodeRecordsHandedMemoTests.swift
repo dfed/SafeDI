@@ -26,8 +26,8 @@ import Testing
 
 /// Node records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) lay out a fill that is handed a seam's
 /// deferred parameter's memo, which it binds or takes as the memo and whose instance its tree reads, as the tree writes it.
-/// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
-/// One whose world answers a finding is refused for it (`NodeRecordRefusal.fillFinding`), so the world reports it in the
+/// A fill handed a memo where a `@Sendable` function is involved keeps its tree.
+/// One whose world answers a finding is refused for it, so the world reports it in the
 /// tree's place.
 struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	// MARK: Initialization

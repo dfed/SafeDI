@@ -21,12 +21,12 @@
 import SwiftParser
 import SwiftSyntax
 
-// The mock kind `mockDefaultValuedParameter`: a node whose construction takes a parameter with a default value, which a
+// A node whose construction takes a parameter with a default value, which a
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
 	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
 	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
-	/// declaration (`TypeFactsActorFold`).
+	/// declaration.
 	static func mockConfigurationFieldArguments(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> [(position: Int, argument: Initializer.Argument)] {
 		// Each argument is asked only of the dependencies of its label: asked of every dependency, a type that takes many
 		// compared every argument with every dependency, on every ask of each of its nodes.
@@ -40,7 +40,7 @@ extension NodeRecords {
 				// The walk passes the dependency of the argument's label, whatever its type (`MockLowering.dependency(passedTo:among:)`).
 				position += 1
 			} else if !argument.hasDefaultValue {
-				// Passed the value of its own name (`argumentsPassedTheirOwnName(of:given:)`).
+				// Passed the value of its own name.
 				position += 1
 			} else if !argument.isLeftToItsDefault {
 				fieldArguments.append((position: position, argument: argument))
@@ -50,8 +50,7 @@ extension NodeRecords {
 		return fieldArguments
 	}
 
-	/// Whether a configuration stores the field `argument` as a closure a construction calls
-	/// (`mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`).
+	/// Whether a configuration stores the field `argument` as a closure a construction calls.
 	static func mockConfigurationStoresAsClosure(_ argument: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
 		let typeDescription = argument.typeDescription.strippingEscaping
 		return typeDescription.autoclosureValueType != nil || storesFieldsAsClosures && !typeDescription.isClosure

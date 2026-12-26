@@ -51,12 +51,11 @@ struct PromotionRecordFacts: Sendable {
 	/// records are asked; empty where no module's access is checked.
 	fileprivate(set) var constructsAccessiblyByRecord = [ObjectIdentifier: [Bool: Bool]]()
 	/// What the tree of each record, the record included, holds of what the checks of a mock root's tree ask
-	/// (`MockRootTreeChecks`): `ScopeRecord.holdsCall` and `holdsSendableWrapper`, each joined over every record the tree
-	/// builds, and a call under another mock condition, joined over the fills too (`TreeHoldings.callUnderOtherMockCondition`), by record.
+	/// (`MockRootTreeChecks`): each joined over every record the tree builds, and a call under another mock condition, joined over the fills too (`TreeHoldings.callUnderOtherMockCondition`), by record.
 	fileprivate(set) var treeHoldingsByRecord = [ObjectIdentifier: TreeHoldings]()
 
-	/// What a record's tree holds: whether a record of it calls another tree (`ScopeRecord.holdsCall`), and whether one
-	/// has a `Sendable` wrapper (`ScopeRecord.holdsSendableWrapper`); and of its calls, which `MockRootTreeChecks` reads
+	/// What a record's tree holds: whether a record of it calls another tree, and whether one
+	/// has a `Sendable` wrapper; and of its calls, which `MockRootTreeChecks` reads
 	/// for whether the root's world answers for its fills, whether one holds a fill or a place, whether one holds a place
 	/// or a fill beside the calls of other modules' public mocks, and whether one needs the tree otherwise.
 	struct TreeHoldings: Sendable {

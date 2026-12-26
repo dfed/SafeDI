@@ -256,7 +256,7 @@ public struct Initializer: Codable, Hashable, Sendable {
 
 	/// - Parameter leavingOutArgumentsFulfilledByNone: Whether an argument without a default value that none of
 	///   `dependencies` is passed to is left out rather than thrown on: a hand-written mock's in a build that compiles no
-	///   generated mock, which a mock passes the value of its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
+	///   generated mock, which a mock passes the value of its own name.
 	func createDependencyAndArgumentBinding(given dependencies: [Dependency], leavingOutArgumentsFulfilledByNone: Bool = false) throws(GenerationError) -> [(dependency: Dependency, argument: Argument)] {
 		// Only a dependency of an argument's label can fulfill it, so the dependencies are looked up by label, keeping their
 		// order: searching every dependency for each argument makes a type of many dependencies quadratic. The table holds

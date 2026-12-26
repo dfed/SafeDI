@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A root's records made from its world's per-type facts, with no tree of places (`NodeRecords`): every test compares them
-/// with the tree's records at every place (`NodeRecordsChecks`); these lay a root out from them.
+/// with the tree's records at every place; these lay a root out from them.
 struct SafeDIToolNodeRecordsTests: ~Copyable {
 	// MARK: Initialization
 
@@ -2294,10 +2294,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// types together, which it reads and does not make. The fill findings a world answers (`FillFindingsFromFacts.swift`)
 		// declare the forms of a hole's fields and the properties its fill builds as the tree's fills do (`fieldForms`,
 		// `propertiesBeingBuilt`), facts of the hole alone, and key a declaration as the tree's cycle walk does (`BuiltDeclaration`).
-		// A mock world's candidacy (`MockWorldsCandidacy.swift`) reads whether its root's type takes default-valued `mock()`
+		// A mock world's candidacy reads whether its root's type takes default-valued `mock()`
 		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone. A filled call's records spell what it
 		// hands an optional builder that reaches no filled place as the tree does (`LevelsWithoutScope.passingNil`), from the
-		// called seam's signature alone. The routes to a filled call (`FilledCallRoutes.swift`) are followed one loop of calls
+		// called seam's signature alone. The routes to a filled call are followed one loop of calls
 		// at a time, found by an algorithm over indices that knows no tree (`stronglyConnectedComponents`). A layout holds the
 		// captures its root's error reports (`NonSendableWrapperCapture`), a value no tree makes.
 		let directory = URL(fileURLWithPath: #filePath)
@@ -3131,8 +3131,8 @@ try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: module
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAReceiveOnlyIfAvailableBeneathAFillWhatTheFillBinds_whenOnlyTheSeamsPlaceCarriesIt() async throws {
 		// `LiveApi` fills `Screen`'s hole and binds `logger`, which the hole's place carries and no scope of `Root` declares.
-		// `Badge`, which `LiveApi` builds, receives `logger` only if available: the fill's function declares what it binds
-		// (`FilledCallRecords.Fill.outerDeclarations`), so the walk finds `logger` declared above `Badge` and it is handed
+		// `Badge`, which `LiveApi` builds, receives `logger` only if available: the fill's function declares what it binds,
+		// so the walk finds `logger` declared above `Badge` and it is handed
 		// `logger`, as the tree hands it, not `nil`.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
@@ -4097,7 +4097,7 @@ try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: module
 	@Test
 	func rowAndHomeFiles_readNoFactJoinedOverEveryWorld_whenReadAsSource() throws {
 		// The mock worlds' shared graph adds worlds in rounds and makes the facts joined over the final set of worlds once,
-		// after the last round (`MockWorldsSharedGraph.finishJoinedFacts()`): whether a variant is called once, its
+		// after the last round: whether a variant is called once, its
 		// `@Sendable` mark, and its twin group. A row, a record or a home decided while the set still grows must read none of
 		// them, or a later world would change it after it was made. A row's sources forward the two a report reads
 		// (`MockWorldsRows`), each in the body of the requirement of its own name, which reads nothing itself.

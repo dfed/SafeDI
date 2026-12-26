@@ -839,7 +839,7 @@ struct GraphFuzzerCallingMockDraw {
 	/// For the shape whose fill holds a builder of the enclosing called type, whether the fill also instantiates
 	/// `beacon: any Beacon`, a type no declaration fulfills, which the twin takes a builder for: a `.public` caller hands the
 	/// builder through the struct of its own level, which the call inside the fill hands on to the level function it
-	/// re-enters (`PublicMockLevelFunctions.Member.reentry`).
+	/// re-enters.
 	let reenteringFillInstantiatesWhatNothingFulfills: Bool
 
 	/// For the shape whose fill holds a builder of the enclosing called type, the wrapper, `LazilyInstantiated` or

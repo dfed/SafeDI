@@ -25,8 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Acceptance cells of the mock kinds, from the frozen mock writer's value tests: two places that differ in one part of a
-/// record, laid out from node records and written by the mock's walk, compiled, and compared by value
-/// (`MockKindsAcceptance`).
+/// record, laid out from node records and written by the mock's walk, compiled, and compared by value.
 struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 	// MARK: Initialization
 

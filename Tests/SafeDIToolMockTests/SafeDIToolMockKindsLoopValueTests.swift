@@ -26,7 +26,7 @@ import Testing
 
 /// Acceptance cells of the builder loop kind, from the frozen mock writer's value tests: a loop of builders in a mock,
 /// laid out from node records and written by the mock's walk, compiled, and compared by value with an override at every
-/// place (`MockKindsAcceptance`). The cell whose cycle closes on a member that takes the other members' configurations is
+/// place. The cell whose cycle closes on a member that takes the other members' configurations is
 /// the writer's builder loop defect, reduced from its seeds.
 struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 	// MARK: Initialization

@@ -76,23 +76,22 @@ protocol NodeRecordCallSources {}
 ///
 /// Three questions a record's making asks of a declaration's parents are requirements, since a world whose parents of a
 /// declaration are not its graph's answers them otherwise: a row of the mock worlds' shared graph, where the
-/// declaration a world calls first has no parent and a shared declaration's parents differ by world, answers them for
-/// the world it is made for and logs each answer (`MockWorldsRowWorld`, `MockWorldParents`). A mock world's top graph
+/// declaration a world calls first has no parent and a shared declaration's parents differ by world, answers them for the world it is made for. A mock world's top graph
 /// answers them, and whether the root alone builds a declaration, from every parent the world reaches a declaration
-/// through where one of them is the shared graph's (`TypeFactsGraph.parentsAcrossSharedGraph`), since its own
+/// through where one of them is the shared graph's, since its own
 /// `parents(of:)` lacks those. Every other world answers them from `parents(of:)`. One question of a declaration's
 /// children is a requirement too, whether it builds a child with an override of its own, since a mock world's top graph
 /// holds each frontier as a leaf: it answers as the mock worlds' shared graph does, a fact of the module passed to every
-/// top graph once (`TypeFactsGraph.FrontierRows`).
+/// top graph once.
 protocol NodeRecordParentFacts {
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// Whether some parent of `declaration` is an actor the mock builds with its initializer
 	/// (`NodeRecords.isActorBuiltWithInitializer(_:in:)`), which is sent the node.
 	func isSentToActor(_ declaration: DeclarationID) -> Bool
-	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.reachedInsideAnswers(in:)`), folded once for every declaration of a whole world ahead of
-	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
-	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
+	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one,
+	/// folded once for every declaration of a whole world ahead of
+	/// its walk, or of the shared graph a row's world reads;
+	/// empty for any other world, whose nodes nothing fulfills keep the walk.
 	var reachedInsideSendableFunctionAnswers: [Bool] { get }
 }
 
@@ -102,7 +101,7 @@ extension NodeRecordParentFacts {
 	}
 }
 
-/// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
+/// What the members of a mock's loops of builders are found by: only a whole world
 /// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
 protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {}
 
@@ -134,15 +133,14 @@ protocol NodeRecordFillFacts {}
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
 /// A kind's files take the world as only the protocols above whose asks they make, so a kind that would read more of it
-/// fails to compile rather than reaching past its facts. It holds what a row of the mock worlds' shared graph answers
-/// (`MockWorldsRowWorld`), whose record is made by the same maker: the claims and the maker serve every kind, and reach
-/// what only a whole world answers (`NodeRecordWholeWorldFacts`) through `wholeWorld`. What takes the whole world (making the records, the cycle parameters the facts
+/// fails to compile rather than reaching past its facts. It holds what a row of the mock worlds' shared graph answers,
+/// whose record is made by the same maker: the claims and the maker serve every kind. What takes the whole world (making the records, the cycle parameters the facts
 /// compute) takes `NodeRecordWholeWorld`.
 protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {}
 
 /// What only a world whose records are made whole answers: the calls of each variant, the cycles, the routes to holes, the
 /// fills and the records of filled calls, which the walk, the claims of production's kinds and of public mock calls, and
-/// their records read. A row of the mock worlds' shared graph is asked none of them (`NodeRecordSources.wholeWorld`).
+/// their records read. A row of the mock worlds' shared graph is asked none of them.
 protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts, NodeRecordMockLoopFacts {}
 
 /// The root's body, which only a whole world has: a row of the mock worlds' shared graph holds declarations built beneath
@@ -201,7 +199,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 	}
 
 	/// A declaration of a mock world's top graph that the world also reaches through a parent of the shared graph answers
-	/// from all of the world's parents (`parentsAcrossSharedGraph`), as the world built whole does; any other from
+	/// from all of the world's parents, as the world built whole does; any other from
 	/// `parents(of:)`.
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		hasRoot && parents(of: declaration).allSatisfy { $0.parent == rootDeclaration }
@@ -217,14 +215,12 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 	}
 }
 
-/// The records of one world's places, made from its per-type facts (`TypeFactsWorld`) with no `ScopeGenerator`: one
-/// `BuiltPlaceRecord` per variant, and the root's body as the places it builds, in order. A variant's place is made once
-/// and shared by every call of it, so the engine reads it once per view (`TypeKeyLayout.read(_:)`).
+/// The records of one world's places, made from its per-type facts (`TypeFactsWorld`) with no `ScopeGenerator`: one per variant.
 ///
 /// Records are made only for a world each of whose nodes is built by its type's initializer, off every cycle, a record per
-/// variant, as a constant or in any of SafeDI's wrappers, erased or not (`NodeRecordKind`); any other world is refused
+/// variant, as a constant or in any of SafeDI's wrappers, erased or not; any other world is refused
 /// with the first kind it holds. A `@Sendable` function that captures a wrapper that is not `Sendable` is reported from
-/// the world's fold (`WorldCaptureFold`), whatever the root is laid out from.
+/// the world's fold, whatever the root is laid out from.
 ///
 /// A record reads only what every call into its variant gives alike: the variant's key and its declaration's own facts
 /// (`NodeRecordVariantFacts`), never one call's sources. Each `PlaceRead.source` is the label `createInitializerArguments`

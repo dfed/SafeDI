@@ -109,8 +109,7 @@ struct TypeFactsPropertyFacts: Sendable {
 /// each a least fixed point per component (`ReadsFromAbove`), so a node on a cycle receives what its cycle receives.
 /// What the calls of other modules' public mocks in each node's subtree receive only if available, apart from every other
 /// receiver, and what they pass, each folded from above as `TypeFactsReceives.received` is: the world's answer to which
-/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them
-/// (`ScopeGenerator.publicMockCallReceives(children:ownDependencies:publicMockCall:ownReceivedProperties:propertiesToDeclare:forwardedProperties:)`).
+/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them.
 /// A property is received only by calls at a node where some call's receive of it reaches the node and no other
 /// receive does: a receive no node beneath it provides reaches every node above it up to one that provides it, so a
 /// property another receiver receives anywhere in the subtree is the other receiver's at every node it reaches.

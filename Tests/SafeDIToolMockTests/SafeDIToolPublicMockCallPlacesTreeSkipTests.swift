@@ -145,7 +145,7 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// `App`'s generated mock of `Root` under `integration`, and what became of `Root`'s tree (`MockRootTreeSkipReport`).
+	/// `App`'s generated mock of `Root` under `integration`, and what became of `Root`'s tree.
 	/// Under `.moduleInfo`, also the bytes of the public mock plans `App`'s `.safedi` file stores.
 	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration) async throws -> (mockFile: String?, publicMockPlans: [UInt8]?) {
 		let modules = [

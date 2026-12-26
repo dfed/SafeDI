@@ -180,7 +180,7 @@ struct TypeFactsRecordFacts {
 		/// call's fills bind (`FillsOfCall.structBindingLabels(receivedByFillTarget:)`) each read, where each made the
 		/// dispatchers again. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches,
 		/// which the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read
-		/// them frozen (`frozenWithFillSendabilityDispatchers()`).
+		/// them frozen.
 		mutating func callDispatchers(of scope: ConstructionScope) -> CallDispatchers {
 			if let dispatchers = module?.callDispatchers(of: scope) {
 				return dispatchers

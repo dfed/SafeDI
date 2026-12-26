@@ -171,7 +171,7 @@ extension ScopeGenerator {
 
 	/// The same, for a root whose builders are `builders`, whose tree's types' receivers are in `receiverModulesByLabel`'s
 	/// modules, and whose calls fill `filledFamilies`: a root left unbuilt has no builder and no call, and reads its receivers
-	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:context:)`).
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		signature: MockLowering.RootSignature,
@@ -245,7 +245,7 @@ extension ScopeGenerator {
 
 extension PublicMockPlan {
 	/// The builder the mock takes optional for the places of each family its calls fill, under its internal name, which the
-	/// records of those calls try before their fills (`MockRootNames.filledCallBuilder(of:)`).
+	/// records of those calls try before their fills.
 	var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 		var builders = [MockFilledCallBuilder.Family: MockFilledCallBuilder]()
 		for parameter in parameters {

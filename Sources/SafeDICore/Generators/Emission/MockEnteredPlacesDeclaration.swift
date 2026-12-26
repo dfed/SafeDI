@@ -64,7 +64,7 @@ extension MockEnteredSlot {
 	///   default to the main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
 	/// - Parameter entersNearest: Whether some function on no cycle enters the nearest place of its type alone.
 	/// - Parameter passes: Whether some function only hands the places on.
-	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
+	/// - Parameter leavesOut: Whether some place may be entered left out.
 	/// - Parameter leavesRepeatsOut: Whether, where calls read their own field first, a call that repeats a place no override
 	///   reaches also hands a configuration without overrides, which is entered in place of its own field.
 	/// - Parameter sharesWalkKeys: Whether some call hands the number of a walk key that its slot shares with others. A place
@@ -444,8 +444,7 @@ enum MockEnteredPlacesDeclarationForm: Hashable, Sendable {
 	case sendable
 	/// The `Sendable` places of the cycles whose functions build a value an actor is sent, declared after the plain places
 	/// of the mock's other cycles and named apart from them, so that a function handed plain places holds no
-	/// configuration of the `Sendable` form, and one handed `Sendable` places none of the plain form
-	/// (`MockEnteredSlots.isHandedSendablePlacesBesidePlainByDeclaration`).
+	/// configuration of the `Sendable` form, and one handed `Sendable` places none of the plain form.
 	case sendableBesidePlain
 
 	var placeTypeName: String {

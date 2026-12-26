@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Which of a mock root's tree checks (`MockRootTreeCheck`) need its generator tree, read from its promotion plan and the
+/// Which of a mock root's tree checks need its generator tree, read from its promotion plan and the
 /// facts folded once for its map's records, whatever the number of paths through them: each check left out can find
 /// nothing in the tree, so it walks only the trees of the roots that need it. A root none of whose checks needs its tree is one step
 /// nearer building no tree at all.
@@ -28,12 +28,11 @@
 /// (`asksWorldForCycleLabels`).
 ///
 /// - `validateFills` judges only a tree that holds a call of another module's seam or public mock, or a fill
-///   (`ScopeGenerator.treeHoldsCallOrFill`), and each is a record of the mock tree (`ScopeRecord.holdsCall`, joined over
-///   each record's tree in `PromotionRecordFacts.TreeHoldings`): mocks build seams inline.
+///   (`ScopeGenerator.treeHoldsCallOrFill`), and each is a record of the mock tree (joined over each record's tree in `PromotionRecordFacts.TreeHoldings`): mocks build seams inline.
 /// - A builder function is `@Sendable` only where its property is a `Sendable` wrapper, a fill makes it so, or a cycle
 ///   closes on it from inside a `@Sendable` function that already is one, so a world no scope of which declares,
-///   receives or builds a `Sendable` wrapper, and that holds no fill or place, captures nothing (`mayCaptureWrapper`).
-///   Where a scope does, the root's world is folded for its captures (`WorldCaptureFold`), whatever its code is laid out
+///   receives or builds a `Sendable` wrapper, and that holds no fill or place, captures nothing.
+///   Where a scope does, the root's world is folded for its captures, whatever its code is laid out
 ///   from: no check of captures reads the tree.
 ///
 /// A public mock's calls and their fills keep each of its checks on its tree. Its own hole sites are places whose builders
@@ -68,8 +67,7 @@ struct MockRootTreeChecks: Sendable {
 		// mock's override of it, and by the world, which reads the labels a call passes inside a `@Sendable` function, where the
 		// mock takes no override (`PublicMockCallReceiveRows.passedInsideSendableFunctions`). A call under another mock
 		// condition needs no tree: the records list its error (`callsUnderOtherMockCondition`).
-		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits
-		// (`holdsCallOmittingParameter`).
+		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits.
 		// A root that holds a call under another mock condition needs no tree for its fills either: the module reports the
 		// call (`DependencyTreeGenerator.generateMockCode`) before it checks any root's fills.
 		// A root whose world is asked for its fills holds no call under another mock condition either. Places of one hole type
@@ -213,9 +211,8 @@ struct MockRootTreeChecks: Sendable {
 	let holdsOwnHoleSite: Bool
 
 	/// Whether the root's world is asked for the labels no one parameter of a cycle's function can pass, which the module
-	/// reports whatever the root is made from (`MockRootWorldAnswers.unpassableCycleLabels`): where the scopes are read,
-	/// only where they or a fill can hold one; elsewhere wherever the module's fold does not clear the question
-	/// (`TypeFactsWorldAnswersFold`).
+	/// reports whatever the root is made from: where the scopes are read,
+	/// only where they or a fill can hold one; elsewhere wherever the module's fold does not clear the question.
 	let asksWorldForCycleLabels: Bool
 }
 

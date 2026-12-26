@@ -4228,7 +4228,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
 		// whether it is built inside a `@Sendable` function, and `B`'s cycle through `C` passes no `Sendable` wrapper. Every path
 		// to `B` enters through that builder, so `B` is built inside a `@Sendable` function on each, and each view of `Root`
-		// names the root from its world (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`).
+		// names the root from its world.
 		#expect(reads.builtNodeCounts == [7, 7])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -4318,7 +4318,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `Root` builds `A`, on the cycle through `B`'s `SendableInstantiator` whose component also holds `B`'s cycle through
 		// `C`, outside every `@Sendable` function, but nothing on or beneath that component reads whether it is built inside
-		// one, so the world names the root (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`).
+		// one, so the world names the root.
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
@@ -4640,8 +4640,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
 		// whether it is built inside a `@Sendable` function, and `B`'s cycle through `C` passes no `Sendable` wrapper. Every path
 		// to `B` enters through that builder, so `B` is built inside a `@Sendable` function on each, and each view of `Root`
-		// names the root and reads the public mock's findings from its world
-		// (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`).
+		// names the root and reads the public mock's findings from its world.
 		#expect(reads.builtNodeCounts == [7, 7])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:

@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root one of whose types is built where a label some receive only if available reads has a
-/// declaration and where it has none, laid out from the node records of its world (`OnlyIfAvailableAnswers`): the type
+/// declaration and where it has none, laid out from the node records of its world: the type
 /// is one variant, whose function every call shares.
 struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	// MARK: Initialization

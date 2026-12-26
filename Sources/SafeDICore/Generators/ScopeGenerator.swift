@@ -475,8 +475,7 @@ actor ScopeGenerator: Sendable {
 		return fulfillingProperty.formsReadByOnlyIfAvailableReceive.contains(where: providedForms.contains)
 	}
 
-	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:onOneLine:declaringRename:triedFirst:)`
-	/// declares: around the function itself where it is handed nothing and erases nothing, and otherwise around a closure
+	/// The wrapper a body declares for `property`: around the function itself where it is handed nothing and erases nothing, and otherwise around a closure
 	/// that calls it, on one line where `onOneLine` holds.
 	///
 	/// `unwrappedTypeDescription` is the property's unwrapped type as a construction spells it (`spelledForConstruction`),
@@ -1321,8 +1320,7 @@ actor ScopeGenerator: Sendable {
 		var unavailableDependencyPropertiesHiddenBeneath = Set<Property>()
 		/// Those of `unavailableDependencyProperties` a visit unsure whether it is inside a `@Sendable` function names
 		/// (`MockTreeNamesFromWorld`), on a cycle whose component holds a `Sendable` wrapper: whether a body of the tree reads
-		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it
-		/// (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
+		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it.
 		var unavailableDependencyPropertiesUncertainVisitsName = [Property]()
 		/// Those of `unavailableDependencyPropertiesUncertainVisitsName` that no certain visit outside every `@Sendable`
 		/// function names: `mock()` takes an override of one only where some body reads it. One a certain visit names too,
@@ -1760,8 +1758,8 @@ actor ScopeGenerator: Sendable {
 	/// public mock takes such a value as the wrapper, as the type's initializer takes it, optional where the parameter
 	/// is, so a caller hands its own wrapper and nothing builds the value before the tree reads it, as in production.
 	///
-	/// A type of the tree that receives the value by value reads the wrapper's instance where it is built
-	/// (`instancesReadThroughPublicMockWrapperParameters(of:mockDefaults:)`), which only a wrapper the mock requires offers.
+	/// A type of the tree that receives the value by value reads the wrapper's instance where it is built,
+	/// which only a wrapper the mock requires offers.
 	///
 	/// A deliberate gap from that rule, documented in `public-mock-builders.md`: the mock still takes the instance, and
 	/// wraps it, where its tree receives the value in both wrapper kinds, which no one parameter holds; where the mock

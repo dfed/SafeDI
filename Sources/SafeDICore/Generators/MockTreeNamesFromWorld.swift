@@ -20,8 +20,8 @@
 
 /// The names `mock()`'s parameters are chosen from (`ScopeGenerator.treeNames(of:readsFills:)`, read without fills), read
 /// from the per-type world of a mock root (`TypeFactsGraph`) rather than from its generator tree: each declaration is
-/// visited at most once per inside-`@Sendable` state, never once per path. Only a test compares it with the tree's names
-/// (`MockTreeNamesObservation`); `mock()` still reads the tree's.
+/// visited at most once per inside-`@Sendable` state, never once per path. Only a test compares it with the tree's names;
+/// `mock()` still reads the tree's.
 ///
 /// The world's sibling order (`TypeFactsEdge.buildPosition`) is the order the tree generates each declaration's children
 /// in. The tree is the world unfolded along its built edges from the root, each path cut where it would repeat a
@@ -50,14 +50,14 @@
 ///   holds a `Sendable` wrapper and also a cycle that passes none, whether the first of its declarations a path builds is
 ///   `@Sendable` depends on that path, and a closer can only add `@Sendable` functions, so a state the walk reaches inside
 ///   one is inside on the tree too. Only a state outside one on such a component, or beneath one, is uncertain, and the
-///   root is refused (`sendableCycle`) where such a state's declaration reads whether it is inside one.
+///   root is refused where such a state's declaration reads whether it is inside one.
 /// - Hidden by a builder function around its creator: whether a path from the root through a declaration of the label
 ///   to the creator repeats nothing. Through a declaration on no cycle every path does, so a fold over the components
 ///   in topological order hands each such declaration's labels to every declaration it reaches. Through one on a
 ///   cycle the world bounds it: from above, the declaration reaches the creator without passing a declaration that
 ///   dominates it (every path from the root to it passes those); from below, a path shown to repeat nothing (the walk's
 ///   first path to the declaration, then any path on from it that avoids that path; or the path on to the creator, and a
-///   path from the root to the declaration that avoids it). The bounds differing is refused (`hiddenOnCycle`).
+///   path from the root to the declaration that avoids it). The bounds differing is refused.
 /// - The types that create a dependency, in the order of their creators' paths sorted by declaration index, then
 ///   generation index, are the order a depth-first walk in that order with a visited set first visits each creator, by
 ///   the argument for first meetings.
@@ -86,7 +86,7 @@ enum MockTreeNamesFromWorld {
 	private static func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency], in world: TypeFactsGraph) -> Children {
 		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool, isHole: Bool)]()
 		// A fill is no child of the call that passes it: the call is a leaf of the tree's names, and its fills' trees are
-		// read apart (`fillTreeNames(of:in:visits:declarationVisits:)`).
+		// read apart.
 		for edge in world.edgeFacts(from: declaration) where !edge.isFill {
 			guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
 			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency, world.kind(of: edge.child) == .hole))

@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A mock root's world finds a capture of a wrapper that is not `Sendable` by a `@Sendable` function (`WorldCaptureFold`),
+/// A mock root's world finds a capture of a wrapper that is not `Sendable` by a `@Sendable` function,
 /// resolving each receive by label and type in the order generated code looks declarations up, and reports it as the
 /// error. These tests pin what the world finds for the shapes where a lookup by spelling, by label alone, or before
 /// promotion is final would answer otherwise; the executors' oracle (`MockRootTreeChecksOracle`) holds every other test
@@ -145,7 +145,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	mutating func mock_passesNilToReceiveOfWrapper_whenSendableFunctionReceivesWrapperOnlyIfAvailableThatRequiredReceivePins() async throws {
 		// `Leaf`'s required receive of `token` pins its declaration to the value, which `Worker`'s receive of an
 		// `Instantiator` only if available cannot read: the tree passes it `nil`, and captures nothing. The world does not
-		// judge pins (`DeclarationsAnsweringReads`), so it finds a capture here and keeps the tree, which the oracle counts.
+		// judge pins, so it finds a capture here and keeps the tree, which the oracle counts.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			"""
 			@Instantiable(generateMock: true)

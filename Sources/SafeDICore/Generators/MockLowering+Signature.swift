@@ -156,7 +156,7 @@ extension MockLowering {
 		}
 
 		/// The builder `mock()` takes for the places of each hole type and family its calls of other modules' public mocks
-		/// fill, which the records of those calls read (`MockRootNames.filledCallBuilder(of:)`).
+		/// fill, which the records of those calls read.
 		var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			filledCallBuildersByFamilyOfSharedCall ?? Self.filledCallBuildersByFamily(of: seamMockBuilders)
 		}
@@ -279,8 +279,8 @@ extension MockLowering {
 		}
 
 		/// The builders `mock()` takes, as the declarations its body is declared inside, after its parameters, and the binding
-		/// of each place a builder builds, by the place's property, as the type that instantiates it binds it from the builder
-		/// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), or `mock()` binds it before its nodes where the mocked type
+		/// of each place a builder builds, by the place's property, as the type that instantiates it binds it from the builder,
+		/// or `mock()` binds it before its nodes where the mocked type
 		/// instantiates it. The walk of a tree and a root left unbuilt read one answer
 		/// (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`, `MockLowering.outerDeclarations(of:signature:)`).
 		var builderDeclarationsAndPlaceBindings: (declarations: [Property], placeBuilderBindings: [Property: MockPlaceBuilderBinding], fillPlaceBuilderBindings: [Property: MockPlaceBuilderBinding]) {
@@ -300,8 +300,7 @@ extension MockLowering {
 					declarations.append(Property(label: adapter.name, typeDescription: adapter.typeDescription))
 				}
 			}
-			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
-			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
+			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls.
 			var placeBuilderBindings = [Property: MockPlaceBuilderBinding]()
 			for builder in passedUpBuilders where !builder.places.isEmpty {
 				let builderType = builder.parameterType.strippingEscaping
@@ -610,8 +609,8 @@ extension ScopeGenerator {
 
 /// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)
 /// reads of its mock root beside its tree's names. A mock root's generator fills it from itself
-/// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can
-/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`). Each field is a plain value, so another reader can fill it.
+/// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can.
+/// Each field is a plain value, so another reader can fill it.
 struct MockRootParameterInputs {
 	/// What the root's tree receives from above it, each in the most explicit spelling its receivers give.
 	let receivedProperties: Set<Property>
@@ -630,7 +629,7 @@ struct MockRootParameterInputs {
 	/// The labels of `passedByPublicMockCalls` a receiver reads inside a `@Sendable` function, for an internal mock.
 	let passedByPublicMockCallLabelsReadInsideSendableFunctions: Set<String>
 	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
-	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
+	/// world sets to the builders its facts shape.
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
 	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads: no type requires it, each that receives it only if
 	/// available gets `nil` (`TypeFactsReceives.offeredUnread`), and no type instantiates it where the mock can’t build it.

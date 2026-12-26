@@ -32,7 +32,7 @@
 /// retry made every mate again through its own function, which reads `Screen`'s declarations: the `Panel` that
 /// `otherPanelBuilder` builds round the loop got `Screen`'s `Badge`, where 2.4.5 hands it the top's, or, where `Screen`
 /// receives the top's `badge`, the production root was refused. The fix makes only the mates whose labels such a chain
-/// declares again through their own functions (`NodeRecords.rootReceivedFunctionNames(of:madeAgainIn:)`).
+/// declares again through their own functions.
 ///
 /// The fix's shape (`isTheFixShape`) also needs the top's properties in declaration order: with the order reversed
 /// (`rootReversed`), the graphs of that shape read 2.4.5's values with the fix and without it (seeds 0, 4, 11, 12, 13,

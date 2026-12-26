@@ -2121,8 +2121,8 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	/// A cycle that builds `Book` under a plain builder (`Shelf`’s `bookBuilder`), again under a `@Sendable` builder of
 	/// the same label (`Page`’s `bookBuilder`), and as `AnyBook` (`anyBookBuilder`). Cycle validation keeps the two builders
-	/// apart, but the walk closes a node on the one around it of the same property type and concrete type
-	/// (`MockLowering.cycleNodeKey(of:builtAs:)`), so `Page`’s `Book` reads the overrides of the `Book` `Shelf` entered: the two
+	/// apart, but the walk closes a node on the one around it of the same property type and concrete type,
+	/// so `Page`’s `Book` reads the overrides of the `Book` `Shelf` entered: the two
 	/// builders share one slot of the entered places (`MockEnteredSlots`, slot 0), and each call reads its own field before
 	/// the nearest of its type.
 	@Test

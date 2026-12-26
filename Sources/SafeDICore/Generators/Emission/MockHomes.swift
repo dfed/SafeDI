@@ -29,8 +29,7 @@
 /// both, as the design accepts), and each world visits its references once.
 enum MockHomes {
 	/// A home's declaration: its text, a member of its type's extension, the rows of the homes it calls, and the names its
-	/// text gives what a world's text would name otherwise, which the claims of a world restore
-	/// (`MockHomeClaims.Home.renamed`).
+	/// text gives what a world's text would name otherwise, which the claims of a world restore.
 	struct Declaration: Sendable {
 		let text: String
 		let calledRows: [Int32]

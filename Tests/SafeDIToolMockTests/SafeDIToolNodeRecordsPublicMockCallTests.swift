@@ -11735,8 +11735,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsFillInEachCall_whenTwoCallsFillHoleWithTypeThatInstantiatesNothing() async throws {
-		// A fill that builds nothing beneath its type is held by its call’s level function in place of a function
-		// (`FillInlining`), so the two calls share no body, and the records lay each call out as the walk does.
+		// A fill that builds nothing beneath its type is held by its call’s level function in place of a function,
+		// so the two calls share no body, and the records lay each call out as the walk does.
 		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
@@ -13950,8 +13950,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsReceiveAgainAfterGuard_whenFilledCallReceivesLabelRootNamesApart() async throws {
 		// `Root`’s mock names `session` apart, as a `Session` and as a `Token`, so the call of `Screen`’s public mock, which
-		// fills `service`, binds the `Session` again under its label in its function after the mock's guard, as the walk does
-		// (`publicMockFilledCallRecord`).
+		// fills `service`, binds the `Session` again under its label in its function after the mock's guard, as the walk does.
 		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
@@ -15263,8 +15262,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		try await mockOfRoot(feed: feed, app: app, integration: integration)
 	}
 
-	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt
-	/// (`MockRootTreeSkipReport`): laid out from its own lowering’s records, or built after they refused.
+	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt:
+	/// laid out from its own lowering’s records, or built after they refused.
 	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> String? {
 		let output = try await mockOfRoot(feed: feed, app: app)
 		return output

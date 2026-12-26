@@ -50,8 +50,8 @@ public struct GenerationWork: Sendable {
 		/// and one element per lookup.
 		case findingRootEnumOfAFamily
 		/// Mapping each variant of a world to its first caller, for the sources of its fills' caller reads
-		/// (`FillCallerSources.init(world:)`) and for the calls whose fills enclose a filled call on its route
-		/// (`FilledCallRecordsMemo`), the first of which also lists each declaration's variants in its pass, for the records of
+		/// (`FillCallerSources.init(world:)`) and for the calls whose fills enclose a filled call on its route,
+		/// the first of which also lists each declaration's variants in its pass, for the records of
 		/// each route of a call of another module's public mock (`FillCallerSources.variants(of:)`): one element per variant
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
@@ -78,11 +78,10 @@ public struct GenerationWork: Sendable {
 		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
 		/// calls, so the step grows with the world, never with the world times the calls.
 		case indexingOwnDeclarationsByLabel
-		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
+		/// Counting the routes to each declaration of a world: one element per variant each time.
 		/// A world counts them once, for every filled call it judges.
 		case countingRoutesOfDeclarations
-		/// Reading the memos the world found each fill of a filled call takes (`TypeFactsGraph.fillHandedMemos`), for the
-		/// facts of the call's fills (`FillFacts.of(call:in:levelsOfCallingTree:)`): one element per fill of the call, each
+		/// Reading the memos the world found each fill of a filled call takes (`TypeFactsGraph.fillHandedMemos`), for the facts of the call's fills: one element per fill of the call, each
 		/// time the facts are made.
 		case readingHandedMemosOfFilledCall
 		/// Listing the families of hole type the calls of a mock root's world fill, with the calls' builders of each
@@ -167,9 +166,7 @@ public struct GenerationWork: Sendable {
 		/// passes up share. A place keeps the first of each label, so this grows with the places times the hidden values, as in
 		/// 2.4.6, and not with the calls that present one place times what they hide.
 		case keepingHiddenValuesOfPlaces
-		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
-		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
+		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots: each
 		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
 		/// roots share as long as each root builds its whole world.
@@ -538,11 +535,11 @@ public struct GenerationWork: Sendable {
 		/// promotion's validation the map does not hold.
 		case foldingReceivedCycleFacts
 		/// Asking a mock root's world a question of its promotion its scopes leave to it
-		/// (`MockRootTreeChecks.asksWorldForSendableCaptures`, `asksWorldForCycleLabels`): each question asked, one per
-		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
+		/// (`MockRootTreeChecks.asksWorldForCycleLabels`): each question asked, one per
+		/// question and root. 
 		case askingMockRootWorld
-		/// Answering whether a mock root's calls that fill builders need its tree
-		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`): each declaration of
+		/// Answering whether a mock root's calls that fill builders need its tree:
+		/// each declaration of
 		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
 		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
 		case answeringFilledCalls

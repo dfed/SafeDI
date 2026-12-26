@@ -20,7 +20,7 @@
 
 /// Whether a mock may call the one builder of a mocked type its module would write (one builder per mocked type per
 /// module, the release after the mock switch), read from what SafeDI reads today and from nothing else. A test observes
-/// it (`MockHomeObservation`), and the module's pass of rows reads `typeRefusal(of:)` (`MockWorldsSharing.homes()`).
+/// it, and the module's pass of rows reads `typeRefusal(of:)` (`MockWorldsSharing.homes()`).
 ///
 /// A home is a static function in the mocked type B's own extension, spelling B's `mockAttributes` as B's `mock()`
 /// spells them, so it has the isolation B's extension has, however B got it. A mock that builds B calls B's home where

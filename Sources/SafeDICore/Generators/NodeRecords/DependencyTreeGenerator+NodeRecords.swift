@@ -34,7 +34,7 @@ extension DependencyTreeGenerator {
 
 	/// The error of the first place of `world`, in declaration order, built as an erased instantiator whose first generic
 	/// argument is not the `@Forwarded` properties of the type it builds, which node records refuse
-	/// (`NodeRecordRefusal.erased`) and the tree reported where it built the place. Read only for a root its records do
+	/// and the tree reported where it built the place. Read only for a root its records do
 	/// not lay out, so that the error is reported in place of their refusal. A fill's place, which the tree checked seeing
 	/// through its hole's modules, is not read: its world is refused as a fill's.
 	static func erasedInstantiatorForwardedPropertiesMismatch(in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {

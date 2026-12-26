@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 extension MockLowering {
-	/// What a mock root's records lay out (`ScopeGenerator.nodeRecordsMockStatements`): its statements, its surface, what it
+	/// What a mock root's records lay out: its statements, its surface, what it
 	/// binds beside its nodes, the rows of the homes it calls, and its use of the module's entered places.
 	typealias RootStatements = (statements: String, surface: RootSurface, bindings: RootBindings, calledHomeRows: [Int32], moduleEnteredPlacesUse: MockEnteredPlacesUse?)
 

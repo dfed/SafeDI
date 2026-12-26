@@ -25,12 +25,12 @@
 /// calls them. So each call of a function that a path can close on looks its slot up among the places entered above the
 /// call (`ReservedName.mockEnteringFunctionName`, which `mock()` declares once: `MockEnteredSlot`'s declaration): a
 /// place found there is the one entered before, whose configuration the function reads, as the mock's walk reads the
-/// override of the nearest place on the path that builds the same property (`MockLowering.AncestorOverridePath`);
+/// override of the nearest place on the path that builds the same property;
 /// otherwise the call enters a new place with the configuration it hands. The function is handed that configuration
 /// and the places entered, its own included, in one argument (`ReservedName.mockEnteredPlacesParameterName`), so it
 /// begins with no statement of its own and is as long as a function on no cycle. No record of the form is a closer's
-/// alone: a call that closes a cycle and a call that enters it hand the same argument
-/// (`mockArgumentsHanded(to:labeled:by:in:slots:)`), and the node's record is the mock construction record with it.
+/// alone: a call that closes a cycle and a call that enters it hand the same argument,
+/// and the node's record is the mock construction record with it.
 ///
 /// A configuration has no field for a child along an edge the module's configurations leave out, which keeps a
 /// configuration from holding itself (`DependencyTreeGenerator.computeCycleEdges(in:)`), so a call along such an edge

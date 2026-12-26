@@ -55,7 +55,7 @@ extension DependencyTreeGenerator {
 	/// Runs `body` with `builderAttributesByType` bound for the mocks' lowering (`MockBuilderIsolation`). The async
 	/// `withValue` call stays out of line and unoptimized: Swift 6.2.4's release builds abort in `swift_task_dealloc`
 	/// ("freed pointer was not the last allocation") where it is inlined into a frame beside the nested async `withValue`
-	/// calls `generateMockCodeChoosingRecords` makes, as the graph fuzzer's long run's and fold checks' bindings do.
+	/// calls `generateMockCode` makes, as the graph fuzzer's long run's and fold checks' bindings do.
 	@inline(never) @_optimize(none)
 	private func bindingBuilderAttributes<Result>(_ builderAttributesByType: [TypeDescription: String], _ body: () async throws -> Result) async rethrows -> Result {
 		try await MockBuilderIsolation.$builderAttributesByType.withValue(builderAttributesByType) {
@@ -93,7 +93,7 @@ extension DependencyTreeGenerator {
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
 		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
-		// scopes hold a call the module's checks of calls could report keeps its tree (`MockRootTreeChecks.callsThatNeedTree`).
+		// scopes hold a call the module's checks of calls could report keeps its tree.
 		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
 		var unbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot)]()
 		// The types with another module's public mock that the worlds of those roots build inline, which the check of
@@ -103,7 +103,7 @@ extension DependencyTreeGenerator {
 		// worlds: there its `Sendable` configuration types are folded with every other world's once the roots are accepted
 		// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`), and its imports are read once
 		// the pre-pass has decided its world, from the shared graph where it is clean
-		// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`) and folded over its world otherwise.
+		// and folded over its world otherwise.
 		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 		// The `@Sendable` captures of a wrapper that is not `Sendable` each mock root's world holds, folded where the root is
 		// made, whatever its code is laid out from, in the order the roots are made.
@@ -170,12 +170,12 @@ extension DependencyTreeGenerator {
 			}
 		}
 		// Where the module shares its mock worlds, the worlds' table and shared graph, with each world's top graph, are built
-		// from every promoted root's world root before any root is named, with the columns folded once over the shared graph
-		// (`MockWorldsGraph`); and each world's join with them finds whether any world holds an erased instantiator whose
+		// from every promoted root's world root before any root is named, with the columns folded once over the shared graph;
+		// and each world's join with them finds whether any world holds an erased instantiator whose
 		// first generic argument is not the forwarded properties of the type it builds. Where one does, every root is named
 		// as it is without sharing, so the tree that reports the mismatch is built exactly where it is then, and the module's
 		// first error is the same.
-		// Its call parts (`MockWorldsGraph.callParts`) are made here, in this serial phase, before any root is named, and the
+		// Its call parts are made here, in this serial phase, before any root is named, and the
 		// graph is read only from then on.
 		// Every mock graph this serial phase builds (the shared graph with each world's top graph, and each world built
 		// whole to name a root or make a call part) reads and makes its records' facts in one store, so a record that every
@@ -207,7 +207,7 @@ extension DependencyTreeGenerator {
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
 		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
-		// unbuilt is in none of these walks: its world judged what its calls omit (`MockRootTreeChecks.holdsCallOmittingParameter`),
+		// unbuilt is in none of these walks: its world judged what its calls omit,
 		// its records list its calls under another mock condition
 		// (`MockRootTreeChecks.callsUnderOtherMockCondition`), and the types with such a mock that it calls or builds inline are
 		// read from its world (`UnbuiltMockRoot.foreignPublicMockTypesBuiltInline`).
@@ -912,9 +912,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The mock root of `instantiable`, the instantiable `mockRootInstantiable(for:scope:)` returned for `scope`, promoted
-	/// once the type is known to be one a mock can be generated for: everything decided of the root before its generator
-	/// tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:worldAnswersFold:worldBuiltWhole:)`
-	/// builds where the root's world cannot name it. Every check that decides whether one mock root can be generated belongs
+	/// once the type is known to be one a mock can be generated for: everything decided of the root before its names are read. Every check that decides whether one mock root can be generated belongs
 	/// here, so that `generateMockCode`, `requirements(of:)` and the plans of public mocks
 	/// (`ownPublicMockPlans(ofTypes:)`) run the same ones; a pass that needs every mock root at once goes after
 	/// `generateMockCode`'s loop instead.
@@ -1467,7 +1465,7 @@ extension DependencyTreeGenerator {
 					continue
 				}
 				// A route on which no level binds a value the fill reads hands the fill the caller's, as production's root
-				// dispatcher does (`PublicMockLevelFunctions`), so the place is filled on every route.
+				// dispatcher does, so the place is filled on every route.
 				fills.append(GatedFill(calledType: calledType, hole: hole, fulfillingScope: fulfillingScope, cache: &receivedPropertiesCache))
 			}
 		}

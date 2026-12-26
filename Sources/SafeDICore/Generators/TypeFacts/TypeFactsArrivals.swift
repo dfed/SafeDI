@@ -34,8 +34,7 @@ struct TypeFactsArrivals: OptionSet, Hashable, Sendable {
 /// through. A fixed point over the calls, so neither call order nor cycles change it.
 ///
 /// Rule 3's second stage: a variant keyed with a wrapper may be called with `nil` too, so its parameter for the read is
-/// the optional wrapper where `nil` arrives (`nilArrives(at:of:)`), and is no parameter where only `nil` does
-/// (`onlyNilArrives(at:of:)`).
+/// the optional wrapper where `nil` arrives (`nilArrives(at:of:)`), and is no parameter where only `nil` does.
 ///
 /// Memory: one byte per read of each variant, for as long as a caller holds it.
 struct TypeFactsReadArrivals: Sendable {

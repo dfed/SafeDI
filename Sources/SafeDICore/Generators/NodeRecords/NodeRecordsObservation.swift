@@ -30,14 +30,13 @@ public enum NodeRecordsObservation {
 	@TaskLocal public static var laysOutRoots = false
 
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
-	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
+	/// where its records assemble, rather than refusing it as `fill`. On, since
 	/// production roots are laid out from records. A mock root's filled calls are recorded always.
 	@TaskLocal public static var recordsFilledCalls = true
 
-	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
-	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
-	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records
-	/// (`laysOutMockRoots`).
+	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock,
+	/// and the claims of the fills and the nodes of their trees in a mock root's world,
+	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records.
 	@TaskLocal public static var recordsMockFilledCalls = true
 
 	/// `recordsMockFilledCalls` in a mock root's world, `recordsFilledCalls` in any other.
@@ -46,8 +45,7 @@ public enum NodeRecordsObservation {
 	}
 
 	/// Handed each mocked type and its mock root's world (`MockWorldRoot`) as the mock root is built, where a test observes
-	/// node records or `laysOutMockRoots` is on
-	/// (`DependencyTreeGenerator.promoteMockRootScope`). A task local rather than a parameter: an optional closure
+	/// node records (`DependencyTreeGenerator.promoteMockRootScope`). A task local rather than a parameter: an optional closure
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
 	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 
@@ -65,7 +63,7 @@ public enum NodeRecordsObservation {
 public struct NodeRecordsReport: Sendable {
 	/// The root's concrete type.
 	public let root: String
-	/// Why node records refused the root's world (`NodeRecordRefusal`), or `nil` where they made its records.
+	/// Why node records refused the root's world, or `nil` where they made its records.
 	public let refusal: String?
 	/// The refusals reported of the root's world: empty where node records made its records.
 	public let everyRefusal: [String]

@@ -25,8 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Acceptance cells of the lazy and cycle kinds, from the frozen mock writer's value tests: roots that enter a mocked
-/// lazy cycle, laid out from node records and written by the mock's walk, compiled, and compared by value
-/// (`MockKindsAcceptance`). Which edge of the cycle the walk leaves out (`computeCycleEdges`) follows the order of the
+/// lazy cycle, laid out from node records and written by the mock's walk, compiled, and compared by value.
+/// Which edge of the cycle the walk leaves out (`computeCycleEdges`) follows the order of the
 /// types' names, so a cell either fixes the naming that picks one edge or names the cycle's types in every order. Labels
 /// never change with the names: every cycle link is `nextBuilder`, so only the order of type names moves.
 struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {

@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root one of whose variants is called where the calls answer a receive only if available apart: a
-/// required receive, the mocked type’s own or one on a cycle, pins the label at some calls (`OnlyIfAvailableAnswers`),
+/// required receive, the mocked type’s own or one on a cycle, pins the label at some calls,
 /// and the variant reads the mock root’s override, named apart in its own form or its optional
 /// (`NodeRecords+MockNamesApart.swift`), at the others; or a rename only if available reads a label its calls answer
 /// apart. Each shape is laid out from its world’s node records, and its
@@ -2046,7 +2046,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	/// `Root` builds `Pinner`, whose required `token: Badge` pins the `token: Token?` that `Reader` receives only if
 	/// available beneath it, and `Holder`, which builds `Token`, which builds `Reader` while `Token` is still being built
 	/// around the call; `Spinner`’s builder makes the world hold a cycle. Each call hands `Reader`’s read `nil`, so the calls
-	/// do not answer it apart wherever `Reader`’s one function is written (`answersNilAtEveryCall`): the root is laid out and
+	/// do not answer it apart wherever `Reader`’s one function is written: the root is laid out and
 	/// passes `nil` at both calls, as 2.4.5 does.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

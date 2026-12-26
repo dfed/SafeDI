@@ -251,8 +251,7 @@ struct MockParameterFacts {
 		let inlinePosition: Int32
 	}
 
-	/// What the mocked type of the root at `node` builds or renames itself, as
-	/// `MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)` lists it.
+	/// What the mocked type of the root at `node` builds or renames itself.
 	private static func rootChildren(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], positions: [Int32], inlinePositions: [Int32], loops: [Int32]) -> [RootChild] {
 		// A child that lists a property a sibling before it lists is never built.
 		var listed = Set<Property>()

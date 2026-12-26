@@ -658,7 +658,7 @@ public actor DependencyTreeGenerator {
 		/// The root's DOT graph where the caller draws the trees, drawn from its world's facts, or from the module's
 		/// declarations in a module without seams (`TypeFactsDOT`).
 		var dotGraph: String?
-		/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from the root's world (`WorldCaptureFold`), one
+		/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from the root's world, one
 		/// per receive, wrapper and capturing function, where the module checks captures
 		/// (`namesNonSendableWrapperAndSendableBuilder`); `nil` otherwise. Folded where the root is made, whatever its code is
 		/// laid out from, so no check reads a tree for them.
@@ -765,8 +765,8 @@ public actor DependencyTreeGenerator {
 		var receivedValueSupplies: ReceivedValueSupplies?
 	}
 
-	/// A root of a module with seams whose world answers the findings of its fills in place of its tree
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`). It holds the findings and, where a test compares
+	/// A root of a module with seams whose world answers the findings of its fills in place of its tree.
+	/// It holds the findings and, where a test compares
 	/// them with the tree's, that tree, until the run reports them, which it always does before any code is planned.
 	struct FillFindingsFromFactsRoot {
 		/// The number of the module's roots (`DependencyTrees.roots`) before this one, where its findings are reported among

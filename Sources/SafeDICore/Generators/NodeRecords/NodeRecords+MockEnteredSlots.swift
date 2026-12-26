@@ -34,12 +34,12 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let leavesOut: Bool
 	/// Whether some call hands a configuration without overrides beside its own field (`MockTypePlaces.leavesRepeatsOut`).
 	var leavesRepeatsOut = false
-	/// Whether the calls read their own field before the nearest of their type (`MockEnteredSlots.readsFieldBeforeNearest`).
+	/// Whether the calls read their own field before the nearest of their type.
 	let readsFieldBeforeNearest: Bool
 	/// Whether other mocks of the module enter a slot without reading its own field first, where `readsFieldBeforeNearest`:
 	/// the module then declares the function of either kind.
 	var alsoEntersNearestFirst = false
-	/// Whether some call hands the number of a walk key its slot shares (`MockEnteredSlots.sharedWalkKeyBySlot`).
+	/// Whether some call hands the number of a walk key its slot shares.
 	let sharesWalkKeys: Bool
 	/// Whether some call names the way it builds its type (`MockTypePlaces.constructionBySlot`).
 	var tellsConstructionsApart = false

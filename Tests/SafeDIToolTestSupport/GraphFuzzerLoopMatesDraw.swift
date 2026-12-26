@@ -88,7 +88,7 @@
 ///   through it with `!`. A builder declared only if available is argued: the macro rejects
 ///   `@Instantiated(onlyIfAvailable: true)` on a SafeDI wrapper (`InjectableMacro`,
 ///   `onlyIfAvailableInstantiatedWrapper`). A renamed receive is argued: the fix decides where a member's function is
-///   declared from the call its `_received` function returns (`buildingSite(of:memberSet:)`), and reads no receive's
+///   declared from the call its `_received` function returns, and reads no receive's
 ///   label; what a received label resolves to is the function's place, which the drawn receives probe. An erased
 ///   receive under its own label, or not only if available, is a macro error. A required receive of `T?` where the
 ///   provider builds `T` by value is an unsupported shape ("Unsupported shapes get no test or draw", `test-design.md`).

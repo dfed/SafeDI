@@ -125,8 +125,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// module shares mock worlds, which no seam shape does: `SafeDIToolMockWorldsTableTests` and `SafeDIToolMockWorldsRowsTests` count them,
 		// and `SafeDIToolMockWorldsLayoutTests` counts the candidacy read from the rows graph.
 		// Answering whether a mock root's calls that fill builders need its tree runs only for mock roots:
-		// `SafeDIToolMockRootTreeSkipTests` counts it on roots that make one call
-		// (`mock_judgesFillsOfOneCallOnceForTheModule_whenManyRootsMakeTheCall`).
+		// `SafeDIToolMockRootTreeSkipTests` counts it on roots that make one call.
 		// Making a record's facts missing from the module's store, and building a mock world's top graph in a task, run only
 		// in the mock driver's lowering and top-graph tasks: `SafeDIToolMockRootTreeSkipTests` counts the first in
 		// `mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall` and the second in
@@ -136,11 +135,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the callers of a world's variants, counting the routes to its declarations and finding their first variants run
 		// only there too: `SafeDIToolPerRootScalingTests` judges each on mock roots.
 		// Spelling a fill's function of a call of another module's public mock runs only for mock roots:
-		// `SafeDIToolCallingMockHoleBuilderTests` counts it on twenty roots that make one call
-		// (`mock_spellsEachFillFunctionOncePerModule_whenTwentyRootsMakeCallOfOneKey`).
+		// `SafeDIToolCallingMockHoleBuilderTests` counts it on twenty roots that make one call.
 		// Spelling the statements such a call declares before its guard runs only for mock roots too:
-		// `SafeDIToolMockRootTreeSkipTests` counts it on twenty roots that make one call
-		// (`mock_spellsCallsStatementsOnceForTwentyRootsLeftUnbuilt_whenEachRootMakesTheCall`), which counts the listing of
+		// `SafeDIToolMockRootTreeSkipTests` counts it on twenty roots that make one call,
+		// which counts the listing of
 		// the families such calls fill, and the making of the builders `mock()` takes for them, too.
 		// Making the record-facts store of a run no module store serves runs only where a module computes another module's
 		// public mock plans, or for `query needs`: `SafeDIToolPublicMockPlanWorldTests` and `SafeDIToolQueryTests` count it.
@@ -148,12 +146,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// draws: `SafeDIToolSeamHoleNodeRecordsTests` counts it on a ring whose every member declares such a hole
 		// (`generate_findsCycleEntriesOncePerWorld_whenEveryMemberOfARingDeclaresAHoleBesideACall`).
 		// Reading an override's local parent chain runs only while a mock is built, which no seam shape counts:
-		// `SafeDIToolDeepTreeTests` counts it once per node on a chain of features under a type whose mock is generated
-		// (`run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext`),
+		// `SafeDIToolDeepTreeTests` counts it once per node on a chain of features under a type whose mock is generated,
 		// and `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// Climbing a node's parent chain to its `@Sendable` node runs only while a mock is built too: `SafeDIToolDeepTreeTests`
-		// counts it once per node on the same chain
-		// (`run_climbsEachNodesParentChainToSendableNodeOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext`).
+		// counts it once per node on the same chain.
 		// Finding the fields of a call's places for the capture fold runs only where a world's call fills a place inside a
 		// `@Sendable` function, which no seam shape here draws: `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// The tree's walks of a seam's fills and receivers (gathering a call's fills, finding the fill that stands for a place,

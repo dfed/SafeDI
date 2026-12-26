@@ -92,7 +92,7 @@ public enum ReservedName: Hashable, Sendable {
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
 	public static let mockIsBeneathPublicMockParameterName = "__safeDI_isBeneathPublicMock"
 	/// The name of the root declaration that stands for the overrides the body that places a node record hands its
-	/// children (`ValuePath.handedToChildrenByPlacingBody`), which that body resolves before anything is spelled: no
+	/// children, which that body resolves before anything is spelled: no
 	/// generated code declares or spells it.
 	static let handedToChildrenByPlacingBody = "__safeDI_handedToChildrenByPlacingBody"
 	/// The name of the property, and initializer parameter, of each generated `SafeDIMockConfiguration` that
@@ -171,20 +171,20 @@ public enum ReservedName: Hashable, Sendable {
 
 	/// The name of the parameter under which a mock's function of a member of a loop of builders takes the overrides of the
 	/// loop's level, a node of the type `typeIdentifier` names, or `mock()` itself, whose overrides every member's
-	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`).
+	/// configuration is a field of.
 	static func loopLevelConfigurationParameterName(ofTypeIdentifier typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_loopConfiguration".spelledAsJoinedIdentifier
 	}
 
 	/// The name of the `Sendable` struct a generated `mock()` declares for the overrides a level, a node of the type
 	/// `typeIdentifier` names, hands the `@Sendable` members of its loops of builders, whose functions cannot take the
-	/// level's configuration (`NodeRecords.SendableLoopStruct`).
+	/// level's configuration.
 	static func sendableLoopOverridesTypeName(ofTypeIdentifier typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_LoopOverrides".spelledAsJoinedIdentifier
 	}
 
 	/// The name a function of a public mock's loop binds the wrapper that enters it again under, its re-entry, and the one
-	/// each function beneath it takes that re-entry under (`LoopReentryPlan`): after the label of the property the function
+	/// each function beneath it takes that re-entry under: after the label of the property the function
 	/// builds and, where the loop builds another type under that label too or the label of a function spells the name, that
 	/// property's type.
 	static func reentryName(ofLabel label: String, typeIdentifier: String?) -> String {
@@ -192,7 +192,7 @@ public enum ReservedName: Hashable, Sendable {
 	}
 
 	/// The name a function of a public mock's loop takes a builder value under where its calls bind the value, or its body
-	/// reads it, under more than one (`NodeRecords.LoopValueNames`): after the label and type of what the function builds.
+	/// reads it, under more than one: after the label and type of what the function builds.
 	static func loopValueName(ofLabel label: String, typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(label)_\(typeIdentifier)_builder".spelledAsJoinedIdentifier
 	}
@@ -213,14 +213,14 @@ public enum ReservedName: Hashable, Sendable {
 
 	/// The name of the closure a function of a seam's builder loop takes in place of the payload bound under
 	/// `bindingName` where only some calls of the function bind the payload that payload is made from: each call makes it
-	/// from what it holds (`NodeRecords.SeamPayloadMaker`).
+	/// from what it holds.
 	static func seamPayloadMakerName(of bindingName: String) -> String {
 		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}
 
 	/// The name of the function a fill of a seam call that reads nothing of the code around the call calls with what it binds
 	/// (`ScopeGenerator.generateFillCode`), after the hash of the function's text: every fill whose tree writes that text
-	/// calls one function, which the root declares once (`RootFunctionHoisting`).
+	/// calls one function, which the root declares once.
 	static func fillBodyFunctionName(hash: String) -> String {
 		"\(fillBodyFunctionNamePrefix)\(hash)"
 	}
@@ -263,8 +263,7 @@ public enum ReservedName: Hashable, Sendable {
 	/// The function of that struct a call of a function a path can close on hands the function its value with, in a world
 	/// whose cycles build one concrete type as two types: the place entered before under the call's slot where there is
 	/// one, as `entering` finds it; otherwise, as the walk reads a node no node around it builds as its property and type,
-	/// its own field, and the nearest configuration of its type only where that field is left out
-	/// (`MockEnteredSlots.readsFieldBeforeNearest`).
+	/// its own field, and the nearest configuration of its type only where that field is left out.
 	static let mockEnteringFieldFirstFunctionName = "enteringFieldFirst"
 	/// The label under which that function is told that the configuration it is handed is not its node's own field.
 	static let mockEnteringOwnFieldLeftOutArgumentLabel = "ownFieldLeftOut"
@@ -288,7 +287,7 @@ public enum ReservedName: Hashable, Sendable {
 	/// from a place entered so, which `mock()` declares where some place may be.
 	static let mockEnteredIsLeftOutMemberName = "isLeftOut"
 	/// The name of the argument through which the function of a node that takes no places, though its place may be entered
-	/// left out, takes whether it was (`MockEnteredSlots.readsLeftOutAsParameterByDeclaration`).
+	/// left out, takes whether it was.
 	static let mockIsLeftOutParameterName = "__safeDI_isLeftOut"
 	/// The member of that struct a call along an edge the configurations leave out reads the value it enters a place
 	/// with from: the same configuration and places, entered left out.

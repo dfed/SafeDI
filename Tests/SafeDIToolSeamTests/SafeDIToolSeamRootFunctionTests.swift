@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A call of another module’s seam declares the dispatchers of the seam’s tree. Each that captures nothing of the call is
-/// declared once, at the top of the root that holds the call, before its first statement (`RootFunctionHoisting`). Every
+/// declared once, at the top of the root that holds the call, before its first statement. Every
 /// cell compiles.
 struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	// MARK: Initialization

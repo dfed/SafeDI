@@ -28,7 +28,7 @@ import Testing
 /// configuration tree, each recording the configuration path it was read from. `Walks.swift` walks each mock's
 /// instantiators and lazy wrappers from seeded choices, three and four laps of its cycle deep, and returns each step
 /// and the override it read, the place the step entered: the comparator prints those for each walk and compares the
-/// mock laid out from node records with the mock's walk (`MockKindsAcceptance`), which reads what 2.4.0 reads on these
+/// mock laid out from node records with the mock's walk, which reads what 2.4.0 reads on these
 /// graphs. The rule: a step to a property already on the path returns to that place with its configuration; any other
 /// step enters a new place, configured as the nearest place of its type on the path, else the parent's field, else an
 /// empty configuration. The last cells are the value harness's graphs whose overrides differed from 2.4.0 on the mock

@@ -444,8 +444,8 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 
 	/// A root, with a mock, that holds a `SendableInstantiator` of the first of `depth` `Sendable` features, each building
 	/// the next by value. Each feature is built in a `@Sendable` function, which reads its override as its field of its
-	/// parent's, so the path to a feature's override is as deep as the feature, which the walk that makes the path
-	/// (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`), and the comparison, hashing and spelling of `ValuePath`,
+	/// parent's, so the path to a feature's override is as deep as the feature, which the walk that makes the path,
+	/// and the comparison, hashing and spelling of `ValuePath`,
 	/// must each take in a loop.
 	private static func chainBeneathSendableBuilder(depth: Int) -> [String] {
 		var types = [type("Root", attribute: "@Instantiable(generateMock: true)", [("@Instantiated", "feature0Builder", "SendableInstantiator<Feature0>")])]
@@ -458,7 +458,7 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 
 	/// A feature, with a mock, and the service it instantiates, both declared in the innermost of `depth` enums, each
 	/// declared in an extension of the one before it, so each spelling of either type, the type of the service's override
-	/// among them (`NodeRecords.mockOverrideType(of:usesHandWrittenMock:isConfigured:isSendable:instantiable:)`), names
+	/// among them, names
 	/// every enum, and `TypeDescription.asSource` recurses once for each.
 	private static func nestedTypes(depth: Int) -> [String] {
 		var types = ["public enum Level0 {}"]

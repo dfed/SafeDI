@@ -24,8 +24,7 @@ import SwiftSyntax
 
 /// A level of a seam's or a public mock's tree a caller generates a function for, which returns the level's builder
 /// struct: each member hands its case to the fill of its place or the function of the level it leads to. A cycle of
-/// levels is ordinary mutual recursion. A public mock's caller declares its level functions through
-/// `PublicMockLevelFunctions`, which fills some places of a level and passes the others up.
+/// levels is ordinary mutual recursion. A public mock's caller fills some places of a level and passes the others up.
 ///
 /// Over an enum nested by type, a case carries what its type binds before the case's property, and the fill or
 /// dispatcher it hands its value to may read a value a type further out binds: that one takes it as a parameter, which
@@ -33,10 +32,10 @@ import SwiftSyntax
 /// own parameter, so the value read is the one the nearest type on the actual route binds, as inline. The root
 /// dispatcher, which the builder is, takes none: a value no type on the route binds is the caller's own declaration of
 /// it, in scope where the dispatchers are declared. The parameters are found when the code is generated, from what the
-/// fills read (`dispatcherParameters(of:fillReads:)`), a fixed point over the enums, which can recurse.
+/// fills read, a fixed point over the enums, which can recurse.
 ///
 /// A public mock's caller decides per route (`decidesPerRoute`) when its code is generated: each route hands a fill the
-/// value nearest the place, or the caller's where no level on the route binds one (`PublicMockLevelFunctions`), so
+/// value nearest the place, or the caller's where no level on the route binds one, so
 /// every route of a filled place fills it.
 struct FillDispatcher: Sendable {
 	struct Case: Sendable {
@@ -50,7 +49,7 @@ struct FillDispatcher: Sendable {
 		var returnsWrapperBuilder = false
 		/// The fill or dispatcher the case is handed to, or `nil` when every place it reaches is passed up: in a seam's call,
 		/// whose dispatcher then hands the case to `passUp`. A call of another module's public mock passes no place up by
-		/// route: it declares level functions only for the builders it fills, every place of each (`PublicMockLevelFunctions`).
+		/// route: it declares level functions only for the builders it fills, every place of each.
 		var target: Target?
 		/// What the case carries before the value it hands on, in an enum nested by type: the fields of its payload.
 		var values: [SeamSignature.Hole.Field]?
@@ -111,7 +110,7 @@ struct FillDispatcher: Sendable {
 	/// fill it leads to takes the value under it.
 	var innerScopeName: String?
 	/// Whether the call is of a public mock, whose caller declares a level function per level and per set of values its
-	/// routes bind (`PublicMockLevelFunctions`).
+	/// routes bind.
 	var decidesPerRoute = false
 	/// Whether the enum declares a builder struct the dispatcher returns, as one function per level of the seam's tree
 	/// (`structDeclaration`), rather than switching over the enum: where the called seam takes the builder struct and no
@@ -438,8 +437,7 @@ struct FillDispatcher: Sendable {
 		var returnsBuilderStructByKey = [SeamSignature.ScopeEnum.Key: Bool]()
 		/// Whether the dispatcher of the enum of `key` returns its builder struct (`FillDispatcher.returnsBuilderStruct`).
 		/// An enclosing call that declares its dispatchers over the enum, which this call reuses, keeps it from declaring
-		/// any of its own of the hole type. A public mock's caller's dispatchers are the struct's levels by other means
-		/// (`PublicMockLevelFunctions`).
+		/// any of its own of the hole type. A public mock's caller's dispatchers are the struct's levels by other means.
 		func returnsBuilderStruct(_ key: SeamSignature.ScopeEnum.Key) -> Bool {
 			if let found = returnsBuilderStructByKey[key] {
 				return found
@@ -598,7 +596,7 @@ struct FillDispatcher: Sendable {
 		// key: where this call's own caller carries a struct to that level, the function carries it too.
 		var fillLevelKeyByCarriedDispatcherKey = [String: SeamSignature.ScopeEnum.Key]()
 		// A public mock's caller's dispatchers are each a level function that returns the level's struct, as one that returns
-		// its builder struct is (`PublicMockLevelFunctions`).
+		// its builder struct is.
 		func returnsLevelStruct(_ dispatcher: FillDispatcher) -> Bool {
 			dispatcher.returnsBuilderStruct || decidesPerRoute
 		}

@@ -421,8 +421,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	///     (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`); empty without a pass before.
 	///   - fillSendableWrapperReads: What the pass before found of each fill, by key
 	///     (`ScopeGenerator.fillSendableWrapperReads`); empty without a pass before.
-	///   - madeDispatchers: The call's dispatchers where node records made them already (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
-	///     named apart from this pass: the fills read only their keys and cases. `nil` makes them here.
+	///   - madeDispatchers: The call's dispatchers where node records made them already, named apart from this pass: the fills read only their keys and cases. `nil` makes them here.
 	static func callFills(
 		of scope: ConstructionScope,
 		holeArguments: [ConstructionScope.HoleArgument],
@@ -468,7 +467,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// A public mock's caller decides per route, and a route whose nearest type binds another form of a value its fill
 		// reads converts it, so the fill takes each value its case's payload does not carry in the form it reads
 		// (`parameterField(of:reading:)`). A route on which no type binds the value hands the fill the caller's, which the root
-		// level function takes (`PublicMockLevelFunctions`).
+		// level function takes.
 		// But a value the call hands the called mock from the caller's scope, which the called mock's root binds as its copy,
 		// is the caller's own, as a seam's deferred parameter is (see `fillUnderConstruction`): a fill whose places' nearest
 		// declaration of its label is that copy, and whose case's payload does not carry it, reads the caller's declaration,
@@ -500,7 +499,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		}
 		// A call inside a fill of this call that re-enters one of its level functions hands that function what it reads of
-		// its own scope (`PublicMockLevelFunctions.Reentry`), so a value a fill reads of the caller's scope that no place of
+		// its own scope, so a value a fill reads of the caller's scope that no place of
 		// its case carries is the fill's to take too, rather than the declaration enclosing this call that the fill's
 		// function would capture: inline reads the declaration nearest the place, which for a place the re-entering call
 		// reaches is the one nearest that call. Each such label is typed as `ScopeGenerator.FillDispatcher` types a
@@ -642,7 +641,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			fillsOfThisCall[index].fill.memoOriginsByLabel = handedMemos.memoOriginsByLabel
 		}
 		// A fill a level function calls of an instantiator's place returns the builder its wrapper keeps: every fill of a
-		// public mock's call, whose dispatchers are all level functions (`PublicMockLevelFunctions`).
+		// public mock's call, whose dispatchers are all level functions.
 		for index in fillsOfThisCall.indices where fillsOfThisCall[index].fill.hole.property.propertyType.isAnyInstantiator {
 			let key = fillsOfThisCall[index].fill.key
 			fillsOfThisCall[index].fill.returnsWrapperBuilder = dispatchersOfThisCall.contains { dispatcher in
@@ -799,7 +798,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			// on a declaration of the seam's tree is an error (`FillFinding.Kind.closesCycleInSeamTree`).
 			var forms = Set(child.received.filter { $0.label == label })
 			// A call in `child`'s tree that re-enters a root level function hands it the fill's value of each label the function
-			// takes (`PublicMockLevelFunctions.Reentry`), so the fill takes that value as a required read where the function takes
+			// takes, so the fill takes that value as a required read where the function takes
 			// it non-optional, whatever the fill's own tree reads of it: as where a fill of a called type that holds no copy of the
 			// caller's value builds the called type again, itself or through another call's fill, and reads the value only if
 			// available, beside a fill of another place that reads it by value. Where such a fill reads none of a value the
@@ -913,7 +912,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			      let callerDeclaration = callerDeclarations[label]
 			else { continue }
 			// Where a fill re-enters the call, a label the payload carries keeps its field: the
-			// re-entering call hands its own nearest declaration (`PublicMockLevelFunctions.Reentry`).
+			// re-entering call hands its own nearest declaration.
 			let readsPastCalledMockCopy = !fillsReenterCall && !copyProvides(formsRead, of: label)
 			// A label the case's payload carries the fill binds from the payload, the called mock's copy, which holds the caller's
 			// value, except where the copy does not provide every form the fill reads, such as the caller's `LazilyInstantiated`
@@ -1095,7 +1094,7 @@ struct SeamHoles: Sendable {
 	}
 
 	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
-	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
+	/// mock root read as a seam's records read its signature's.
 	let callRoutes: [SeamSignature.CallRoute]
 
 	/// The name under which a member of a seam's carrier, or a fill it calls, takes `field` of a level's values, which a
@@ -1200,8 +1199,7 @@ struct MockReceivesPassedNil: Sendable {
 	var promotedProperties = Set<Property>()
 }
 
-/// The nearest declaration of a label above a public mock's call, in its caller's scope, as
-/// `FillFacts.callerDeclarations(of:handing:in:)` finds it: each form the declaration provides, with the declared property
+/// The nearest declaration of a label above a public mock's call, in its caller's scope: each form the declaration provides, with the declared property
 /// that binds it.
 struct NearestDeclaration: Sendable {
 	/// Each form the declaration provides (see `CycleParameter.forms(providedBy:)`), mapped to the declared property a
@@ -1212,8 +1210,8 @@ struct NearestDeclaration: Sendable {
 	var isMockRootBindingApart = false
 }
 
-/// The nearest declaration of each label above a public mock's call, in its caller's scope
-/// (`FillFacts.callerDeclarations(of:handing:in:)`). A label absent here has no one declaration there.
+/// The nearest declaration of each label above a public mock's call, in its caller's scope.
+/// A label absent here has no one declaration there.
 struct NearestDeclarations: Sendable {
 	init() {}
 

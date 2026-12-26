@@ -12534,8 +12534,8 @@ enum GraphFuzzerGenerator {
 
 		/// Adds a seam whose one case nested by type has a place beneath each of three parents, as
 		/// `addingPlacesOfOneCaseShapes` does, in a shape the tool rejects by design with an error that names a place: the
-		/// places' fills are alike, so the call builds the first place's and one more, which stands for the third
-		/// (`ScopeGenerator.FillStoodFor`), and each place must still be reported as its own fill would report it. One of three shapes, by roll:
+		/// places' fills are alike, so the call builds the first place's and one more, which stands for the third,
+		/// and each place must still be reported as its own fill would report it. One of three shapes, by roll:
 		///
 		/// - `StoodForHome` builds `stoodForShellBuilder`, an instantiator of `StoodForShell`, which builds `StoodForA` to
 		///   `StoodForC`; each builds `StoodForPanel`, the holder of a place of `StoodForApi`, one of them, by roll, through
@@ -12859,7 +12859,7 @@ enum GraphFuzzerGenerator {
 		/// `KeptHome` again and `KeptRelay`, a seam that builds `KeptHome`, and now and then receives `KeptLogger`.
 		/// `KeptRoot` calls `KeptHome` itself and through `KeptBoth`, a seam that builds it through an instantiator and now
 		/// and then by value too, so the two calls spell `KeptHome`'s `KeptHanded` dispatcher apart and the root keeps each
-		/// call's dispatchers in that call (`RootFunctionHoisting`). Each fill of `KeptService` in one call builds
+		/// call's dispatchers in that call. Each fill of `KeptService` in one call builds
 		/// `KeptRelay`, whose dispatcher the call holds after the fill: written once per fill, one scope declared it more
 		/// than once, which does not compile. `keptDispatcherRandom` draws only for this pass, after every other.
 		private mutating func addingDispatcherKeptBesideFills(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {

@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// How often a mock laid out from node records evaluates a default beneath an edge the configurations leave out, against
-/// the mock's walk (`MockKindsAcceptance`). Each default of these fixtures counts itself (`DefaultCount`), and each
+/// the mock's walk. Each default of these fixtures counts itself (`DefaultCount`), and each
 /// probe is the number of defaults one call of a mock evaluates. The walk makes no configuration beneath such an edge: it
 /// leaves each construction there to its initializer's own defaults, so a laid-out mock that makes a configuration
 /// there and reads it, or makes one and never reads it, evaluates defaults the walk never does.

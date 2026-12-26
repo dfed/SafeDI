@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records of a rename (`NodeRecords.renameClaim(of:in:)`): each place declares the rename as the tree's place does,
+/// Node records of a rename: each place declares the rename as the tree's place does,
 /// bound from its fulfilling property, or, only if available, to `nil` where nothing it reads is available.
 struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	// MARK: Initialization

@@ -2845,7 +2845,7 @@ try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirec
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesOverrideParameterEscaping_whenTypeBeneathRootForwardsTypealiasOfClosureDeclaredEscaping() async throws {
 		// `Screen` declares its forwarded `OnTap` `@escaping`, so the override of `screenBuilder` takes it `@escaping` too: the
-		// world finds the name beneath the root (`TypeFactsGraph.typesDeclaredEscapingBeneathRoot()`), as the walk does.
+		// world finds the name beneath the root, as the walk does.
 		let fixture = [
 			"""
 			public typealias OnTap = () -> Void

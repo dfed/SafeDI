@@ -21,7 +21,7 @@
 /// Which fills of a world's calls build their tree in a `@Sendable` function of their own: the per-type facts' column of
 /// the tree's mark, `ScopeGenerator.buildsInSendableFunction(ofFill:)`.
 ///
-/// The tree decides it once per call, bottom-up (`ScopeGenerator.fillReferences`): each fill and dispatcher of the call
+/// The tree decides it once per call, bottom-up: each fill and dispatcher of the call
 /// is a node of a worklist that starts `@Sendable` where the seam takes the fill `@Sendable`, where it is a dispatcher of
 /// the `@Sendable` family, or where a `@Sendable` function inside the call's fills that does not enclose the call refers to
 /// it, and a node made `@Sendable` makes `@Sendable` every node it refers to. What the fills refer to of an enclosing
@@ -85,8 +85,7 @@ enum TypeFactsFillSendability {
 		guard let calledBuilders = scope.calledBuilders else { return [] }
 		GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
 		var filledSites = Set<SeamSignature.Hole.Site>()
-		// The placeholder names a call's records give its fills where no name is read (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
-		// which read these where no enclosing call declares a function.
+		// The placeholder names a call's records give its fills where no name is read, which read these where no enclosing call declares a function.
 		var fillNames = [String: String]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledSites.insert(hole.site)

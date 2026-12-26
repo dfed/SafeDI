@@ -616,7 +616,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// How a mock builds `declaration`, no root. A type is configured where it builds another type or its construction takes
-	/// a field of its configuration (`NodeRecords.isOverriddenByConfiguration(_:in:)`).
+	/// a field of its configuration.
 	/// - Parameter isBuiltInFill: Whether a fill of a call builds it, where no overrides reach: its defaults are its
 	///   function's own, but for those a configuration of its type holds (`NodeRecords.mockFieldArgumentsReadAfresh`).
 	private mutating func mockConstruction(of declaration: Int, isBuiltInFill: Bool, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
@@ -678,8 +678,8 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Leaves the calls out whose fills take something of the called module's that the called mock doesn't take itself, or a
-	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill
-	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter. A place
+	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill.
+	/// What a place offers and its fill takes nothing of doesn't matter. A place
 	/// that the mock publishes itself doesn't either where the fill is `@Sendable`. A fill that leads back to the call takes
 	/// what it reads of the call's caller as a parameter, which differs from round to round, so it is no function over the
 	/// place alone. What only public mocks that the fill calls receive is no parameter of it.

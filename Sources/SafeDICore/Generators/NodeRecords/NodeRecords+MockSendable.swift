@@ -33,11 +33,10 @@
 /// A node on a cycle reads no local: its function takes the places the mock's cycles enter, and is handed its
 /// configuration with them (`NodeRecords+MockCycle.swift`). The closure that calls it is `@Sendable` too, so a body that
 /// takes no places, whose own overrides that closure could not capture, binds the configuration it hands to the same
-/// local before the node's place (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
+/// local before the node's place.
 ///
 /// The node's record is `mockConstruction`'s, marked `@Sendable` as the production kind's is
-/// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's
-/// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
+/// (`NodeRecords+Sendable.swift`); the local is a place of its parent's body, built in place before the node's.
 extension NodeRecords {
 
 	/// Whether a mock root's node captures the local its override is read into: a node built in a `@Sendable` function

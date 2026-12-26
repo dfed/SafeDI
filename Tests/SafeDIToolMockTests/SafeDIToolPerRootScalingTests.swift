@@ -507,7 +507,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
 	/// Every module's generated files, and the outcome of each mock root of each module that the mock worlds' pre-pass
-	/// reported (`MockRootTreeSkipReport`), with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
+	/// reported, with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
 	/// else built as a tree, under the switches `work(of:)` sets.
 	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture]) async throws -> [String: [String: String]] {
 		var filesMade = [URL]()

@@ -55,8 +55,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations. Its top
-		// graph holds the root, its own leaves, `Shared` and the frontier `Chain0`: t. The root is named from its top graph
-		// (`MockWorldsTopGraphNaming`); the steps that still grow with S walk the promoted scope or a world built for the
+		// graph holds the root, its own leaves, `Shared` and the frontier `Chain0`: t. The root is named from its top graph;
+		// the steps that still grow with S walk the promoted scope or a world built for the
 		// oracles.
 		#expect(work == [
 			// No world built whole: the root's scopes ask nothing of its world, and the one the executor's
@@ -75,8 +75,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// own labels, the reach added t − 2 more; before the fold, the reach and the cycle check each walked the promoted
 			// scope's whole tree: 2(t − 1 + S) + (t − 2) + 3.
 			.promotingMockRoot: 2 * t - 1,
-			// A clean world's imports are read beneath its frontiers from the shared graph
-			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), which this step does not count.
+			// A clean world's imports are read beneath its frontiers from the shared graph,
+			// which this step does not count.
 			.collectingTypesOfATree: 0,
 			// The children's trees are checked once per module: the added root's own leaves, `Shared` passed for the first root.
 			.validatingMockRootChildrenRequiringEachOther: t - 3,

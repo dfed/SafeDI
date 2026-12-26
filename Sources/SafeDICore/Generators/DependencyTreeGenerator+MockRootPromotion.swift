@@ -20,8 +20,7 @@
 
 extension DependencyTreeGenerator {
 	/// Promotes the mock root of `instantiable` from the production Scope tree: everything decided and validated of the
-	/// root before its generator tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:worldAnswersFold:worldBuiltWhole:)`
-	/// builds from it where its world cannot name it. Unsatisfied received dependencies are promoted as root-level children
+	/// root before its names are read. Unsatisfied received dependencies are promoted as root-level children
 	/// on a NEW Scope (the shared Scope is never mutated).
 	/// - Parameter cache: The results of `collectReceivedProperties` for scopes of `typeDescriptionToScopeMap`,
 	///   shared across mock roots. The mock root's own scope never enters it: nothing instantiates the mock
@@ -334,8 +333,8 @@ extension DependencyTreeGenerator {
 				records: MockRootPromotionCheckOutcomes.text(ofMockRoot: mockRootRecord, in: mockRootTable),
 			))
 		}
-		// The root of the mock root's world, which node records are made of
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`), where a test observes them.
+		// The root of the mock root's world, which node records are made of,
+		// where a test observes them.
 		let worldRoot = ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		TypeFactsReportObservation.observe(root: worldRoot, forMockGeneration: true)
 		NodeRecordsObservation.recordsMockWorldRoot?(instantiable.concreteInstantiable, MockWorldRoot(scope: worldRoot, receivesPassedNil: receivesPassedNil))
@@ -694,7 +693,7 @@ extension DependencyTreeGenerator {
 		// capped at the mocked type, as a seam's parameter field is. Where a type in the tree receives the instance the
 		// parameter holds as a `LazilyInstantiated`, the field is the wrapper `mock()` binds around it, which a seam's
 		// root level holds where its tree receives the wrapper, and generated code reads it from the binding `mock()` names
-		// apart (`SeamHoles.valuesArguments`).
+		// apart.
 		func field(takenBy parameter: Property, receivedAs receivedLabel: String?, isOnlyIfAvailable: Bool) -> SeamSignature.Parameter {
 			let access = ScopeGenerator.publicMockParameterAccess(ofType: parameter.typeDescription, receivedAs: receivedLabel, mockedType: instantiable, receiverModulesByLabel: receiverModulesByLabel, context: context)
 			let fieldProperty = if let wrapper = wrapperByInstance[parameter.asUnwrappedProperty] {

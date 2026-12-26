@@ -77,7 +77,7 @@ struct TypesBuiltAsTwo: Sendable {
 /// The places a module's mocks enter in the loops of its types (`MockEnteredSlot`), by the calls and bodies of the
 /// module: a call that a path can close on returns to the place entered there, and so to its configuration.
 ///
-/// The rules are those of `MockEnteredSlots`, asked once of the module's bodies rather than of each mock's world.
+/// The rules are asked once of the module's bodies, not of each mock's.
 ///
 /// Cost: four passes over the calls, and seven walks that each follow a call once, all of them once per module.
 struct MockTypePlaces: Sendable {
@@ -234,7 +234,7 @@ struct MockTypePlaces: Sendable {
 	/// How many bodies some call enters as the nearest place of its type alone.
 	private(set) var bodiesEnteredUnderNoSlot = 0
 	/// Whether the mocks that enter these places build a type of their loops as two types (`TypesBuiltAsTwo.areBuilt(inLoops:)`). A
-	/// call then reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+	/// call then reads its own field before the nearest place of its type.
 	let readsFieldBeforeNearest: Bool
 	/// By slot, where calls read their own field first: the number that the slot has in common with every other that builds
 	/// the same type under the same property type and another label (`MockEnteredSlot.numbersOfSharedWalkKeys(_:)`). `nil`
@@ -434,8 +434,7 @@ struct MockTypePlaces: Sendable {
 		/// The type of the property, without what wraps it.
 		let instantiatedType: TypeDescription
 		/// The type of the property as its source spells it, without what wraps it: a slot answers for one. An erased builder
-		/// keeps the `any` that a constant’s type is read without, so the two build a type under two property types
-		/// (`MockLowering.cycleNodeKey(of:builtAs:)`).
+		/// keeps the `any` that a constant’s type is read without, so the two build a type under two property types.
 		let spelledType: String
 		let concreteType: TypeDescription
 	}

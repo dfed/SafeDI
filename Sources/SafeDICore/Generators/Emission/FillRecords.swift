@@ -19,9 +19,7 @@
 // SOFTWARE.
 
 // The records of what a seam call passes for a builder it fills, and of each fill: what the engine spells and hoists by
-// record identity, with no text and no allocated name (`lanes/node-records-fills/field-map.md`). A call's record
-// (`BuiltPlaceRecord`, with the call's guard and closure arguments) refers to a `BuiltClosure` by a `BuiltClosureID`, its
-// index in the record's built closures, and to each fill by the index of the fill's place among its children.
+// record identity, with no text and no allocated name (`lanes/node-records-fills/field-map.md`). A call's record refers to each fill by the index of the fill's place among its children.
 
 /// What the tree a fill builds reads from above it, which decides the values the fill binds and takes
 /// (`ScopeGenerator.FillFieldSelection`, `ScopeGeneratorUnderConstruction.callerReads(of:child:)`):

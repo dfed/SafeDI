@@ -26,8 +26,8 @@ import Testing
 
 /// A module that mocks several types on one cycle of builders: every mock's tree holds the same places of the cycle, so
 /// what the mocks could share is each place's function. Each cell lays every mock root out from node records and holds
-/// the values it builds, lap by lap around the cycle and with an override, to those the mock's walk builds
-/// (`MockKindsAcceptance`), whichever of the mocks a place's function is written for.
+/// the values it builds, lap by lap around the cycle and with an override, to those the mock's walk builds,
+/// whichever of the mocks a place's function is written for.
 struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	// MARK: Initialization
 

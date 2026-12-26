@@ -34,12 +34,12 @@ public enum MockLowering {
 		/// and the code binds only the value with none entered.
 		let moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		/// What the file of a public mock laid out from its world built whole needs imported for the types its world builds,
-		/// read from the declarations of that world (`MockWorldsOwnImports.fulfillers(of:)`), so that no walk of its root's
+		/// read from the declarations of that world, so that no walk of its root's
 		/// scopes reads them again; `nil` for every other root.
 		let fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
 		/// The statements of an internal mock's body its records laid out, after what `mock()` binds before its nodes; `nil`
 		/// for any other lowering. Two lowerings of one root that differ only in an override of `mock()` lay out the same
-		/// statements exactly where no body reads that override (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
+		/// statements exactly where no body reads that override.
 		let laidOutStatements: String?
 
 		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements: String? = nil) {
@@ -54,14 +54,12 @@ public enum MockLowering {
 
 	/// What a mock root declares of its nodes beside the statements that build them: whether it has any, whether one builds
 	/// a property, the members of its `SafeDIOverrides` that configure them, in inline order, and the configuration records
-	/// of its tree. The walk makes it, and the node records of a root they lay out
-	/// (`ScopeGenerator.nodeRecordsMockStatements`).
+	/// of its tree. The walk makes it, and the node records of a root they lay out.
 	struct RootSurface: Sendable {
 		let hasNodes: Bool
 		let buildsPropertyNode: Bool
 		let overridesFields: [OverridesField]
-		/// The records, none for a root laid out from its clean world, whose records the module makes once every root is
-		/// lowered, from `cleanConfigurationWalk`.
+		/// The records.
 		let configurations: [ConfigurationRecord]
 		/// A public mock's `SafeDIOverrides` members, one per child of its root that builds a property, in inline order; none
 		/// for an internal mock.
@@ -197,8 +195,7 @@ public enum MockLowering {
 		let arguments: [Argument]
 		/// The types the builder that overrides the construction is handed, one per argument.
 		let builderParameterTypes: [TypeDescription]
-		/// The members that configure the node's children, in the order a public configuration declares them (inline
-		/// order, `ScopeGenerator.inlineOrdered(_:property:)`).
+		/// The members that configure the node's children, in the order a public configuration declares them (inline order).
 		let childMembers: [ChildMember]
 		/// The construction's default-valued parameters, each a member of the type's public configuration, with the default
 		/// its type's hand-written mock declares for the same label and type, else its own.

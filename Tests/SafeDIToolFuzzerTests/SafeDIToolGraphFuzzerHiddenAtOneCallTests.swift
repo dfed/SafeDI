@@ -29,7 +29,7 @@ import Testing
 /// from them.
 struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 	/// Seed 21's `S21_Root0` mock reaches such a variant on a cycle: the records give each function that reads the label
-	/// a parameter for it (`labelsAnsweredPerCall`), which the hiding call passes `nil` and the other call its declaration,
+	/// a parameter for it, which the hiding call passes `nil` and the other call its declaration,
 	/// so the records lay the mock out as the walk writes it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

@@ -24,11 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Sharing between a module's mock worlds (`MockWorldSharingObservation`): the records of the declarations several mock
+/// Sharing between a module's mock worlds: the records of the declarations several mock
 /// roots reach are made once, as rows of one module-wide shared graph, and every world that reaches a row takes its one
 /// record. Each test reads the report the mock worlds' pre-pass hands the observer, and every test requires that sharing
-/// changes no record: each world's records with sharing equal the records of the same world built whole
-/// (`MockWorldSharingReport.differences`).
+/// changes no record: each world's records with sharing equal the records of the same world built whole.
 ///
 /// These tests are the specification of the pre-pass: until it exists, each fails only because no report arrives.
 struct SafeDIToolMockWorldSharingTests: ~Copyable {

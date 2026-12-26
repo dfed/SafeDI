@@ -20,8 +20,7 @@
 
 /// What each variant of a world uses for each of its reads from above: `nil`, a statement of the root's body that its
 /// function captures, that statement read into a local before a `@Sendable` function that could not capture it, or a
-/// parameter. It is the type key's `computeOutcomes` taken over the call edges between
-/// variants instead of over the places of a tree, so that it costs one join per source of a call edge, however many
+/// parameter. It is taken over the call edges between variants, so it costs one join per source of a call edge, however many
 /// paths reach a variant.
 ///
 /// Each cell, one per (variant, read), climbs a lattice once: unknown, then `nil` or one statement, then a parameter. A
@@ -507,7 +506,7 @@ struct TypeFactsOutcomes: Sendable {
 			logsChanges = false
 		}
 
-		/// No cell yet, logging each cell whose outcome changes (`takeChangedCells()`): the fold over rounds of seeds.
+		/// No cell yet, logging each cell whose outcome changes: the fold over rounds of seeds.
 		init(loggingChanges _: Void) {
 			readsBeforeFunction = []
 			outcomes = []

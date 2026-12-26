@@ -502,7 +502,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// The fill of `Panel`'s `service` holds `Widget`'s call of `Card`'s mock, which fills a builder, beside
 		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. A root's own world does not judge a cycle
 		// closed beside a call's fill (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so the roots are judged
-		// together, where each call makes its own fills (`DependencyTreeGenerator.fillErrors(ofMockRoots:)`).
+		// together, where each call makes its own fills.
 		let messages = await errorMessagesGenerating(
 			feed: """
 			public protocol Service {}
@@ -2629,7 +2629,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	@Test(arguments: [false, true])
 	mutating func mock_reportsCaptureFromWorldWithoutTree_whenSendableFunctionOfRootWithFilledCallCapturesInstantiator(isCallShared: Bool) async {
 		// `Worker`, built in `workerBuilder`'s `@Sendable` function, receives `helperBuilder`, an `Instantiator` `Root` declares
-		// outside it: the world's fold reports the capture (`WorldCaptureFold`), and no tree is kept for it.
+		// outside it: the world's fold reports the capture, and no tree is kept for it.
 		let modules = Self.filledCallModules(isCallShared: isCallShared, appDeclarations: Self.rootWhoseWorkerCapturesHelperBuilder)
 		let withRootsUnbuilt = await filledCallError(of: modules, isCallShared: isCallShared)
 		#expect(withRootsUnbuilt.rootFile != nil)

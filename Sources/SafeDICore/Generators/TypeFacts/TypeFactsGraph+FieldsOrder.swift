@@ -26,7 +26,7 @@ extension TypeFactsGraph {
 		let carrierEdges: [Int: SiblingOrder.Start]
 		let positions: [Int32]
 		/// Each edge's position in the inline order: its parent's build order without a child that holds a place starting
-		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
+		/// after its siblings, which orders a mock's overrides and its
 		/// configurations' fields. The build order where no sibling holds a place.
 		let inlinePositions: [Int32]
 		/// The nodes whose build order isn't their inline order: a child that holds a place starts after a sibling it would

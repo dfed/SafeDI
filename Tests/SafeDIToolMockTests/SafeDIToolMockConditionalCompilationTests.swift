@@ -743,7 +743,7 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		// Only `#if DEBUG`, the mock condition, declares `analytics`. A release build compiles neither it nor the generated
 		// mock, which is under `#if DEBUG` too, so the call of `DefaultUserService.mock(analytics:)` that cannot pass it is
 		// never compiled, and a build that compiles it with `DEBUG` fails at the assertion. The mock passes the hand-written
-		// mock the value of its own name, as a fill's call does (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
+		// mock the value of its own name, as a fill's call does.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(

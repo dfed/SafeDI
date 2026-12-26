@@ -25,14 +25,13 @@
 /// - `validateFills` and the tier omission check (`TierOmissionsFromFacts`, read from the world of each root built as a tree) judge seam calls and fills, which a module without seams has none of. In a
 ///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
 ///   all (`SeamCallCheck.passesFill`). A root laid out from its records whose seam call omits a value the world holds
-///   (`NodeRecordsLayout.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`) is judged from its world.
-/// - A `@Sendable` builder function's captures are folded from every root's world (`WorldCaptureFold`), whatever the root
+///   is judged from its world.
+/// - A `@Sendable` builder function's captures are folded from every root's world, whatever the root
 ///   is laid out from, so they force no tree. Node records refuse every cycle (`.cycle`), whose labels no one parameter can
 ///   pass the world's facts find (`unpassableCycleLabels(of:)`).
 /// - The imports are folded over the root's declarations (`TypeFactsImports`).
 public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
-	/// Node records refused the root's world, with this kind: a `NodeRecordRefusal`'s raw value, `notLaidOut` where the
-	/// engine could not lay the records out.
+	/// Node records refused the root's world, with this kind.
 	case nodeRecordKind(String)
 	/// The run reads every root's tree beside its code.
 	case reader(TreeReader)
@@ -56,7 +55,7 @@ public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
 /// records make, so the check reports what it reports without them.
 public enum SeamCallCheck: String, Hashable, Sendable {
 	/// A seam call passes a fill, whose fills and dispatchers only the tree's fill pass makes, and which `validateFills`
-	/// judges from the tree. Node records refuse such a world (`NodeRecordRefusal.fill`), so its root makes none.
+	/// judges from the tree. Node records refuse such a world, so its root makes none.
 	case passesFill = "seam call passes a fill"
 }
 

@@ -114,7 +114,7 @@ struct RootCode {
 	/// the root writes.
 	///
 	/// The type reads the item of exactly the property a dependency declares, or, where there is none, the item of the
-	/// property's other form (`UnbuiltMockRoot.loopMembersBoundNowhere(of:inWorld:)`). A label alone doesn't tell: a mock may
+	/// property's other form. A label alone doesn't tell: a mock may
 	/// take `x: X` and build a loop member `x: Instantiator<X>`.
 	private static func areItemsReadByName(in body: TypeBody) -> [Bool] {
 		let dependencies = body.scope.instantiable.dependencies

@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A calling mock takes a builder for the places of a hole type its tree builds inline, which a place of another module's
-/// public mock reads where its own override is unset (`NodeRecords.readingInlinePlaceBuilder(_:of:variant:in:)`). Where the
+/// public mock reads where its own override is unset. Where the
 /// places are instantiators of a type that conforms to `Instantiable` by hand, the builder is the instantiator's `Builder`,
 /// which takes the type's `ForwardedProperties`, `Void` where it forwards nothing.
 ///

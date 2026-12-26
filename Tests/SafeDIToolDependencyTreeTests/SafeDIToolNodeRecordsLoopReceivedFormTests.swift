@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A type in a loop that receives a label only if available in a form its caller does not declare: the call passes `nil`
-/// (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`), never a wrapper of the caller’s declaration of another form.
+/// A type in a loop that receives a label only if available in a form its caller does not declare: the call passes `nil`,
+/// never a wrapper of the caller’s declaration of another form.
 struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 	// MARK: Initialization
 

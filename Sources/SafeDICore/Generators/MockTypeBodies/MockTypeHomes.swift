@@ -21,8 +21,7 @@
 /// The types whose function a module's mocks share: declared once, in an extension of the type (`MockHomes`), and called by
 /// each mock and by each other such function in place of a local function.
 ///
-/// A function is shared where the mocks shared it before their bodies were made for the module: `MockWorldsTable` and the
-/// conditions of `MockBuilderHome.LocalReason`, asked of the module's bodies. A type's own function takes its isolation
+/// A function is shared only where the conditions beneath hold, asked of the module's bodies. A type's own function takes its isolation
 /// from the type, so sharing one more could stop code from compiling that compiles today.
 ///
 /// Made once per module. The work grows with the module's bodies and their calls.
@@ -125,8 +124,7 @@ struct MockTypeHomes: Sendable {
 	/// and its children build of it themselves.
 	///
 	/// Beneath its own children a root builds a type that the mocks share where one of them, or a type that no two mocks
-	/// share, builds it and the root doesn’t. Those are `MockWorldsTable.frontierDeclarations(ofWorld:)` of every root,
-	/// found with no walk per root: from each type that no two mocks share (`childrenBuiltWithoutRoot`), and from each type
+	/// share, builds it and the root doesn’t. They are found with no walk per root: from each type that no two mocks share (`childrenBuiltWithoutRoot`), and from each type
 	/// that several roots build.
 	///
 	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and per

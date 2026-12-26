@@ -1735,7 +1735,7 @@ public struct SeamSignature: Sendable {
 		public let handsFillLevelStruct: Bool
 		/// Whether the call, inside a fill, re-enters an enclosing call's fill by name, for the builder whose root enum is
 		/// `innerKey`'s: the member of the case `route` ends on returns the called seam's struct, which the call hands that
-		/// call's level function, under the name of the fill's parameter it stands for (`SeamHoles.carriedStruct`). It has no
+		/// call's level function, under the name of the fill's parameter it stands for. It has no
 		/// case of its own (`caseName` is empty) and hands up nothing.
 		public let reentersEnclosingFill: Bool
 	}

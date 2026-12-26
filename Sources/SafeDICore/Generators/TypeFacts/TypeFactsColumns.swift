@@ -21,8 +21,7 @@
 // The columns the table side builds beside the frozen interface's (`TypeFactsWorld.swift`): what names properties, labels
 // and types by the world's own IDs, until the run's snapshot can look them up.
 
-/// One binding a declaration makes, by the world's IDs (`TypeFactsBinding` names the run's, which the graph cannot look
-/// up yet), in the order its scope binds them: the forwarded properties, then each child as it is built. A seam's own
+/// One binding a declaration makes, by the world's IDs, in the order its scope binds them: the forwarded properties, then each child as it is built. A seam's own
 /// parameters are no binding yet: the graph's reads take them from above its root, as its caller hands them, so
 /// `isSeamParameter` is set by no binding yet. Trivially copyable.
 struct TypeFactsWorldBinding: Hashable, Sendable {

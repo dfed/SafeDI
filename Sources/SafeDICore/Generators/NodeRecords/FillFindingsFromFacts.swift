@@ -131,7 +131,7 @@ enum FillFindingsFromFacts {
 		case declined
 	}
 
-	/// The report of `world`'s fills (`reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`),
+	/// The report of `world`'s fills,
 	/// telling a world that finds nothing from one that declines, in one judgement.
 	static func report(in world: TypeFactsGraph, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Report {
 		guard unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames).isEmpty else { return .findings(nil) }
@@ -184,8 +184,7 @@ enum FillFindingsFromFacts {
 	}
 
 	/// The findings of the fills of each of `roots`, the roots of a module written from its facts, judged from the module's
-	/// one world, in their order: as `reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` judges each from a world
-	/// of its own, and `nil` for a root without findings. The module's world declines none: it holds a node for each fill,
+	/// one world, in their order, and `nil` for a root without findings. The module's world declines none: it holds a node for each fill,
 	/// and its calls make their own fills (`FillJudgeWorld.makesFillsAtEveryCall`), so no fill waits for the facts of a
 	/// loop. The routes and
 	/// what each call's fills declare are made once for the module, so a call several roots reach is made once.
@@ -403,8 +402,8 @@ enum FillFindingsFromFacts {
 		/// The keys of the fills more than one declaration of the world passes: the only fills a call other than the one that
 		/// declares them can re-enter.
 		let keysPassedBySeveralDeclarations: Set<String>
-		/// Whether node records refuse the filled calls answered beneath each call, by that call
-		/// (`FillFindingFacts.refuses(_:call:in:routes:)`): every call inside the fills of an outermost call is answered
+		/// Whether node records refuse the filled calls answered beneath each call, by that call:
+		/// every call inside the fills of an outermost call is answered
 		/// beneath that one call, whose answer covers the whole chain beneath it, so it is made once.
 		var refusesBeneathCall = [DeclarationID: Bool]()
 	}
@@ -637,8 +636,7 @@ enum FillFindingsFromFacts {
 		}
 	}
 
-	/// The node of each fill `call` passes, by the key of the place it fills, as `FillFacts.of(call:in:levelsOfCallingTree:)`
-	/// finds it, or `nil` where two declarations fill places of one key.
+	/// The node of each fill `call` passes, by the key of the place it fills, or `nil` where two declarations fill places of one key.
 	private static func fillNodesByKey(of call: DeclarationID, in world: some FillJudgeWorld) -> [String: DeclarationID]? {
 		let holeArguments = world.holeArguments(of: call)
 		let edges = world.edges(from: call)

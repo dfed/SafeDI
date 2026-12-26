@@ -2821,7 +2821,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// As above, with each type of the chain also building `Three`: no declaration of the chain is a link, so the component
-	/// holding `Two` holds more declarations than the world searches exactly (`MockTreeNamesFromWorld.exactSearchComponentLimit`),
+	/// holding `Two` holds more declarations than the world searches exactly,
 	/// but every way into the chain and every way out of it passes `Three`, so no path that repeats no declaration takes
 	/// one of its types, and the search leaves them out: `Two` is on no such path to `One`, and `mock()` takes `engine`
 	/// flat, as 2.4.5's does.

@@ -147,8 +147,7 @@ struct MockRootNames: Sendable {
 
 	/// The name of each value a public mock takes that its tree receives and cannot build, by its property unwrapped
 	/// (`MockLowering.RootSignature.flatReceivedParameters`), which a call of another module's public mock its tree builds
-	/// is handed for a receive only if available of the value's label and type
-	/// (`NodeRecords.passedOnlyIfAvailable(_:by:variant:passesBuilder:isBuiltInSendableFunction:isInsideFillTree:in:)`).
+	/// is handed for a receive only if available of the value's label and type.
 	var publicMockReceivedParameterNames = [Property: String]()
 
 	/// The members of the root's loops of builders whose wrapper the root binds nowhere (`init`'s `loopMembersBoundNowhere`).
@@ -195,8 +194,7 @@ struct MockRootNames: Sendable {
 	let edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>
 
 	/// The name of each value of the root's level a node binds again under its label where it receives it, by label and
-	/// then type: each value the root names apart, and each builder a call passes up that `mock()` binds under another name
-	/// (`NodeRecords.mockNamesReadApart(in:)`).
+	/// then type: each value the root names apart, and each builder a call passes up that `mock()` binds under another name.
 	var namesBoundAgain: [String: [TypeDescription: String]] {
 		var names = namesApart
 		for (property, name) in passedUpBuilderNames where name != property.label {
@@ -214,7 +212,7 @@ struct MockRootNames: Sendable {
 	var sendableConfigurationTypeNames: Set<String> = []
 
 	/// What the mock's body is declared inside, the nearest declarations of their labels where no declaration of the world
-	/// is (`MockLowering.nodeRecordsMockStatements`): `mock()`'s parameters and what the root binds before its nodes. A fill
+	/// is: `mock()`'s parameters and what the root binds before its nodes. A fill
 	/// of a call of another module's public mock, declared in the body, captures one it reads, as the walk's fill does
 	/// (`FillCallerSources`). A fact of the root's lowering, which its world does not hold.
 	var outerDeclarations: [Property] = []
@@ -226,8 +224,7 @@ struct MockRootNames: Sendable {
 	}
 
 	/// The labels of the dependencies `mock()` takes that a node's construction reads under names apart from their labels:
-	/// a parameter taken as a plain value, or the local a node binds of a `@Sendable` autoclosure parameter
-	/// (`NodeRecords.uncoveredArgumentNames(of:in:)`).
+	/// a parameter taken as a plain value, or the local a node binds of a `@Sendable` autoclosure parameter.
 	var labelsOfUncoveredParametersNamedApart: Set<String> {
 		Set(uncoveredParameterNames.filter { $0.key.label != $0.value }.map(\.key.label))
 			.union(uncoveredAutoclosureBindings.filter { $0.key.label != $0.value.property.label }.map(\.key.label))
@@ -236,7 +233,7 @@ struct MockRootNames: Sendable {
 	private let uncoveredParameterNames: [Property: String]
 
 	/// The name `mock()` binds each lazy wrapper under that it makes of an instance it takes, by label and then type, which
-	/// a node passes every receive of the wrapper (`NodeRecords.mockNamesReadApart(in:)`).
+	/// a node passes every receive of the wrapper.
 	let wrapperBindingNames: [String: [TypeDescription: String]]
 
 	/// The binding of `property`, a place of a seam's own mock, from the builder `mock()` takes for it, and `nil` where

@@ -181,8 +181,8 @@ struct TypeFactsOwedFacts: OptionSet, Sendable {
 	static let mockRootBinding = TypeFactsOwedFacts(rawValue: 1 << 3)
 }
 
-/// What a variant's record reads of a world's facts, and all a row of the mock worlds' shared graph answers
-/// (`MockWorldsRowWorld`): a row is made in no world of its own, so it answers only what every world that takes it
+/// What a variant's record reads of a world's facts, and all a row of the mock worlds' shared graph answers:
+/// a row is made in no world of its own, so it answers only what every world that takes it
 /// reads alike. Every other track reads the whole world (`TypeFactsWorld`).
 protocol TypeFactsRecordReads {
 	var declarationCount: Int { get }
@@ -270,7 +270,7 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// loop's parent binds at its edge to the member, the member's own rebindings first, else passed through from the
 	/// caller's own answers.
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
-	/// Called by exactly one call and off every cycle; not whether the body is a function (`BuiltPlaceRecord.hasFunction`).
+	/// Called by exactly one call and off every cycle; not whether the body is a function.
 	func isCalledOnce(_ variant: VariantID) -> Bool
 	/// For each read of the variant, parallel to `keys(of:)`: the offset of the edge that opens the `@Sendable` function a
 	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
@@ -629,7 +629,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 			// wrapper of the value's type. Every form of a label keyed with a wrapper is that wrapper or its value.
 			// A mock's function takes it whatever reads the label, so the instance is created at first read; the production
 			// tree takes the instance where the calls hold both lazy wrappers or a `@Sendable` call captures the parameter:
-			// a deliberate gap, stated at `TypeKeyLayout.computeParameterTypes()` (“Eager instances at a lazy cycle’s
+			// a deliberate gap (“Eager instances at a lazy cycle’s
 			// calls” in `.claude/rules/cycle-generation.md`).
 			let unwrappedForms = forms.map(\.asUnwrappedProperty).sorted()
 			guard let wrapper = unwrappedForms.first(where: { $0.asLazilyInstantiatedInstanceProperty != nil })

@@ -55,7 +55,7 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	/// Where `wrapperProperty` is declared, when a type in the tree declares it.
 	let wrapperDeclarationLocation: Dependency.DeclarationLocation?
 	/// The other declarations of the wrapper's label that the receive reads first on some path above it, which no capture
-	/// reports where the function that captures the wrapper is laid out once for every path (`WorldCaptureFold`): the
+	/// reports where the function that captures the wrapper is laid out once for every path: the
 	/// receive's type must match them too, so the error's remedy names them.
 	/// Where the root is laid out from the module's bodies of types (`RootCaptures`), only the first
 	/// `namedOtherWrapperDeclarationCount` in source order.
