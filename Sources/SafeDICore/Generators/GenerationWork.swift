@@ -441,8 +441,9 @@ public struct GenerationWork: Sendable {
 		/// their joined world once, however many mocks write it.
 		case holdingBodiesPublicMocksShare
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
-		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
-		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
+		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key that a summary joins
+		/// into a larger one or that is copied for a second path. A node stands for every place of its declaration, so the
+		/// declarations and the keys count, not the paths.
 		case foldingFillSendability
 		/// Finding which fills of a world's calls generate code and lead to a place (`TypeFactsDrawnFills`): each node and
 		/// edge the one walk of the world's graph visits, each fill a call passes, each fill the worklist marks, and each
@@ -683,8 +684,8 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
 		case answeringReadsFromAbove
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
-		/// `@Sendable` builder (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:)`): each variant and each call of a
-		/// tree once, in a tree that opens a `@Sendable` function.
+		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
+		/// its trees, in a world that opens a `@Sendable` function.
 		case findingLoopsEnteredWithSendableWay
 		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
 		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's

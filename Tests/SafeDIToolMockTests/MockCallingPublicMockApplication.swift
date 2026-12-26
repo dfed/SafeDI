@@ -3856,4 +3856,118 @@ extension MockLibraryTypesApplication {
 		describe("Port.mock", Port.mock(chartBuilder: { Sketch(ink: "plain") }, chartSendableBuilder: { Sketch(ink: "sendable") }), rounds: 4)
 		"""# },
 	)
+
+	/// The loop of `mockTakesBuildersInEitherPropertyOrder`, with a `Lamp` in each fill that nothing builds. Every way to a lamp
+	/// goes through a fill that a `Sendable` builder of the loop comes back to, so `mock()` takes the `Sendable` builder alone.
+	static let mockTakesSendableBuilderInLoopOfFills = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Stock: Sendable {}
+			public protocol Menu: Sendable {}
+			public final class Lamp: Sendable { public init(title: String) { self.title = title }; public let title: String }
+
+			@Instantiable(generateMock: .public)
+			public final class Kiosk: Instantiable, @unchecked Sendable {
+			    init(stock: any Stock) { self.stock = stock }
+			    @Instantiated public let stock: any Stock
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Booth: Instantiable, @unchecked Sendable {
+			    init(menu: any Menu) { self.menu = menu }
+			    @Instantiated public let menu: any Menu
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feature"], types: #"""
+			import Feature
+			@Instantiable(fulfillingAdditionalTypes: [Stock.self])
+			public final class Depot: Instantiable, Stock, @unchecked Sendable {
+			    public init(lamp: Lamp, boothBuilder: SendableInstantiator<Booth>) {
+			        self.lamp = lamp
+			        self.boothBuilder = boothBuilder
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let boothBuilder: SendableInstantiator<Booth>
+			}
+			@Instantiable(fulfillingAdditionalTypes: [Menu.self])
+			public final class Pantry: Instantiable, Menu, @unchecked Sendable {
+			    public init(lamp: Lamp, kiosk: Kiosk) {
+			        self.lamp = lamp
+			        self.kiosk = kiosk
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let kiosk: Kiosk
+			}
+			@Instantiable(generateMock: .public)
+			public final class Fair: Instantiable, @unchecked Sendable {
+			    public init(kioskBuilder: SendableInstantiator<Kiosk>, booth: Booth) {
+			        self.kioskBuilder = kioskBuilder
+			        self.booth = booth
+			    }
+			    @Instantiated public let kioskBuilder: SendableInstantiator<Kiosk>
+			    @Instantiated public let booth: Booth
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Fair.mock", Fair.mock(lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
+		"""# },
+	)
+
+	/// The loop of `mockTakesSendableBuilderInLoopOfFills`, closed by `Pantry`’s `Sendable` builder instead. `Fair` and `Depot`
+	/// hold a `Booth` alike, so one function builds it for both, and the way from `Fair` enters the loop at that function.
+	static let mockEntersLoopOfFillsWhereLoopBuildsAlike = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Stock: Sendable {}
+			public protocol Menu: Sendable {}
+			public final class Lamp: Sendable { public init(title: String) { self.title = title }; public let title: String }
+
+			@Instantiable(generateMock: .public)
+			public final class Kiosk: Instantiable, @unchecked Sendable {
+			    init(stock: any Stock) { self.stock = stock }
+			    @Instantiated public let stock: any Stock
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Booth: Instantiable, @unchecked Sendable {
+			    init(menu: any Menu) { self.menu = menu }
+			    @Instantiated public let menu: any Menu
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feature"], types: #"""
+			import Feature
+			@Instantiable(fulfillingAdditionalTypes: [Stock.self])
+			public final class Depot: Instantiable, Stock, @unchecked Sendable {
+			    public init(lamp: Lamp, booth: Booth) {
+			        self.lamp = lamp
+			        self.booth = booth
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let booth: Booth
+			}
+			@Instantiable(fulfillingAdditionalTypes: [Menu.self])
+			public final class Pantry: Instantiable, Menu, @unchecked Sendable {
+			    public init(lamp: Lamp, kioskBuilder: SendableInstantiator<Kiosk>) {
+			        self.lamp = lamp
+			        self.kioskBuilder = kioskBuilder
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let kioskBuilder: SendableInstantiator<Kiosk>
+			}
+			@Instantiable(generateMock: .public)
+			public final class Fair: Instantiable, @unchecked Sendable {
+			    public init(kiosk: Kiosk, booth: Booth) {
+			        self.kiosk = kiosk
+			        self.booth = booth
+			    }
+			    @Instantiated public let kiosk: Kiosk
+			    @Instantiated public let booth: Booth
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Fair.mock", Fair.mock(lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
+		"""# },
+	)
 }

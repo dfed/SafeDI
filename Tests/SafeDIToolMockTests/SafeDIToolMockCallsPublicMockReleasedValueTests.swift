@@ -1895,6 +1895,94 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A loop of fills is entered at both of its public mocks, and each round’s lamp comes from the `Sendable` builder, the only
+	/// one `mock()` takes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilderOfUnfilledValueAlone_whenLoopOfFillsIsEnteredAtTwoMocks(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesSendableBuilderInLoopOfFills,
+			order: order,
+			printed: #"""
+			Fair.mock: Fair 1
+			  booth: Booth 2
+			    menu: Pantry 3
+			      kiosk: Kiosk 4
+			        stock: Depot 5
+			          boothBuilder(): Booth 6
+			            menu: Pantry 7
+			              kiosk: Kiosk 8
+			                stock: Depot 9
+			                  boothBuilder(): Booth 10
+			                    menu: Pantry 11
+			                      kiosk: Kiosk 12
+			                        stock: Depot 13
+			                          lamp: Lamp 14 title=sendable
+			                      lamp: Lamp 15 title=sendable
+			                  lamp: Lamp 16 title=sendable
+			              lamp: Lamp 17 title=sendable
+			          lamp: Lamp 18 title=sendable
+			      lamp: Lamp 19 title=sendable
+			  kioskBuilder(): Kiosk 20
+			    stock: Depot 21
+			      boothBuilder(): Booth 22
+			        menu: Pantry 23
+			          kiosk: Kiosk 24
+			            stock: Depot 25
+			              lamp: Lamp 26 title=sendable
+			          lamp: Lamp 27 title=sendable
+			      lamp: Lamp 28 title=sendable
+			"""#,
+		)
+	}
+
+	/// A loop of fills is entered where the loop itself builds a type in the same function, and each round’s lamp still comes from
+	/// the `Sendable` builder, the only one `mock()` takes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilderOfUnfilledValueAlone_whenLoopOfFillsIsEnteredWhereItBuildsAlike(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockEntersLoopOfFillsWhereLoopBuildsAlike,
+			order: order,
+			printed: #"""
+			Fair.mock: Fair 1
+			  booth: Booth 2
+			    menu: Pantry 3
+			      kioskBuilder(): Kiosk 4
+			        stock: Depot 5
+			          booth: Booth 6
+			            menu: Pantry 7
+			              kioskBuilder(): Kiosk 8
+			                stock: Depot 9
+			                  booth: Booth 10
+			                    menu: Pantry 11
+			                      lamp: Lamp 12 title=sendable
+			                  lamp: Lamp 13 title=sendable
+			              lamp: Lamp 14 title=sendable
+			          lamp: Lamp 15 title=sendable
+			      lamp: Lamp 16 title=sendable
+			  kiosk: Kiosk 17
+			    stock: Depot 18
+			      booth: Booth 19
+			        menu: Pantry 20
+			          kioskBuilder(): Kiosk 21
+			            stock: Depot 22
+			              booth: Booth 23
+			                menu: Pantry 24
+			                  kioskBuilder(): Kiosk 25
+			                    stock: Depot 26
+			                      booth: Booth 27
+			                        menu: Pantry 28
+			                          lamp: Lamp 29 title=sendable
+			                      lamp: Lamp 30 title=sendable
+			                  lamp: Lamp 31 title=sendable
+			              lamp: Lamp 32 title=sendable
+			          lamp: Lamp 33 title=sendable
+			      lamp: Lamp 34 title=sendable
+			"""#,
+		)
+	}
+
 	/// A public mock called beneath its own `Sendable` builder is handed the `Sendable` builder of a value its fill builds, also
 	/// where another call fills the place that leads back to it.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
