@@ -201,6 +201,57 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: BuilderBesidePlace.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func retention_builderKeepsNothingOfItsSiblingPlace_whenBuiltTypeForwardsTheValueItself(holder: BuilderBesidePlace, reversed: Bool) async throws {
+		let modules = holder.modules(reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		try await CarrierCells.expectValuesAndRetentionEqualInlineBuild(
+			output,
+			modules: modules,
+			samples: [DifferentialValueSample(type: "Row.ForwardedProperties", expression: "Token()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// What holds a builder of `Row`, which forwards a `token` of its own, beside a place whose fill reads the caller’s.
+	enum BuilderBesidePlace: CaseIterable {
+		case libraryType
+		case typeBeneathLibraryType
+		/// A type that fills a place of a library type in another module, so that its level is a struct of builders.
+		case fillWithPlace
+
+		func modules(reversed: Bool) -> [ModuleFixture] {
+			func type(_ name: String, isSeam: Bool = false, conformances: String = "", _ declarations: String...) -> String {
+				seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: conformances)
+			}
+			let row = type("Row", "@Forwarded public let token: Token", "@Instantiated public let gadget: any Gadget")
+			let rowBuilder = "@Instantiated public let rowBuilder: Instantiator<Row>"
+			let gadget = "@Instantiated public let gadget: any Gadget"
+			let token = "@Instantiated public let token: Token"
+			let app = [CarrierCells.fulfillingImpl(named: "LiveGadget", fulfilling: "Gadget", reading: ["@Received public let token: Token"])]
+			switch self {
+			case .libraryType:
+				return CarrierCells.modules(
+					seam: ["public protocol Gadget {}", type("Token"), row, type("Home", isSeam: true, rowBuilder, gadget)],
+					app: app + ["@Instantiable(isRoot: true)\nstruct Root: Instantiable { @Instantiated let token: Token; @Instantiated let home: Home }"],
+				)
+			case .typeBeneathLibraryType:
+				return CarrierCells.modules(
+					seam: ["public protocol Gadget {}", type("Token"), row, type("Pane", rowBuilder, gadget), type("Screen", token, "@Instantiated public let pane: Pane"), type("Home", isSeam: true, "@Instantiated public let screen: Screen")],
+					app: app + [CarrierCellRoot.structRoot.declaration(building: "home: Home")],
+				)
+			case .fillWithPlace:
+				return [
+					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: ["public protocol Widget {}", type("Token"), type("Inner", isSeam: true, token, #"@Instantiated(fulfilledByType: "DefaultWidget") public let widget: any Widget"#)]),
+					ModuleFixture(name: "Seam", packageName: "pkg", swiftFileContent: ["public protocol Gadget {}", row, type("DefaultWidget", conformances: ", Widget", rowBuilder, gadget), type("Home", isSeam: true, "@Instantiated public let inner: Inner")].map { "import Core\n\n\($0)" }, dependencies: ["Core"]),
+					ModuleFixture(name: "App", packageName: "pkg", swiftFileContent: (app + [CarrierCellRoot.structRoot.declaration(building: "home: Home")]).map { "import Core\nimport Seam\n\n\($0)" }, dependencies: ["Core", "Seam"]),
+				]
+			}
+		}
+	}
+
 	// MARK: Fixtures
 
 	private static let screenSamples = [DifferentialValueSample(type: "Screen.ForwardedProperties", expression: "7")]

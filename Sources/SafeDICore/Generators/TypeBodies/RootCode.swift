@@ -134,8 +134,9 @@ struct RootCode {
 	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. What an actor's
 	/// initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
 	///
-	/// A member that takes no value stays in the closure, which then captures the level alone. The member is a closure the
-	/// library's caller wrote, so it runs once for each object the wrapper makes, and not at all for a wrapper nobody calls.
+	/// A member that takes no value stays in the closure, which then captures the level alone, unless that would keep alive
+	/// what other members hold (`holdsMoreThanItReads(_:)`). The member is a closure the library's caller wrote, so it runs once
+	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
 	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
 	///
@@ -155,7 +156,7 @@ struct RootCode {
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable,
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {
@@ -186,6 +187,20 @@ struct RootCode {
 	/// builder.
 	private static func isHeldInInstantiator(_ use: TypeBody.LevelUse) -> Bool {
 		use.member.map { $0.scopeEnum.cases[$0.position].isHeldInInstantiator } ?? false
+	}
+
+	/// Whether a closure that makes the read `use`, which hands its members no value, would keep alive more than the read
+	/// returns: a level on the way has another member, whose fill may hold a value the caller forwarded, and that value would
+	/// then live as long as a builder that never reads it.
+	///
+	/// A carrier's member that leads back into a loop of levels stays in the closure, since read outside it, it would make the
+	/// next round's level for every object, as 2.4.6 has it. So does a read that the body hands on as a closure itself.
+	private static func holdsMoreThanItReads(_ use: TypeBody.LevelUse) -> Bool {
+		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0 else { return false }
+		let steps = use.way + [TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)]
+		return steps.contains { $0.scopeEnum.cases.count > 1 } && steps.allSatisfy { step in
+			ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) == nil || step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+		}
 	}
 
 	/// The item whose lines hold those of the item `spot`: the first member of its loop, where it is in one.
