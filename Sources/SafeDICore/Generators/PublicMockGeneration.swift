@@ -469,7 +469,8 @@ struct PublicMockPlan: Sendable {
 	/// `Sendable` builder builds a place for which the plain one returns `nil`. A place such a type or the mocked type builds
 	/// itself reads the plain builder alone, in 2.4.6 too.
 	///
-	/// The work grows with the parameters and with the members of the enums the mock declares.
+	/// The work grows with the parameters and with the members of the enums the mock declares, each read once for the mock
+	/// and once for the plain builder that reaches it (`GenerationWork.Step.findingPlacesSendableBuildersFill`).
 	func sendableBuildersSteppingIn(among parameters: [PublicMockParameter], indent: String) -> (levels: [SeamSignature.ScopeEnum.Key: String], functions: [String]) {
 		var parametersByHoleType = [SeamSignature.HoleType: (plain: PublicMockParameter?, sendable: PublicMockParameter?)]()
 		for parameter in parameters where parameter.defaultKind == .nilBuilder {
@@ -492,6 +493,7 @@ struct PublicMockPlan: Sendable {
 				sharedChildren[plainKey] = shared
 			}
 		}
+		GenerationWork.record(scopeEnums.reduce(0) { $0 + $1.cases.count }, by: .findingPlacesSendableBuildersFill)
 		guard !sharedChildren.isEmpty else { return ([:], []) }
 		let enumsByHoleType = Dictionary(grouping: scopeEnums, by: \.key.holeType)
 		let calledRootsTakingValue = ScopeGenerator.LevelsWithoutScope.calledRootsTakingValue(amongEnumsOf: scopeEnums, filledBy: scopeEnums)
@@ -512,6 +514,7 @@ struct PublicMockPlan: Sendable {
 			var holdersByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
 			while let key = keysToVisit.popLast() {
 				reachedKeys.append(key)
+				GenerationWork.record(enumByKey[key]?.cases.count ?? 0, by: .findingPlacesSendableBuildersFill)
 				let heldKeys = enumByKey[key]?.plainEnumsHeld(outside: sharedChildren[key, default: []]) ?? []
 				for heldKey in heldKeys {
 					holdersByKey[heldKey, default: []].append(key)
@@ -526,6 +529,8 @@ struct PublicMockPlan: Sendable {
 			}
 			guard splitKeys.contains(plainKey) else { continue }
 			var levelForms = LevelBuilderForms(enumsOfHoleType: enumsByHoleType[plainKey.holeType, default: []])
+			// The type every level of the builder is spelled over, as the builder's own type spells it, with `any`.
+			let builtType = parameter.builder?.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? plainKey.holeType.builtType
 			func functionName(of scopeEnum: SeamSignature.ScopeEnum) -> String {
 				ReservedName.levelWithoutScopeFunctionName(ofEnum: scopeEnum.type)
 			}
@@ -559,7 +564,7 @@ struct PublicMockPlan: Sendable {
 					levels[key] = level
 				}
 				if holdersByKey[key] != nil {
-					let levelType = ReservedName.levelType(ofEnum: scopeEnum.type, built: plainKey.holeType.builtType)
+					let levelType = ReservedName.levelType(ofEnum: scopeEnum.type, built: builtType)
 					functions.append("""
 					\(indent)nonisolated func \(functionName(of: scopeEnum))() -> \(levelType.asSource) {
 					\(indent)\(ScopeGenerator.standardIndent)\(level)
