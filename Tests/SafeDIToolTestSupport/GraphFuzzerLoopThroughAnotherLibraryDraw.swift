@@ -44,6 +44,8 @@
 /// - Whether the place is built only if available: drawn (`windowIsOnlyIfAvailable`).
 /// - Declaration order: drawn, each type’s properties as listed or in reverse.
 /// - Integrations: both are drawn.
+/// - A type under two parents, only one of which provides the label: a `Room`, or a `Passage` where the loop begins there,
+///   which `House` builds and the way round builds again, with a lamp made on that way or without one.
 ///
 /// Cells not drawn, each with its reason:
 /// - A pane that reads a lamp which a later round of its window would be handed from the round before: SafeDI refuses it, which
