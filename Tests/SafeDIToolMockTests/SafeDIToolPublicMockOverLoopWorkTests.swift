@@ -46,8 +46,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsPlacesSendableBuilderFillsInLineWithLoops_whenMockedTypeHoldsBothTypesOfEachLoop() async throws {
-		// Each loop adds the members of its own levels, which are read once for the mock and once for the plain builder: 13
-		// steps for each loop and 2 for the place of the mocked type itself.
+		// Each loop adds the edges to its types and the members of its own levels, which are read once for the mock and once
+		// for the plain builder: 23 steps for each loop, and 3 for the mocked type and its own place.
 		var workByLoopCount = [Int: Int]()
 		for loopCount in [2, 4, 8] {
 			let workTotals = GenerationWorkTotals()
@@ -62,7 +62,29 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingPlacesSendableBuildersFill }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 28, 4: 54, 8: 106])
+		#expect(workByLoopCount == [2: 49, 4: 95, 8: 187])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsPlacesSendableBuilderFillsInLineWithLoops_whenEachLoopLeadsBackToMockedType() async throws {
+		// The mocked type is in one loop with every type here, so each of its children is matched with its `Sendable` member:
+		// 17 steps for each loop, and 4 for the mocked type itself.
+		var workByLoopCount = [Int: Int]()
+		for loopCount in [2, 4, 8] {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.houseInLoops(count: loopCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingPlacesSendableBuildersFill }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByLoopCount == [2: 38, 4: 72, 8: 140])
 	}
 
 	@Test
@@ -541,6 +563,19 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		}
 		\(loops.joined(separator: "\n"))
 		"""
+	}
+
+	/// A public mock's type that opens `count` gardens, `Garden0` to `Garden<count - 1>`. Each holds a place and opens a shed
+	/// with a `Sendable` builder, and the shed holds the mocked type again.
+	private static func houseInLoops(count: Int) -> String {
+		let loops = (0..<count).flatMap { index in
+			[
+				declaration(of: "Garden\(index)", isMocked: false, properties: [("@Instantiated", "shed\(index)Builder", "SendableInstantiator<Shed\(index)>"), ("@Instantiated(onlyIfAvailable: true)", "gnome", "(any Gnome)?")]),
+				declaration(of: "Shed\(index)", isMocked: false, properties: [("@Instantiated", "house", "House")]),
+			]
+		}
+		let house = declaration(of: "House", isMocked: true, properties: (0..<count).map { ("@Instantiated", "garden\($0)Builder", "Instantiator<Garden\($0)>") })
+		return (["public protocol Gnome: Sendable {}", house] + loops).joined(separator: "\n\n")
 	}
 
 	/// `Root`, which has a public mock and holds the first of `count` screens. Each screen holds the next one and a

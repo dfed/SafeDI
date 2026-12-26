@@ -504,19 +504,30 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	}
 
 	/// The mocked type is in a thread-safe loop itself, and the place is beneath a child it opens with a plain builder. A test
-	/// that sets only the thread-safe builder fills the place in every round, the first one included, as in 2.4.6.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	/// that sets only the thread-safe builder fills the place in every round, the first one included, as in 2.4.6. Later
+	/// rounds stand in a thread-safe function, which can't call the plain builder. In the declared order the first round is
+	/// built by plain code, which reads the plain builder first where 2.4.6 never read it. In the other order the thread-safe
+	/// function builds the first round too.
+	@Test(arguments: [
+		(MockLibraryTypesApplication.PropertyOrder.declared, """
+		neither: nil, then nil, nil, nil
+		plain alone: plain, then nil, nil, nil
+		thread-safe alone: thread-safe, then thread-safe, thread-safe, thread-safe
+		both: plain, then thread-safe, thread-safe, thread-safe
+		"""),
+		(MockLibraryTypesApplication.PropertyOrder.reversed, """
+		neither: nil, then nil, nil, nil
+		plain alone: nil, then nil, nil, nil
+		thread-safe alone: thread-safe, then thread-safe, thread-safe, thread-safe
+		both: thread-safe, then thread-safe, thread-safe, thread-safe
+		"""),
+	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_fillsFirstRoundWithThreadSafeBuilder_whenMockedTypeIsInThreadSafeLoopWithItsChild(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_fillsEachRoundWithBuilderItsCodeReads_whenMockedTypeIsInThreadSafeLoopWithItsChild(order: MockLibraryTypesApplication.PropertyOrder, printed: String) async throws {
 		try await expectPrint(
 			of: .publishedPlaceBeneathChildOfMockedTypeInThreadSafeLoop,
 			order: order,
-			printed: """
-			Theater act: a prop
-			Theater curtain act: a prop
-			Theater stage act: a prop
-			Theater balcony act: a prop
-			""",
+			printed: printed,
 		)
 	}
 

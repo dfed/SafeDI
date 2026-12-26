@@ -474,6 +474,10 @@ struct PublicMockPlan: Sendable {
 	/// are in one loop: 2.4.6 wrote one `@Sendable` function for such a child, which read the `Sendable` builder also in the
 	/// first round.
 	///
+	/// The builder is chosen by the code that reads it. Plain code reads the plain builder, and beneath such a child the
+	/// `Sendable` one where the plain one gives nothing. A `@Sendable` function, which builds every later round of the loop,
+	/// can call the `Sendable` builder alone.
+	///
 	/// The work grows with the parameters and with the members of the enums the mock declares, each read a fixed number of
 	/// times for the mock and once for the plain builder that reaches it
 	/// (`GenerationWork.Step.findingPlacesSendableBuildersFill`).
@@ -492,7 +496,9 @@ struct PublicMockPlan: Sendable {
 		// outside every loop.
 		let plainKeys = scopeEnums.map(\.key.inPlainFamily)
 		var heldKeysByPlainKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		var steps = 0
 		for scopeEnum in scopeEnums {
+			steps += scopeEnum.cases.count
 			heldKeysByPlainKey[scopeEnum.key.inPlainFamily, default: []] += scopeEnum.cases.compactMap { $0.enumKeyHeld?.inPlainFamily }
 		}
 		var loopByKey = [SeamSignature.ScopeEnum.Key: Int]()
@@ -507,12 +513,19 @@ struct PublicMockPlan: Sendable {
 			let key = sendableEnum.key
 			let plainKey = key.inPlainFamily
 			guard let plainEnum = enumByKey[plainKey] else { continue }
-			let sendableMembers = Set(sendableEnum.cases.map(\.name))
+			// The labels of the children the `Sendable` level has a `Sendable` member for, by the key of the child's plain level.
+			var labelsOfSendableMembers = [SeamSignature.ScopeEnum.Key: Set<String>]()
+			for enumCase in sendableEnum.cases {
+				if let heldKey = enumCase.enumKeyHeld, heldKey.isSendable, let label = enumCase.labelOfSendableMember {
+					labelsOfSendableMembers[heldKey.inPlainFamily, default: []].insert(label)
+				}
+			}
+			steps += sendableEnum.cases.count + plainEnum.cases.count
 			var shared = plainEnum.membersLeadingToPlainEnum.intersection(sendableEnum.membersLeadingToPlainEnum)
 			for enumCase in plainEnum.cases {
 				if let heldKey = enumCase.enumKeyHeld,
 				   !heldKey.isSendable,
-				   sendableMembers.contains("\(enumCase.name.spelledWithoutBackticks)_Sendable"),
+				   labelsOfSendableMembers[heldKey]?.contains(enumCase.name.spelledWithoutBackticks) == true,
 				   loopByKey[heldKey.inPlainFamily] == loopByKey[plainKey]
 				{
 					shared.insert(enumCase.name)
@@ -522,7 +535,7 @@ struct PublicMockPlan: Sendable {
 				sharedChildren[plainKey] = shared
 			}
 		}
-		GenerationWork.record(scopeEnums.reduce(0) { $0 + $1.cases.count }, by: .findingPlacesSendableBuildersFill)
+		GenerationWork.record(steps, by: .findingPlacesSendableBuildersFill)
 		guard !sharedChildren.isEmpty else { return ([:], []) }
 		let enumsByHoleType = Dictionary(grouping: scopeEnums, by: \.key.holeType)
 		let calledRootsTakingValue = ScopeGenerator.LevelsWithoutScope.calledRootsTakingValue(amongEnumsOf: scopeEnums, filledBy: scopeEnums)
@@ -620,6 +633,14 @@ extension SeamSignature.ScopeEnum.Case {
 		case .place: nil
 		case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _): key
 		}
+	}
+
+	/// The label of the child a `<label>_Sendable` member stands for, or `nil` for any other member. Such a member takes `_`
+	/// and its number after that where another has its name (`SeamScopeEnumsByType`).
+	fileprivate var labelOfSendableMember: String? {
+		let spelling = name.spelledWithoutBackticks
+		guard let suffix = spelling.range(of: "_Sendable", options: .backwards), spelling[suffix.upperBound...].allSatisfy({ $0 == "_" || $0.isNumber }) else { return nil }
+		return String(spelling[..<suffix.lowerBound])
 	}
 }
 
