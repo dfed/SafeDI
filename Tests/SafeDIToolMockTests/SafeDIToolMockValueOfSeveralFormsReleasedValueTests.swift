@@ -941,6 +941,47 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The loop returns to a type above the one that needs the label as a builder. `Ring3`, beneath that one, has a mock of its
+	/// own, which is handed the `Mark` that its readers read. It isn’t public, and the public mock of `Screen` gives the readers
+	/// `nil` from there on, as published SafeDI 2.4.6 does. `print` writes a word per round: the readers of `Screen` and the rings.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderInLaterRoundNothing_whenLastTypeOfPublicMocksLoopHasMockToo(reversesProperties: Bool) async throws {
+		let reader = [("@Instantiated", "reader", "Reader")]
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: reader + [
+					("@Instantiated", "ring1", "Ring1"),
+				]),
+				FixtureType("Ring1", properties: reader + [
+					("@Instantiated", "ring2", "Ring2"),
+				]),
+				FixtureType("Ring2", properties: [("@Received", "mark", "Instantiator<Mark>")] + reader + [
+					("@Instantiated", "ring3", "Ring3"),
+				]),
+				FixtureType("Ring3", arguments: "generateMock: true", properties: reader + [
+					("@Instantiated", "againBuilder", "Instantiator<Ring1>"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let mark = Mark()
+			let screen = Screen.mock(mark_Mark: mark)
+			let next = screen.ring1.ring2.ring3.againBuilder.instantiate()
+			let last = next.ring2.ring3.againBuilder.instantiate()
+			func marks(_ ring: Ring1, _ mark: Mark) -> String {
+				[ring.reader, ring.ring2.reader, ring.ring2.ring3.reader].map { $0.mark === mark ? "1" : "0" }.joined()
+			}
+			print((screen.reader.mark === mark ? "1" : "0") + marks(screen.ring1, mark), marks(next, mark), marks(last, mark))
+			""",
+			printed: "1100 000 000",
+		)
+	}
+
 	/// The same, but `Alarm` stands beside the folder, which then needs nothing in another form and gets the `Mark`.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

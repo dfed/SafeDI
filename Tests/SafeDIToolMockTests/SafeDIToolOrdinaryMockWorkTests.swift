@@ -757,12 +757,13 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// A type with a public mock and its loop: `Ring`, which needs `mark` as a builder, builds `Side` types that each build
-	/// `Hub`, which builds the `Reader` types and the mocked type again.
+	/// `Hub`, which builds the `Reader` types and the mocked type again. The mocked type builds `Hub` itself too, and so hands
+	/// it the value in the first round.
 	private static func publicMocksLoop(sideCount: Int, readerCount: Int) -> [String] {
 		let sides = (0..<sideCount).map { "@Instantiated side\($0): Side\($0)" }
 		let readers = (0..<readerCount).map { "@Instantiated reader\($0): Reader\($0)" }
 		var types = [
-			type("Screen", ["@Instantiated reader: Reader0", "@Instantiated ring: Ring"], hasMock: true).replacingOccurrences(of: "generateMock: true", with: "generateMock: .public"),
+			type("Screen", ["@Instantiated reader: Reader0", "@Instantiated hub: Hub", "@Instantiated ring: Ring"], hasMock: true).replacingOccurrences(of: "generateMock: true", with: "generateMock: .public"),
 			type("Ring", ["@Received mark: Instantiator<Mark>"] + sides),
 			type("Hub", readers + ["@Instantiated againBuilder: Instantiator<Screen>"]),
 			type("Mark"),
