@@ -112,7 +112,8 @@ struct WaysToPlaces {
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
 	/// one only through the type itself, built again for the same property further around a loop, start before the others where
-	/// the way there goes through a fill.
+	/// the way there goes through a fill. So do those that lead to one only around a loop entered as a lazily instantiated
+	/// property, and entered again as the constant the property stands for: a place may read what they build.
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
@@ -142,33 +143,41 @@ struct WaysToPlaces {
 			}
 			dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue), root: 0)
 		}
-		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
-			dominatorTree.dominates(dominator, declaration) || dominatorTreeByValue.dominates(byValue[dominator], byValue[declaration])
-		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
 		var sourcesOutsideFills = sources
+		// The ways that close a loop on every build only with the lazily instantiated property told apart from its constant.
+		var sourcesOfWaysClosingApart = sources
 		for (source, ways) in waysAlongPlaces.enumerated() {
-			for (target, isFill) in ways where !dominates(target, source) {
-				sources[target].append(source)
-				if !isFill {
-					sourcesOutsideFills[target].append(source)
+			for (target, isFill) in ways where !dominatorTreeByValue.dominates(byValue[target], byValue[source]) {
+				if dominatorTree.dominates(target, source) {
+					sourcesOfWaysClosingApart[target].append(source)
+				} else {
+					sources[target].append(source)
+					if !isFill {
+						sourcesOutsideFills[target].append(source)
+					}
 				}
 			}
 		}
-		var toVisit = declarations.indices.filter { holdsPlace[declarations[$0]] }
-		var leads = [Bool](repeating: false, count: declarations.count)
-		while let declaration = toVisit.popLast() {
-			if !leads[declaration] {
-				leads[declaration] = true
-				toVisit += sources[declaration]
+		func leading(along sources: [[Int]]) -> [Bool] {
+			var toVisit = declarations.indices.filter { holdsPlace[declarations[$0]] }
+			var leads = [Bool](repeating: false, count: declarations.count)
+			while let declaration = toVisit.popLast() {
+				if !leads[declaration] {
+					leads[declaration] = true
+					toVisit += sources[declaration]
+				}
 			}
+			return leads
 		}
+		let leads = leading(along: sources)
+		let leadsAlongWaysClosingApart = sourcesOfWaysClosingApart.allSatisfy(\.isEmpty) ? leads : leading(along: zip(sources, sourcesOfWaysClosingApart).map { $0 + $1 })
 		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
-				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
-				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
+				guard let property = way.property, let target = indexByDeclaration[way.target], leadsAlongWaysClosingApart[target], !dominatorTreeByValue.dominates(byValue[target], byValue[source]) else { continue }
+				let start: SiblingOrder.Start = leads[target] && !dominatorTree.dominates(target, source) && !buildsOnEveryWay.everyWay(from: target, passes: source) ? .last : .afterSiblings
 				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
 		}

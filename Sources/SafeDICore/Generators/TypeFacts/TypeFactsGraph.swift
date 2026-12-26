@@ -3498,9 +3498,11 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). A fact of the
-	/// parent's type in one tree, so every declaration of it there starts its children in one order. The graph's trees share
-	/// no node, and what one says of a type says nothing of another's.
+	/// further around a cycle, start first where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). So do
+	/// those that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant
+	/// the property stands for: a hole may read what they build. A fact of the parent's type in one tree, so every
+	/// declaration of it there starts its children in one order. The graph's trees share no node, and what one says of a
+	/// type says nothing of another's.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
@@ -3553,11 +3555,19 @@ struct TypeFactsGraph: Sendable {
 		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var leftPredecessorsOutsideFills = leftPredecessors
+		// The edges that close a cycle on every build only with the lazily instantiated property told apart from its constant.
+		var predecessorsClosingApart = leftPredecessors
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
+		var isClosingApart = isLeft
 		for source in nodes.indices where dominators[source] >= 0 {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
 				let target = Int(graph.edgeTargets[edge])
-				guard !dominatorTree.dominates(target, source), !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTree.dominates(target, source) else {
+					isClosingApart[edge] = true
+					predecessorsClosingApart[target].append(source)
+					continue
+				}
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
 				if !edgeIsFill[edge] {
@@ -3566,6 +3576,7 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
+		let reachesHoleClosingApart = isClosingApart.contains(true) ? reachingHoles(along: zip(leftPredecessors, predecessorsClosingApart).map { $0 + $1 }) : reachesHoleAlongLeftEdges
 		// By the parent's type and the child's property, the latest start that some declaration's edge asks for.
 		struct TypeProperty: Hashable {
 			let type: TypeInTree
@@ -3576,9 +3587,9 @@ struct TypeFactsGraph: Sendable {
 		}
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
+			for edge in graph.edgeIndices(from: source) where (isLeft[edge] || isClosingApart[edge]) && reachesHoleClosingApart[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
+				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleAlongLeftEdges[target] && !buildsOnEveryWay.everyWay(from: target, passes: source) ? .last : .afterSiblings
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}

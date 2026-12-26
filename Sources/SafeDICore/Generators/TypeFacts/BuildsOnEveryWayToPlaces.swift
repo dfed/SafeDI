@@ -28,7 +28,9 @@
 ///
 /// A property that leads back without a fill keeps its declared order beside the places, as in 2.4.6. The type declared at a
 /// place above it may be read a round later, and a public mock publishes the values built before the property to tests that
-/// read them, so building the property earlier would take a value away from either.
+/// read them, so building the property earlier would take a value away from either. A loop entered as a lazily instantiated
+/// property, and again as the constant it stands for, is the exception: 2.4.6 refuses a type at the place that reads the
+/// property there, and both callers build the property before the places without asking here.
 ///
 /// It turns the ways around, so that they lead from the places, and finds the dominators of each build once. The declarations
 /// that build one type for one property count as one build, since a call of a library builds a type of the cycle under a
