@@ -1800,8 +1800,8 @@ public struct SeamSignature: Sendable {
 					     let .inner(innerKey, _, _):
 						keysToVisit.append(innerKey)
 					case let .fill(filledKey, _, innerKey, _, _):
-						// A call hands up every enum that its cases name, so an enum it lacks is none that says no.
-						if filledKey.seamType != visitedKey.describedType, enumsByKey[filledKey] == nil || keysLeadingToPlaces.contains(filledKey) {
+						// The enum of the place filled answers, or the case for one that no caller is handed.
+						if filledKey.seamType != visitedKey.describedType, enumsByKey[filledKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(filledKey) {
 							keysToVisit.append(innerKey)
 						}
 					}
@@ -1823,9 +1823,10 @@ public struct SeamSignature: Sendable {
 
 	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level
 	/// (`SitesBefore.askedFor`), and through the fill of another library type’s place only where the enum of
-	/// that place, which the case names, leads to one too. Found from the enums that hold a place up, with each case read a
+	/// that place, which the case names, leads to one too: a case whose enum no caller is handed says so itself
+	/// (`ScopeEnum.Case.fillsPlaceNeverAskedForBefore`). Found from the enums that hold a place up, with each case read a
 	/// fixed number of times, so that a chain of fills inside fills costs no more than its cases.
-	private static func keysLeadingToPlacesBesideFulfillersLevels(in enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<ScopeEnum.Key> {
+	static func keysLeadingToPlacesBesideFulfillersLevels(in enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<ScopeEnum.Key> {
 		// Each case that leads on, with the keys that have to lead to a place before its enum does through it.
 		var casesLeadingOn = [(key: ScopeEnum.Key, awaitedKeyCount: Int)]()
 		var casesAwaitingKey = [ScopeEnum.Key: [Int]]()
@@ -1849,8 +1850,12 @@ public struct SeamSignature: Sendable {
 				     let .inner(innerKey, _, _):
 					lead(key, throughEvery: [innerKey])
 				case let .fill(filledKey, _, innerKey, _, _):
-					if filledKey.seamType != key.describedType {
-						lead(key, throughEvery: enumsByKey[filledKey] == nil ? [innerKey] : [filledKey, innerKey])
+					if filledKey.seamType == key.describedType {
+						break
+					} else if enumsByKey[filledKey] != nil {
+						lead(key, throughEvery: [filledKey, innerKey])
+					} else if !enumCase.fillsPlaceNeverAskedForBefore {
+						lead(key, throughEvery: [innerKey])
 					}
 				}
 			}
@@ -2102,11 +2107,12 @@ public struct SeamSignature: Sendable {
 			}
 
 			/// The case of each field as given, as a module info file stores it.
-			public init(storing name: String, kind: Kind, values: Values?, memberValuesTypeName: String?) {
+			public init(storing name: String, kind: Kind, values: Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool) {
 				self.name = name
 				self.kind = kind
 				self.values = values
 				self.memberValuesTypeName = memberValuesTypeName
+				self.fillsPlaceNeverAskedForBefore = fillsPlaceNeverAskedForBefore
 			}
 
 			/// The property is the module's own, so nothing encodes it.
@@ -2115,6 +2121,7 @@ public struct SeamSignature: Sendable {
 				case kind
 				case values
 				case memberValuesTypeName
+				case fillsPlaceNeverAskedForBefore
 			}
 
 			public enum Kind: Codable, Sendable {
@@ -2182,6 +2189,10 @@ public struct SeamSignature: Sendable {
 			/// case of a `@Sendable` enum that carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
 			public let memberValuesTypeName: String?
+			/// Whether a `fill` case fills a place that SafeDI 2.4.6 never asked for (`SitesBefore.askedFor`), said here only where
+			/// callers aren't handed the enum of that place, which says it otherwise: a `@Sendable` function inside the fill
+			/// leads on, so no level carries the enum's value.
+			public internal(set) var fillsPlaceNeverAskedForBefore = false
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property?
 		}
