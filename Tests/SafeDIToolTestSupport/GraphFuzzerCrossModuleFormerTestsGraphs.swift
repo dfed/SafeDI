@@ -406,8 +406,6 @@ extension GraphFuzzerCrossModuleFormerTests {
 	@Instantiated#loopA#LoopA
 	@Instantiated#loopBBuilder#Instantiator<LoopB>
 	@Instantiated#loopABuilder#Instantiator<LoopA>
-	@Instantiated#cBuilder#Instantiator<C>
-	@Instantiated(onlyIfAvailable: true)#makeIdentifier#(() -> String)?
 	@Instantiated#partBuilder#Instantiator<Part>
 	@Received#childBuilder#Instantiator<Child>
 	@Instantiated#user#User
@@ -431,6 +429,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	@Instantiated#anchor#Anchor
 	@Received(onlyIfAvailable: true)#tag#Tag?
 	@Received#anchor#Anchor
+	@Instantiated#cBuilder#Instantiator<C>
 	@Instantiated#tag#Tag
 	@Instantiated#helper#DefaultHelper
 	@Instantiated#a#LazilyInstantiated<A>
@@ -2380,10 +2379,10 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~~LoopA~Instantiable~public~380
 	C~~LoopB~Instantiable~public~193,381
 	C~generateMock: .public~Client~Instantiable~~38
-	C~~B~Instantiable~public~74,382,383
+	S~@Instantiable^public final class B: Instantiable {^    let makeIdentifierText: String?^    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, makeIdentifier: (() -> String)?) {^        self.aBuilder = aBuilder^        self.cBuilder = cBuilder^        self.makeIdentifier = makeIdentifier^        self.makeIdentifierText = makeIdentifier?()^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let cBuilder: Instantiator<C>^    @Instantiated(onlyIfAvailable: true) public let makeIdentifier: (() -> String)?^}
 	C~~C~Instantiable~public~72
 	C~~Part~Instantiable~public~238,38
-	C~~Step~Instantiable~public~384
+	C~~Step~Instantiable~public~382
 	C~generateMock: .public~Service~Instantiable~~5
 	C~generateMock: .public~Service~Instantiable~~16,38
 	C~fulfillingAdditionalTypes: [(any Api).self]~LiveApi~Api, Instantiable~public~16
@@ -2391,12 +2390,12 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~~A~Instantiable~public~72
 	C~generateMock: .public~Service~Instantiable~~200,38
 	C~~Child~Instantiable~public~
-	C~~User~Instantiable~public~385
-	C~generateMock: .public~Service~Instantiable~~324,386,38
+	C~~User~Instantiable~public~383
+	C~generateMock: .public~Service~Instantiable~~324,384,38
 	C~~Child~Instantiable~public~38
 	C~generateMock: .public~Service~Instantiable~~30
-	C~generateMock: .public~Service~Instantiable~~387,38
-	C~generateMock: true~Root~Instantiable~public~388,50
+	C~generateMock: .public~Service~Instantiable~~385,38
+	C~generateMock: true~Root~Instantiable~public~386,50
 	R~@Instantiable(fulfillingAdditionalTypes: [Place0.self])^public struct DefaultPlace0: Instantiable, Place0 {^    public init() {}^}
 	R~@Instantiable(generateDependencyTree: true)^public struct Office: Instantiable {^    public init(first: First, second: Second) {^        self.first = first^        self.second = second^    }^^    @Instantiated public let first: First^    @Instantiated public let second: Second^}
 	R~@Instantiable(generateDependencyTree: true)^public struct Office: Instantiable {^    public init(first: First, second: Second, cycling: Cycling) {^        self.first = first^        self.second = second^        self.cycling = cycling^    }^^    @Instantiated public let first: First^    @Instantiated public let second: Second^    @Instantiated public let cycling: Cycling^}
@@ -2430,133 +2429,133 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: true)^public struct Root18: Instantiable {^    public init(f: F, api1: Live1, api1Builder: Live1) {^        self.f = f^        self.api1 = api1^        self.api1Builder = api1Builder^    }^^    @Instantiated public let f: F^    @Instantiated public let api1: Live1^    @Instantiated public let api1Builder: Live1^}
 	R~@Instantiable(generateMock: true)^public struct Root19: Instantiable {^    public init(f: F, api1: Live1, api1Builder: Live1) {^        self.f = f^        self.api1 = api1^        self.api1Builder = api1Builder^    }^^    @Instantiated public let f: F^    @Instantiated public let api1: Live1^    @Instantiated public let api1Builder: Live1^}
 	R~public protocol Helper {}
-	C~generateMock: .public~Panel~Instantiable~~389
+	C~generateMock: .public~Panel~Instantiable~~387
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~60
 	C~fulfillingAdditionalTypes: [Helper.self]~DefaultHelper~Helper, Instantiable~public~
-	C~~NamedService~Service, Instantiable~public~390
+	C~~NamedService~Service, Instantiable~public~388
 	C~generateMock: true~Screen0~Instantiable~public~376
 	C~generateMock: true~Screen1~Instantiable~public~376
-	C~~Shared~Instantiable~public~391
+	C~~Shared~Instantiable~public~389
 	C~generateMock: .public~Panel~Instantiable~public~53
 	C~generateMock: .public~Screen~Instantiable~~162
 	C~generateMock: true~Root~Instantiable~public~94
 	C~~Row~Instantiable~public~159
-	C~generateMock: true~Screen~Instantiable~public~392,393
+	C~generateMock: true~Screen~Instantiable~public~390,391
 	R~public final class Session {}
-	C~generateMock: true~Screen~Instantiable~public~391,394
+	C~generateMock: true~Screen~Instantiable~public~389,392
 	C~~Store~Instantiable~public~
 	C~generateMock: .public~Screen~Instantiable~~50,176
 	C~generateMock: true~Twin~Instantiable~public~53
 	C~~Part~Instantiable~public~50
 	C~generateMock: .public~Node~Instantiable~~5,121
-	C~~Car~Instantiable, Sendable~public~395
-	C~generateMock: true~Dashboard~Instantiable~public~395,396
+	C~~Car~Instantiable, Sendable~public~393
+	C~generateMock: true~Dashboard~Instantiable~public~393,394
 	R~public final class Engine: Sendable {}
-	C~generateMock: true~Screen~Instantiable~public~397
+	C~generateMock: true~Screen~Instantiable~public~395
 	C~~Value~Instantiable~public~
 	C~generateMock: true~Root2~Instantiable~public~53,60
 	C~generateMock: true~Root~Instantiable~public~73
 	C~~X~Instantiable~public~198
-	C~generateMock: true~Dashboard~Instantiable~public~398,396
-	C~~Garage~Instantiable~public~395
+	C~generateMock: true~Dashboard~Instantiable~public~396,394
+	C~~Garage~Instantiable~public~393
 	C~generateMock: true~Shelf~Instantiable~public~17
-	C~generateMock: true~Root~Instantiable~public~53,399
+	C~generateMock: true~Root~Instantiable~public~53,397
 	C~~Helper~Instantiable~public~
 	C~generateMock: .public~Screen~Instantiable~~60
 	C~~Panel~Instantiable~public~50,167
-	C~generateMock: .public~Card~Instantiable~~400
-	C~~Inner~Instantiable~public~167,389
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~401
-	C~~Widget~Instantiable~public~402
-	C~fulfillingAdditionalTypes: [Helper.self]~DefaultHelper~Helper, Instantiable~public~16
+	C~generateMock: .public~Card~Instantiable~~398
+	C~~Inner~Instantiable~public~167,387
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~399
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~403
+	C~~Widget~Instantiable~public~400
+	C~fulfillingAdditionalTypes: [Helper.self]~DefaultHelper~Helper, Instantiable~public~16
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~397
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~401
 	S~@Instantiable(generateMock: true)^public final class Root: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let aBuilder: Instantiator<A>^    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }^}
 	S~@Instantiable^public final class A: Instantiable {^    @Received public let x: X^    @Instantiated public let b: B^    @Instantiated public let sBuilder: Instantiator<S>^    public init(x: X, b: B, sBuilder: Instantiator<S>) { self.x = x; self.b = b; self.sBuilder = sBuilder }^}
 	C~~Tag~Instantiable~public~
 	C~~Anchor~Instantiable~public~
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~404,200,72,405
-	C~~A~Instantiable~public~406,72,382,104
-	C~~B~Instantiable~public~406,200,407
-	C~~C~Instantiable~public~406,407,200
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~402,200,72,403
+	C~~A~Instantiable~public~404,72,405,104
+	C~~B~Instantiable~public~404,200,406
+	C~~C~Instantiable~public~404,406,200
 	C~~Panel~Instantiable~public~50
-	C~generateMock: .public~Card~Instantiable~~389
-	C~generateMock: true~Other~Instantiable~public~408
-	C~~B~Instantiable~public~409,395
+	C~generateMock: .public~Card~Instantiable~~387
+	C~generateMock: true~Other~Instantiable~public~407
+	C~~B~Instantiable~public~408,393
 	R~public final class Engine {}
-	C~generateMock: true~Root~Instantiable~public~200,410
-	C~generateMock: true~Root~Instantiable~public~53,167,411
-	C~~Token~Instantiable~public~411
-	C~~Host~Instantiable~public~411,19
+	C~generateMock: true~Root~Instantiable~public~200,409
+	C~generateMock: true~Root~Instantiable~public~53,167,410
+	C~~Token~Instantiable~public~410
+	C~~Host~Instantiable~public~410,19
+	C~generateMock: true~Root~Instantiable~public~53,410
+	C~~Host~Instantiable~public~410
 	C~generateMock: true~Root~Instantiable~public~53,411
-	C~~Host~Instantiable~public~411
-	C~generateMock: true~Root~Instantiable~public~53,412
 	C~~Worker~Instantiable, Sendable~public~
 	C~~Content~Instantiable~~50
-	C~generateMock: .public~Screen~Instantiable~~413
+	C~generateMock: .public~Screen~Instantiable~~412
 	C~generateMock: .public~Badge~Instantiable~public~34
 	C~fulfillingAdditionalTypes: [Store.self]~DefaultStore~Instantiable, Store~public~
 	C~generateDependencyTree: true, generateMock: true~Shell~Instantiable~public~17,178
 	C~~Badge~Instantiable~public~122
 	C~~Panel~Instantiable~public~16
 	C~generateMock: true~Screen~Instantiable~public~167,60,17
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200,72,405
-	C~~A~Instantiable~public~414,72,382,104
-	C~~B~Instantiable~public~200,407
-	C~~C~Instantiable~public~407,200
-	C~~K~Instantiable~public~415
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~416,405
-	C~~E~Instantiable~public~407,72,382
-	C~~B~Instantiable~public~73,407
-	C~~C~Instantiable~public~73,407
-	C~~X~Instantiable~public~417,104
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200,72,403
+	C~~A~Instantiable~public~413,72,405,104
+	C~~B~Instantiable~public~200,406
+	C~~C~Instantiable~public~406,200
+	C~~K~Instantiable~public~414
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~415,403
+	C~~E~Instantiable~public~406,72,405
+	C~~B~Instantiable~public~73,406
+	C~~C~Instantiable~public~73,406
+	C~~X~Instantiable~public~416,104
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~104,200,72
-	C~~A~Instantiable~public~72,382,104
+	C~~A~Instantiable~public~72,405,104
 	C~~C~Instantiable~public~200
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~418,405
-	C~~Q~Instantiable~public~407,419,420
-	C~~T~Instantiable~public~418,407,419
-	C~~M~Instantiable~public~420,104
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~417,403
+	C~~Q~Instantiable~public~406,418,419
+	C~~T~Instantiable~public~417,406,418
+	C~~M~Instantiable~public~419,104
 	R~public protocol Other {}
-	C~generateMock: .public~Screen~Instantiable~~50,421
+	C~generateMock: .public~Screen~Instantiable~~50,420
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~104
 	C~fulfillingAdditionalTypes: [Other.self]~DefaultOther~Other, Instantiable~public~200,72
-	C~~A~Instantiable~public~72,382
+	C~~A~Instantiable~public~72,405
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200,72
 	C~~C~Instantiable~public~200,104
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~422,405
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~421,403
 	C~~Mid~Instantiable~public~72
-	C~~E~Instantiable~public~72,382
+	C~~E~Instantiable~public~72,405
 	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200
-	C~~B~Instantiable~public~410
-	C~~A~Instantiable~public~72,382,423
+	C~~B~Instantiable~public~409
+	C~~A~Instantiable~public~72,405,422
 	C~~D~Instantiable~public~200
-	C~~Mid~Instantiable~public~407,72
-	C~generateMock: true~Aux0~Instantiable~public~401
-	C~generateMock: true~Aux1~Instantiable~public~401
-	C~~C~Instantiable~public~200,407
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200,405
-	C~~A~Instantiable~public~382,104
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~418,424,422,405
-	C~~Q~Instantiable~public~425,407
-	C~~R~Instantiable~public~424,104
-	C~~S~Instantiable~public~418
-	C~~Q~Instantiable~public~407,425
+	C~~Mid~Instantiable~public~406,72
+	C~generateMock: true~Aux0~Instantiable~public~399
+	C~generateMock: true~Aux1~Instantiable~public~399
+	C~~C~Instantiable~public~200,406
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~200,403
+	C~~A~Instantiable~public~405,104
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~417,423,421,403
+	C~~Q~Instantiable~public~424,406
+	C~~R~Instantiable~public~423,104
+	C~~S~Instantiable~public~417
+	C~~Q~Instantiable~public~406,424
 	C~generateMock: .public~Panel~Instantiable~~50
 	C~generateMock: true~Root0~Instantiable~public~53,60
 	C~generateMock: true~Root1~Instantiable~public~53,60
-	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~416,426,405
-	C~~B~Instantiable~public~407,73
-	C~~C~Instantiable~public~407,73
-	C~~Gauge~Instantiable~public~427
-	C~~Leaf~Instantiable, Sendable~public~428
-	C~~Middle~Instantiable, Sendable~public~429,92
-	C~generateMock: true~Screen~Instantiable~public~430,360
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~415,425,403
+	C~~B~Instantiable~public~406,73
+	C~~C~Instantiable~public~406,73
+	C~~Gauge~Instantiable~public~426
+	C~~Leaf~Instantiable, Sendable~public~427
+	C~~Middle~Instantiable, Sendable~public~428,92
+	C~generateMock: true~Screen~Instantiable~public~429,360
 	R~public protocol TokenProtocol: Sendable {}
 	C~fulfillingAdditionalTypes: [TokenProtocol.self]~Token~Instantiable, TokenProtocol~public~
-	C~~Helper~Instantiable~public~412
-	C~generateMock: true~Screen~Instantiable~public~431
-	C~~Worker~Instantiable~public~432
+	C~~Helper~Instantiable~public~411
+	C~generateMock: true~Screen~Instantiable~public~430
+	C~~Worker~Instantiable~public~431
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    @Instantiated public let seam: Seam^    public init(seam: Seam) {^        self.seam = seam^    }^}
 	S~@Instantiable(generateDependencyTree: true)^public final class Seam: Instantiable {^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Instantiated public let firstBuilder: Instantiator<First>^    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {^        self.secondBuilder = secondBuilder^        self.firstBuilder = firstBuilder^    }^}
 	S~@Instantiable^public final class First: Instantiable {^    @Instantiated public let theme: Theme^    @Instantiated public let model: LazilyInstantiated<Model>^    public init(theme: Theme, model: LazilyInstantiated<Model>) {^        self.theme = theme^        self.model = model^    }^}
@@ -2636,60 +2635,60 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable^public struct Screen: Instantiable {^    public init(host: Host) {^        self.host = host^    }^^    @Instantiated public let host: Host^}
 	R~@Instantiable^public struct Second: Instantiable {^    public init(token: LazilyInstantiated<Token>, screen: Screen) {^        self.token = token^        self.screen = screen^    }^^    @Instantiated public let token: LazilyInstantiated<Token>^    @Instantiated public let screen: Screen^}
 	C~generateMock: true~Link1~Instantiable~public~147
-	C~~T2~Instantiable~public~147,433
+	C~~T2~Instantiable~public~147,432
 	C~generateMock: true~T3~Instantiable~public~91,99
-	C~~T8~Instantiable~public~433,147
-	C~generateMock: true~T4~Instantiable~public~101,434,102
-	C~generateMock: true~Link1~Instantiable~public~435
+	C~~T8~Instantiable~public~432,147
+	C~generateMock: true~T4~Instantiable~public~101,433,102
+	C~generateMock: true~Link1~Instantiable~public~434
 	C~generateMock: true~Link2~Instantiable~public~147
-	C~generateMock: true~Link2~Instantiable~public~436
-	C~generateMock: true~Link3~Instantiable~public~437
+	C~generateMock: true~Link2~Instantiable~public~435
+	C~generateMock: true~Link3~Instantiable~public~436
 	C~generateMock: true~Link4~Instantiable~public~147
-	C~generateMock: true~Link4~Instantiable~public~438
-	C~generateMock: true~Link5~Instantiable~public~439
-	C~generateMock: true~Link6~Instantiable~public~440
-	C~generateMock: true~Link7~Instantiable~public~441
+	C~generateMock: true~Link4~Instantiable~public~437
+	C~generateMock: true~Link5~Instantiable~public~438
+	C~generateMock: true~Link6~Instantiable~public~439
+	C~generateMock: true~Link7~Instantiable~public~440
 	C~generateMock: true~Link8~Instantiable~public~147
 	R~@Instantiable(generateMock: true)^public actor Store: Instantiable {^    public init(worker: Worker) {^        self.worker = worker^    }^^    @Instantiated let worker: Worker^}
-	C~~Worker~Instantiable~public~403
+	C~~Worker~Instantiable~public~401
 	S~@Instantiable^public final class Home: Instantiable, Marked {^    public init(roomBuilder: Instantiator<Room>) {^        self.roomBuilder = roomBuilder^    }^^    @Instantiated public let roomBuilder: Instantiator<Room>^    public var marker = ""^}
 	C~generateMock: true~Root~Instantiable~public~320
-	C~~Alpha~Instantiable~public~132,442
+	C~~Alpha~Instantiable~public~132,441
 	S~@Instantiable^public final class Delta: Instantiable, Marked {^    public init(epsilon: Epsilon) {^        self.epsilon = epsilon^    }^^    @Instantiated public let epsilon: Epsilon^    public var marker = ""^}
 	C~~Epsilon~Instantiable~public~
 	R~public protocol Flow: AnyObject {}
-	C~~Aardvark~Instantiable~public~443
+	C~~Aardvark~Instantiable~public~442
 	C~~LoggedInFlow~Instantiable, Flow~public~88
-	C~~Settings~Instantiable~public~444
-	C~~SettingsFlow~Instantiable, Flow~public~443
-	C~~Gamma~Instantiable~public~445,444
-	C~generateMock: true~Root~Instantiable~public~446
+	C~~Settings~Instantiable~public~443
+	C~~SettingsFlow~Instantiable, Flow~public~442
+	C~~Gamma~Instantiable~public~444,443
+	C~generateMock: true~Root~Instantiable~public~445
 	S~@Instantiable^public final class Ring0: Ring, Instantiable, Marked {^    public init(ring1Builder: Instantiator<Ring1>) {^        self.ring1Builder = ring1Builder^    }^^    @Instantiated public let ring1Builder: Instantiator<Ring1>^    public var marker = ""^}
 	S~@Instantiable^public final class Ring1: Instantiable, Marked {^    public init(ringBuilder: ErasedInstantiator<Void, Ring>) {^        self.ringBuilder = ringBuilder^    }^^    @Instantiated(fulfilledByType: "Ring0") public let ringBuilder: ErasedInstantiator<Void, Ring>^    public var marker = ""^}
-	C~generateMock: true~Root~Instantiable~public~320,447
-	C~~Wing~Instantiable~public~448
-	C~~A~Instantiable~public~72,421,449
+	C~generateMock: true~Root~Instantiable~public~320,446
+	C~~Wing~Instantiable~public~447
+	C~~A~Instantiable~public~72,420,448
 	C~~C~Instantiable~public~74
-	C~~Leaf~Instantiable~public~449
-	C~~Other~Instantiable~public~382,449,450
+	C~~Leaf~Instantiable~public~448
+	C~~Other~Instantiable~public~405,448,449
 	C~generateMock: true~Root~Instantiable~public~74
 	R~public final class Poller: Sendable {^    public init() {}^}
 	R~@Instantiable^extension Poller: Instantiable {^    public static func instantiate(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {^        Poller()^    }^}
 	C~generateMock: true~Root~Instantiable, @unchecked Sendable~public~95
-	C~generateMock: true~Screen~Instantiable, @unchecked Sendable~public~451
-	C~generateMock: true~Root~Instantiable~public~452,453,454,455,50
+	C~generateMock: true~Screen~Instantiable, @unchecked Sendable~public~450
+	C~generateMock: true~Root~Instantiable~public~451,452,453,454,50
 	C~~Service~Instantiable, Sendable~public~
-	C~~T0~Instantiable, @unchecked Sendable~public~456
-	C~~T1~Instantiable, @unchecked Sendable~public~457,458
-	C~~T2~Instantiable, @unchecked Sendable~public~147,459
-	C~~T3~Instantiable, @unchecked Sendable~public~460,461,459
+	C~~T0~Instantiable, @unchecked Sendable~public~455
+	C~~T1~Instantiable, @unchecked Sendable~public~456,457
+	C~~T2~Instantiable, @unchecked Sendable~public~147,458
+	C~~T3~Instantiable, @unchecked Sendable~public~459,460,458
 	R~public final class AnyT3: Sendable {^    public init(_ value: T3) { self.value = value }^    public let value: T3^}
-	C~~T5~Instantiable, @unchecked Sendable~public~462,463,49
+	C~~T5~Instantiable, @unchecked Sendable~public~461,462,49
 	R~public final class AnyT5: Sendable {^    public init(_ value: T5) { self.value = value }^    public let value: T5^}
-	C~generateMock: true~Root~Instantiable~public~175,464
-	C~~First~Instantiable~public~465
+	C~generateMock: true~Root~Instantiable~public~175,463
+	C~~First~Instantiable~public~464
 	C~~Second~Instantiable~public~61
-	C~~Page~Instantiable~public~465,466
+	C~~Page~Instantiable~public~464,465
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(first: First, second: Second) { self.first = first; self.second = second }^    @Instantiated public let first: First^    @Instantiated public let second: Second^}
 	R~@Instantiable^public struct First: Instantiable {^    public init(value: Value, pageBuilder: Instantiator<Page>) { self.value = value; self.pageBuilder = pageBuilder }^    @Instantiated public let value: Value^    @Instantiated public let pageBuilder: Instantiator<Page>^}
 	R~@Instantiable^public struct Second: Instantiable {^    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }^    @Instantiated public let pageBuilder: Instantiator<Page>^}
@@ -2699,23 +2698,23 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~generateMock: true~A~Instantiable~public~346
 	R~public final class AnyNode {^    public init(_ node: Node) { self.node = node }^    let node: Node^}
 	R~public struct AnyNodeFactory {^    public init(_ builder: ErasedInstantiator<(), AnyNode>) { self.builder = builder }^    let builder: ErasedInstantiator<(), AnyNode>^}
-	C~~Holder~Instantiable~public~467
-	C~generateMock: true~Node~Instantiable~public~468
-	C~~Promoted~Instantiable~public~469
-	C~generateMock: true~Screen~Instantiable~public~92,470,33
-	C~generateMock: true~Screen~Instantiable~public~471
-	C~~Card~Instantiable~public~472
-	C~~Panel~Instantiable~public~473
-	C~generateMock: true~Screen~Instantiable~public~474,60
-	C~~Child~Instantiable~public~475
-	C~~Promoted~Instantiable~public~476,30
+	C~~Holder~Instantiable~public~466
+	C~generateMock: true~Node~Instantiable~public~467
+	C~~Promoted~Instantiable~public~468
+	C~generateMock: true~Screen~Instantiable~public~92,469,33
+	C~generateMock: true~Screen~Instantiable~public~470
+	C~~Card~Instantiable~public~471
+	C~~Panel~Instantiable~public~472
+	C~generateMock: true~Screen~Instantiable~public~473,60
+	C~~Child~Instantiable~public~474
+	C~~Promoted~Instantiable~public~475,30
 	C~generateMock: true~Screen~Instantiable~public~92,33
 	R~public final class Unbuildable {}
-	C~~Garage~Instantiable~public~473,477
-	C~generateMock: true~Root~Instantiable~public~372,478
+	C~~Garage~Instantiable~public~472,476
+	C~generateMock: true~Root~Instantiable~public~372,477
 	R~public final class Clock {}
-	C~~Profile~Instantiable~public~479,59
-	C~generateMock: true~Root~Instantiable~public~386,480
+	C~~Profile~Instantiable~public~478,59
+	C~generateMock: true~Root~Instantiable~public~384,479
 	R~public protocol Draft {}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(editor: Editor, viewer: Viewer) {^        self.editor = editor^        self.viewer = viewer^    }^^    @Instantiated public let editor: Editor^    @Instantiated public let viewer: Viewer^}
 	R~@Instantiable^public struct Editor: Instantiable {^    public init(user: Draft) {^        self.user = user^    }^^    @Received public let user: Draft^}
@@ -2736,16 +2735,16 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable^public struct Page: Instantiable {^    public init(detailBuilder: Instantiator<Detail>) {^        self.detailBuilder = detailBuilder^    }^^    @Instantiated public let detailBuilder: Instantiator<Detail>^}
 	R~@Instantiable^public struct Detail: Instantiable {^    public init(pageBuilder: Instantiator<Page>) {^        self.pageBuilder = pageBuilder^    }^^    @Instantiated public let pageBuilder: Instantiator<Page>^}
 	R~@Instantiable^public struct TokenCache: Instantiable {^    public init() {}^}
-	S~@Instantiable^public final class Leaf: Instantiable, Sendable {^    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {^        self.tag = tag^    }^^    let tag: @Sendable () -> String^}
+	S~@Instantiable^public final class Leaf: Instantiable, Sendable {^    let tagText: String^    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {^        self.tag = tag^        self.tagText = tag()^    }^^    let tag: @Sendable () -> String^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(leaf: LazilyInstantiated<Leaf>) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(leaf: Instantiator<Leaf>) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Instantiator<Leaf>^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(leaf: ErasedInstantiator<(), Leaf>) {^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "Leaf") public let leaf: ErasedInstantiator<(), Leaf>^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(middleBuilder: SendableInstantiator<Middle>, middleBuilder__overrides: Leaf) {^        self.middleBuilder = middleBuilder^        self.middleBuilder__overrides = middleBuilder__overrides^    }^^    @Instantiated public let middleBuilder: SendableInstantiator<Middle>^    @Instantiated public let middleBuilder__overrides: Leaf^}
 	R~public protocol Missing: Sendable {}
-	C~generateMock: true~Root~Instantiable~public~481
+	C~generateMock: true~Root~Instantiable~public~480
 	R~@Instantiable^public struct Child: Instantiable {^    public init(missing: Missing?, leaf: Leaf) {^        self.missing = missing^        self.leaf = leaf^    }^^    @Instantiated(onlyIfAvailable: true) public let missing: Missing?^    @Instantiated public let leaf: Leaf^}
-	C~~Banner~Instantiable~public~482
-	C~generateMock: true~Root~Instantiable~public~49,483
+	C~~Banner~Instantiable~public~481
+	C~generateMock: true~Root~Instantiable~public~49,482
 	R~public final class Service {}
 	C~generateMock: true~Root~Instantiable~public~372,53
 	C~generateMock: .public~Clock~Instantiable~public~
@@ -2755,28 +2754,28 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(serviceBuilder: ErasedInstantiator<(), any Service>) {^        self.serviceBuilder = serviceBuilder^    }^^    @Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<(), any Service>^}
 	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(row: Row) {^        self.row = row^    }^^    @Instantiated public let row: Row^}
 	R~@Instantiable^public struct Row: Instantiable {^    public init(token: LazilyInstantiated<Token>, service: any Service) {^        self.token = token^        self.service = service^    }^^    @Instantiated public let token: LazilyInstantiated<Token>^    @Instantiated public let service: any Service^}
-	C~~Link~Instantiable, @unchecked Sendable~public~484
+	C~~Link~Instantiable, @unchecked Sendable~public~483
 	C~generateMock: .public~Node~Instantiable, @unchecked Sendable~public~167,163
-	C~~Feed~Instantiable~public~485
+	C~~Feed~Instantiable~public~484
 	C~~FormMark~Instantiable~public~
 	C~~FormSession~Instantiable~public~
-	C~~Mark~Instantiable~public~486
-	C~~Reader~Instantiable~public~487
-	C~generateMock: .public~Screen~Instantiable~public~488,196,125
-	C~~Inner~Instantiable~public~489
-	C~isRoot: true~Root~Instantiable~public~433
+	C~~Mark~Instantiable~public~485
+	C~~Reader~Instantiable~public~486
+	C~generateMock: .public~Screen~Instantiable~public~487,196,125
+	C~~Inner~Instantiable~public~488
+	C~isRoot: true~Root~Instantiable~public~432
 	C~~T4~Instantiable~public~356
 	C~generateMock: .public~D~Instantiable~~92
-	C~~Leaf~Instantiable~public~490
+	C~~Leaf~Instantiable~public~489
 	C~~Other~Instantiable~~38
 	S~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public final class LiveApi: Api, Instantiable {^    public init() {^        Self.created += 1^    }^^    nonisolated(unsafe) static var created = 0^}
 	R~@Instantiable(generateMock: true)^public struct Panel: Instantiable {^    public init(screenD: D) {^        self.screenD = screenD^    }^^    @Instantiated public let screenD: D^}
 	R~@Instantiable(generateMock: true)^public struct Screen: Instantiable {^    public init(screenD: D) {^        self.screenD = screenD^    }^^    @Instantiated public let screenD: D^}
 	C~generateMock: .public~Cache~Instantiable~~159,78
-	C~~Entry~Instantiable~public~472
-	C~~Feed~Instantiable~public~472
+	C~~Entry~Instantiable~public~471
+	C~~Feed~Instantiable~public~471
 	C~~Page~Instantiable~public~162
-	C~generateMock: true~Root~Instantiable~public~16,82,488,465
+	C~generateMock: true~Root~Instantiable~public~16,82,487,464
 	R~@Instantiable^public struct C0: Instantiable {^    public init(t0: T0) {^        self.t0 = t0^    }^^    @Instantiated public let t0: T0^}
 	R~public protocol InnerHole {}
 	R~@Instantiable(generateDependencyTree: true)^public struct S0: Instantiable {^    public init(renamedS0: X0, c0: Instantiator<C0>) {^        self.renamedS0 = renamedS0^        self.c0 = c0^    }^^    @Received(fulfilledByDependencyNamed: "x0", ofType: X0.self) public let renamedS0: X0^    @Instantiated public let c0: Instantiator<C0>^}
@@ -2785,32 +2784,32 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(fulfillingAdditionalTypes: [InnerHole.self])^public struct InnerHoleImpl: Instantiable, InnerHole {^    public init(x0: X0?) {^        self.x0 = x0^    }^^    @Received(onlyIfAvailable: true) public let x0: X0?^}
 	R~@Instantiable^public struct P0: Instantiable {^    public init(x0: X0, s0: LazilyInstantiated<S0>) {^        self.x0 = x0^        self.s0 = s0^    }^^    @Instantiated public let x0: X0^    @Instantiated public let s0: LazilyInstantiated<S0>^}
 	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(p0: Instantiator<P0>) {^        self.p0 = p0^    }^^    @Instantiated public let p0: Instantiator<P0>^}
-	C~~Holder~Instantiable~public~491
-	C~~Host~Instantiable~public~492,348
-	C~isRoot: true~Root~Instantiable~public~411
-	C~generateDependencyTree: true~Seam~Instantiable~public~493
-	C~~Vault~Instantiable~public~494
+	C~~Holder~Instantiable~public~490
+	C~~Host~Instantiable~public~491,348
+	C~isRoot: true~Root~Instantiable~public~410
+	C~generateDependencyTree: true~Seam~Instantiable~public~492
+	C~~Vault~Instantiable~public~493
 	R~public final class Key {^    public init() {}^}
 	C~~A~Instantiable~public~72,16
-	C~isRoot: true~Root~Instantiable~public~167,491
+	C~isRoot: true~Root~Instantiable~public~167,490
 	C~generateDependencyTree: true~Seam~Instantiable~public~200,16
-	C~~A~Instantiable~public~495,16
-	C~~A~Instantiable~public~125,495
-	C~~B~Instantiable~public~241,74,407
-	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~405,496
+	C~~A~Instantiable~public~494,16
+	C~~A~Instantiable~public~125,494
+	C~~B~Instantiable~public~241,74,406
+	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~403,495
 	C~~Note~Instantiable~public~
-	C~~Reader~Instantiable~public~405
-	C~isRoot: true~Root~Instantiable~public~407,497,491
+	C~~Reader~Instantiable~public~403
+	C~isRoot: true~Root~Instantiable~public~406,496,490
 	C~generateDependencyTree: true~Seam~Instantiable~public~74
-	C~~A~Instantiable, Sendable~public~125,498,118
-	C~~B~Instantiable, Sendable~public~241,407,117
+	C~~A~Instantiable, Sendable~public~125,497,118
+	C~~B~Instantiable, Sendable~public~241,406,117
 	C~~Note~Instantiable, Sendable~public~
-	C~~Reader~Instantiable, Sendable~public~499
-	C~generateDependencyTree: true~Seam~Instantiable, Sendable~public~407,117
-	C~~Side~Instantiable, Sendable~public~405,496
+	C~~Reader~Instantiable, Sendable~public~498
+	C~generateDependencyTree: true~Seam~Instantiable, Sendable~public~406,117
+	C~~Side~Instantiable, Sendable~public~403,495
 	C~~Tag~Instantiable, Sendable~public~
-	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~499
-	C~isRoot: true~Root~Instantiable, Sendable~public~497,491
+	C~fulfillingAdditionalTypes: [Service.self]~Impl~Instantiable, Service~public~498
+	C~isRoot: true~Root~Instantiable, Sendable~public~496,490
 	R~public protocol First {}
 	R~public protocol Second {}
 	R~@Instantiable(generateDependencyTree: true)^public struct SubA: Instantiable {^    public init(first: any First) {^        self.first = first^    }^^    @Instantiated public let first: any First^}
@@ -2819,8 +2818,8 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(fulfillingAdditionalTypes: [First.self])^public struct DefaultFirst: Instantiable, First {^    public init(subB: SubB, loop: Loop) {^        self.subB = subB^        self.loop = loop^    }^^    @Instantiated public let subB: SubB^    @Instantiated public let loop: Loop^}
 	R~@Instantiable(fulfillingAdditionalTypes: [Second.self])^public struct DefaultSecond: Instantiable, Second {^    public init(gadget: any Gadget) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: any Gadget^}
 	R~@Instantiable^public struct Loop: Instantiable {^    public init(loopBuilder: Instantiator<Loop>) {^        self.loopBuilder = loopBuilder^    }^^    @Instantiated public let loopBuilder: Instantiator<Loop>^}
-	C~isRoot: true~Root~Instantiable~public~452,453,454,455
-	C~~T5~Instantiable, @unchecked Sendable~public~462,463
+	C~isRoot: true~Root~Instantiable~public~451,452,453,454
+	C~~T5~Instantiable, @unchecked Sendable~public~461,462
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    @Instantiated public let home: S0^    public init(home: S0) { self.home = home }^}
 	S~@Instantiable^public final class S0: Instantiable {^    @Instantiated public let s1Builder: Instantiator<S1>^    @Instantiated public let s2Builder: Instantiator<S2>^    public init(s1Builder: Instantiator<S1>, s2Builder: Instantiator<S2>) { self.s1Builder = s1Builder; self.s2Builder = s2Builder }^}
 	S~@Instantiable^public final class S1: Instantiable {^    @Instantiated public let s2Builder: Instantiator<S2>^    public init(s2Builder: Instantiator<S2>) { self.s2Builder = s2Builder }^}
@@ -2844,13 +2843,13 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~public protocol EventTracker {}
 	C~~Analytics~EventTracker, Instantiable~public~
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    public init(analytics: Analytics, settingsBuilder: Instantiator<Settings>) {^        self.analytics = analytics^        self.settingsBuilder = settingsBuilder^    }^^    @Instantiated public let settingsBuilder: Instantiator<Settings>^    @Instantiated public let analytics: Analytics^}
-	C~~Settings~Instantiable~public~500
-	C~isRoot: true~Root~Instantiable~public~501,88
+	C~~Settings~Instantiable~public~499
+	C~isRoot: true~Root~Instantiable~public~500,88
 	S~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    public init(analytics: LazilyInstantiated<Analytics>, settingsBuilder: Instantiator<Settings>) {^        self.analytics = analytics^        self.settingsBuilder = settingsBuilder^    }^^    @Instantiated public let settingsBuilder: Instantiator<Settings>^    @Instantiated public let analytics: LazilyInstantiated<Analytics>^}
 	C~isRoot: true~Root~Instantiable~public~158,88
 	R~public struct AnyTracker: EventTracker {^    public let tracker: any EventTracker^^    public init(_ tracker: any EventTracker) {^        self.tracker = tracker^    }^}
-	C~~Detail~Instantiable~public~502
-	C~~Settings~Instantiable~public~503,18
+	C~~Detail~Instantiable~public~501
+	C~~Settings~Instantiable~public~502,18
 	R~@Instantiable^public struct Holder: Instantiable {^    public init(reader: Reader) {^        self.reader = reader^    }^^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public struct LazyParent: Instantiable {^    public init(readerBuilder: Instantiator<Reader>, x: LazilyInstantiated<X>) {^        self.readerBuilder = readerBuilder^        self.x = x^    }^^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let x: LazilyInstantiated<X>^}
 	R~@Instantiable^public struct Reader: Instantiable {^    public init(renamed: X) {^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "x", ofType: X.self) public let renamed: X^}
@@ -2862,19 +2861,19 @@ extension GraphFuzzerCrossModuleFormerTests {
 	S~@Instantiable^public final class Top: Instantiable, @unchecked Sendable {^    @Instantiated public let middle: Middle^    @Instantiated public let loopBuilder: Instantiator<Loop>^    public init(middle: Middle, loopBuilder: Instantiator<Loop>) { self.middle = middle; self.loopBuilder = loopBuilder }^}
 	S~@Instantiable^public final class Middle: Instantiable, @unchecked Sendable {^    @Instantiated public let loopBuilder: SendableInstantiator<Loop>^    public init(loopBuilder: SendableInstantiator<Loop>) { self.loopBuilder = loopBuilder }^}
 	S~@Instantiable^public final class Loop: Instantiable, @unchecked Sendable {^    @Instantiated public let topBuilder: Instantiator<Top>^    public init(topBuilder: Instantiator<Top>) { self.topBuilder = topBuilder }^}
-	C~~Hub~Instantiable~public~504,505,506,92
+	C~~Hub~Instantiable~public~503,504,505,92
 	C~~Label0~Instantiable~public~
 	C~~Label1~Instantiable~public~
 	C~~Label2~Instantiable~public~
-	C~~Leaf~Instantiable~public~507,508,509
-	C~~Member0~Instantiable~public~510,511
-	C~~Member1~Instantiable~public~512,511
-	C~~Member2~Instantiable~public~513,511
-	C~isRoot: true~Root~Instantiable~public~511
+	C~~Leaf~Instantiable~public~506,507,508
+	C~~Member0~Instantiable~public~509,510
+	C~~Member1~Instantiable~public~511,510
+	C~~Member2~Instantiable~public~512,510
+	C~isRoot: true~Root~Instantiable~public~510
 	R~@Instantiable(generateMock: true)^public struct AlphaScreen: Instantiable {^    public init(van: SendableLazilyInstantiated<Van>) {^        self.van = van^    }^^    @Instantiated public let van: SendableLazilyInstantiated<Van>^}
 	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(van: SendableLazilyInstantiated<Van>) {^        self.van = van^    }^^    @Instantiated public let van: SendableLazilyInstantiated<Van>^}
-	C~~Van~Instantiable, @unchecked Sendable~public~514,515
-	C~~Bike~Instantiable, @unchecked Sendable~public~516
+	C~~Van~Instantiable, @unchecked Sendable~public~513,514
+	C~~Bike~Instantiable, @unchecked Sendable~public~515
 	S~@Instantiable^public final class Wheel: Instantiable, Sendable {^    public init(size: Int = 3) {^        self.size = size^    }^^    public let size: Int^}
 	"""
 

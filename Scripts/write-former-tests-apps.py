@@ -117,7 +117,8 @@ def with_stored_parameters(text):
             return f"{initializer[1]}init({initializer[2]}) {{\n" + "".join(f"        self.{name} = {name}\n" for name in names) + "    }"
 
         declaration = re.sub(r"(?m)^(    (?:public )?)init\((.*)\) \{\n        fatalError\([^\n]*\)\n    \}", storing_initializer, declaration)
-        declarations.append(re.sub(r"(?m)^(    (?:public )?)init\((.+)\) \{\}$", storing_initializer, declaration))
+        declaration = re.sub(r"(?m)^(    (?:public )?)init\((.+)\) \{\}$", storing_initializer, declaration)
+        declarations.append(with_returned_text(declaration))
     return "".join(declarations)
 
 
@@ -128,6 +129,15 @@ def with_erased_value(declaration):
         lambda initializer: f"    {initializer[1] or ''}let {initializer[2]}: any {initializer[3]}\n\n    {initializer[1] or ''}init(_ {initializer[2]}: any {initializer[3]}) {{\n        self.{initializer[2]} = {initializer[2]}\n    }}",
         declaration,
     )
+
+
+def with_returned_text(declaration):
+    """The type with the text each closure it holds returns, since two closures can't be told apart."""
+    for name, is_optional in re.findall(r"(?m)^    [^\n]*\blet (\w+): \(?(?:@Sendable )?\(\) -> String(\)\?)?$", declaration):
+        text_property = f"    let {name}Text: String{'?' if is_optional else ''}\n"
+        declaration = re.sub(rf"(?m)^(        self\.{name} = {name}\n)", rf"\1        self.{name}Text = {name}{'?' if is_optional else ''}()\n", declaration)
+        declaration = re.sub(r"(?m)^(    (?:public )?init\()", lambda match: text_property + match[1], declaration, count=1)
+    return declaration
 
 
 def with_property_for_each_parameter(declaration):
