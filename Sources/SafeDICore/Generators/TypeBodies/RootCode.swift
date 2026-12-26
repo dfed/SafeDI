@@ -810,12 +810,14 @@ struct RootCode {
 			}
 			members.append("\(enumCase.name.spelledAsArgumentLabel): \(member)")
 		}
+		let givesLevelItself = body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
+		let level = ".init(\(members.joined(separator: ", ")))"
 		return Self.function(
 			named: body.placeBuilder < 0 ? functionNames[index] : "\(functionNames[index])<\(ReservedName.levelBuiltTypeName)>",
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: body) + (body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) } ? [lineGivingLevelsToActors] : []) + [".init(\(members.joined(separator: ", ")))"],
+			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: body) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
 		)
 	}
 
