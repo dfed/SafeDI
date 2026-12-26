@@ -104,7 +104,7 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 			stepsByProcessorCount.append(totals.recorded.filter { $0.step != .listingTypesBeneathLibraryTypes }.map(\.elementCount).reduce(0, +))
 			generatedFiles.append(output.modules.mapValues(\.generatedFiles))
 		}
-		#expect(stepsByProcessorCount.allSatisfy { $0 * 100 <= stepsByProcessorCount[0] * (100 + level.percentOnTop) }, "\(stepsByProcessorCount)")
+		#expect(stepsByProcessorCount.allSatisfy { $0 - stepsByProcessorCount[0] <= level.stepsOnTop(ofOneTasksSteps: stepsByProcessorCount[0]) }, "\(stepsByProcessorCount)")
 		#expect(generatedFiles[1] == generatedFiles[0])
 		#expect(generatedFiles[2] == generatedFiles[0])
 	}
@@ -177,15 +177,17 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 			rawValue
 		}
 
-		/// How many percent of one task's steps ten tasks may take on top. Fifty library types over one shared tree keep a task
-		/// for each processor, since that takes a third off the time they take, and each task goes through the shared tree’s
-		/// names, types and properties once: at most the number of tasks times the shared tree. So sixteen over one tree pay a
-		/// larger share: 5.3% on four tasks, 15.9% on ten.
-		var percentOnTop: Int {
+		/// How many steps ten tasks may take on top of the steps one task takes. Fifty library types over one shared tree keep a
+		/// task for each processor, since that takes a third off the time they take, and each task goes through the shared
+		/// tree’s names, types and properties once: at most the number of tasks times the shared tree. Sixteen over one tree
+		/// pay the largest share for that, so their limit is a number of steps: what each task goes through again doesn’t depend
+		/// on what the rest of the module costs, and a share of one task’s steps would forbid the same extra steps as soon as
+		/// one task takes fewer.
+		func stepsOnTop(ofOneTasksSteps stepCount: Int) -> Int {
 			switch self {
-			case .fewTypesEach, .fewTypesEachPassingThePlaceUp: 3
-			case .manyTypesEach: 6
-			case .fewOverOneTree: 16
+			case .fewTypesEach, .fewTypesEachPassingThePlaceUp: stepCount * 3 / 100
+			case .manyTypesEach: stepCount * 6 / 100
+			case .fewOverOneTree: 8379
 			}
 		}
 
