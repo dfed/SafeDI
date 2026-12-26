@@ -108,9 +108,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// Every library type of the chain publishes the way through those beneath it to the place at the chain's end. The types
-	/// beneath each one are listed anew. Each one also makes the call of every library type beneath it, and a call finds what
-	/// each of its levels leads to on its own, so that work grows with the fourth power of the chain, as in 2.4.6. These are
-	/// today's counts and should go down: making each library type's builders once for the module would leave the cube.
+	/// beneath each one are listed anew. Each one also makes the call of every library type beneath it, and a call goes
+	/// over each of its levels once to find what it leads to, so that work grows with the cube of the chain, where 2.4.6 takes
+	/// its fourth power. These are today's counts and should go down: making each library type's builders once for the module
+	/// would leave the square.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_listsTypesAndPlacesBeneathEachLibraryType_whenChainOfLibraryTypesEndsInAPlace() async throws {
@@ -119,7 +120,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.chainOfLibraryTypesEndingInAPlace(length)]))
 		}
 		#expect(work.map { $0[.listingTypesBeneathLibraryTypes, default: 0] } == [149, 489, 1_745])
-		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [1_320, 15_504, 209_440])
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [480, 3_264, 23_936])
 		// What the chain writes grows with its square too: each library type declares a level for every one beneath it.
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [8, 16, 32]) == [.declaringLevelsOfHoleTypes, .listingTypesBeneathLibraryTypes, .findingPlacesOfCalledLevels, .keepingHiddenValuesOfPlaces])
 	}
