@@ -1,5 +1,0 @@
-kind matrix
-set bigapps-4f4342
-texts 8
-limit 5400
-asked 2026-12-26T14:51:36Z
