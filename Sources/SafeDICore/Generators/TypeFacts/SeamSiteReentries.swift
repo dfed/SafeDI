@@ -133,6 +133,9 @@ extension SeamAssembledPlaces {
 	/// site's own label and the labels whose nearest declaration at the site is inside the function, which are bound
 	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.RouteAnswers`).
 	///
+	/// What a fill builds is such a scope only for the labels that a `@Sendable` function keeps from the place; any other
+	/// each round's fill hands the place anew.
+	///
 	/// A site is told the same of the loops that come back through what fills another library type's place
 	/// (`SeamLoopsThroughFills`), so that its caller is refused only a fill that reads what such a loop binds anew.
 	///
@@ -166,9 +169,19 @@ extension SeamAssembledPlaces {
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
-			guard declaringDeclaration >= 0 else { return }
+			let isFilled = declaringDeclaration < 0
+			// A loop through a fill comes back to no scope that a fill builds.
+			guard !isFilled || !isThroughFill else { return }
+			let closedOnDeclaringType: TypeDescription? = if isFilled {
+				// The step before `.filled` is the call's `.fill`.
+				walk.filledHole(ofEdge: walk.route[frame - 2].level)?.ownerType
+			} else {
+				concreteType(of: declaringDeclaration)
+			}
+			guard let closedOnDeclaringType else { return }
 			for between in declarationsBetween
 				where between.property.label != siteLabel
+				&& (!isFilled || answers.labelsBoundOutsideSendableFunction.contains(between.property.label))
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
 				&& (answers.nearest[between.property.label]?.position ?? -1) < frame
 			{
@@ -179,7 +192,7 @@ extension SeamAssembledPlaces {
 					parameterTakingType: between.parameterTakingType,
 					closedOnProperty: between.closedOnProperty,
 					closedOnBuiltType: concreteType(of: declaration),
-					closedOnDeclaringType: concreteType(of: declaringDeclaration),
+					closedOnDeclaringType: closedOnDeclaringType,
 					reenteringType: between.reenteringType,
 					placeIsInFurtherSendableFunction: isThroughFill || sendableDepthByFrame[frame] < siteSendableDepth,
 				))

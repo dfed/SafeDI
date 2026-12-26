@@ -129,7 +129,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	}
 
 	/// The later rounds build the lamp in a `@Sendable` function, which can’t capture a lock that needn’t be `Sendable`.
-	@Test(arguments: ["House", "Room", "Shop"], [false, true])
+	@Test(arguments: ["House", "Shop"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlaceOfFillReadsItOnlyIfAvailable(declaringType: String, reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received(onlyIfAvailable: true) public let lock: Lock?", declaredBy: declaringType, reversed: reversed)
@@ -137,12 +137,29 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
 	}
 
-	@Test(arguments: ["House", "Room", "Shop"], [false, true])
+	@Test(arguments: ["House", "Shop"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlaceOfFillRequiresIt(declaringType: String, reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received public let lock: Lock", declaredBy: declaringType, reversed: reversed)
 
 		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
+	}
+
+	/// Each round makes a room with a lock of its own, which the lamp can receive and hand on.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredInLoop_whenPlaceOfFillReadsItOnlyIfAvailable(reversed: Bool) async throws {
+		let diagnostics = try await diagnosticsOfShade(receiving: "@Received(onlyIfAvailable: true) public let lock: Lock?", declaredBy: "Room", reversed: reversed)
+
+		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lock: Lock?` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredInLoop_whenPlaceOfFillRequiresIt(reversed: Bool) async throws {
+		let diagnostics = try await diagnosticsOfShade(receiving: "@Received public let lock: Lock", declaredBy: "Room", reversed: reversed)
+
+		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Declare `@Received let lock: Lock` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
 	}
 
 	/// Each layer builds both types of the next, so the ways from the lamp back to its place double with each.
