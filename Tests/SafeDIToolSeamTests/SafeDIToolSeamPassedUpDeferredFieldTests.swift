@@ -2284,8 +2284,9 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_worker(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		                __safeDI_worker(up: up_workerBuilder)
 		            }
 		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.HoleImpl_Scope.thing_Values(workerBuilder: workerBuilder))
 		            return HoleImpl(workerBuilder: workerBuilder, thing: thing)
