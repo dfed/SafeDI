@@ -31,7 +31,7 @@ import Testing
 ///   seed is judged, so the floors of `draw_choosesEveryValue_atLeastAsOftenAsTheFloor` count judged graphs.
 /// - `outcomes_pass_forTheSeeds…`: `outcomes_pass_forEverySeed` is that test over all seeds.
 /// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
-/// - `reFindingSeeds_…`: each fault that the draw is for failed on seeds of these 40. While later rounds were handed the
+/// - `reFindingSeeds_…`: each fault that the draw is for failed on seeds of the first 40. While later rounds were handed the
 ///   mock's value past the ring that receives the builder, 17 seeds read other values, seed 0 first. While an internal
 ///   mock on a ring changed the values of `Screen`'s, seed 8 did.
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
@@ -52,7 +52,7 @@ struct SafeDIToolGraphFuzzerPublicMockValueInLoopDrawTests {
 			#expect(draws.count { $0.readerEdges.contains(edge) } >= Self.floor, "reader by \(edge)")
 		}
 		#expect(draws.count { $0.receivesBuilder == nil } >= Self.floor)
-		#expect(draws.count(where: \.laterRoundsHideTheValue) >= 10)
+		#expect(draws.count(where: \.laterRoundsHideTheValue) >= Self.floor)
 		#expect(draws.count { $0.laterRoundsHideTheValue && $0.hasInternalMock != nil } >= Self.floor)
 		for isTrue in [false, true] {
 			#expect(draws.count { $0.isReversed == isTrue } >= Self.floor, "reversed \(isTrue)")
@@ -71,6 +71,11 @@ struct SafeDIToolGraphFuzzerPublicMockValueInLoopDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<40)
-	private static let floor = 3
+	/// The first 40 seeds, and those of the next 110 with one of the two values that these 40 draw less often than the floor.
+	private static let seeds = Array(UInt64(0)..<40) + (40..<150).filter { seed in
+		let draw = GraphFuzzerPublicMockValueInLoopDraw.draw(seed: seed)
+		return draw.receivesBuilder == 3 || draw.closesAt == 2
+	}
+
+	private static let floor = 10
 }

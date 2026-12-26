@@ -40,7 +40,11 @@ struct SafeDIToolGraphFuzzerLaterLoopMemberInMockDrawTests {
 	@Test
 	func draw_choosesEveryValue_atLeastAsOftenAsTheFloor() {
 		let draws = Self.seeds.map(GraphFuzzerLaterLoopMemberInMockDraw.draw(seed:))
-		#expect(Set(draws.map { "\($0.members)" }).count == 6)
+		let countByOrder = Dictionary(grouping: draws) { "\($0.members)" }.mapValues(\.count)
+		#expect(countByOrder.count == 6)
+		for (order, count) in countByOrder {
+			#expect(count >= Self.floor, "order \(order)")
+		}
 		for isTrue in [false, true] {
 			#expect(draws.count { $0.alsoBuilderIsSendable == isTrue } >= Self.floor, "second builder `Sendable` \(isTrue)")
 			#expect(draws.count { $0.firstGeneratesDependencyTree == isTrue } >= Self.floor, "library type \(isTrue)")
@@ -61,6 +65,6 @@ struct SafeDIToolGraphFuzzerLaterLoopMemberInMockDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<40)
-	private static let floor = 3
+	private static let seeds = Array(UInt64(0)..<100)
+	private static let floor = 10
 }
