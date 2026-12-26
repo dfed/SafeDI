@@ -1526,14 +1526,16 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The places of each case of one call, judged per label by place (`placeCaseJudgement(of:call:callerModule:compilesGeneratedMocks:seamTreeReceives:)`).
-	static func caseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
-		placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+	/// The places of each case of one call, judged per label by place (`placeCaseJudgement(of:call:callerModule:compilesGeneratedMocks:onlyFirstOfEachCase:seamTreeReceives:)`).
+	static func caseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+		placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, onlyFirstOfEachCase: onlyFirstOfEachCase, seamTreeReceives: &seamTreeReceives)
 	}
 
 	/// EXPERIMENT: the places of each case of one call judged once per distinct answer, each answer by the place whose
-	/// path sorts first in source order, against the tree of the case's emitted fill.
-	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+	/// path sorts first in source order, against the tree of the case's emitted fill. With `onlyFirstOfEachCase` a case's
+	/// labels are judged in source order until one has a finding, which says that the case's fill is an error, and why: the
+	/// places of a case are filled by one function, so a finding of any label says it of the whole case.
+	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
 		for (index, entry) in entries.enumerated() {
@@ -1546,18 +1548,25 @@ extension DependencyTreeGenerator {
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
 		for key in groupKeys {
 			guard let group = groups[key] else { continue }
+			// Only places of one case that are judged alike share a judgement, so a place alone is judged without comparing its labels.
+			let isPlaceAlone = group.count == 1
 			// Each label on its own: one representative per (label, what the place and its fill hold of that label, and the
 			// tree's reads of it), the place whose path sorts first in source order. A closer is judged at every place, as the
 			// graph's depths will judge it per route.
 			var representatives = [LabelJudgementKey: (entry: CaseJudgementEntry, tree: FillTreeReads, reads: [FillTreeReads.Read])]()
 			var keys = [LabelJudgementKey]()
+			var labelsOfPlaceAlone = [(entry: CaseJudgementEntry, tree: FillTreeReads, reads: [FillTreeReads.Read])]()
 			// The receives of each label a tree reads, compared once per tree: places whose fills share a tree compare a number.
 			var numberByReceives = [[LabelJudgementKey.Receive]: Int]()
 			var numbersByTree = [Int: [Int]]()
 			for entry in group {
 				guard let reads = entry.fill.reads() else { continue }
 				let receivesNumbers: [Int]
-				if let numbers = numbersByTree[reads.number] {
+				if isPlaceAlone {
+					GenerationWork.record(reads.reads.count, by: .readingFillTrees)
+					receivesNumbers = []
+					labelsOfPlaceAlone = reads.receivesOfLabels.map { (entry, reads, $0.reads) }
+				} else if let numbers = numbersByTree[reads.number] {
 					receivesNumbers = numbers
 				} else {
 					GenerationWork.record(reads.reads.count, by: .readingFillTrees)
@@ -1583,9 +1592,18 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			for key in keys {
-				guard let (entry, tree, reads) = representatives[key] else { continue }
-				findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] }).map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: onlyFirstOfEachCase ? FillTreeReads.SourceSpan(of: $0.reads) : nil) }
+			var firstSpanWithFinding: FillTreeReads.SourceSpan?
+			for (entry, tree, reads, span) in onlyFirstOfEachCase ? judgedLabels.sorted(by: { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }) : judgedLabels {
+				// A finding stands where a type receives its label, so no finding of the labels left stands before the one found.
+				if let firstSpanWithFinding, let span, firstSpanWithFinding.ends(before: span) {
+					break
+				}
+				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+				findings += findingsOfLabel
+				if firstSpanWithFinding == nil, !findingsOfLabel.isEmpty {
+					firstSpanWithFinding = span
+				}
 			}
 		}
 		return findings
@@ -2440,7 +2458,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// nothing it prints. So one diagnostic names every place it holds for, and what it names never depends on the order the
 		/// findings are recorded in, nor on where each place is declared. `nil` for no findings.
 		static func merging(_ findings: [FillFinding]) -> FillFinding? {
-			guard var merged = findings.map(Printed.init).min(by: { $0.precedesInSourceOrder($1) })?.finding, findings.count > 1 else { return findings.first }
+			// A finding alone is not printed, since it is compared with none.
+			guard findings.count > 1, var merged = findings.map(Printed.init).min(by: { $0.precedesInSourceOrder($1) })?.finding else { return findings.first }
 			let places = findings.flatMap(\.namedPlaces)
 			GenerationWork.record(places.count, by: .mergingFillFindings)
 			merged.mergedPlaces = eachPlaceOnce(places)
@@ -2495,10 +2514,17 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			findings.map(Printed.init).sorted { $0.precedesInSourceOrder($1) }.map(\.finding)
 		}
 
+		/// `findings`, each with the position of the root it is of, in source order (`precedesInSourceOrder`), each printed once
+		/// at most.
+		static func inSourceOrder(_ findings: [(root: Int, finding: FillFinding)]) -> [(root: Int, finding: FillFinding)] {
+			findings.map { (root: $0.root, printed: Printed($0.finding)) }.sorted { $0.printed.precedesInSourceOrder($1.printed) }.map { (root: $0.root, finding: $0.printed.finding) }
+		}
+
 		/// A finding with what it prints and where it is ordered, so that comparing it with many others prints it once. A cycle
 		/// a fill closes is ordered without what it prints, so it is printed only to break a tie.
 		private struct Printed {
 			init(_ finding: FillFinding) {
+				GenerationWork.record(1, by: .printingFillFindingsToOrder)
 				self.finding = finding
 				let reported: [Dependency.DeclarationLocation?]
 				if case let .closesCycleInSeamTree(_, _, declarationLocation, _, _, _, _) = finding.kind {
@@ -3394,6 +3420,31 @@ extension DependencyTreeGenerator {
 		enum Read {
 			case receive(Receive)
 			case closer(Closer)
+		}
+
+		/// Where in the source the types that receive one label declare it: from the first to the last.
+		struct SourceSpan {
+			init(of reads: [Read]) {
+				var locations = [Dependency.DeclarationLocation?]()
+				for case let .receive(receive) in reads {
+					locations.append(receive.declarationLocation)
+					// A finding of a receive that a call passes on can stand at the call.
+					locations += receive.passingCall.map { [$0.declarationLocation] } ?? []
+				}
+				first = locations.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+				last = locations.max(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+			}
+
+			static func startsBefore(_ lhs: SourceSpan?, _ rhs: SourceSpan?) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(lhs?.first, rhs?.first)
+			}
+
+			func ends(before other: SourceSpan) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(last, other.first)
+			}
+
+			private let first: Dependency.DeclarationLocation?
+			private let last: Dependency.DeclarationLocation?
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.

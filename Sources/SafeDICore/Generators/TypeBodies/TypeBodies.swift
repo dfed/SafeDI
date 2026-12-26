@@ -3718,10 +3718,9 @@ struct TypeBodies: Sendable {
 					switch read.answer {
 					case .row, .forwarded, .field, .handed:
 						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
-					case .item, .made:
+					case .item, .made, .level, .nothing, .notBoundYet:
+						// A member is handed only values that its type binds before the place, so none of the last three is read here.
 						return property.propertyType.isConstant && !isSurelySendable(property)
-					case .level, .nothing, .notBoundYet:
-						return false
 					}
 				}
 			} else {
