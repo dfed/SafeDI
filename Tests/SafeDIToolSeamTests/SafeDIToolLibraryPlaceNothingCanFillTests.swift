@@ -627,9 +627,50 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesBothFormsOfLabel_whenPlaceIsLeftNilOnlyBecauseLibraryTypeReceivesAnotherForm(reversed: Bool) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, roomReceivesTag: true, paneReceivesLamp: false).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
-			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `tag` as `tag: LazilyInstantiated<Tag>?` on `Room` and `tag: Tag?` on `Pane`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `tag` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let tag: LazilyInstantiated<Tag>`.",
-		])
+		// `Root` makes its tag where it declares it.
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Houses)
+		import Houses
+		#endif
+		#if canImport(Plans)
+		import Plans
+		#endif
+		#if canImport(Rooms)
+		import Rooms
+		#endif
+		#if canImport(Streets)
+		import Streets
+		#endif
+
+		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
+		    .init(houseBuilder: { { _ in __safeDI_placeBuilder() } })
+		}
+
+		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> House.__safeDI_DenCarrier<__safeDI_Built> {
+		    .init(den: { values_lamp in __safeDI_placeBuilder() })
+		}
+
+		extension Root {
+		    public convenience init() {
+		\(reversed ? "" : "        let tag = Tag()\n")        func __safeDI_windowOptionalBuilder() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?> {
+		            .init(block_house_HomeBuilder: { values in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
+		        }
+		        func __safeDI_block_house_HomeBuilder() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<(any Window)?> {
+		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
+		        }
+		        func __safeDI_houseBuilder_denBuilder() -> Room.__safeDI_WindowOptionalCarrier<(any Window)?> {
+		            // `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `tag` as `tag: LazilyInstantiated<Tag>?` on `Room` and `tag: Tag?` on `Pane`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `tag` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let tag: LazilyInstantiated<Tag>`.
+		            .init(window: { values_tag in nil })
+		        }
+		        func __safeDI_street() -> Street {
+		            _ = Street.__safeDI_Street_2CDB8A2359CC66CE.self // If this line does not compile, compile the code SafeDI generates for module Streets into Streets: under Bazel, add Streets’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Street(__safeDI_tag: nil, __safeDI_windowOptionalBuilder: __safeDI_windowOptionalBuilder())
+		        }
+		        let street: Street = __safeDI_street()
+		\(reversed ? "        let tag = Tag()\n" : "")        self.init(tag: tag, street: street)
+		    }
+		}
+		""")
 	}
 
 	/// `Street` calls `Room` itself too, where SafeDI 2.4.6 asked for the place, beside a `Lamp` and a `Bulb` of its own. The

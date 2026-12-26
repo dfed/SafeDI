@@ -1599,7 +1599,11 @@ extension DependencyTreeGenerator {
 			// this case's fill receives. It is the reason only where none stands in the fill.
 			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
 			var receivesOfCase = SeamTreeReceives()
-			for (entry, tree, reads, span) in onlyFirstOfEachCase ? judgedLabels.sorted(by: { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }) : judgedLabels {
+			// By where a label is first received, then in declaration order.
+			let labelsInSourceOrder = !onlyFirstOfEachCase ? judgedLabels : judgedLabels.enumerated().sorted { lhs, rhs in
+				FillTreeReads.SourceSpan.startsBefore(lhs.element.span, rhs.element.span) || (!FillTreeReads.SourceSpan.startsBefore(rhs.element.span, lhs.element.span) && lhs.offset < rhs.offset)
+			}.map(\.element)
+			for (entry, tree, reads, span) in labelsInSourceOrder {
 				// A finding in the fill stands where a type receives its label, so none of the labels left stands before the one found.
 				if let firstSpanWithFinding, let span, firstSpanWithFinding.ends(before: span) {
 					break
