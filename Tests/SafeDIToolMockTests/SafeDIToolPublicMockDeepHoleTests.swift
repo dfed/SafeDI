@@ -183,30 +183,27 @@ struct SafeDIToolPublicMockDeepHoleTests: ~Copyable {
 			        widgetBuilder: (() -> any Widget)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_panel() -> Panel {
-			            func __safeDI_widgetBuilder_Panel() -> Panel.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
-			                .init(feature0: { _ in __safeDI_widgetBuilder_Panel_Feature0_Scope() })
-			            }
+			        func __safeDI_widgetBuilder() -> Panel.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
+			            .init(feature0: { _ in __safeDI_feature0() })
+			        }
 			""",
 		]
 		for index in 0..<depth - 1 {
 			lines.append("""
-			            func __safeDI_widgetBuilder_Panel_Feature\(index)_Scope() -> Panel.SafeDIMockScope_Widget.Feature\(index)_Scope.__safeDI_Builder<any Widget> {
-			                .init(feature\(index + 1): { _ in __safeDI_widgetBuilder_Panel_Feature\(index + 1)_Scope() })
-			            }
+			        func __safeDI_feature\(index)() -> Panel.SafeDIMockScope_Widget.Feature\(index)_Scope.__safeDI_Builder<any Widget> {
+			            .init(feature\(index + 1): { _ in __safeDI_feature\(index + 1)() })
+			        }
 			""")
 		}
 		lines.append("""
-		            func __safeDI_widgetBuilder_Panel_Feature\(depth - 1)_Scope() -> Panel.SafeDIMockScope_Widget.Feature\(depth - 1)_Scope.__safeDI_Builder<any Widget> {
-		                .init(widget: { _ in
-		                    let widget: any Widget = WidgetImpl()
-		                    return widget
-		                })
-		            }
-		            _ = Panel.__safeDI_Panel_mock_\(guardHash).self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Panel.__safeDI_mock(widgetBuilder: widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_Panel(), safeDIOverrides: safeDIOverrides.panel)
+		        func __safeDI_feature\(depth - 1)() -> Panel.SafeDIMockScope_Widget.Feature\(depth - 1)_Scope.__safeDI_Builder<any Widget> {
+		            .init(widget: { _ in WidgetImpl() })
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_\(guardHash).self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel.__safeDI_mock(widgetBuilder: widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 		        return Screen(panel: panel)
 		    }
 		}

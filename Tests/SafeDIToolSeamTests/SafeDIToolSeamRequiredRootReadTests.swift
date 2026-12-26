@@ -228,36 +228,29 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			    ) -> Root {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-			        func __safeDI_hub(__safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
-			            let readerBuilder = Instantiator<Reader> { __safeDI_readerBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder)) }
+			        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+			            let readerBuilder = Instantiator<Reader> {
+			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Hub(readerBuilder: readerBuilder) }
 			        }
-			        func __safeDI_readerBuilder(__safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
+			        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
 			            let opener: Opener = __safeDI_opener(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.opener))
-			            let inner = if let safeDIBuilder = __safeDI_entered.configuration.inner { safeDIBuilder(leaf) } else { Inner(leaf: leaf) }
-			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(opener, leaf, inner) } else { Reader(opener: opener, leaf: leaf, inner: inner) }
+			            let inner = if let safeDIBuilder = __safeDI_entered.configuration.inner { safeDIBuilder(leaf_above.instance) } else { Inner(leaf: leaf_above.instance) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(opener, leaf.instance, inner) } else { Reader(opener: opener, leaf: leaf.instance, inner: inner) }
 			        }
 			        func __safeDI_opener(__safeDI_entered: __safeDI_Entered<Opener.SafeDIMockConfiguration>) -> Opener {
 			            let leaf = LazilyInstantiated<Leaf> {
-			                __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf)
+			                __safeDI_leaf(safeDIBuilder: __safeDI_entered.configuration.leaf)
 			            }
-			            let hub: Hub = __safeDI_hub_(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration(), nearestOfType: true))
+			            let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration(), nearestOfType: true))
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, hub) } else { Opener(leaf: leaf, hub: hub) }
 			        }
-			        func __safeDI_hub_(leaf: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
-			            let readerBuilder = Instantiator<Reader> { __safeDI_readerBuilder_(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder)) }
-			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Hub(readerBuilder: readerBuilder) }
+			        func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+			            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 			        }
-			        func __safeDI_readerBuilder_(leaf: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
-			            let opener: Opener = __safeDI_opener(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.opener))
-			            let inner = if let safeDIBuilder = __safeDI_entered.configuration.inner { safeDIBuilder(leaf.instance) } else { Inner(leaf: leaf.instance) }
-			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(opener, leaf.instance, inner) } else { Reader(opener: opener, leaf: leaf.instance, inner: inner) }
-			        }
-			        func __safeDI_leaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
-			        }
-			        let hub: Hub = __safeDI_hub(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub, nearestOfType: true))
-			        let otherHub: Hub = __safeDI_hub(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherHub))
+			        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub, nearestOfType: true))
+			        let otherHub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherHub))
 			        return Root(hub: hub, otherHub: otherHub)
 			    }
 			}
