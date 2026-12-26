@@ -400,11 +400,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 			for (edgeIndex, callee) in calls.enumerated() {
 				var calleeContext = contextInside
 				// The node's children are the nearest declarations of their labels, each built before, during or after the
-				// call's branch. A fill beside the callee is none of them, since each fill is a function of its own: where one
-				// call fills two places of one label, a read of the label beneath either finds what the caller sees, or the place
-				// still being built.
+				// call's branch.
 				var childBindingsByLabel = [String: [Binding]]()
-				for (siblingEdgeIndex, property, isFill) in childrenOfLabels where siblingEdgeIndex == edgeIndex || !isFill {
+				for (siblingEdgeIndex, property, isFill) in childrenOfLabels where Self.callSees(siblingThatIsFill: isFill, isCallee: siblingEdgeIndex == edgeIndex) {
 					let state: Binding.State = if siblingEdgeIndex == edgeIndex {
 						.beingBuilt
 					} else if positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] {
@@ -1032,6 +1030,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		} else {
 			renameBindingByVariant[Int(variant)]
 		}
+	}
+
+	/// Whether a call sees a child of its caller as a declaration of the child's label. A fill beside the callee is none, since
+	/// each fill is a function of its own: where one call fills two places of one label, a read of the label beneath either
+	/// finds what the caller sees, or the place still being built.
+	static func callSees(siblingThatIsFill isFill: Bool, isCallee: Bool) -> Bool {
+		isCallee || !isFill
 	}
 
 	/// What a call sees of a label its caller's children declare as `children`, each built before, during or after the

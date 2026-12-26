@@ -462,6 +462,9 @@ extension TypeFactsGraph {
 				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 				// The type that owns the place declares what the fill builds, nearer than any declaration of the caller, so a read of
 				// it in the fill's tree is never the caller's. A place that is a builder is read by a type the fill opens, once it is built.
+				// It is the label of `ScopeGenerator.propertiesBeingBuilt(byFillOf:)`, read from the fill's node, whose label is hashed
+				// already: every fill is declared as its place's property (`TypeFactsDeclaration.edges`), and only a world's root, which
+				// no edge leads to, has none, so the index is never negative.
 				let labelBeingBuilt = ScopeGenerator.isBuilder(hole.property) ? nil : propertyFactsOfNodes.labels[Int(nodeProperties[Int(graph.edgeTargets[Int(edge)])])]
 				// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
 				// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
@@ -506,20 +509,21 @@ extension TypeFactsGraph {
 					// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 					// caller's scope, as the fill channel's fields say (`fillFields`, below), and but one it reads of the caller's
 					// scope on some route to its place, where a level of the place's case takes the caller's value
-					// (`Scope.callerReads(of:child:)`'s `callerReadLabels`).
+					// (`Scope.callerReads(of:child:)`'s `callerReadLabels`). The place's own label, still being built, is not the
+					// caller's either.
 					let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
 					let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
-					var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count + 1)
+					var labelsNotReadFromCaller = Set<Int32>(minimumCapacity: hole.fields.count + 1)
 					if let labelBeingBuilt {
-						boundLabels.insert(labelBeingBuilt)
+						labelsNotReadFromCaller.insert(labelBeingBuilt)
 					}
 					for field in hole.fields where (!field.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains(field.property.label) {
-						boundLabels.insert(ids.id(ofLabel: field.property.label))
+						labelsNotReadFromCaller.insert(ids.id(ofLabel: field.property.label))
 					}
-					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !labelsNotReadFromCaller.contains(propertyFactsOfNodes.labels[Int(property)]) {
 						fillCallerRequired[source].append(property)
 					}
-					for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+					for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !labelsNotReadFromCaller.contains(propertyFactsOfNodes.labels[Int(property)]) {
 						fillCallerOnlyIfAvailableUnwrapped[source].append(property)
 					}
 				}
