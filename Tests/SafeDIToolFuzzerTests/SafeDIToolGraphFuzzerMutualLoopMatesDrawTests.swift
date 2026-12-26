@@ -247,64 +247,54 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> T3 {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_t2Builder_received(__safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides, __safeDI_entered_t8Builder: __safeDI_Entered<T8.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration_t8Builder: SafeDIOverrides) -> T2 {
-		            let t8Builder = Instantiator<T8> {
-		                __safeDI_t8Builder_received_(__safeDI_entered: __safeDI_entered_t8Builder, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration_t8Builder, __safeDI_entered_t2Builder: __safeDI_entered, __safeDI_T3_loopConfiguration_t2Builder: __safeDI_T3_loopConfiguration)
+		        func __safeDI_t2Builder(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.t3Builder))
 		            }
-		            return __safeDI_t2Builder(t8Builder: t8Builder, __safeDI_entered: __safeDI_entered, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration)
-		        }
-		        func __safeDI_t8Builder_received_(__safeDI_entered: __safeDI_Entered<T8.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides, __safeDI_entered_t2Builder: __safeDI_Entered<T2.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration_t2Builder: SafeDIOverrides) -> T8 {
-		            let t2Builder = Instantiator<T2> {
-		                __safeDI_t2Builder_received(__safeDI_entered: __safeDI_entered_t2Builder, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration_t2Builder, __safeDI_entered_t8Builder: __safeDI_entered, __safeDI_T3_loopConfiguration_t8Builder: __safeDI_T3_loopConfiguration)
-		            }
-		            return __safeDI_t8Builder(t2Builder: t2Builder, __safeDI_entered: __safeDI_entered, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration)
-		        }
-		        func __safeDI_t2Builder(t8Builder: Instantiator<T8>, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides) -> T2 {
-		            let t2Builder = Instantiator<T2> { __safeDI_t2Builder(t8Builder: t8Builder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_T3_loopConfiguration.t2Builder), __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration) }
-		            let t3Builder = Instantiator<T3> { __safeDI_t3Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t3Builder), __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration) }
 		            let t4Builder = Instantiator<T4> {
-		                __safeDI_t4Builder(t2Builder: t2Builder, t8Builder: t8Builder, safeDIOverrides: __safeDI_entered.configuration.t4Builder)
+		                __safeDI_t4Builder(t2Builder: t2Builder, t8Builder: t8Builder, safeDIBuilder: __safeDI_entered.configuration.t4Builder)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder, t4Builder) } else { T2(t3Builder: t3Builder, t4Builder: t4Builder) }
 		        }
-		        func __safeDI_t3Builder(__safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides) -> T3 {
-		            let t2Builder = Instantiator<T2> {
-		                __safeDI_t2Builder_received_(__safeDI_entered: __safeDI_entered.entering(0, T2.SafeDIMockConfiguration()), __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration, __safeDI_entered_t8Builder: __safeDI_entered.entering(2, __safeDI_entered.configuration.t8Builder))
+		        func __safeDI_t3Builder(__safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>) -> T3 {
+		            func __safeDI_make_t2Builder_() -> Instantiator<T2> {
+		                Instantiator<T2> {
+		                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder_(), t8Builder: __safeDI_make_t8Builder_(), __safeDI_entered: __safeDI_entered.entering(0, T2.SafeDIMockConfiguration()))
+		                }
 		            }
-		            let t8Builder = Instantiator<T8> {
-		                __safeDI_t8Builder_received(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.t8Builder), __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration, __safeDI_entered_t2Builder: __safeDI_entered.entering(0, T2.SafeDIMockConfiguration()))
+		            func __safeDI_make_t8Builder_() -> Instantiator<T8> {
+		                Instantiator<T8> {
+		                    __safeDI_t8Builder(t2Builder: __safeDI_make_t2Builder_(), t8Builder: __safeDI_make_t8Builder_(), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t8Builder))
+		                }
 		            }
+		            let t2Builder = __safeDI_make_t2Builder_()
+		            let t8Builder = __safeDI_make_t8Builder_()
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t2Builder, t8Builder) } else { T3(t2Builder: t2Builder, t8Builder: t8Builder) }
 		        }
-		        func __safeDI_t2Builder_received_(__safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides, __safeDI_entered_t8Builder: __safeDI_Entered<T8.SafeDIMockConfiguration>) -> T2 {
-		            let t8Builder = Instantiator<T8> {
-		                __safeDI_t8Builder_received(__safeDI_entered: __safeDI_entered_t8Builder, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration, __safeDI_entered_t2Builder: __safeDI_entered)
-		            }
-		            return __safeDI_t2Builder(t8Builder: t8Builder, __safeDI_entered: __safeDI_entered, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration)
-		        }
-		        func __safeDI_t8Builder_received(__safeDI_entered: __safeDI_Entered<T8.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides, __safeDI_entered_t2Builder: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T8 {
-		            let t2Builder = Instantiator<T2> {
-		                __safeDI_t2Builder_received_(__safeDI_entered: __safeDI_entered_t2Builder, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration, __safeDI_entered_t8Builder: __safeDI_entered)
-		            }
-		            return __safeDI_t8Builder(t2Builder: t2Builder, __safeDI_entered: __safeDI_entered, __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration)
-		        }
-		        func __safeDI_t8Builder(t2Builder: Instantiator<T2>, __safeDI_entered: __safeDI_Entered<T8.SafeDIMockConfiguration>, __safeDI_T3_loopConfiguration: SafeDIOverrides) -> T8 {
-		            let t8Builder = Instantiator<T8> { __safeDI_t8Builder(t2Builder: t2Builder, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_T3_loopConfiguration.t8Builder), __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration) }
+		        func __safeDI_t8Builder(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>, __safeDI_entered: __safeDI_Entered<T8.SafeDIMockConfiguration>) -> T8 {
 		            let t4Builder = Instantiator<T4> {
-		                __safeDI_t4Builder(t2Builder: t2Builder, t8Builder: t8Builder, safeDIOverrides: __safeDI_entered.configuration.t4Builder)
+		                __safeDI_t4Builder(t2Builder: t2Builder, t8Builder: t8Builder, safeDIBuilder: __safeDI_entered.configuration.t4Builder)
 		            }
-		            let t3Builder = Instantiator<T3> { __safeDI_t3Builder(__safeDI_entered: __safeDI_entered.entering(1, T3.SafeDIMockConfiguration()), __safeDI_T3_loopConfiguration: __safeDI_T3_loopConfiguration) }
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t3Builder(__safeDI_entered: __safeDI_entered.entering(2, T3.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Builder, t3Builder) } else { T8(t4Builder: t4Builder, t3Builder: t3Builder) }
 		        }
-		        func __safeDI_t4Builder(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>, safeDIOverrides: ((Instantiator<T2>, Instantiator<T8>) -> T4)?) -> T4 {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t2Builder, t8Builder) } else { T4(t2Builder: t2Builder, t8Builder: t8Builder) }
+		        func __safeDI_t4Builder(t2Builder: Instantiator<T2>, t8Builder: Instantiator<T8>, safeDIBuilder: ((Instantiator<T2>, Instantiator<T8>) -> T4)?) -> T4 {
+		            if let safeDIBuilder { safeDIBuilder(t2Builder, t8Builder) } else { T4(t2Builder: t2Builder, t8Builder: t8Builder) }
 		        }
-		        let t2Builder = Instantiator<T2> {
-		            __safeDI_t2Builder_received(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t2Builder), __safeDI_T3_loopConfiguration: safeDIOverrides, __safeDI_entered_t8Builder: __safeDI_entered.entering(2, safeDIOverrides.t8Builder), __safeDI_T3_loopConfiguration_t8Builder: safeDIOverrides)
+		        func __safeDI_make_t2Builder() -> Instantiator<T2> {
+		            Instantiator<T2> {
+		                __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder(), t8Builder: __safeDI_make_t8Builder(), __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t2Builder))
+		            }
 		        }
-		        let t8Builder = Instantiator<T8> {
-		            __safeDI_t8Builder_received_(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.t8Builder), __safeDI_T3_loopConfiguration: safeDIOverrides, __safeDI_entered_t2Builder: __safeDI_entered.entering(0, safeDIOverrides.t2Builder), __safeDI_T3_loopConfiguration_t2Builder: safeDIOverrides)
+		        func __safeDI_make_t8Builder() -> Instantiator<T8> {
+		            Instantiator<T8> {
+		                __safeDI_t8Builder(t2Builder: __safeDI_make_t2Builder(), t8Builder: __safeDI_make_t8Builder(), __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.t8Builder))
+		            }
 		        }
+		        let t2Builder = __safeDI_make_t2Builder()
+		        let t8Builder = __safeDI_make_t8Builder()
 		        return T3(t2Builder: t2Builder, t8Builder: t8Builder)
 		    }
 		}
@@ -421,62 +411,32 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -485,29 +445,19 @@ struct SafeDIToolGraphFuzzerMutualLoopMatesDrawTests {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif
