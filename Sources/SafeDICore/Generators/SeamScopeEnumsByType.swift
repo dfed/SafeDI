@@ -233,6 +233,9 @@ extension DependencyTreeGenerator {
 				case let .fill(innerKey, _, _, _, _):
 					isActor(innerKey.seamType)
 				}
+				if case let .fill(_, .some, heldKey, _, _) = enums[index].cases[position].kind {
+					enums[index].cases[position].isLevelInPlaceTakenByActor = isActor(heldKey.describedType ?? heldKey.seamType)
+				}
 			}
 		}
 		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
