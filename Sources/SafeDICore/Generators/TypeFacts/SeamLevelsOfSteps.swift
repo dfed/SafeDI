@@ -119,7 +119,7 @@ struct SeamLevelsOfSteps {
 							labelsHandedToPlainLevels[key.holeType, default: [:]][step, default: []].formUnion(fields.map(\.property.label))
 						}
 						if case let .fill(innerKey, _?, _, _, _) = enumCase.kind {
-							let labels = labelsHandedByLevel[innerKey] ?? Self.labelsHanded(byLevel: innerKey, enumsByKey: enumsByKey, work: &work)
+							let labels = labelsHandedByLevel[innerKey] ?? SeamLabelsHandedToPlaces(from: [innerKey], enumsByKey: enumsByKey).labelsOfEveryPlace
 							labelsHandedByLevel[innerKey] = labels
 							labelsHandedByCalledTypes[key.holeType, default: [:]][step] = labelsHandedByCalledTypes[key.holeType]?[step]?.intersection(labels) ?? labels
 						}
@@ -178,35 +178,6 @@ struct SeamLevelsOfSteps {
 		self.holeTypesByType = holeTypesByType
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
-	}
-
-	/// The labels whose values the levels of a called library type, from that of `key` on, hand what fills its place, on every
-	/// way to the place.
-	///
-	/// A level is read again only where a further way to it hands on fewer labels, so once for each of them at most.
-	private static func labelsHanded(byLevel key: SeamSignature.ScopeEnum.Key, enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum], work: inout Int) -> Set<String> {
-		var labelsByLevel: [SeamSignature.ScopeEnum.Key: Set<String>] = [key: []]
-		var labelsOfPlace: Set<String>?
-		var toVisit = [key]
-		while let level = toVisit.popLast() {
-			for enumCase in enumsByKey[level]?.cases ?? [] {
-				let fields = enumCase.values?.fields ?? []
-				work += fields.count + 1
-				let labels = labelsByLevel[level, default: []].subtracting(enumCase.values?.labelsBoundLater ?? []).union(fields.map(\.property.label))
-				switch enumCase.kind {
-				case .place:
-					labelsOfPlace = labelsOfPlace?.intersection(labels) ?? labels
-				case let .fill(_, _, heldKey, _, _), let .nested(heldKey, _, _), let .inner(heldKey, _, _):
-					let known = labelsByLevel[heldKey]
-					let labelsOfHeld = known?.intersection(labels) ?? labels
-					if labelsOfHeld != known {
-						labelsByLevel[heldKey] = labelsOfHeld
-						toVisit.append(heldKey)
-					}
-				}
-			}
-		}
-		return labelsOfPlace ?? []
 	}
 
 	/// The property that `enumCase` is for: of a called library type’s cases, only that of a place, which its sites name. The

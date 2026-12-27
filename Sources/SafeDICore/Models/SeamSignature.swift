@@ -1436,7 +1436,8 @@ public struct SeamSignature: Sendable {
 
 		/// Where a scope enum carries a place.
 		public struct EnumPlace: Codable, Sendable {
-			public init(nestedByTypeIn enumTypeName: String, rootEnumTypeName: String?, caseName: String, valuesTypeName: String?, memberValuesTypeName: String? = nil, isBuiltBySendableBuilder: Bool, route: [RouteStep], values: [Field]) {
+			public init(nestedByTypeIn enumTypeName: String, levelKey: ScopeEnum.Key, rootEnumTypeName: String?, caseName: String, valuesTypeName: String?, memberValuesTypeName: String? = nil, isBuiltBySendableBuilder: Bool, route: [RouteStep], values: [Field]) {
+				self.levelKey = levelKey
 				self.enumTypeName = enumTypeName
 				self.caseName = caseName
 				self.valuesTypeName = valuesTypeName
@@ -1448,6 +1449,8 @@ public struct SeamSignature: Sendable {
 			}
 
 			public let enumTypeName: String
+			/// The key of the enum whose case the place is.
+			public let levelKey: ScopeEnum.Key
 			/// The case's name, spelled as Swift requires.
 			public let caseName: String
 			/// The name of the case's payload struct, or `nil` for a case that carries no values, as a place held in a `Sendable`
@@ -3055,6 +3058,9 @@ struct CalledBuilders: Sendable {
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		self.enumsByKey = enumsByKey
 		innerScopeReaders = InnerScopeReaders(enumsByKey: enumsByKey, places: holes)
+		// Only a place whose way leads through a `@Sendable` function is asked about (`handsLabel(_:to:)`), and `Sendable` levels
+		// lead to it.
+		labelsHandedToPlaces = scopeEnums.contains { $0.key.isSendable } ? SeamLabelsHandedToPlaces(from: builders.map(\.enumKey), enumsByKey: enumsByKey) : nil
 		carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
 		let reach = SiteReach(holes: holes, scopeEnums: scopeEnums)
 		self.reach = reach
@@ -3089,6 +3095,16 @@ struct CalledBuilders: Sendable {
 	/// How each seam's carriers among the enums hand a level's values (`SeamCarrierValues`), by seam; a seam none of whose
 	/// levels is cut into runs has no entry.
 	let carrierValuesBySeam: [TypeDescription: SeamCarrierValues]
+
+	/// What the levels hand the places, where some of them are `Sendable`.
+	private let labelsHandedToPlaces: SeamLabelsHandedToPlaces?
+
+	/// Whether the levels on every way to `hole` hand its place a value of `label`. Asked only of a hole that leaves out a value
+	/// bound outside a `@Sendable` function.
+	func handsLabel(_ label: String, to hole: SeamSignature.Hole) -> Bool {
+		guard let labelsHandedToPlaces, let enumPlace = hole.enumPlace else { return false }
+		return labelsHandedToPlaces.labels(ofPlaceFor: hole.sitePath.last, in: enumPlace.levelKey).contains(label)
+	}
 
 	/// How a fill of `hole`'s place takes its case's values, where the case is a seam's carrier's.
 	func carrierUse(ofPlace hole: SeamSignature.Hole) -> SeamCarrierValues.Use? {
