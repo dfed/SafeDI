@@ -426,8 +426,9 @@ struct TypeBody: Sendable {
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
 		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
 		var isReadByClosureForActor = false
-		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either
-		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`).
+		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either:
+		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
+		/// the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
 		var isReadUncheckedForActor = false
 	}
 
