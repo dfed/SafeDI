@@ -68,6 +68,20 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		}
 	}
 
+	/// The thread-safe builder of `Porch` in `Pole`, which fills the place of `Porch`, builds `Pole` once more. The function that
+	/// it runs can’t reach the key that `House` makes around the loop, so the builder for `window` would hand on none there.
+	@Test(arguments: ["Key", "Key?"], [false, true])
+	mutating func generate_throwsValueOutsideSendableFunction_whenLibrarysFillOpensItsCallerAgainInSendableBuilder(keyType: String, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `key: \(keyType)`, which `House` declares outside the `@Sendable` function that builds `passage: Instantiator<Passage>`, and SafeDI hands the builder for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only what that function binds. Instantiate `key` outside `House` and declare `@Received let key: Key` on `House`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):23:2: note: `House` declares `key: Key` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appOpeningItsCallerAgain(keyType: keyType, reversed: reversed).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -97,6 +111,29 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		import Tabs
 		\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", ["@Received(onlyIfAvailable: true) public let badge: Badge?"]))
 		\(type("Root", "isRoot: true", ["@Instantiated public let pages: Pages"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `reversed` turns the two builders of `Pole` around.
+	private static func appOpeningItsCallerAgain(keyType: String, reversed: Bool) -> LibraryOwnTreeApp {
+		let passage = "@Instantiated public let passage: Instantiator<Passage>"
+		let porch = "@Instantiated public let porch: SendableInstantiator<Porch>"
+		return LibraryOwnTreeApp(name: "opens-its-caller-again", text: """
+		// module: Porches package: Port
+		public protocol Post: AnyObject, Sendable {}
+		\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let post: any Post"]))
+		// module: Houses package: Port
+		import Porches
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Key", "", []))
+		\(type("Passage", "", ["@Instantiated public let porch: Porch", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		\(type("Pole", "fulfillingAdditionalTypes: [Post.self]", conformance: "Post", reversed ? [porch, passage] : [passage, porch]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let key: Key", passage]))
+		// module: App package: Port
+		import Houses
+		import Porches
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received\(keyType == "Key" ? "" : "(onlyIfAvailable: true)") public let key: \(keyType)"]))
+		\(type("Main", "isRoot: true", ["@Instantiated public let house: House"]))
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 }

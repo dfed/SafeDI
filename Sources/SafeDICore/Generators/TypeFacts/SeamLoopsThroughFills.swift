@@ -1073,7 +1073,8 @@ struct SeamLoopsThroughFills {
 					continue
 				}
 				let node = world.graph.nodes[Int(target)]
-				guard node.key.leaf == .none, !world.isReenteredFill(from: declaration, edgeIndex: index) else { continue }
+				// A fill that a call passes on by name is a step too: a `@Sendable` function around the call builds it once more.
+				guard node.key.leaf == .none else { continue }
 				// The scope's fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
 				let hole = node.key.isFill ? world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil
 				let beneath = part(of: target, filling: hole)
