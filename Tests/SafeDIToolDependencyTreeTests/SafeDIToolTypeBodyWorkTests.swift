@@ -228,6 +228,14 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheChildren_whenChildrenThatTakeTheActorsBuilderTogetherWithAnotherDouble() async throws {
+		// Each child ties the two builders of the loop together again. Which builders stand beside the actor's is found by
+		// looking at each child's call once.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { Self.loopWithChildrenThatTakeTwoBuilders(childCount: $0) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
 		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
 		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.
@@ -527,6 +535,21 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Child\(child)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
 				"public final class AnyChild\(child) { public init(_ child: Child\(child)) {} }",
 			]
+		}
+	}
+
+	/// `Root` and `Home` declare the loop of `Service` and `Screen`, which is no actor. Each child of `Screen` takes both builders
+	/// of the loop, and the actor `Clock` takes one of them.
+	private static func loopWithChildrenThatTakeTwoBuilders(childCount: Int) -> [String] {
+		let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Screen>"]
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"] + loop),
+			seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: (0..<childCount).map { "@Instantiated let child\($0): Child\($0)" } + ["@Instantiated let clock: Clock"]),
+			actor(named: "Clock", declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+		] + (0..<childCount).map { child in
+			seamFixtureType(named: "Child\(child)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>", "@Received let screenBuilder: Instantiator<Screen>"], conformances: ", @unchecked Sendable")
 		}
 	}
 
