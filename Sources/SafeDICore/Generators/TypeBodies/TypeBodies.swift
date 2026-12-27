@@ -2425,7 +2425,11 @@ struct TypeBodies: Sendable {
 		// that is kept of these is the innermost level of each that a root lacks. So of the levels that no look-up on the way to a
 		// root tells apart (`LevelAskedForInVain`), a body then hands on only the first: a root can lack the others only
 		// where it lacks that one, which names the same innermost level. Until a root lacks one the others wait, and they
-		// are all handed on where none does, since the bodies stay as they are then. So no lack of a level goes unnoticed.
+		// are all handed on where none does, since the bodies stay as they are then.
+		//
+		// A lack of a level isn’t known to go unnoticed. It could where three library types stand in each other’s trees and a place
+		// of the innermost one leads back to the middle one: a level that holds the called library already goes on unchanged
+		// there (`held.contains(key)`), while one that looks alike gets longer.
 		var rowsByLevelAskedFor = [LevelAskedForInVain: Int32]()
 		var rowsWaiting = [(body: Int, row: Int32)]()
 		var isMadeInVain = false
@@ -2540,7 +2544,8 @@ struct TypeBodies: Sendable {
 	}
 
 	/// What the look-ups of a level (`settleReads()`) tell of one that a body asks its callers for: two levels that are equal here
-	/// are answered alike on every way to a root, or reach it with the same innermost level.
+	/// are answered alike on every way to a root, or reach it with the same innermost level. No app is known where they aren’t;
+	/// `settleReads()` names the nesting that could tell them apart.
 	///
 	/// A look-up finds a level by its last keys, as far as a library publishes them, and by whether more stand around those. A
 	/// level's function takes off the keys that it put around a level itself, so as many of those as it has count too.
