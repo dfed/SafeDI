@@ -2264,6 +2264,10 @@ public struct SeamSignature: Sendable {
 			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). An app that makes the level reads it too, from the
 			/// library’s file: its member has to give the level away (`RootCode`).
 			public var isLevelSentToActor = false
+			/// Whether an actor takes the level that a `fill` case’s scope value holds in its place. The scope value is another
+			/// library’s, whose member can’t say `sending`, so the seam gives that level to the actor unchecked
+			/// (`TypeBodies.markLevelsSentToActors()`), and only the app that makes the level can check what its objects share.
+			public var isLevelInPlaceTakenByActor = false
 			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
 			/// the case is in a loop that leads from the actor back through another library type
 			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Only the seam’s own module, which
