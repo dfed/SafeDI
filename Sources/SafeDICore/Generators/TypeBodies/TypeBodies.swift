@@ -1475,9 +1475,13 @@ struct TypeBodies: Sendable {
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				let fields = enumCase.values?.fields ?? []
-				let placesOfCase = places.filledPlaces(of: enumCase)
-				bodies[index].members[member].declarationsOfFields = Self.declarations(of: fields, above: placesOfCase, steps: &steps)
-				bodies[index].members[member].fieldsAreParameters = Self.areParameters(fields, of: key.seamType, above: placesOfCase, labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label))
+				(bodies[index].members[member].declarationsOfFields, bodies[index].members[member].fieldsAreParameters) = Self.declarationsAndParameters(
+					of: fields,
+					handedBy: key.seamType,
+					above: places.filledPlaces(of: enumCase),
+					labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label),
+					steps: &steps,
+				)
 			}
 			for (member, loopParameters) in (calls.loopParametersByLevel[LibraryLevel(key: key, takesPlaceBuilder: bodies[index].placeBuilder >= 0, levelsHeldAtPlaces: levelsHeldAtPlaces)] ?? []).enumerated() where member < bodies[index].members.count {
 				steps += loopParameters.count
@@ -1487,10 +1491,26 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .bindingTypeBodies)
 	}
 
-	/// Where each of `handed` is declared (`TypeBody.Member.declarationsOfFields`).
-	private static func declarations(of handed: [SeamSignature.Hole.Field], above places: [SeamSignature.Hole], steps: inout Int) -> [[TypeBody.FieldDeclaration]] {
+	/// Where each of `handed`, the fields of a case with `places`, is declared (`TypeBody.Member.declarationsOfFields`), and
+	/// whether it is a parameter of `library` at every place (`TypeBody.Member.fieldsAreParameters`). A function of a loop in the
+	/// library's tree takes a label of `labelsHandedByLoops` from more than one declaration.
+	///
+	/// Each place makes its fields once (`SeamSignature.Hole.fieldsOfEveryWay`), for both answers. A lazy chain over them made
+	/// them again at each step of its index: Swift 6.4 takes `Collection.map` where Swift 6.2 took the lazy one, as an operand
+	/// of `+`.
+	private static func declarationsAndParameters(
+		of handed: [SeamSignature.Hole.Field],
+		handedBy library: TypeDescription,
+		above places: [SeamSignature.Hole],
+		labelsHandedByLoops: [String],
+		steps: inout Int,
+	) -> (declarations: [[TypeBody.FieldDeclaration]], areParameters: [Bool]) {
+		func isParameter(_ field: SeamSignature.Hole.Field) -> Bool {
+			field.seamParameterOrigin?.seamType == library
+		}
 		var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 		var seen = Set<TypeBody.FieldDeclaration>()
+		var labelsDeclaredInTree = Set(labelsHandedByLoops)
 		steps += handed.count
 		for place in places {
 			let fields = place.fieldsOfEveryWay
@@ -1500,23 +1520,18 @@ struct TypeBodies: Sendable {
 				if seen.insert(declaration).inserted {
 					declarationsByLabel[field.property.label, default: []].append(declaration)
 				}
+				if !isParameter(field) {
+					labelsDeclaredInTree.insert(field.property.label)
+				}
 			}
 		}
-		return handed.map { field in
-			let first = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
-			return [first] + (declarationsByLabel[field.property.label] ?? []).filter { $0 != first }
-		}
-	}
-
-	/// Whether each of `handed`, the fields of a case with `places`, is a parameter of `library` at every place
-	/// (`TypeBody.Member.fieldsAreParameters`). A function of a loop in the library's tree takes a label of
-	/// `labelsHandedByLoops` from more than one declaration. It visits the fields that `declarations(of:above:steps:)` does.
-	private static func areParameters(_ handed: [SeamSignature.Hole.Field], of library: TypeDescription, above places: [SeamSignature.Hole], labelsHandedByLoops: [String]) -> [Bool] {
-		func isParameter(_ field: SeamSignature.Hole.Field) -> Bool {
-			field.seamParameterOrigin?.seamType == library
-		}
-		let labelsDeclaredInTree = Set(places.lazy.flatMap(\.fieldsOfEveryWay).filter { !isParameter($0) }.map(\.property.label) + labelsHandedByLoops)
-		return handed.map { isParameter($0) && !labelsDeclaredInTree.contains($0.property.label) }
+		return (
+			handed.map { field in
+				let first = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
+				return [first] + (declarationsByLabel[field.property.label] ?? []).filter { $0 != first }
+			},
+			handed.map { isParameter($0) && !labelsDeclaredInTree.contains($0.property.label) },
+		)
 	}
 
 	/// The places of the library call `declaration`, found the first time they are asked for.
