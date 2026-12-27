@@ -726,6 +726,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.variantsBuiltInEachRound(among:of:graph:edgeOpens:oneFunctionGroups:)`): each call of the tree once. No
 		/// step where the tree fills no library's place or no closing call makes a type `@Sendable`.
 		case findingVariantsBuiltInEachRound
+		/// Asking the members of a loop that a call makes again for what they answer to a read beneath it
+		/// (`TypeFactsGraph.AnswerTable.madeAgainAnswer(at:for:readID:)`): one element for each such call and each read beneath it that
+		/// a member answers. Each asks one look-up, whose text is spelled once (`spellingAnswersMadeAgain`). No step where no call
+		/// makes a loop's member again.
+		case askingMembersMadeAgain
 		/// Spelling what the members of a loop that a call makes again answer to the reads beneath it
 		/// (`TypeFactsGraph.AnswerTable.madeAgainAnswer(at:for:readID:)`): one element each time. One set of members answers one read
 		/// alike at every call that makes the set again, so the step grows with the sets and the reads of each, never with the calls

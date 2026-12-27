@@ -171,8 +171,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
 		// Finding what a later round finds outside its thread-safe function runs only where a loop comes back to a place or to
 		// what fills one, which no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
-		// Spelling what a loop's members made again answer runs only where a call makes a loop's member again, which no seam shape
-		// here does: `generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders` counts it.
+		// Asking a loop's members made again, and spelling what they answer, run only where a call makes a loop's member again,
+		// which no seam shape here does: `generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders` counts both.
 		// Finding the places that SafeDI 2.4.6 asked for runs only where nothing can fill a place built only if available, which
 		// no seam shape here has: `SafeDIToolLibraryPlaceNothingCanFillTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
@@ -198,6 +198,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.answeringFilledCalls,
 			.answeringWorldParents,
 			.askingConfigurationFieldArgument,
+			.askingMembersMadeAgain,
 			.askingMemoCandidates,
 			.askingMockRootWorld,
 			.askingMockWorldsRowQuestions,
@@ -543,11 +544,15 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders() async throws {
 		// `Session` makes a builder for each of N library types, and the one type that fills a place of each reads all N, so the
 		// loops of N calls make the N builders again. Spelling them at every call and read made it grow with N³.
-		var steps = [Int]()
+		var asks = [Int]()
+		var spellings = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await steps.append(Self.work(in: .spellingAnswersMadeAgain, ofModules: Self.fillReadingBuildersOfItsCallers(count: count), under: .moduleInfo))
+			let modules = Self.fillReadingBuildersOfItsCallers(count: count)
+			try await asks.append(Self.work(in: .askingMembersMadeAgain, ofModules: modules, under: .moduleInfo))
+			try await spellings.append(Self.work(in: .spellingAnswersMadeAgain, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [12, 24, 48, 96])
+		#expect(spellings == [12, 24, 48, 96])
+		#expect(asks == [248, 1488, 10016, 72768])
 	}
 
 	@Test

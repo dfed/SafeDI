@@ -1678,6 +1678,7 @@ struct TypeFactsGraph: Sendable {
 			madeAgain: madeAgain,
 			keepsCycleApartBeneathMember: forMockGeneration,
 		)
+		table.recordReadsAskedOfMembersMadeAgain()
 		return (variants, table)
 	}
 
@@ -2029,6 +2030,7 @@ struct TypeFactsGraph: Sendable {
 					readTable[Int(readID)].channel.carriesValue ? (isBound ? .parameter : .nothing) : .unclassed
 				},
 			)
+			recordReadsAskedOfMembersMadeAgain()
 		}
 
 		private mutating func variantSeed(of seed: Seed, ids seedIDs: inout TypeFactsWorldIDs) -> TypeFactsVariants.Seed? {
@@ -2109,6 +2111,7 @@ struct TypeFactsGraph: Sendable {
 			guard set != 0, read.channel != .mock, let declaration = reboundByLabelBySet[Int(set) - 1][read.label], !declaration.isMembersOwnLabel || declaration.node != edgeTargets[edge] else {
 				return nil
 			}
+			readsAskedOfMembersMadeAgain += 1
 			guard read.form < 0 || propertyFacts.provides(declaration.property, aFormReadBy: read.form) else {
 				return VariantBinding(answer: -1, declaration: edgeTargets[edge])
 			}
@@ -2131,6 +2134,15 @@ struct TypeFactsGraph: Sendable {
 		}
 
 		private var madeAgainAnswers = [AnsweredMadeAgain: Int32]()
+
+		/// The reads that members made again answered since they were last recorded: summed here, since the observer that
+		/// takes a step is a task-local, too slow to ask at each read of each call.
+		private var readsAskedOfMembersMadeAgain = 0
+
+		mutating func recordReadsAskedOfMembersMadeAgain() {
+			GenerationWork.record(readsAskedOfMembersMadeAgain, by: .askingMembersMadeAgain)
+			readsAskedOfMembersMadeAgain = 0
+		}
 
 		/// What a fill's field answers a read of a form it does not provide: `nil`, keyed as a value of the form read, so that
 		/// the fill's own places, which take no parameter, stay apart from a place whose function takes a wrapper.
