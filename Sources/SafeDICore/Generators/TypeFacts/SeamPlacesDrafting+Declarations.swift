@@ -64,9 +64,10 @@ struct SeamPlacesDeclarationDrafter {
 	}
 
 	/// What decides, for the child a binding of `variant`'s scope builds, whether a type above the seam can build it: the
-	/// labels the seam's caller would hold, sorted, and the places its tree holds or passes up. `nil` for an alias, a fill
-	/// and a child whose tree receives a label the caller does not hold other than its own.
-	func buildability(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamPlacesDraftedBuildability? {
+	/// labels the seam's caller would hold, sorted. `nil` for an alias, a fill and a child whose tree receives a label the
+	/// caller does not hold other than its own. The places of its tree are found once for the assembled graph
+	/// (`SeamPlacesCaseAssembly.PlacesInTreeFold`).
+	func buildability(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.Buildability? {
 		let targets = world.edges(from: world.declaration(of: variant))
 		guard let edge = siblings.edgeIndexByProperty[property] else { return nil }
 		let child = targets[edge]
@@ -81,10 +82,7 @@ struct SeamPlacesDeclarationDrafter {
 			world.receives.receivedIncludingFills(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
 		}
 		guard receivedByTree.allSatisfy({ receivedLabels.contains($0) || $0 == property.label }) else { return nil }
-		return SeamPlacesDraftedBuildability(
-			labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted(),
-			placesInTree: placesInTree(of: SeamPlacesLevelID(variant: variant, edge: Int32(edge - targets.startIndex))),
-		)
+		return .init(labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted(), placesInTree: [])
 	}
 
 	/// What the call at `level`'s next edge receives, where every route to it closes a cycle: as the tree's scope that closes
@@ -98,29 +96,6 @@ struct SeamPlacesDeclarationDrafter {
 			labels += closingCall.passed.map(\.label)
 		}
 		return labels
-	}
-
-	/// The holes the tree a level's next edge builds holds, each once, in the order a last-in-first-out walk
-	/// of it reaches them. The walk follows the calls that build in line, so a call that closes a cycle adds nothing.
-	func placesInTree(of start: SeamPlacesLevelID) -> [SeamPlacesPlaceInTree] {
-		var places = [SeamPlacesPlaceInTree]()
-		var levelsToVisit = [start]
-		var visitedVariants = Set<VariantID>()
-		while let visited = levelsToVisit.popLast() {
-			let targets = world.edges(from: world.declaration(of: visited.variant))
-			let target = targets[targets.startIndex + Int(visited.edge)]
-			let node = world.graph.nodes[Int(target)]
-			if node.key.leaf == .hole {
-				places.append(.hole(owner: visited.variant, hole: target))
-			}
-			guard node.key.leaf == .none, drafts.buildsInLine(visited) else { continue }
-			let callee = world.calls(of: visited.variant)[world.calls(of: visited.variant).startIndex + Int(visited.edge)]
-			guard visitedVariants.insert(callee).inserted else { continue }
-			for edge in 0..<Int32(world.edges(from: world.declaration(of: callee)).count) {
-				levelsToVisit.append(SeamPlacesLevelID(variant: callee, edge: edge))
-			}
-		}
-		return places.uniqued()
 	}
 
 	/// The facts of the child a binding of `variant`'s scope builds that decide its declaration before each next property
@@ -195,18 +170,17 @@ struct SeamPlacesDeclarationDrafter {
 		fileprivate(set) var byUnwrappedProperty = [Property: [Sibling]]()
 	}
 
-	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property, with the places of its
-	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
+	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property. The rows the facts do not
+	/// give yet keep the walk's defaults.
 	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:of:)`), which a caller drafting each binding of
 	///   one scope makes once.
-	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
+	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.Declaration {
 		let boundProperty = world.propertyTable[Int(binding.property)]
 		// A public mock's root binds what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
 		let bindsAtPublicMockRoot = publicMockRoot != nil && variant == rootVariant
 		let property = bindsAtPublicMockRoot
 			? DependencyTreeGenerator.mockRootBinding(ofChild: boundProperty, isDependencyOfMockedType: { seamDependencyByProperty[boundProperty] != nil })
 			: boundProperty
-		let buildability = buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let child = childFacts(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let targets = world.edges(from: world.declaration(of: variant))
 		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == boundProperty && $0.alias != nil }
@@ -243,9 +217,9 @@ struct SeamPlacesDeclarationDrafter {
 			isReboundByBuilderFunction: binding.isReboundByBuilderFunction && variant != rootVariant,
 			isFieldOfSeamParameter: false,
 			fillFieldHiding: nil,
-			buildability: buildability.map { .init(labelsHeldAboveSeam: $0.labelsHeldAboveSeam, placesInTree: []) },
+			buildability: buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings),
 		)
-		return (child.map(declaration.asChild) ?? declaration, buildability?.placesInTree ?? [])
+		return child.map(declaration.asChild) ?? declaration
 	}
 
 	/// The receives a public mock binds again at the top of `variant`'s scope, outside every fill, as the type's level carries
@@ -319,20 +293,6 @@ struct SeamPlacesDeclarationDrafter {
 			buildability: nil,
 		)
 	}
-}
-
-/// What decides whether a type above the seam can build a declaration's tree (`Places.Buildability`), with its places as
-/// the facts name them.
-struct SeamPlacesDraftedBuildability: Equatable, Sendable {
-	let labelsHeldAboveSeam: [String]
-	let placesInTree: [SeamPlacesPlaceInTree]
-}
-
-/// A place a declaration's tree holds. A place a call passes up is none: a called seam's stored graph numbers no case of
-/// its own (`TypeFactsPassUp.calledCaseIndex` is always `-1`).
-enum SeamPlacesPlaceInTree: Hashable, Sendable {
-	/// A hole, by the variant of the scope that declares it and its node.
-	case hole(owner: VariantID, hole: DeclarationID)
 }
 
 /// What a public mock's root binds that its graph's root level reads: each parameter's receivers, which the root level
