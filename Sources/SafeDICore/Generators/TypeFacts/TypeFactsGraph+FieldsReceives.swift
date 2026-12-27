@@ -429,7 +429,6 @@ extension TypeFactsGraph {
 			// The forms are looked at only where some place can stay `nil`, since none of a fill's reads is hidden elsewhere.
 			let somePlaceCanStayNil = fillsOfCalls.contains(where: \.fillsPlaceBuiltOnlyIfAvailable)
 			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: fillReads) { edge, hole in somePlaceCanStayNil && readsAnotherForm(atEdge: edge, than: hole) } }
-			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
 			let edgesThatCanStayNil = edgesOfRefusedFills.isEmpty ? [] : Set(fillsOfCalls.flatMap { $0.edgesOfPlacesThatCanStayNil() }.map(Int.init))
 			if !edgesThatCanStayNil.isEmpty {
 				var edgesByTarget = [Int: [Int]]()
@@ -437,26 +436,38 @@ extension TypeFactsGraph {
 					edgesByTarget[Int(target), default: []].append(edge)
 				}
 				GenerationWork.record(graph.edgeCount, by: .findingPlacesLeftNil)
-				let stepsLeftNil = PlacesLeftNil.steps(
-					for: edgesOfRefusedFills.map(Int.init),
-					stepsInto: { edgesByTarget[$0] ?? [] },
-					source: graph.source(ofEdge:),
-					canStayNil: edgesThatCanStayNil.contains,
-				)
+				func steps(leadingTo refused: [Int]) -> [(step: Int, refused: Int)] {
+					PlacesLeftNil.steps(
+						for: refused,
+						stepsInto: { edgesByTarget[$0] ?? [] },
+						source: graph.source(ofEdge:),
+						canStayNil: edgesThatCanStayNil.contains,
+					)
+				}
+				let stepsLeftNil = steps(leadingTo: edgesOfRefusedFills.map(Int.init))
 				let makesRefusedFills = fillsOfCalls.contains { $0.scope.seamCall?.makesRefusedFills == true }
 				for (step, _) in stepsLeftNil where !makesRefusedFills {
 					let target = Int(graph.edgeTargets[step])
 					hiddenFromCallerIDsByEdge[Int32(step), default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
 				}
 				let edgesLeftNil = Set(stepsLeftNil.map(\.step))
+				// The steps that lead to a fill that is an error. What such a place stays `nil` for isn’t what its own fill reads.
+				let edgesLeadingToRefusedFills = makesRefusedFills ? Set(steps(leadingTo: edgesOfRefusedFills.map(Int.init).filter { !edgesThatCanStayNil.contains($0) }).map(\.step)) : []
+				func labelsNotHanded(atEdge edge: Int32, of hole: SeamSignature.Hole, lacking labels: Set<String>) -> Set<String>? {
+					guard makesRefusedFills, !edgesLeadingToRefusedFills.contains(Int(edge)), !readsAnotherForm(atEdge: edge, than: hole) else { return nil }
+					let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
+					comparedLabelCount += min(labels.count, readLabels.required.count) + min(labels.count, readLabels.onlyIfAvailable.count)
+					return readLabels.required.intersection(labels).union(readLabels.onlyIfAvailable.intersection(labels).subtracting([hole.property.label]))
+				}
 				placesLeftNil = fillsOfCalls.flatMap { call in
-					call.placesLeftNil(atEdges: edgesLeftNil) { nodes[Int(graph.edgeTargets[$0])].scope.instantiable.concreteInstantiable }
+					call.placesLeftNil(atEdges: edgesLeftNil, builtType: { nodes[Int(graph.edgeTargets[$0])].scope.instantiable.concreteInstantiable }, labelsNotHanded: labelsNotHanded)
 				}
 				if !makesRefusedFills {
 					hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
 					rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
 				}
 			}
+			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
 			requiredIncludingFillsRows = rowsIncludingFills.required
 			fillRows = (boundRows, hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
 		}

@@ -609,7 +609,14 @@ extension UnrolledProductionTree {
 				outcomesWithoutValues[tree.name] = .refused("\(error)")
 			}
 		}
-		try await outcomesWithoutValues.merge(compileOutcomes(of: compiledApps)) { first, _ in first }
+		// Two apps whose generated code declares one type of the module's can't compile as one module.
+		let batches = GraphFuzzerCompileBatches.batches(
+			ofLayouts: compiledApps.map { _ in 0 },
+			moduleTypeNames: compiledApps.map { GraphFuzzerCompileBatches.moduleTypeNames(in: [DifferentialValueModule(name: $0.name, fixtureFiles: [:], generatedFiles: $0.generatedFiles)]) },
+		).map { $0.map { compiledApps[$0] } }
+		for outcomes in try await GraphFuzzerOracle.valuesInOrder(of: batches, concurrent: ProcessInfo.processInfo.activeProcessorCount, { try await compileOutcomes(of: $0) }) {
+			outcomesWithoutValues.merge(outcomes) { first, _ in first }
+		}
 		graphs.removeAll { outcomesWithoutValues[$0.name] != nil }
 		guard let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete) else { return nil }
 		let comparisonByName = Dictionary(uniqueKeysWithValues: zip(graphs.map(\.name), comparisons))
@@ -626,7 +633,7 @@ extension UnrolledProductionTree {
 	}
 
 	/// An app as the shared compile check takes it: its fixture and its generated files by name.
-	private struct CompiledApp {
+	private struct CompiledApp: Sendable {
 		let name: String
 		let fixture: String
 		let generatedFiles: [String: String]

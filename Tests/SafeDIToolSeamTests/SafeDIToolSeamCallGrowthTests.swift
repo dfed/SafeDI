@@ -149,6 +149,48 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// Each page of `Garage` builds `Car` of another library, so each way to the place `Car`’s fill leaves open passes
+	/// other pages’ builders.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesEachValueOncePerCallAndPass_whenManyTypesCallOneLibraryTypeWithAnOpenPlace() async throws {
+		var work = [Int]()
+		for calls in [10, 20, 40] {
+			try await work.append(countedWork(of: Self.libraryCallingAnotherFromManyTypes(calls))[.comparingFormsOfSeamWays, default: 0])
+		}
+		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
+		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them. The pass the tool skips counts
+		// here too, since a test runs it to confirm the first.
+		#expect(work == [1_974, 7_154, 27_114])
+	}
+
+	/// Each type of a chain beneath a fill declares a value and opens the library again, so what those calls hide from the fill
+	/// grows with the square of the chain. The place at the chain’s end stands beneath every value, so it reads none of it. A
+	/// place beside the chain reads it all.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesNoHiddenDeclaration_whenPlaceStandsBeneathEveryTypeThatOpensTheLibraryAgain() async throws {
+		var work = [Int]()
+		for types in [5, 10, 20] {
+			try await work.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: false))[.makingDeclarationsHiddenFromFills, default: 0])
+		}
+		#expect(work == [0, 0, 0])
+		let workBesideChain = try await countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: 5, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0]
+		#expect(workBesideChain > 0)
+	}
+
+	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
+	/// through each other. The trees of the rooms on all those ways hold the same places, which are listed once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsPlacesInTreesOnce_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
+		var work = [Int]()
+		for rooms in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
+		}
+		#expect(work == [0, 0, 0])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -865,6 +907,37 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
 		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
 		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryOpenedAgainBeneathItsFill(types: Int, placeStandsBesideChain: Bool) -> [ModuleFixture] {
+		let badge = ["@Instantiated let badge: any Badge"]
+		let links = (0..<types).map { link in
+			finalClass("Link\(link)", ["@Instantiated let value\(link): Value\(link)", "@Instantiated let home\(link)Builder: Instantiator<Home>"] + (link + 1 < types ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : placeStandsBesideChain ? [] : badge))
+		}
+		return [
+			module("Lib", [placeProtocol("Slot"), seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let slot: any Slot"])]),
+			module("Middle", [placeProtocol("Badge"), fill("Shelf", of: "Slot", ["@Instantiated let link0: Link0"] + (placeStandsBesideChain ? badge : []))] + links + (0..<types).map { finalClass("Value\($0)") } + [
+				seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+			], importing: ["Lib"]),
+		]
+	}
+
+	private static func libraryWhoseTypesEachOpenALibraryType(_ count: Int) -> [ModuleFixture] {
+		let builtRooms = (0..<count).map { "@Instantiated let room\($0): Room\($0)" }
+		let rooms = (0..<count).map { finalClass("Room\($0)", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let door: SendableInstantiator<Door>"]) }
+		return [
+			module("Doors", [placeProtocol("Hall"), seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: any Hall"])]),
+			module("Houses", [placeProtocol("Window"), fill("Passage", of: "Hall", builtRooms)] + rooms + [seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: builtRooms)], importing: ["Doors"]),
+		]
+	}
+
+	private static func libraryCallingAnotherFromManyTypes(_ calls: Int) -> [ModuleFixture] {
+		let pages = (0..<calls).map { finalClass("Page\($0)", ["@Instantiated let car: Car"]) }
+		let garage = seamFixtureType(named: "Garage", isSeam: true, isFinalClass: true, declarations: (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })
+		return [
+			module("Cars", [placeProtocol("Drive"), seamFixtureType(named: "Car", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let drive: any Drive"])]),
+			module("Garages", [placeProtocol("Spark"), fill("Motor", of: "Drive", ["@Instantiated let spark: any Spark"])] + pages + [garage], importing: ["Cars"]),
+		]
 	}
 
 	private static func libraryOpeningLibraryTypes(_ count: Int, forwarding values: Int) -> [ModuleFixture] {

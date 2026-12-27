@@ -250,6 +250,7 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			declaredTypeNames: declaredTypeNames,
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
+			mentionedDeclarations: { self.mentionedDeclarations() },
 			foreignPublicMocks: foreignPublicMocks,
 			isDeclaredInModule: isDeclaredInModule,
 		)
@@ -383,6 +384,15 @@ extension DependencyTreeGenerator {
 	) -> TypeAccessProof.ModuleReach {
 		guard let viewer, let modulesReadByRunOfModule else { return .unknown }
 		return TypeAccessProof.ModuleReach(viewer: viewer, instantiables: instantiables.values, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: modulesReadByRunOfModule)
+	}
+
+	/// Which of the module's declarations each module means by a type's name.
+	nonisolated func mentionedDeclarations() -> TypeAccessProof.MentionedDeclarations {
+		TypeAccessProof.MentionedDeclarations(
+			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values),
+			plainTypeDeclarations: plainTypeDeclarations,
+			reach: Self.moduleReach(viewedFrom: emittingModule?.identity, instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
+		)
 	}
 
 	/// The one proof of every type's access over the module's declarations, as this run's module mentions them, which a

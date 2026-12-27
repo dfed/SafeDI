@@ -849,7 +849,7 @@ public actor DependencyTreeGenerator {
 					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				}
 				let declarations = typeFacts.declarations(of: constructionScopes, forMockGeneration: false)
-				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
+				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
 				if readsSuppliesOnly {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
 					rootScopeGenerators = []

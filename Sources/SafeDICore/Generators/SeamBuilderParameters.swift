@@ -199,7 +199,7 @@ extension DependencyTreeGenerator {
 				// count. Each fill fills a hole of its call's.
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 				let fill = FillOfCall(call: callInsideFills, key: ScopeGenerator.fillKey(of: fillHole))
-				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule, reenterings: &reenterings)
+				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
 				hiddenByFill[fill] = hiddenFromFill
 				fillsAroundSite.append(fill)
 				// At most the labels the walk gathered for this owner visit, which it read to get here.
@@ -667,7 +667,7 @@ extension DependencyTreeGenerator {
 				if let key, let hidden = hiddenFromFills[key] {
 					return (context.declaredLabels, hidden)
 				} else {
-					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, fillingModule: seamModule, reenterings: &reenterings)
+					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, fillingModule: seamModule)
 					if let key {
 						hiddenFromFills.setValue(hidden, for: key)
 					}
@@ -799,17 +799,22 @@ extension DependencyTreeGenerator {
 		/// - Parameter fills: The fills around the place, outermost first, each with the labels the scopes from its root down to
 		///   the place declare, and with what is hidden from it.
 		fileprivate init(_ fills: [(declaredLabels: Set<String>, hidden: HiddenFromFill)], reenterings: inout ReenteringTables) {
-			func unhidden<Declaration>(_ declarations: KeyPath<HiddenFromFill, [HiddenFromFill.OfLabel<Declaration>]>) -> [Declaration] {
-				fills.flatMap { declaredLabels, hidden in
-					hidden[keyPath: declarations].flatMap { declaredLabels.contains($0.label) ? [] : $0.declarations }
+			func unhidden<Declaration>(_ declarations: KeyPath<HiddenFromFill, [HiddenFromFill.OfLabel<Declaration>]>, reenterings: inout ReenteringTables) -> [Declaration] {
+				var unhidden = [Declaration]()
+				for (declaredLabels, hidden) in fills {
+					for ofLabel in hidden[keyPath: declarations] where !declaredLabels.contains(ofLabel.label) {
+						unhidden += ofLabel.declarations(numberedIn: &reenterings)
+					}
 				}
+				return unhidden
 			}
-			let callDeclarations = unhidden(\.reenteringCallDeclarations)
-			let placeFields = unhidden(\.reenteringPlaceFields)
+			let callDeclarations = unhidden(\.reenteringCallDeclarations, reenterings: &reenterings)
+			let callDeclarationsNotHandedOn = unhidden(\.reenteringCallDeclarationsNotHandedOn, reenterings: &reenterings)
+			let placeFields = unhidden(\.reenteringPlaceFields, reenterings: &reenterings)
 			reenteringCallDeclarations = reenterings.callDeclarations.list(of: callDeclarations)
 			reenteringPlaceFields = reenterings.placeFields.list(of: placeFields)
-			reenteringCallDeclarationsNotHandedOn = reenterings.callDeclarations.list(of: unhidden(\.reenteringCallDeclarationsNotHandedOn))
-			calledCopyDeclarations = unhidden(\.calledCopyDeclarations)
+			reenteringCallDeclarationsNotHandedOn = reenterings.callDeclarations.list(of: callDeclarationsNotHandedOn)
+			calledCopyDeclarations = unhidden(\.calledCopyDeclarations, reenterings: &reenterings)
 			readCount = callDeclarations.count + placeFields.count + calledCopyDeclarations.count
 		}
 
@@ -851,27 +856,26 @@ extension DependencyTreeGenerator {
 		///   - hidden: What the calls inside the fills of the seam call hide from the fill.
 		///   - hole: The hole it fills.
 		///   - fillingModule: The module of the seam whose call the fill is of.
-		///   - reenterings: The tables that number what the calls pass on.
-		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, fillingModule: ModuleIdentity, reenterings: inout ReenteringTables) {
+		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, fillingModule: ModuleIdentity) {
 			var labelsReadElsewhere = Set(hole.fields.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
-			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { $0 }
+			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
-				reenterings.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
+				$1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
-			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations.mapValues { $0.filter { !$0.isHandedOn } }, besides: labelsReadElsewhere) {
-				reenterings.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
+			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
+				$0.isHandedOn ? nil : $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
 			let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
 			reenteringPlaceFields = Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsReadElsewhere) {
-				reenterings.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
+				$1.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
 			}
 			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label))
-			GenerationWork.record([calledCopyDeclarations.map(\.declarations.count), reenteringCallDeclarations.map(\.declarations.count), reenteringPlaceFields.map(\.declarations.count)].joined().reduce(0, +), by: .gatheringHiddenValuesOfFills)
+			GenerationWork.record(calledCopyDeclarations.count + reenteringCallDeclarations.count + reenteringPlaceFields.count, by: .gatheringHiddenValuesOfFills)
 		}
 
 		let calledCopyDeclarations: [OfLabel<SeamSignature.Hole.UncarriedDeclaration>]
@@ -883,16 +887,46 @@ extension DependencyTreeGenerator {
 		/// The labels of all three.
 		let labels: Set<String>
 
-		/// The declarations of one label.
-		struct OfLabel<Declaration> {
+		/// The declarations of one label, made when a place first reads them. Of a chain of types that each open the library
+		/// again, each label has one for every call beneath it, and a place reads none of a label that a scope around it
+		/// declares: made for every label, they held most of the run's memory.
+		final class OfLabel<Declaration> {
+			fileprivate init(label: String, makingDeclarations: @escaping (inout ReenteringTables) -> [Declaration]) {
+				self.label = label
+				self.makingDeclarations = makingDeclarations
+			}
+
 			let label: String
-			let declarations: [Declaration]
+
+			/// The declarations, those that calls pass on by their numbers in `reenterings`, the tables of the one seam whose
+			/// places read them.
+			fileprivate func declarations(numberedIn reenterings: inout ReenteringTables) -> [Declaration] {
+				if let madeDeclarations {
+					return madeDeclarations
+				} else {
+					let declarations = makingDeclarations(&reenterings)
+					madeDeclarations = declarations
+					return declarations
+				}
+			}
+
+			private var madeDeclarations: [Declaration]?
+			private let makingDeclarations: (inout ReenteringTables) -> [Declaration]
 		}
 
-		private static func byLabel<Hidden, Declaration>(_ hidden: [String: [Hidden]], besides labelsReadElsewhere: Set<String>, declaration: (Hidden) -> Declaration) -> [OfLabel<Declaration>] {
+		private static func byLabel<Hidden, Declaration>(_ hidden: [String: [Hidden]], besides labelsReadElsewhere: Set<String>, declaration: @escaping (Hidden, inout ReenteringTables) -> Declaration?) -> [OfLabel<Declaration>] {
 			hidden.filter { !labelsReadElsewhere.contains($0.key) }
 				.sorted { $0.key < $1.key }
-				.map { OfLabel(label: $0.key, declarations: $0.value.map(declaration)) }
+				.map { label, hidden in OfLabel(label: label) { reenterings in
+					GenerationWork.record(hidden.count, by: .makingDeclarationsHiddenFromFills)
+					var declarations = [Declaration]()
+					for hidden in hidden {
+						if let made = declaration(hidden, &reenterings) {
+							declarations.append(made)
+						}
+					}
+					return declarations
+				} }
 		}
 	}
 

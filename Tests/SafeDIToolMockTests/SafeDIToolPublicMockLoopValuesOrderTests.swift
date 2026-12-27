@@ -102,6 +102,136 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsItsOwnTokenToPagesPlaceInLaterRounds_whenPanelsTokenNeedsPlaceThatReadsThePageBuilder() async throws {
+		// `Engine` and `Gear` can’t be built, so they are the mock’s places. The panel’s `token` needs `gear`, whose builder is
+		// handed the panel’s `pageBuilder`, and a page opened again hands its `gate` a `token`: the panel’s stands after
+		// `pageBuilder`, so the page’s place gets the one that `mock()` takes. It gets no `nil`, though `Twin` reads the token
+		// only if available.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "App", packageName: "app", swiftFileContent: ["""
+			public final class Engine {
+				public init() {}
+			}
+
+			public final class Gear {
+				public init() {}
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+				public init(gear: Gear) {
+					self.gear = gear
+				}
+
+				@Instantiated public let gear: Gear
+			}
+
+			@Instantiable
+			public final class Twin: Instantiable {
+				public init(token: Token?) {
+					self.token = token
+				}
+
+				@Received(onlyIfAvailable: true) public let token: Token?
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+				public init(panelBuilder: Instantiator<Panel>, gate: Engine) {
+					self.panelBuilder = panelBuilder
+					self.gate = gate
+				}
+
+				@Instantiated public let panelBuilder: Instantiator<Panel>
+				@Instantiated public let gate: Engine
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+				public init(pageBuilder: Instantiator<Page>, token: Token, twin: Twin) {
+					self.pageBuilder = pageBuilder
+					self.token = token
+					self.twin = twin
+				}
+
+				@Instantiated public let pageBuilder: Instantiator<Page>
+				@Instantiated public let token: Token
+				@Received public let twin: Twin
+			}
+			"""])],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		PLACEHOLDER
+		""")
+	}
+
+	/// The second album’s own `artist` is still being built where its caption reads one, so it hides the artist of the mock.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesOptionalReadOfLaterRoundEmpty_whenNearestDeclarationIsStillBeingBuilt(declaresCoverFirst: Bool) async throws {
+		let cover = "@Instantiated public let cover: Cover"
+		let artist = "@Instantiated public let artist: Artist"
+		try await expectReleasedValues(
+			of: [
+				"""
+				public final class Cover {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Artist: Instantiable {
+				    public init(captionBuilder: Instantiator<Caption>, albumBuilder: Instantiator<Album>) {
+				        self.captionBuilder = captionBuilder
+				        self.albumBuilder = albumBuilder
+				    }
+				    @Instantiated public let captionBuilder: Instantiator<Caption>
+				    @Instantiated public let albumBuilder: Instantiator<Album>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Album: Instantiable {
+				    public init(cover: Cover, artist: Artist) {
+				        self.cover = cover
+				        self.artist = artist
+				    }
+				    \(declaresCoverFirst ? cover : artist)
+				    \(declaresCoverFirst ? artist : cover)
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Caption: Instantiable {
+				    public init(artist: Artist?) {
+				        self.artist = artist
+				    }
+				    @Received(onlyIfAvailable: true) public let artist: Artist?
+				}
+				""",
+			],
+			showing: """
+			let passed = Artist.mock(coverBuilder: { Cover() })
+			let first = Artist.mock(coverBuilder: { Cover() }, artist: passed)
+			walk.show("the first round’s caption has the passed artist", first.captionBuilder.instantiate().artist === passed)
+			let second = first.albumBuilder.instantiate().artist
+			walk.show("the second round’s caption", second.captionBuilder.instantiate().artist as Any)
+			walk.show("the third round’s caption", second.albumBuilder.instantiate().artist.captionBuilder.instantiate().artist as Any)
+			""",
+			printed: """
+			the first round’s caption has the passed artist = true
+			the second round’s caption = nil
+			the third round’s caption = nil
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_carriesDrawerBuilderInLampsValues_whenLampLeadsBackToThePlaceThroughTheDeskAlone() async throws {
 		// `Badge` can’t be built, so it is the mock’s place. `Lamp` reaches it only through another `Desk`.
 		// The last release hands each builder the same values.

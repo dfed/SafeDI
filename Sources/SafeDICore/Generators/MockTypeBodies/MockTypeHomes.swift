@@ -318,6 +318,16 @@ struct MockTypeHomes: Sendable {
 		return isReaching
 	}
 
+	/// The bodies that build an `actor` from what else they bind, or call one that does, themselves or through the bodies they
+	/// call. The work grows with the module’s calls, in a module with such an actor alone.
+	static func bodiesBuildingActors(in module: TypeBodies) -> Set<Int> {
+		let actors = module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }
+		guard !actors.isEmpty else { return [] }
+		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
+		let isBuildingActor = reaching(actors, callers: callers(in: module))
+		return Set(module.bodies.indices.filter { isBuildingActor[$0] })
+	}
+
 	/// By body: whether it, or a body it calls, reads an argument’s default from a configuration whose members are `Sendable`.
 	static func bodiesReadingSendableField(in module: TypeBodies, callers: [[Int]], sendableConfigurationTypeNames: Set<String>) -> [Bool] {
 		reaching(module.bodies.indices.filter { index in

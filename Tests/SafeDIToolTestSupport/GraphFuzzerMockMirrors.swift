@@ -2397,11 +2397,7 @@ struct GraphFuzzerValueOracleRun {
 	var drawnMockFileNamesChanged: [String] {
 		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
 		return drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
-			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
-			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
-			return comparableValueOracleFile != comparableDrawnFile
-				&& !GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+			!Self.isAlike(valueOracleFiles[fileName], drawnMockFiles[fileName])
 		}
 	}
 
@@ -2434,6 +2430,26 @@ struct GraphFuzzerValueOracleRun {
 		}
 	}
 
+	/// The drawn graph's mock files, by name, that R6 passes only because `GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(_:)`
+	/// reads the places their loops enter as each mock alone would number them: read as the module numbers them, the two
+	/// runs' files differ. The corpus pins their count, so that the allowance stays visible.
+	var drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks: [String] {
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored, let (numberedDrawnMockFiles, numberedValueOracleFiles) = filesWithHomesRestoredAsTheModuleNumbersPlaces else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			Self.isAlike(valueOracleFiles[fileName], drawnMockFiles[fileName])
+				&& !Self.isAlike(numberedValueOracleFiles[fileName], numberedDrawnMockFiles[fileName])
+		}
+	}
+
+	/// Whether R6 finds a value-oracle run's file and the corpus run's of the same name alike.
+	private static func isAlike(_ valueOracleFile: String?, _ drawnFile: String?) -> Bool {
+		guard let valueOracleFile, let drawnFile else { return valueOracleFile == drawnFile }
+		let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+		let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+		return comparableValueOracleFile == comparableDrawnFile
+			|| GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+	}
+
 	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
 	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
 	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
@@ -2441,10 +2457,17 @@ struct GraphFuzzerValueOracleRun {
 	/// places a mock's loops enter are read as the mock alone would number them, for the module numbers them for all of its
 	/// mocks (`GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(_:)`).
 	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
+		filesWithHomesRestoredAsTheModuleNumbersPlaces.map { drawnMockFiles, valueOracleFiles in
+			(drawnMockFiles.mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks), valueOracleFiles.mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks))
+		}
+	}
+
+	/// `filesWithHomesRestored`, with each mock's places entered as its module numbers them.
+	private var filesWithHomesRestoredAsTheModuleNumbersPlaces: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
 		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
 		return (
-			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles).mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks),
-			GraphFuzzerRestoredHomes.restoring(valueOracleFiles).mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks),
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles),
 		)
 	}
 }
@@ -2670,6 +2693,9 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	/// The drawn mock files R6 passes only once a type's identical homes merge
 	/// (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterMergingHomes`).
 	var drawnMocksMatchingOnlyAfterMergingHomesCount = 0
+	/// The drawn mock files R6 passes only once the places a mock enters are read as the mock alone would number them
+	/// (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks`).
+	var drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount = 0
 	var mirroredPairsTakingSamplesCount = 0
 	var forwardedPropertiesSampleCount = 0
 	var overridePairCount = 0
@@ -2703,6 +2729,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		}
 		drawnMocksMatchingOnlyAfterNormalizationCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterNormalization.count
 		drawnMocksMatchingOnlyAfterMergingHomesCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterMergingHomes.count
+		drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks.count
 		guard isCompared else { return }
 		for rootTypeName in plan.rootTypeNames {
 			rootPairCount += 1
@@ -2754,6 +2781,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields += GraphFuzzerValueOracleShape.allCases.map { "shape.\($0.rawValue)=\(shapeCounts[$0, default: 0])" }
 		fields.append("drawnMocksMatchingOnlyAfterNormalization=\(drawnMocksMatchingOnlyAfterNormalizationCount)")
 		fields.append("drawnMocksMatchingOnlyAfterMergingHomes=\(drawnMocksMatchingOnlyAfterMergingHomesCount)")
+		fields.append("drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocks=\(drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount)")
 		fields.append("mirroredPairsTakingSamples=\(mirroredPairsTakingSamplesCount)")
 		fields.append("forwardedPropertiesSamples=\(forwardedPropertiesSampleCount)")
 		fields.append("overridePairs=\(overridePairCount)")

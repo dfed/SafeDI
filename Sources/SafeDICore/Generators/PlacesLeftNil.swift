@@ -30,7 +30,8 @@
 /// from the level of another that fills a place and is filled itself, nor in a module that calls a library type of a module like
 /// that. It doesn’t matter where the required place stands: beside, beneath or around the one that is an error, or filled by a
 /// library between (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can
-/// rely on a `nil` there, since the required place could never be given one.
+/// rely on a `nil` there, since the required place could never be given one. Where only the module’s roots call such a library
+/// type, what the module’s own library types reach is left `nil` as without those roots (`CallsLeavingPlacesNil`).
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
@@ -75,6 +76,10 @@ struct PlaceOfCallLeftNil {
 	let fillCaseKey: String
 	/// The type that would fill it.
 	let fulfillingType: TypeDescription
+	/// The labels that the fill’s tree reads and isn’t handed, which are why it is an error. Found only where a loop of library
+	/// types is settled as if every fill were made (`SeamCall.makesRefusedFills`), and `nil` where the place stays `nil` for
+	/// another fill’s sake too.
+	var labelsNotHanded: Set<String>?
 }
 
 /// The ways through a module's scopes to its calls of library types, which a walk up from a fill follows (`PlacesLeftNil`).

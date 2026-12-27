@@ -180,9 +180,17 @@ public struct GenerationWork: Sendable {
 		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all
 		/// fills told of the same paths, and what each hole such a call passes a fill for leaves uncarried
 		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
-		/// hidden from it, each declaration that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
+		/// hidden from it, each label that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
 		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
 		case gatheringHiddenValuesOfFills
+		/// Making what the calls inside a fill hide from it as an error names it, for the labels that some place reads
+		/// (`HiddenFromFill.OfLabel`): one for each declaration of the label on the way to each of those calls. A place whose
+		/// scopes declare every such label makes none, so a chain of types that each open the library again counts nothing.
+		case makingDeclarationsHiddenFromFills
+		/// Listing the places in the trees of the types that a seam's scopes build (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`),
+		/// for a declaration that a type above the seam could build: each place of each distinct list. Trees with the same
+		/// places share one list, so N types that each lead to the same N places make N² trees and one list of N places.
+		case listingPlacesInTrees
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -499,8 +507,8 @@ public struct GenerationWork: Sendable {
 		case findingPlacesLeftNil
 		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
 		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
-		/// other's places. It grows with a chain of places built only if available, each of whose fills is an error only while
-		/// the next one is made: `settleLoop` settles two of them each time round.
+		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
+		/// another one is made (`FillsRefusedInTurn`).
 		case settlingLoopsOfLibraryTypes
 		/// Finding which scopes build their children by what the calls beneath them are forwarded
 		/// (`TypeFactsGraph.buildersOfCallsWhoseFillsReadForwardedValues(of:fillHoles:sendableFunctions:)`): each edge and each

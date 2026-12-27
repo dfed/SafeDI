@@ -3323,6 +3323,58 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 		])
 	}
 
+	/// A loop of an actor whose initializer takes the loop's own builder: the function that makes the builder again reads the
+	/// overrides from a local, so what the actor is handed doesn't share a region with `mock()`'s `safeDIOverrides`. The
+	/// values are the ones published SafeDI 2.4.6's mock holds.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenActorIsHandedBuilderOfItsOwnLoop(buildersFirst: Bool) async throws {
+		func arranged(_ declarations: String...) -> [String] {
+			buildersFirst ? declarations.reversed() : declarations
+		}
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "User", attribute: "generateMock: true", conformances: ", Sendable"),
+				releasedValueType(named: "Clip", attribute: "generateMock: true", declarations: ["@Received let ledger: User"]),
+				releasedValueType(named: "Sheet", attribute: "generateMock: true", declarations: arranged("@Instantiated let clip: Clip", "@Received let sheetBuilder: Instantiator<Sheet>"))
+					.replacing("final class", with: "actor"),
+				releasedValueType(named: "Page", attribute: "generateMock: true", declarations: arranged("@Instantiated let ledger: User", "@Instantiated let sheetBuilder: Instantiator<Sheet>")),
+			],
+			showing: """
+			let other = walk.passed(User())
+			for (title, page) in [
+				("nothing passed", Page.mock()),
+				("clip passed", Page.mock(safeDIOverrides: .init(sheetBuilder: .init(clip: { [other] _ in Clip(ledger: other) })))),
+			] {
+				walk.show("\\(title), ledger", page.ledger)
+				var sheetBuilder = page.sheetBuilder
+				for round in 1...3 {
+					let sheet = Mirror(reflecting: sheetBuilder.instantiate())
+					walk.show("\\(title), sheet \\(round)’s clip", sheet.descendant("clip") as Any)
+					sheetBuilder = sheet.descendant("sheetBuilder") as! Instantiator<Sheet>
+				}
+			}
+			""",
+			printed: """
+			nothing passed, ledger = User#1
+			nothing passed, sheet 1’s clip = Clip#1
+			Clip#1: ledger=User#1
+			nothing passed, sheet 2’s clip = Clip#2
+			Clip#2: ledger=User#1
+			nothing passed, sheet 3’s clip = Clip#3
+			Clip#3: ledger=User#1
+			clip passed, ledger = User#2
+			clip passed, sheet 1’s clip = Clip#4
+			Clip#4: ledger=User passed
+			clip passed, sheet 2’s clip = Clip#5
+			Clip#5: ledger=User passed
+			clip passed, sheet 3’s clip = Clip#6
+			Clip#6: ledger=User passed
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -64,8 +64,12 @@ import SwiftSyntax
 ///   place left out is handed a new configuration; that alternative goes with the dropped fields, as the entry left out
 ///   does, where it builds exactly that (`restOfLeftOutAlternative(_:)`). A dropped field
 ///   is the field of an edge that closes a cycle, so the child it configures is on that cycle and its place is entered
-///   by name: a call that enters the nearest place of a type, or only hands the places on, hands no dropped field, and
-///   such a read there is not forgiven.
+///   by name: a call that enters the nearest place of a type hands no dropped field, and such a read there is not
+///   forgiven. A function that a mock's two ways into a cycle share hands the places on
+///   (`__safeDI_entered.passing(__safeDI_entered.configuration.<label>)`) to one that enters its own place, where the
+///   outcome that lacks the field passes the places left out with a new configuration (`droppedFieldPassedOn(by:)`); and
+///   where the other way in hands such a function a dropped field as its overrides, that outcome hands it the places left
+///   out (`configurationHandedWithPlacesInOtherFile(_:)`).
 struct GraphFuzzerMockDifference: Sendable {
 	enum Reason: Equatable, Sendable {
 		case orderOfParametersAndFields
@@ -122,6 +126,7 @@ struct GraphFuzzerMockDifference: Sendable {
 			rendering.functionsEnteredOnlyWithNewConfigurations = entered.reached.union(entered.candidates.intersection(reachedInOtherOutcome))
 			rendering.functionsTakingOverridesInOtherFile = Rendering.functionsTakingOverrides(in: otherFile)
 			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file).subtracting(rendering.functionsTakingOverridesInOtherFile)
+			rendering.configurationsOfFunctionsTakingOnlyEnteredPlacesInOtherFile = Rendering.configurationsOfFunctionsTakingOnlyEnteredPlaces(in: otherFile)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
@@ -168,27 +173,74 @@ struct GraphFuzzerMockDifference: Sendable {
 	/// local. A function that may be left out reads the field only where it isn’t
 	/// (`__safeDI_entered.isLeftOut ? C() : __safeDI_entered.configuration.t8Builder`). A mock written from its types' bodies
 	/// reads so what a `@Sendable` closure uses, and the outcome that lacks the field has nothing to read.
+	///
+	/// A function nested in the one that reads the field, such as the `__safeDI_make_…` functions of a loop of `@Sendable`
+	/// builders, uses the outer one's local, so a local lasts until its own function ends. A nested function handed places
+	/// of its own (`__safeDI_entered:`) would read another field in the local's place, so the local stays there, and the
+	/// line that binds it stays too, as does one whose local nothing uses: a read never leaves the text without standing
+	/// where it is used.
 	static func readingHandedFieldsInPlace(_ code: String) -> String {
+		// A local that a function has bound to its read of a field.
+		struct Binding {
+			let local: String
+			let read: String
+			let line: String
+			// The line's number in `code`, and where it stood in the output.
+			let number: Int
+			let position: Int
+			var isReadInPlace = false
+			var isUsedByName = false
+		}
+		// A function being read: the line that ends it, whether it is handed places of its own, and what it has bound.
+		struct Function {
+			let end: String
+			let takesPlaces: Bool
+			var bindings = [Binding]()
+		}
 		var output = [String]()
-		// What the function being read has bound, by the local's name, and the line that ends the function.
-		var readsByLocal = [(local: String, read: String)]()
-		var endOfFunction: String?
-		for line in code.components(separatedBy: "\n") {
-			if line.contains("func ") {
-				readsByLocal = []
-				endOfFunction = "\(line.prefix(while: \.isWhitespace))}"
-			} else if line == endOfFunction {
-				readsByLocal = []
+		var functions = [Function]()
+		var bindingsKept = [Binding]()
+		func endInnermostFunction() {
+			bindingsKept += functions.removeLast().bindings.filter { $0.isUsedByName || !$0.isReadInPlace }
+		}
+		for (number, line) in code.components(separatedBy: "\n").enumerated() {
+			if line == functions.last?.end {
+				endInnermostFunction()
+				output.append(line)
+				continue
 			}
 			let words = line.trimmingCharacters(in: .whitespaces).components(separatedBy: " ")
 			let isReadWhereNotLeftOut = words.dropFirst(3).starts(with: ["__safeDI_entered.isLeftOut", "?"]) && words.dropLast().last == ":"
-			if words.count == 4 || isReadWhereNotLeftOut, words[0] == "let", words[1].hasPrefix("__safeDI_"), words[2] == "=", words[words.count - 1].hasPrefix("__safeDI_entered.configuration.") {
-				readsByLocal.append((words[1], words[3...].joined(separator: " ")))
-			} else {
-				output.append(readsByLocal.reduce(line) { line, bound in
-					line.replacingOccurrences(of: #"\b\#(bound.local)\b"#, with: bound.read, options: .regularExpression)
-				})
+			if !functions.isEmpty, words.count == 4 || isReadWhereNotLeftOut, words[0] == "let", words[1].hasPrefix("__safeDI_"), words[2] == "=", words[words.count - 1].hasPrefix("__safeDI_entered.configuration.") {
+				functions[functions.count - 1].bindings.append(Binding(local: words[1], read: words[3...].joined(separator: " "), line: line, number: number, position: output.count))
+				continue
 			}
+			if line.contains("func "), !line.hasSuffix("}") {
+				functions.append(Function(end: "\(line.prefix(while: \.isWhitespace))}", takesPlaces: line.contains("__safeDI_entered:")))
+			}
+			var line = line
+			var readsAnothersPlaces = false
+			for functionIndex in functions.indices.reversed() {
+				for bindingIndex in functions[functionIndex].bindings.indices.reversed() {
+					let binding = functions[functionIndex].bindings[bindingIndex]
+					let use = #"\b\#(binding.local)\b"#
+					guard line.range(of: use, options: .regularExpression) != nil else { continue }
+					if readsAnothersPlaces {
+						functions[functionIndex].bindings[bindingIndex].isUsedByName = true
+					} else {
+						functions[functionIndex].bindings[bindingIndex].isReadInPlace = true
+						line = line.replacingOccurrences(of: use, with: binding.read, options: .regularExpression)
+					}
+				}
+				readsAnothersPlaces = readsAnothersPlaces || functions[functionIndex].takesPlaces
+			}
+			output.append(line)
+		}
+		while !functions.isEmpty {
+			endInnermostFunction()
+		}
+		for kept in bindingsKept.sorted(by: { $0.number > $1.number }) {
+			output.insert(kept.line, at: kept.position)
 		}
 		return output.joined(separator: "\n")
 	}
@@ -564,15 +616,30 @@ private struct Rendering {
 	/// The functions of the other outcome's file that take a configuration as their overrides. A mock written from its
 	/// types' bodies hands such a function a new configuration where the calling type's configuration has no field for it.
 	var functionsTakingOverridesInOtherFile = Set<String>()
+	/// The configuration that each function of the other outcome's file is handed with the places entered, where those are
+	/// all it takes. Such a function that this file declares in `functionsHandedOnlyDroppedFields` is one both outcomes
+	/// share between a mock's two ways into a lazy cycle: with no field for it, the other outcome hands it the places
+	/// entered left out, with a new configuration, and reads its builder where they are not left out
+	/// (`configurationHandedWithPlacesInOtherFile(_:)`).
+	var configurationsOfFunctionsTakingOnlyEnteredPlacesInOtherFile = [String: String]()
+
+	/// The configuration the other outcome hands `function` with the places entered, where this one hands it a dropped field
+	/// as its overrides, or `nil` where the other outcome declares it otherwise.
+	private func configurationHandedWithPlacesInOtherFile(_ function: String?) -> String? {
+		guard let function, functionsHandedOnlyDroppedFields.contains(function) else { return nil }
+		return configurationsOfFunctionsTakingOnlyEnteredPlacesInOtherFile[function]
+	}
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
 		if let token = node.as(TokenSyntax.self) {
 			return token.description
+		} else if let clause = node.as(FunctionParameterClauseSyntax.self), let function = clause.parent?.parent?.as(FunctionDeclSyntax.self), let configuration = configurationHandedWithPlacesInOtherFile(function.name.text) {
+			return "\(clause.leftParen.leadingTrivia)(\(Self.enteredPlacesParameterName): \(Self.enteredTypeName)<\(configuration)>)\(clause.rightParen.trailingTrivia)"
 		} else if let clause = node.as(FunctionParameterClauseSyntax.self), let function = clause.parent?.parent?.as(FunctionDeclSyntax.self), functionsHandedOnlyDroppedFields.contains(function.name.text) {
 			// The other outcome hands the function no configuration.
 			return "\(clause.leftParen.leadingTrivia)()\(clause.rightParen.trailingTrivia)"
-		} else if let call = node.as(FunctionCallExprSyntax.self), let function = Self.functionCalledAlone(byClosureOf: call), functionsHandedOnlyDroppedFields.contains(function) {
+		} else if let call = node.as(FunctionCallExprSyntax.self), let function = Self.functionCalledAlone(byClosureOf: call), functionsHandedOnlyDroppedFields.contains(function), configurationHandedWithPlacesInOtherFile(function) == nil {
 			// With no configuration to hand, the other outcome passes the function itself to the wrapper.
 			return "\(call.leadingTrivia)\(text(of: Syntax(call.calledExpression), in: scope).trimmingCharacters(in: .whitespacesAndNewlines))(\(function))\(call.trailingTrivia)"
 		} else if let clause = node.as(FunctionParameterClauseSyntax.self), scope.isMockMethod || scope.isConfigurationInitializer {
@@ -587,6 +654,9 @@ private struct Rendering {
 			let enteredPlaces = otherFileLeavesPlacesOut ? "\(entry.places).\(Self.leavingOutMemberName)" : entry.places
 			let trailingArgument = entry.entersFieldFirst ? ", \(Self.ownFieldLeftOutArgumentLabel): true" : entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""
 			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument)\(Self.sharedWalkKeyText(of: call, handingFieldOf: entry.field.type)))\(call.trailingTrivia)"
+		} else if let call = node.as(FunctionCallExprSyntax.self), scope.isInFunctionBody, let (places, field) = droppedFieldPassedOn(by: call) {
+			// The other outcome has no field to hand a function that enters its own place, so it passes the places left out.
+			return "\(call.leadingTrivia)\(places).\(Self.leavingOutMemberName).\(Self.passingFunctionName)(\(field.type)())\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
 		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
@@ -760,7 +830,14 @@ private struct Rendering {
 	/// the other outcome passes as `nil`.
 	private func argumentsText(of list: LabeledExprListSyntax, in scope: Scope) -> String {
 		joined(list.compactMap { argument -> Place? in
-			if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsHandedOnlyDroppedFields.contains(function), argument.label?.text == mockOverridesParameterName {
+			if let configuration = configurationHandedWithPlacesInOtherFile(list.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text), argument.label?.text == mockOverridesParameterName {
+				// The dropped field the function is handed, where the other outcome hands the places left out.
+				Place(text: "\(Self.enteredPlacesParameterName): \(Self.enteredPlacesParameterName).\(Self.leavingOutMemberName).\(Self.passingFunctionName)(\(configuration)())", sortedAs: nil)
+			} else if let label = argument.label?.text, let read = argument.expression.as(MemberAccessExprSyntax.self), read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName, configurationHandedWithPlacesInOtherFile(Self.nameOfFunction(around: Syntax(list))) != nil {
+				// A field of the dropped configuration the function is handed, which the other outcome reads of the
+				// configuration handed with the places, the builder only where they are not left out.
+				Place(text: "\(label): \(label == Self.overrideBuilderName ? "\(Self.enteredPlacesParameterName).\(Self.isLeftOutMemberName) ? nil : " : "")\(Self.enteredPlacesParameterName).\(Self.enteredConfigurationMemberName).\(read.declName.baseName.text)", sortedAs: nil)
+			} else if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsHandedOnlyDroppedFields.contains(function), argument.label?.text == mockOverridesParameterName {
 				// The dropped field the function is handed, which the other outcome lacks.
 				nil
 			} else if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsTakingOverridesInOtherFile.contains(function), let label = argument.label?.text, label == mockOverridesParameterName, let field = droppedFieldOfOverrides(readBy: argument.expression) {
@@ -1000,6 +1077,44 @@ private struct Rendering {
 		      droppedFields.contains(field)
 		else { return nil }
 		return field
+	}
+
+	/// The places entered and the dropped field `call` passes on, when it is
+	/// `__safeDI_entered.passing(__safeDI_entered.configuration.<label>)`: a function shared by a mock's two ways into a lazy
+	/// cycle hands the places on to one that enters its own place. The other outcome, whose configuration has no such field,
+	/// passes the places left out with a new configuration (`__safeDI_entered.leavingOut.passing(C())`).
+	private func droppedFieldPassedOn(by call: FunctionCallExprSyntax) -> (places: String, field: GraphFuzzerMockDifference.ConfigurationField)? {
+		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self),
+		      callee.declName.baseName.text == Self.passingFunctionName,
+		      let places = Self.nameOfEnteredPlaces(callee.base),
+		      call.trailingClosure == nil,
+		      call.arguments.count == 1,
+		      let argument = call.arguments.first,
+		      argument.label == nil,
+		      let field = droppedFieldOfHandedConfiguration(readBy: argument.expression)
+		else { return nil }
+		return (places, field)
+	}
+
+	/// The configuration each function of `file` is handed with the places entered, by the function's name, where the places
+	/// are its only parameter and every function of the name is handed the same.
+	static func configurationsOfFunctionsTakingOnlyEnteredPlaces(in file: SourceFileSyntax) -> [String: String] {
+		final class Collector: SyntaxVisitor {
+			var configurationsByFunction = [String: Set<String?>]()
+
+			override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+				let parameters = node.signature.parameterClause.parameters
+				let parameter = parameters.count == 1 ? parameters.first : nil
+				let configuration = parameter?.firstName.text == "__safeDI_entered" ? parameter.flatMap { configurationHanded(byParameterOfType: $0.type) } : nil
+				configurationsByFunction[node.name.text, default: []].insert(configuration)
+				return .visitChildren
+			}
+		}
+		let collector = Collector(viewMode: .sourceAccurate)
+		collector.walk(file)
+		return collector.configurationsByFunction.compactMapValues { configurations in
+			configurations.count == 1 ? configurations.first.flatMap(\.self) : nil
+		}
 	}
 
 	/// The names of the functions of `file` that take overrides (`safeDIOverrides`).
@@ -1701,6 +1816,7 @@ private struct Rendering {
 	private static let enteredTypeName = "__safeDI_Entered"
 	private static let enteredConfigurationMemberName = "configuration"
 	private static let enteringFunctionName = "entering"
+	private static let passingFunctionName = "passing"
 	private static let enteringFieldFirstFunctionName = "enteringFieldFirst"
 	private static let ownFieldLeftOutArgumentLabel = "ownFieldLeftOut"
 	private static let sharedWalkKeyArgumentLabel = "sharedWalkKey"

@@ -1287,6 +1287,11 @@ extension TypeAccessProof {
 		public var isSingleKnownDeclaration: Bool {
 			moduleNames.count == 1 && undeterminedModuleNames.isEmpty && !mayMeanDeclarationOfUnknownModule
 		}
+
+		/// Whether the mention can name a declaration of the module named `moduleName` and SafeDI records no other that it may name.
+		func isOnlyDeclaration(inModuleNamed moduleName: String?) -> Bool {
+			isSingleKnownDeclaration && moduleName.map(moduleNames.contains) == true
+		}
 	}
 }
 
