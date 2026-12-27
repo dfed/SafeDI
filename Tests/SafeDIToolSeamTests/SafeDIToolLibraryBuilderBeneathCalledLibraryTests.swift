@@ -22,17 +22,27 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 	@Test(arguments: App.all, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheBuilder_whenTypeBeneathCalledLibraryTypeReadsIt(app: App, reversed: Bool) async throws {
-		let ownTree = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: ownTree.name,
-			modules: ownTree.modules(reversed: reversed),
-			oneModule: ownTree.oneModule(reversed: reversed),
-			probe: ownTree.probe,
-			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
-			filesToDelete: &files,
-		)
+		try await compareWithOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: App.allWithoutReaderBeneathThePlace, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTheTypeAtThePlace_whenItsLevelCannotHoldTheBuilderAndOnlyAnotherTypeReadsIt(app: App, reversed: Bool) async throws {
+		try await compareWithOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: [App.behindSendableBuilder, .behindSendableBuilderAndPlainly], [false, true])
+	mutating func generate_throwsError_whenAppsTypeReadsTheBuilderBehindSendableBuilder(app: App, reversed: Bool) async {
+		var app = app
+		app.paneReadsBuilder = true
+		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>?`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	@Test(arguments: [false, true])
@@ -59,6 +69,8 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		var places = ["wall"]
 		/// The places of `Hall` itself, where another library of its module has some of the places alone.
 		var hallPlaces: [String]?
+		/// What `Hall` declares, where it isn’t each of its places by value.
+		var hallDeclarations: [String]?
 		/// Other library types of `Hall`’s module.
 		var libraries = [(name: String, conformance: String?, declarations: [String])]()
 		/// What `House`’s module declares: each type with the protocol of the place it fulfills.
@@ -147,7 +159,44 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
 				besideRoom: ["@Instantiated let shed: Shed"],
 			),
+		]
+
+		static let wallBuilder = #"@Instantiated(fulfilledByType: "Brick") let wallBuilder: SendableErasedInstantiator<(), any Wall>"#
+		/// `Hall` makes `Brick` in a `@Sendable` function, which cannot capture the plain builder that `Room` holds.
+		static let behindSendableBuilder = App(
+			testDescription: "the place is held by a Sendable builder",
+			places: ["wall", "roof"],
+			hallDeclarations: [wallBuilder, "@Instantiated let roof: any Roof"],
+			types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
+			paneReadsBuilder: false,
+		)
+		static let behindSendableBuilderAndPlainly = App(
+			testDescription: "a Sendable builder and a value hold what one type fills",
+			places: ["wall", "roof"],
+			hallDeclarations: [wallBuilder, "@Instantiated let wall: any Wall", "@Instantiated let roof: any Roof"],
+			types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
+			paneReadsBuilder: false,
+		)
+		static let allWithoutReaderBeneathThePlace = [
 			twoTypesOfOneLabel,
+			behindSendableBuilder,
+			behindSendableBuilderAndPlainly,
+			App(
+				testDescription: "the place is held by a Sendable builder and its type is built outside the loop too",
+				places: ["wall", "roof"],
+				hallDeclarations: [wallBuilder, "@Instantiated let roof: any Roof"],
+				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
+				paneReadsBuilder: false,
+				besideRoom: ["@Instantiated let brick: Brick"],
+			),
+			App(
+				testDescription: "the place stands on another library type behind a Sendable builder",
+				places: ["wall", "roof"],
+				hallDeclarations: ["@Instantiated let atticBuilder: SendableInstantiator<Attic>", "@Instantiated let roof: any Roof"],
+				libraries: [(name: "Attic", conformance: nil, declarations: ["@Instantiated let wall: any Wall"])],
+				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
+				paneReadsBuilder: false,
+			),
 		]
 
 		var text: String {
@@ -155,7 +204,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 			return """
 			// module: Halls package: shop
 			\(protocols.map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"))
-			\(Self.type("Hall", isLibraryType: true, (hallPlaces ?? places).map { "@Instantiated let \($0): any \($0.localizedCapitalized)" }))
+			\(Self.type("Hall", isLibraryType: true, hallDeclarations ?? (hallPlaces ?? places).map { "@Instantiated let \($0): any \($0.localizedCapitalized)" }))
 			\(libraries.map { Self.type($0.name, isLibraryType: true, conformance: $0.conformance, $0.declarations) }.joined(separator: "\n"))
 			// module: Houses package: shop
 			import Halls
@@ -179,4 +228,19 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func compareWithOneModule(_ app: App, reversed: Bool) async throws {
+		let ownTree = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: ownTree.name,
+			modules: ownTree.modules(reversed: reversed),
+			oneModule: ownTree.oneModule(reversed: reversed),
+			probe: ownTree.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
 }

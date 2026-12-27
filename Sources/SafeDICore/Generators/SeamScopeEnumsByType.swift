@@ -1041,12 +1041,14 @@ extension DependencyTreeGenerator {
 	/// A library type the tree calls has no level here, so each type that fills one of its places carries what its builder
 	/// function rebinds, unless the type forwards the label. That adds a field for each such label and fill. The field is
 	/// optional where the type is also built beneath no such function, and left out where two calls rebind the label to
-	/// different types.
+	/// different types. It is left out too where some such fill is built in a `@Sendable` function, which cannot capture a
+	/// plain builder that is bound outside it: with the field, SafeDI would refuse an app in which nothing beneath the
+	/// place reads the builder. A type of another module that reads a label left out is refused where it fills the place.
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
-		var reboundByCallsByFillType = [TypeDescription: ReboundByCalls]()
 		// The types that fill a place, in the order the walk meets them.
-		var fillTypes = [TypeDescription]()
+		var fillTypes = [(type: TypeDescription, forwardedLabels: Set<String>, reboundByCalls: ReboundByCalls)]()
+		var fillTypeIndexByType = [TypeDescription: Int]()
 		var typesBuiltOutsideCalls = Set<TypeDescription>()
 		var generatorsToVisit = [root]
 		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
@@ -1074,19 +1076,29 @@ extension DependencyTreeGenerator {
 				if !properties.isEmpty {
 					propertiesByType[type] = properties
 				}
-				for fill in child.children.filter({ $0.fillHole != nil && $0.fillEmitsCode }).flatMap(\.children) {
-					guard fill.fillHole == nil, fill.holeSite == nil, let fillType = fill.builtInstantiable else { continue }
-					if reboundByCallsByFillType[fillType.concreteInstantiable] == nil {
-						fillTypes.append(fillType.concreteInstantiable)
+				for fill in child.children where fill.fillHole != nil && fill.fillEmitsCode {
+					for fulfiller in fill.children where fulfiller.fillHole == nil && fulfiller.holeSite == nil {
+						guard let fillType = fulfiller.builtInstantiable else { continue }
+						let index: Int
+						if let known = fillTypeIndexByType[fillType.concreteInstantiable] {
+							index = known
+						} else {
+							index = fillTypes.count
+							fillTypeIndexByType[fillType.concreteInstantiable] = index
+							GenerationWork.record(fillType.dependencies.count, by: .walkingTreeForBuilders)
+							fillTypes.append((type: fillType.concreteInstantiable, forwardedLabels: Set(fillType.dependencies.filter { $0.source == .forwarded }.map(\.property.label)), reboundByCalls: ReboundByCalls()))
+						}
+						GenerationWork.record(1 + child.reboundProperties.count, by: .walkingTreeForBuilders)
+						let forwardedLabels = fillTypes[index].forwardedLabels
+						fillTypes[index].reboundByCalls.add(
+							child.reboundProperties.filter { !forwardedLabels.contains($0.label) },
+							inSendableFunction: child.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction,
+						)
 					}
-					let forwardedLabels = Set(fillType.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
-					reboundByCallsByFillType[fillType.concreteInstantiable, default: ReboundByCalls()].add(child.reboundProperties.filter { !forwardedLabels.contains($0.label) })
-					GenerationWork.record(child.reboundProperties.count, by: .walkingTreeForBuilders)
 				}
 			}
 		}
-		for type in fillTypes {
-			guard let reboundByCalls = reboundByCallsByFillType[type] else { continue }
+		for (type, _, reboundByCalls) in fillTypes {
 			let own = propertiesByType[type, default: []]
 			let ownLabels = Set(own.map(\.label))
 			let carried = reboundByCalls.properties(isBuiltOutsideCalls: typesBuiltOutsideCalls.contains(type)).filter { !ownLabels.contains($0.label) }
@@ -1099,23 +1111,25 @@ extension DependencyTreeGenerator {
 
 	/// What the builder functions of the library calls whose places one type fills rebind above it.
 	private struct ReboundByCalls {
-		/// Adds what one more call rebinds.
-		mutating func add(_ properties: [Property]) {
+		/// Adds what one more call rebinds. `inSendableFunction` says whether the call’s fill is built in a `@Sendable` function.
+		mutating func add(_ properties: [Property], inSendableFunction: Bool) {
 			calls += 1
 			for property in properties {
+				let canBeRead = !inSendableFunction || property.propertyType.isSendable
 				if let known = reboundByLabel[property.label] {
-					reboundByLabel[property.label] = Rebound(property: known.property, calls: known.calls + 1, hasOneType: known.hasOneType && known.property == property)
+					reboundByLabel[property.label] = Rebound(property: known.property, calls: known.calls + 1, isCarried: known.isCarried && canBeRead && known.property == property)
 				} else {
 					labels.append(property.label)
-					reboundByLabel[property.label] = Rebound(property: property, calls: 1, hasOneType: true)
+					reboundByLabel[property.label] = Rebound(property: property, calls: 1, isCarried: canBeRead)
 				}
 			}
 		}
 
-		/// The properties that the type’s level carries: optional where some build of the type stands beneath no such property,
-		/// and none of a label that two calls rebind to different types, as one field holds one of them.
+		/// The properties that the type’s level carries: optional where some build of the type stands beneath no such property.
+		/// None of a label that two calls rebind to different types, as one field holds one of them, or that some fill cannot
+		/// capture.
 		func properties(isBuiltOutsideCalls: Bool) -> [Property] {
-			labels.compactMap { reboundByLabel[$0] }.filter(\.hasOneType).map { rebound in
+			labels.compactMap { reboundByLabel[$0] }.filter(\.isCarried).map { rebound in
 				isBuiltOutsideCalls || rebound.calls < calls ? rebound.property.asOptionalProperty : rebound.property
 			}
 		}
@@ -1124,7 +1138,8 @@ extension DependencyTreeGenerator {
 			let property: Property
 			/// How many calls rebind the label.
 			let calls: Int
-			let hasOneType: Bool
+			/// Whether every call rebinds the label to one type that its fill can read.
+			let isCarried: Bool
 		}
 
 		private var calls = 0
