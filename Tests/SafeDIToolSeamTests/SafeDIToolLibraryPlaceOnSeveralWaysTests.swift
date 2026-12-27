@@ -153,6 +153,21 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// The same loop with a `Pane` that receives nothing, so every `Passage` can have its window. `House` tells what fills
+	/// `Porch`’s place nothing of the `Hall` that a `Passage` opens there, so the `Passage` tells it from what it knows itself.
+	@Test(arguments: LampOfEachHall.orders(of: 3), LampOfEachHall.orders(of: 3))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenPassageOpensHallThatHouseTellsPorchNothingOf(orderOfHouse: [Int], orderOfPassage: [Int]) async throws {
+		try await compareWithOneModule(LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage, paneReadsLamp: false).app, reversed: false)
+	}
+
+	/// Here only `House` opens a `Porch`, so its place is filled once and the loop beneath it goes round without the library.
+	@Test(arguments: LampOfEachHall.orders(of: 3), LampOfEachHall.orders(of: 2))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenOnlyHouseOpensThePorchThatItTellsNothingOfHall(orderOfHouse: [Int], orderOfPassage: [Int]) async throws {
+		try await compareWithOneModule(LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage, passageOpensPorch: false, paneReadsLamp: false).app, reversed: false)
+	}
+
 	/// `House` builds a `Room` itself and through a builder. The loop that comes back to `Attic` makes the lamp anew in both, and
 	/// `Attic` has no level of its own for it, which only the way through the `Room` that `House` holds can tell the place of.
 	@Test(arguments: [false, true])
@@ -369,6 +384,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	struct LampOfEachHall {
 		let orderOfHouse: [Int]
 		let orderOfPassage: [Int]
+		var passageOpensPorch = true
+		var paneReadsLamp = true
 
 		/// Every order of `count` properties, by their positions.
 		static func orders(of count: Int) -> [[Int]] {
@@ -383,7 +400,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 
 		var app: LibraryOwnTreeApp {
 			let house = ["@Instantiated public let porch: Instantiator<Porch>", "@Instantiated public let hall: Hall", "@Instantiated public let lamp: Lamp"]
-			let passage = ["@Instantiated public let porch: Instantiator<Porch>", "@Instantiated public let hall: Instantiator<Hall>", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]
+			let passage = ["@Instantiated public let hall: Instantiator<Hall>", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"] + (passageOpensPorch ? ["@Instantiated public let porch: Instantiator<Porch>"] : [])
 			return LibraryOwnTreeApp(name: "lamp-of-each-hall", text: """
 			// module: Doors package: Port
 			public protocol Post: AnyObject, Sendable {}
@@ -399,7 +416,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			// module: App package: Port
 			import Doors
 			import Houses
-			\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
+			\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", paneReadsLamp ? ["@Received public let lamp: Lamp"] : []))
 			\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}

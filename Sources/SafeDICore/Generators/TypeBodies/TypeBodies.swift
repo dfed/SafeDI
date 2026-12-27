@@ -352,7 +352,7 @@ struct TypeBodies: Sendable {
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
 	/// Those of `librariesMakingLevels` whose own levels no root holds. In the others the caller holds a level of a type that a
-	/// type of the loop reads, so none is made there that leaves out a value its members take.
+	/// type of the loop reads, so none is made there that leaves out a value its members take, unless `levelsNoPlaceHands` names it.
 	private let librariesLackingOwnLevels: Set<TypeDescription>
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.
@@ -1598,7 +1598,9 @@ struct TypeBodies: Sendable {
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), member: way.last, way: way.dropLast(), spot: made.spot)
 						} else {
 							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).flatMap { madeLevel in
-								guard librariesLackingOwnLevels.contains(library.type) || !madeLevel.leavesOutValues else { return nil }
+								// A level that no place hands would be an empty one, with `nil` for every place beneath it. The signature
+								// refuses an app whose type reads a value left out here, so its other places are filled from this one.
+								guard librariesLackingOwnLevels.contains(library.type) || levelsNoPlaceHands.contains(level.keys[0]) || !madeLevel.leavesOutValues else { return nil }
 								return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), made: madeLevel, spot: made.spot)
 							}
 						}
