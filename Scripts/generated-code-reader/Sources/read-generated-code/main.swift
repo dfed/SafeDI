@@ -21,6 +21,8 @@ struct Row: Codable {
 	var first: [String: String] = [:]
 	var states = 0, deepest = 0, steps = 0
 	var unreached: [String] = [], uncompared: [String] = [], passedOver: [String] = []
+	/// "state repeated" where every loop was followed until nothing new could come, or "stopped at N".
+	var end = ""
 	var generateSeconds = 0.0, readSeconds = 0.0
 }
 
@@ -36,23 +38,49 @@ func sections(_ text: String) -> [Section] {
 		} else if line.hasPrefix("// main") || line.hasPrefix("// PROBE") {
 			break
 		} else {
-			if found.isEmpty { found.append(Section(name: "App", package: "shop", text: "")) }
+			if found.isEmpty {
+				found.append(Section(name: "App", package: "shop", text: ""))
+			}
 			found[found.count - 1].text += line + "\n"
 		}
 	}
 	// A text may open with a comment before its first module.
-	if found.count > 1, found[0].name == "App", !found[0].text.contains("@Instantiable"), !found[0].text.contains("import") { found.removeFirst() }
+	if found.count > 1, found[0].name == "App", !found[0].text.contains("@Instantiable"), !found[0].text.contains("import") {
+		found.removeFirst()
+	}
 	let names = Set(found.map(\.name))
 	let hasImports = found.contains { section in section.text.components(separatedBy: "\n").contains { line in line.contains("import ") && names.contains(String(line.split(separator: " ").last ?? "")) } }
 	for index in found.indices {
-		if found.count > 1, !hasImports { found[index].text = found[..<index].map { "import \($0.name)\n" }.joined() + found[index].text }
-		if !found[index].text.contains("import SafeDI") { found[index].text = "import SafeDI\n" + found[index].text }
+		if found.count > 1, !hasImports {
+			found[index].text = found[..<index].map { "import \($0.name)\n" }.joined() + found[index].text
+		}
+		if !found[index].text.contains("import SafeDI") {
+			found[index].text = "import SafeDI\n" + found[index].text
+		}
 	}
 	return found
 }
 
 func names(after marker: String, in text: String) -> [String] {
 	text.components(separatedBy: "\n").filter { $0.hasPrefix(marker) }.map { $0.dropFirst(marker.count).trimmingCharacters(in: .whitespaces) }
+}
+
+/// Foundation's Process wakes up late when many threads wait for one.
+func run(_ tool: String, _ arguments: [String], said path: String) throws -> Int32 {
+	var actions = posix_spawn_file_actions_t()
+	posix_spawn_file_actions_init(&actions)
+	defer { posix_spawn_file_actions_destroy(&actions) }
+	posix_spawn_file_actions_addopen(&actions, 1, path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+	posix_spawn_file_actions_adddup2(&actions, 1, 2)
+	var words: [UnsafeMutablePointer<CChar>?] = ([tool] + arguments).map { strdup($0) } + [nil]
+	defer { for word in words {
+		free(word)
+	} }
+	var child: pid_t = 0
+	guard posix_spawn(&child, tool, &actions, nil, &words, environ) == 0 else { throw Refused(text: "\(tool) doesn't start") }
+	var status: Int32 = 0
+	while waitpid(child, &status, 0) == -1, errno == EINTR {}
+	return status
 }
 
 struct Refused: Error { let text: String }
@@ -74,18 +102,11 @@ func generate(_ tool: String, _ sections: [Section], in folder: String) throws -
 			try beneath.joined(separator: ",").write(toFile: stem + ".beneath", atomically: false, encoding: .utf8)
 			arguments += ["--transitive-module-info-file-path", stem + ".beneath"]
 		}
-		if section.text.contains("#if DEBUG") { arguments += ["--active-compilation-conditions", "DEBUG"] }
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: tool)
-		process.arguments = arguments
-		FileManager.default.createFile(atPath: stem + ".errors", contents: nil)
-		let errors = FileHandle(forWritingAtPath: stem + ".errors")
-		process.standardError = errors
-		process.standardOutput = errors
-		try process.run()
-		process.waitUntilExit()
-		try errors?.close()
-		if process.terminationStatus != 0 {
+		if section.text.contains("#if DEBUG") {
+			arguments += ["--active-compilation-conditions", "DEBUG"]
+		}
+		let status = try run(tool, arguments, said: stem + ".errors")
+		if status != 0 {
 			let said = (try? String(contentsOfFile: stem + ".errors", encoding: .utf8)) ?? ""
 			throw Refused(text: section.name + ": " + said.prefix(400))
 		}
@@ -103,20 +124,25 @@ func judge(_ app: App, tool: String, scratch: String) -> Row {
 		let sections = sections(app.text)
 		let start = Date()
 		let made: [String: String]
-		if let known = app.made { made = known } else {
+		if let known = app.made {
+			made = known
+		} else {
 			try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
 			made = try generate(tool, sections, in: folder)
 		}
 		let middle = Date()
-		if app.made == nil { work.keep(App(id: app.id, order: app.order, text: app.text, made: made)) }
+		if app.made == nil {
+			work.keep(App(id: app.id, order: app.order, text: app.text, made: made))
+		}
 		row.generateSeconds = middle.timeIntervalSince(start)
-		let reading = read(sections.map { ModuleSource(name: $0.name, written: $0.text, generated: made[$0.name] ?? "") }, conditions: app.text.contains("#if DEBUG") ? ["DEBUG"] : [])
+		let reading = read(sections.map { ModuleSource(name: $0.name, written: $0.text, generated: made[$0.name] ?? "") }, conditions: app.text.contains("#if DEBUG") ? ["DEBUG"] : [], stateLimit: stateLimit)
 		row.readSeconds = Date().timeIntervalSince(middle)
 		row.verdict = reading.verdict.rawValue
 		row.reason = reading.reason
 		row.counts = reading.counts
 		row.first = reading.first
 		row.states = reading.states
+		row.end = reading.isWhole ? "state repeated" : "stopped at \(reading.states)"
 		row.deepest = reading.deepest
 		row.steps = reading.steps
 		row.unreached = reading.unreached
@@ -135,7 +161,10 @@ final class Work: @unchecked Sendable {
 	private let lock = NSLock()
 	private var next = 0
 	private let apps: [App], output: FileHandle
-	init(_ apps: [App], _ output: FileHandle) { (self.apps, self.output) = (apps, output) }
+	init(_ apps: [App], _ output: FileHandle) {
+		(self.apps, self.output) = (apps, output)
+	}
+
 	func take() -> App? {
 		lock.lock()
 		defer { lock.unlock() }
@@ -143,16 +172,19 @@ final class Work: @unchecked Sendable {
 		next += 1
 		return apps[next - 1]
 	}
+
 	private let kept = ProcessInfo.processInfo.environment["KEEP"].flatMap { path -> FileHandle? in
 		FileManager.default.createFile(atPath: path, contents: nil)
 		return FileHandle(forWritingAtPath: path)
 	}
+
 	func keep(_ app: App) {
 		guard let kept, let data = try? JSONEncoder().encode(app) else { return }
 		lock.lock()
 		defer { lock.unlock() }
 		kept.write(data + Data("\n".utf8))
 	}
+
 	func finish(_ row: Row) {
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -168,6 +200,7 @@ guard arguments.count >= 4 else {
 	print("read-generated-code TOOL APPS.jsonl OUT.jsonl [JOBS]")
 	exit(2)
 }
+
 let decoder = JSONDecoder()
 let lines = try String(contentsOfFile: arguments[2], encoding: .utf8).components(separatedBy: "\n").filter { !$0.isEmpty }
 let apps = try lines.map { try decoder.decode(App.self, from: Data($0.utf8)) }
@@ -176,16 +209,20 @@ guard let output = FileHandle(forWritingAtPath: arguments[3]) else { exit(2) }
 let scratch = NSTemporaryDirectory() + "/read-generated-code-\(ProcessInfo.processInfo.processIdentifier)"
 let work = Work(apps, output)
 let tool = arguments[1]
+let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
 let group = DispatchGroup()
 for _ in 0..<(arguments.count > 4 ? Int(arguments[4]) ?? 1 : ProcessInfo.processInfo.activeProcessorCount) {
 	group.enter()
 	// Following calls goes deep: an ordinary thread's stack is too small for it.
 	let thread = Thread {
-		while let app = work.take() { work.finish(judge(app, tool: tool, scratch: scratch)) }
+		while let app = work.take() {
+			work.finish(judge(app, tool: tool, scratch: scratch))
+		}
 		group.leave()
 	}
 	thread.stackSize = 1 << 30
 	thread.start()
 }
+
 group.wait()
 try? FileManager.default.removeItem(atPath: scratch)

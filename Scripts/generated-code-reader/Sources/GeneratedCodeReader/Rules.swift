@@ -9,6 +9,10 @@ final class Rules {
 		let from: String
 		let isBuilder: Bool
 		let isLazy: Bool
+		/// The wrappers around the type. A property that receives only what is available gets nothing from a declaration in another form.
+		let form: String
+		/// The same of the declaration a renamed property asks for.
+		let fromForm: String
 		let onlyIfAvailable: Bool
 		let isOptional: Bool
 		/// The types that can be built for it.
@@ -40,21 +44,27 @@ final class Rules {
 		for instantiable in program.instantiables {
 			let nominal = instantiable.nominal
 			fulfillers[nominal.qualifiedName, default: []].append(nominal)
-			for type in instantiable.additionalTypes { fulfillers[try normal(type, instantiable.context).core, default: []].append(nominal) }
+			for type in instantiable.additionalTypes {
+				fulfillers[try normal(type, instantiable.context).core, default: []].append(nominal)
+			}
 		}
 		for instantiable in program.instantiables {
 			let kind = kinds[ObjectIdentifier(instantiable.nominal)] ?? Kind(nominal: instantiable.nominal, source: instantiable)
 			kinds[ObjectIdentifier(instantiable.nominal)] = kind
-			for property in instantiable.properties + instantiable.receivesUnseen { kind.properties.append(try rule(property, instantiable.context)) }
+			for property in instantiable.properties + instantiable.receivesUnseen {
+				kind.properties.append(try rule(property, instantiable.context))
+			}
 		}
 		for kind in kinds.values {
 			for property in kind.properties where property.kind == .instantiated {
-				for target in property.targets where !(targetsByKey[property.key, default: []].contains { $0 === target }) { targetsByKey[property.key, default: []].append(target) }
+				for target in property.targets where !(targetsByKey[property.key, default: []].contains { $0 === target }) {
+					targetsByKey[property.key, default: []].append(target)
+				}
 			}
 		}
 	}
 
-	struct Normal { var core: String, isBuilder = false, isLazy = false, isOptional = false, forwarded: TypeUse? = nil, nominal: Nominal? = nil }
+	struct Normal { var core: String, form = "", isBuilder = false, isLazy = false, isOptional = false, forwarded: TypeUse? = nil, nominal: Nominal? = nil }
 
 	/// A type without what doesn't tell declarations apart: optionals, `any`, builders and lazy values around it.
 	func normal(_ type: TypeExpression, _ context: TypeContext) throws -> Normal {
@@ -63,7 +73,11 @@ final class Rules {
 		for _ in 0..<50 {
 			switch use.expression {
 			case let .optional(wrapped):
-				if outermost { result.isOptional = true }
+				if outermost {
+					result.isOptional = true
+				} else {
+					result.form += "?"
+				}
 				use = use.with(wrapped)
 				continue
 			case .named:
@@ -73,10 +87,13 @@ final class Rules {
 					result.nominal = nominal
 					return result
 				case let .outside(name, types, place)? where Program.wrappers.contains(name):
+					result.form += name + " "
 					guard let last = types.last else { result.core = name; return result }
 					if name.contains("Instantiator") {
 						result.isBuilder = true
-						if name.contains("Erased"), let first = types.first { result.forwarded = TypeUse(expression: first, context: place) }
+						if name.contains("Erased"), let first = types.first {
+							result.forwarded = TypeUse(expression: first, context: place)
+						}
 					} else {
 						result.isLazy = true
 					}
@@ -107,34 +124,49 @@ final class Rules {
 	private func rule(_ property: Program.Property, _ context: TypeContext) throws -> Property {
 		let normal = try normal(property.type, context)
 		let key = property.label + "|" + (normal.isBuilder ? "b" : "") + normal.core
-		var from = key
+		var from = key, fromForm = normal.form
 		if let renamed = property.renamedFrom {
 			let source = try self.normal(renamed.type, context)
 			from = renamed.label + "|" + (source.isBuilder ? "b" : "") + source.core
+			fromForm = source.form
 		}
 		var targets = fulfillers[normal.core] ?? []
 		if let name = property.fulfilledByType {
 			let parts = name.split(separator: ".").map { (name: String($0), arguments: [TypeExpression]()) }
-			if case let .nominal(nominal, _, _)? = try program.resolve(.named(parts), context) { targets = [nominal] } else { targets = [] }
+			if case let .nominal(nominal, _, _)? = try program.resolve(.named(parts), context) {
+				targets = [nominal]
+			} else {
+				targets = []
+			}
 		}
-		return Property(kind: property.kind, label: property.label, key: key, from: from, isBuilder: normal.isBuilder, isLazy: normal.isLazy, onlyIfAvailable: property.onlyIfAvailable, isOptional: normal.isOptional, targets: targets, forwarded: normal.forwarded, core: normal.nominal)
+		return Property(kind: property.kind, label: property.label, key: key, from: from, isBuilder: normal.isBuilder, isLazy: normal.isLazy, form: normal.form, fromForm: fromForm, onlyIfAvailable: property.onlyIfAvailable, isOptional: normal.isOptional, targets: targets, forwarded: normal.forwarded, core: normal.nominal)
 	}
 
-	func kind(_ nominal: Nominal) -> Kind? { kinds[ObjectIdentifier(nominal)] }
+	func kind(_ nominal: Nominal) -> Kind? {
+		kinds[ObjectIdentifier(nominal)]
+	}
 
 	/// The keys that a type or any type beneath it receives, sorted.
 	func reach(_ nominals: [Nominal]) -> [String] {
-		if nominals.count == 1, let known = reached[ObjectIdentifier(nominals[0])] { return known }
+		if nominals.count == 1, let known = reached[ObjectIdentifier(nominals[0])] {
+			return known
+		}
 		var seen: Set<ObjectIdentifier> = [], pending = nominals, keys: Set<String> = []
 		while let nominal = pending.popLast() {
 			guard seen.insert(ObjectIdentifier(nominal)).inserted, let kind = kind(nominal) else { continue }
 			for property in kind.properties {
-				if property.kind == .received { keys.insert(property.from) }
-				if property.kind == .instantiated { pending += property.targets }
+				if property.kind == .received {
+					keys.insert(property.from)
+				}
+				if property.kind == .instantiated {
+					pending += property.targets
+				}
 			}
 		}
 		let result = keys.sorted()
-		if nominals.count == 1 { reached[ObjectIdentifier(nominals[0])] = result }
+		if nominals.count == 1 {
+			reached[ObjectIdentifier(nominals[0])] = result
+		}
 		return result
 	}
 }

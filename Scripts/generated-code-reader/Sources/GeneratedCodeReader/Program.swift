@@ -3,13 +3,17 @@ import SwiftSyntax
 /// What the reader can't follow. An app that needs it is reported as not read, never as right.
 struct NotRead: Error, CustomStringConvertible {
 	let description: String
-	init(_ description: String) { self.description = description }
+	init(_ description: String) {
+		self.description = description
+	}
 }
 
 /// The app would trap or never return at run time.
 struct Crash: Error, CustomStringConvertible {
 	let description: String
-	init(_ description: String) { self.description = description }
+	init(_ description: String) {
+		self.description = description
+	}
 }
 
 /// A type as written, without the attributes that don't matter for values.
@@ -52,7 +56,9 @@ struct TypeUse {
 	let expression: TypeExpression
 	let context: TypeContext
 	var bindings: [String: TypeUse] = [:]
-	func with(_ expression: TypeExpression) -> TypeUse { TypeUse(expression: expression, context: context, bindings: bindings) }
+	func with(_ expression: TypeExpression) -> TypeUse {
+		TypeUse(expression: expression, context: context, bindings: bindings)
+	}
 }
 
 final class Module {
@@ -65,7 +71,9 @@ final class Module {
 	var imports: [String] = []
 	/// `import class Red.Badge`: the name means that module's type.
 	var importedTypes: [String: String] = [:]
-	init(name: String) { self.name = name }
+	init(name: String) {
+		self.name = name
+	}
 }
 
 struct StoredProperty {
@@ -112,7 +120,9 @@ final class Nominal {
 		self.genericNames = genericNames
 	}
 
-	var qualifiedName: String { (outer.map(\.qualifiedName) ?? module.name) + "." + name }
+	var qualifiedName: String {
+		(outer.map(\.qualifiedName) ?? module.name) + "." + name
+	}
 }
 
 struct Parameter {
@@ -166,7 +176,9 @@ final class Code {
 
 	/// What the code can reach of the frame it's created in (depth 0) and the ones around that, through the functions it calls too.
 	var free: Free {
-		if let foundFree { return foundFree }
+		if let foundFree {
+			return foundFree
+		}
 		var variables: Set<Reference> = [], functions: [String: (Int, Code)] = [:], usesSelf = false
 		var visited: Set<Reference> = []
 		var pending: [(code: Code, level: Int)] = [(self, 1)]
@@ -176,7 +188,9 @@ final class Code {
 			for reference in code.references where reference.depth >= level {
 				variables.insert(Reference(depth: reference.depth - level, slot: reference.slot))
 			}
-			for closure in code.closures { pending.append((closure, level + 1)) }
+			for closure in code.closures {
+				pending.append((closure, level + 1))
+			}
 			for (depth, function) in code.functionReferences {
 				if depth >= level {
 					functions["\(depth - level) \(function.identifier)"] = (depth - level, function)
@@ -258,5 +272,7 @@ enum CasePattern {
 }
 
 extension String {
-	func withoutPrefix(_ prefix: String) -> String { hasPrefix(prefix) ? String(dropFirst(prefix.count)) : self }
+	func withoutPrefix(_ prefix: String) -> String {
+		hasPrefix(prefix) ? String(dropFirst(prefix.count)) : self
+	}
 }

@@ -34,7 +34,11 @@ extension TypeExpression {
 
 	private static func arguments(_ clause: GenericArgumentClauseSyntax?) -> [TypeExpression] {
 		clause?.arguments.map { argument in
-			if let type = argument.argument.as(TypeSyntax.self) { .init(type) } else { .unknown(argument.trimmedDescription) }
+			if let type = argument.argument.as(TypeSyntax.self) {
+				.init(type)
+			} else {
+				.unknown(argument.trimmedDescription)
+			}
 		} ?? []
 	}
 

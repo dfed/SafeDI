@@ -19,7 +19,13 @@ enum Value {
 	/// A value the walk made up: something forwarded, or of a type the reader doesn't know.
 	case token(Token)
 
-	var isNone: Bool { if case .none = self { true } else { false } }
+	var isNone: Bool {
+		if case .none = self {
+			true
+		} else {
+			false
+		}
+	}
 }
 
 final class Object {

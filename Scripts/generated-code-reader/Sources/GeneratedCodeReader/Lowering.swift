@@ -39,7 +39,9 @@ final class Lowering {
 		}
 	}
 
-	private var scope: FunctionScope { functions[functions.count - 1] }
+	private var scope: FunctionScope {
+		functions[functions.count - 1]
+	}
 
 	func code(_ name: String, _ context: TypeContext) -> Code {
 		identifiers += 1
@@ -125,10 +127,18 @@ final class Lowering {
 	}
 
 	private func holds(_ condition: ExprSyntax) -> Bool {
-		if let name = condition.as(DeclReferenceExprSyntax.self) { return conditions.contains(name.baseName.text) }
-		if let literal = condition.as(BooleanLiteralExprSyntax.self) { return literal.literal.text == "true" }
-		if let not = condition.as(PrefixOperatorExprSyntax.self) { return !holds(not.expression) }
-		if let tuple = condition.as(TupleExprSyntax.self), let only = tuple.elements.first { return holds(only.expression) }
+		if let name = condition.as(DeclReferenceExprSyntax.self) {
+			return conditions.contains(name.baseName.text)
+		}
+		if let literal = condition.as(BooleanLiteralExprSyntax.self) {
+			return literal.literal.text == "true"
+		}
+		if let not = condition.as(PrefixOperatorExprSyntax.self) {
+			return !holds(not.expression)
+		}
+		if let tuple = condition.as(TupleExprSyntax.self), let only = tuple.elements.first {
+			return holds(only.expression)
+		}
 		if let call = condition.as(FunctionCallExprSyntax.self) {
 			let argument = call.arguments.first?.expression.trimmedDescription ?? ""
 			switch call.calledExpression.trimmedDescription {
@@ -194,7 +204,9 @@ final class Lowering {
 	}
 
 	private func local(_ declaration: DeclSyntax, _ block: Block) -> [Statement] {
-		if declaration.is(FunctionDeclSyntax.self) { return [] }
+		if declaration.is(FunctionDeclSyntax.self) {
+			return []
+		}
 		guard let variable = declaration.as(VariableDeclSyntax.self) else { return [.notRead("declaration in a function: \(declaration.kind)")] }
 		return variable.bindings.map { binding in
 			guard binding.accessorBlock == nil else { return .notRead("computed local variable") }
@@ -206,7 +218,9 @@ final class Lowering {
 				block.variables.append((name, slot))
 				return value.map { .bind(slot: slot, type: type, value: $0) } ?? .declare(slot: slot)
 			}
-			if binding.pattern.is(WildcardPatternSyntax.self), let value { return .expression(value) }
+			if binding.pattern.is(WildcardPatternSyntax.self), let value {
+				return .expression(value)
+			}
 			if let tuple = binding.pattern.as(TuplePatternSyntax.self), let value {
 				return .bindTuple(tuple.elements.map { element in element.pattern.as(IdentifierPatternSyntax.self).map { scope.slot($0.identifier.plain) } }, value: value)
 			}
@@ -215,10 +229,16 @@ final class Lowering {
 	}
 
 	private func statement(_ statement: StmtSyntax, isValue: Bool) -> Statement {
-		if let returning = statement.as(ReturnStmtSyntax.self) { return .returning(returning.expression.map { expression($0) }) }
+		if let returning = statement.as(ReturnStmtSyntax.self) {
+			return .returning(returning.expression.map { expression($0) })
+		}
 		if let wrapped = statement.as(ExpressionStmtSyntax.self) {
-			if let branch = wrapped.expression.as(IfExprSyntax.self) { return self.branch(branch, isValue: isValue) }
-			if let choice = wrapped.expression.as(SwitchExprSyntax.self) { return self.choice(choice, isValue: isValue) }
+			if let branch = wrapped.expression.as(IfExprSyntax.self) {
+				return self.branch(branch, isValue: isValue)
+			}
+			if let choice = wrapped.expression.as(SwitchExprSyntax.self) {
+				return self.choice(choice, isValue: isValue)
+			}
 			return isValue ? .returning(expression(wrapped.expression)) : .expression(expression(wrapped.expression))
 		}
 		if let guarding = statement.as(GuardStmtSyntax.self) {
@@ -226,7 +246,9 @@ final class Lowering {
 			let otherwise = block(guarding.body.statements)
 			return .guarding(conditionList(guarding.conditions), otherwise)
 		}
-		if let inner = statement.as(DoStmtSyntax.self), inner.catchClauses.isEmpty { return .block(block(inner.body.statements)) }
+		if let inner = statement.as(DoStmtSyntax.self), inner.catchClauses.isEmpty {
+			return .block(block(inner.body.statements))
+		}
 		return .notRead("statement \(statement.kind)")
 	}
 
@@ -242,7 +264,9 @@ final class Lowering {
 				} else {
 					.notRead("binding without a value")
 				}
-				if let name = binding.pattern.as(IdentifierPatternSyntax.self) { return .binding(slot: scope.slot(name.identifier.plain), value: value) }
+				if let name = binding.pattern.as(IdentifierPatternSyntax.self) {
+					return .binding(slot: scope.slot(name.identifier.plain), value: value)
+				}
 				return .binding(slot: nil, value: value)
 			case .availability: return .expression(.literal(.boolean(true)))
 			case .matchingPattern: return .expression(.notRead("if case"))
@@ -285,17 +309,27 @@ final class Lowering {
 	}
 
 	private func pattern(_ syntax: PatternSyntax) -> CasePattern? {
-		if let binding = syntax.as(ValueBindingPatternSyntax.self) { return pattern(binding.pattern) }
+		if let binding = syntax.as(ValueBindingPatternSyntax.self) {
+			return pattern(binding.pattern)
+		}
 		guard let expression = syntax.as(ExpressionPatternSyntax.self)?.expression else { return nil }
-		if let member = expression.as(MemberAccessExprSyntax.self), member.base == nil { return .enumeration(member.declName.baseName.plain, []) }
+		if let member = expression.as(MemberAccessExprSyntax.self), member.base == nil {
+			return .enumeration(member.declName.baseName.plain, [])
+		}
 		if let call = expression.as(FunctionCallExprSyntax.self), let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.base == nil {
 			var slots: [Int?] = []
 			for argument in call.arguments {
 				var inner = argument.expression.as(PatternExprSyntax.self)?.pattern
-				if let binding = inner?.as(ValueBindingPatternSyntax.self) { inner = binding.pattern }
-				if let name = inner?.as(IdentifierPatternSyntax.self) { slots.append(scope.slot(name.identifier.plain)) }
-				else if argument.expression.is(DiscardAssignmentExprSyntax.self) { slots.append(nil) }
-				else { return nil }
+				if let binding = inner?.as(ValueBindingPatternSyntax.self) {
+					inner = binding.pattern
+				}
+				if let name = inner?.as(IdentifierPatternSyntax.self) {
+					slots.append(scope.slot(name.identifier.plain))
+				} else if argument.expression.is(DiscardAssignmentExprSyntax.self) {
+					slots.append(nil)
+				} else {
+					return nil
+				}
 			}
 			return .enumeration(member.declName.baseName.plain, slots)
 		}
@@ -345,7 +379,9 @@ final class Lowering {
 	private static func containsOptionalChaining(_ syntax: ExprSyntax) -> Bool {
 		var current: ExprSyntax? = syntax
 		while let expression = current {
-			if expression.is(OptionalChainingExprSyntax.self) { return true }
+			if expression.is(OptionalChainingExprSyntax.self) {
+				return true
+			}
 			current = expression.as(MemberAccessExprSyntax.self)?.base
 				?? expression.as(FunctionCallExprSyntax.self)?.calledExpression
 				?? expression.as(ForceUnwrapExprSyntax.self)?.expression
@@ -363,35 +399,61 @@ final class Lowering {
 			default: return name(syntax.baseName.plain, [])
 			}
 		}
-		if syntax.is(SuperExprSyntax.self) { scope.code.mentionsSelf = true; return .name("super", []) }
+		if syntax.is(SuperExprSyntax.self) {
+			scope.code.mentionsSelf = true; return .name("super", [])
+		}
 		if let syntax = syntax.as(GenericSpecializationExprSyntax.self) {
 			return TypeExpression(expression: ExprSyntax(syntax)).map(Expression.type) ?? .notRead("generic expression")
 		}
-		if let syntax = syntax.as(TypeExprSyntax.self) { return .type(.init(syntax.type)) }
+		if let syntax = syntax.as(TypeExprSyntax.self) {
+			return .type(.init(syntax.type))
+		}
 		if let syntax = syntax.as(MemberAccessExprSyntax.self) {
 			let member = syntax.declName.baseName.plain
 			guard let base = syntax.base else { return .implicitMember(member) }
 			if member == "self" {
 				// `X.self` says a type; `value.self` is the value.
-				if let type = TypeExpression(expression: base), case let .named(path) = type, let first = path.first, first.name.first?.isUppercase ?? false || !isLocal(first.name) { return .metatype(.type(type)) }
-				if base.is(TypeExprSyntax.self) || base.is(TupleExprSyntax.self) || base.is(ArrayExprSyntax.self) { return .literal(.void) }
+				if let type = TypeExpression(expression: base), case let .named(path) = type, let first = path.first, first.name.first?.isUppercase ?? false || !isLocal(first.name) {
+					return .metatype(.type(type))
+				}
+				if base.is(TypeExprSyntax.self) || base.is(TupleExprSyntax.self) || base.is(ArrayExprSyntax.self) {
+					return .literal(.void)
+				}
 				return link(base)
 			}
 			return .member(link(base), member)
 		}
 		if let syntax = syntax.as(FunctionCallExprSyntax.self) {
 			var all = arguments(syntax.arguments)
-			if let trailing = syntax.trailingClosure { all.append(.init(label: nil, value: closure(trailing), isTrailingClosure: true)) }
-			for trailing in syntax.additionalTrailingClosures { all.append(.init(label: trailing.label.plain, value: closure(trailing.closure), isTrailingClosure: true)) }
+			if let trailing = syntax.trailingClosure {
+				all.append(.init(label: nil, value: closure(trailing), isTrailingClosure: true))
+			}
+			for trailing in syntax.additionalTrailingClosures {
+				all.append(.init(label: trailing.label.plain, value: closure(trailing.closure), isTrailingClosure: true))
+			}
 			return .call(link(syntax.calledExpression), all)
 		}
-		if let syntax = syntax.as(ClosureExprSyntax.self) { return closure(syntax) }
-		if let syntax = syntax.as(OptionalChainingExprSyntax.self) { return .optionalChaining(link(syntax.expression)) }
-		if let syntax = syntax.as(ForceUnwrapExprSyntax.self) { return .forceUnwrap(link(syntax.expression)) }
-		if syntax.is(NilLiteralExprSyntax.self) { return .literal(.none) }
-		if let syntax = syntax.as(BooleanLiteralExprSyntax.self) { return .literal(.boolean(syntax.literal.text == "true")) }
-		if let syntax = syntax.as(IntegerLiteralExprSyntax.self) { return Int(syntax.literal.text.filter { $0 != "_" }).map { .literal(.integer($0)) } ?? .notRead("number \(syntax.literal.text)") }
-		if let syntax = syntax.as(FloatLiteralExprSyntax.self) { return Double(syntax.literal.text.filter { $0 != "_" }).map { .literal(.number($0)) } ?? .notRead("number \(syntax.literal.text)") }
+		if let syntax = syntax.as(ClosureExprSyntax.self) {
+			return closure(syntax)
+		}
+		if let syntax = syntax.as(OptionalChainingExprSyntax.self) {
+			return .optionalChaining(link(syntax.expression))
+		}
+		if let syntax = syntax.as(ForceUnwrapExprSyntax.self) {
+			return .forceUnwrap(link(syntax.expression))
+		}
+		if syntax.is(NilLiteralExprSyntax.self) {
+			return .literal(.none)
+		}
+		if let syntax = syntax.as(BooleanLiteralExprSyntax.self) {
+			return .literal(.boolean(syntax.literal.text == "true"))
+		}
+		if let syntax = syntax.as(IntegerLiteralExprSyntax.self) {
+			return Int(syntax.literal.text.filter { $0 != "_" }).map { .literal(.integer($0)) } ?? .notRead("number \(syntax.literal.text)")
+		}
+		if let syntax = syntax.as(FloatLiteralExprSyntax.self) {
+			return Double(syntax.literal.text.filter { $0 != "_" }).map { .literal(.number($0)) } ?? .notRead("number \(syntax.literal.text)")
+		}
 		if let syntax = syntax.as(StringLiteralExprSyntax.self) {
 			let parts: [Expression] = syntax.segments.flatMap { segment -> [Expression] in
 				switch segment {
@@ -399,23 +461,35 @@ final class Lowering {
 				case let .expressionSegment(inner): inner.expressions.map { expression($0.expression) }
 				}
 			}
-			if parts.isEmpty { return .literal(.string("")) }
-			if parts.count == 1, case .literal(.string) = parts[0] { return parts[0] }
+			if parts.isEmpty {
+				return .literal(.string(""))
+			}
+			if parts.count == 1, case .literal(.string) = parts[0] {
+				return parts[0]
+			}
 			return .interpolation(parts)
 		}
 		if let syntax = syntax.as(TupleExprSyntax.self) {
-			if syntax.elements.count == 1, let only = syntax.elements.first, only.label == nil { return expression(only.expression) }
-			if syntax.elements.isEmpty { return .literal(.void) }
+			if syntax.elements.count == 1, let only = syntax.elements.first, only.label == nil {
+				return expression(only.expression)
+			}
+			if syntax.elements.isEmpty {
+				return .literal(.void)
+			}
 			return .tuple(syntax.elements.map { ($0.label?.plain, expression($0.expression)) })
 		}
-		if let syntax = syntax.as(ArrayExprSyntax.self) { return .array(syntax.elements.map { expression($0.expression) }) }
+		if let syntax = syntax.as(ArrayExprSyntax.self) {
+			return .array(syntax.elements.map { expression($0.expression) })
+		}
 		if let syntax = syntax.as(DictionaryExprSyntax.self) {
 			switch syntax.content {
 			case .colon: return .dictionary([])
 			case let .elements(elements): return .dictionary(elements.map { (expression($0.key), expression($0.value)) })
 			}
 		}
-		if let syntax = syntax.as(TernaryExprSyntax.self) { return .ternary(expression(syntax.condition), expression(syntax.thenExpression), expression(syntax.elseExpression)) }
+		if let syntax = syntax.as(TernaryExprSyntax.self) {
+			return .ternary(expression(syntax.condition), expression(syntax.thenExpression), expression(syntax.elseExpression))
+		}
 		if let syntax = syntax.as(InfixOperatorExprSyntax.self) {
 			let left = syntax.leftOperand, right = syntax.rightOperand
 			if syntax.operator.is(AssignmentExprSyntax.self) {
@@ -423,16 +497,36 @@ final class Lowering {
 			}
 			return .binary(syntax.operator.trimmedDescription, expression(left), expression(right))
 		}
-		if let syntax = syntax.as(PrefixOperatorExprSyntax.self), syntax.operator.text == "!" { return .not(expression(syntax.expression)) }
-		if let syntax = syntax.as(PrefixOperatorExprSyntax.self), syntax.operator.text == "-", case let .literal(.integer(number)) = expression(syntax.expression) { return .literal(.integer(-number)) }
-		if let syntax = syntax.as(AsExprSyntax.self) { return .cast(expression(syntax.expression), .init(syntax.type), isConditional: syntax.questionOrExclamationMark?.text == "?") }
-		if let syntax = syntax.as(TryExprSyntax.self) { return syntax.questionOrExclamationMark == nil ? expression(syntax.expression) : .attempt(expression(syntax.expression)) }
-		if let syntax = syntax.as(AwaitExprSyntax.self) { return expression(syntax.expression) }
-		if let syntax = syntax.as(UnsafeExprSyntax.self) { return expression(syntax.expression) }
-		if let syntax = syntax.as(IfExprSyntax.self) { return .conditional(branch(syntax, isValue: true)) }
-		if let syntax = syntax.as(SwitchExprSyntax.self) { return .conditional(choice(syntax, isValue: true)) }
-		if syntax.is(DiscardAssignmentExprSyntax.self) { return .discard }
-		if let syntax = syntax.as(MacroExpansionExprSyntax.self) { return .notRead("macro #\(syntax.macroName.text)") }
+		if let syntax = syntax.as(PrefixOperatorExprSyntax.self), syntax.operator.text == "!" {
+			return .not(expression(syntax.expression))
+		}
+		if let syntax = syntax.as(PrefixOperatorExprSyntax.self), syntax.operator.text == "-", case let .literal(.integer(number)) = expression(syntax.expression) {
+			return .literal(.integer(-number))
+		}
+		if let syntax = syntax.as(AsExprSyntax.self) {
+			return .cast(expression(syntax.expression), .init(syntax.type), isConditional: syntax.questionOrExclamationMark?.text == "?")
+		}
+		if let syntax = syntax.as(TryExprSyntax.self) {
+			return syntax.questionOrExclamationMark == nil ? expression(syntax.expression) : .attempt(expression(syntax.expression))
+		}
+		if let syntax = syntax.as(AwaitExprSyntax.self) {
+			return expression(syntax.expression)
+		}
+		if let syntax = syntax.as(UnsafeExprSyntax.self) {
+			return expression(syntax.expression)
+		}
+		if let syntax = syntax.as(IfExprSyntax.self) {
+			return .conditional(branch(syntax, isValue: true))
+		}
+		if let syntax = syntax.as(SwitchExprSyntax.self) {
+			return .conditional(choice(syntax, isValue: true))
+		}
+		if syntax.is(DiscardAssignmentExprSyntax.self) {
+			return .discard
+		}
+		if let syntax = syntax.as(MacroExpansionExprSyntax.self) {
+			return .notRead("macro #\(syntax.macroName.text)")
+		}
 		return .notRead("expression \(syntax.kind)")
 	}
 
@@ -443,7 +537,9 @@ final class Lowering {
 		var captured: [(name: String, value: Expression)] = []
 		for capture in syntax.signature?.capture?.items ?? [] {
 			let name = capture.name.plain
-			if name == "self" { continue }
+			if name == "self" {
+				continue
+			}
 			captured.append((name, capture.initializer.map { expression($0.value) } ?? self.name(name, [])))
 		}
 		functions.append(FunctionScope(code: code, seesLater: false))
@@ -452,13 +548,23 @@ final class Lowering {
 			code.parameters.append(.init(label: nil, slot: scope.slot(name), name: name, type: type.map(TypeExpression.init), initial: nil, isAutoclosure: false, isVariadic: false))
 		}
 		switch syntax.signature?.parameterClause {
-		case let .simpleInput(names)?: for name in names { add(name.name.plain, nil) }
-		case let .parameterClause(clause)?: for parameter in clause.parameters { add((parameter.secondName ?? parameter.firstName).plain, parameter.type) }
+		case let .simpleInput(names)?: for name in names {
+				add(name.name.plain, nil)
+			}
+		case let .parameterClause(clause)?: for parameter in clause.parameters {
+				add((parameter.secondName ?? parameter.firstName).plain, parameter.type)
+			}
 		case nil:
 			let highest = DollarFinder.highest(in: syntax.statements)
-			if highest >= 0 { for index in 0...highest { add("$\(index)", nil) } }
+			if highest >= 0 {
+				for index in 0...highest {
+					add("$\(index)", nil)
+				}
+			}
 		}
-		for (name, value) in captured { code.captures.append((scope.slot(name), value)) }
+		for (name, value) in captured {
+			code.captures.append((scope.slot(name), value))
+		}
 		code.returnType = syntax.signature?.returnClause.map { TypeExpression($0.type) }
 		scope.blocks.append(Block())
 		code.body = statements(syntax.statements, returnsLast: true)
@@ -472,9 +578,15 @@ final class Lowering {
 			finder.walk(statements)
 			return finder.highest
 		}
-		override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+
+		override func visit(_: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+			.skipChildren
+		}
+
 		override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
-			if case let .dollarIdentifier(text) = node.baseName.tokenKind, let index = Int(text.dropFirst()) { highest = max(highest, index) }
+			if case let .dollarIdentifier(text) = node.baseName.tokenKind, let index = Int(text.dropFirst()) {
+				highest = max(highest, index)
+			}
 			return .visitChildren
 		}
 	}
