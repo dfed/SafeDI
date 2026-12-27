@@ -33,7 +33,9 @@ import SwiftSyntax
 /// spells a carrier, and a `let` bound to another carrier, to a call of a carrier's member that returns one, or to a member
 /// that is one, however long the way through such members and calls is. A name counts only in the function, closure or block
 /// that binds it.
-/// A carrier class is one any file of the graph declares (`final class __safeDI_…Carrier…<__safeDI_Built>`).
+/// A carrier is one any file of the graph declares: a class (`final class __safeDI_…Carrier…<__safeDI_Built>`) or the struct of
+/// a level (`struct __safeDI_Builder<__safeDI_Built>`). Two types can declare carriers of one name, so each is known by the
+/// types and enums around it, and a spelling is looked up from the innermost of those around it outward, as Swift does.
 enum GraphFuzzerCarrierMembers {
 	/// Each read of a closure member of a carrier in `generatedFiles` that is not the callee of a call, or that is of a `let`
 	/// bound to such a member, as `` `<file>` line <n>: `<read>` is read apart from its carrier: <statement> ``, in file name
@@ -42,7 +44,7 @@ enum GraphFuzzerCarrierMembers {
 		let members = carrierMembers(in: generatedFiles)
 		guard !members.isEmpty else { return [] }
 		var findings = [String]()
-		for (fileName, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where contents.contains("Carrier") {
+		for (fileName, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where holdsCarriers(contents) {
 			let tree = Parser.parse(source: contents)
 			let visitor = Visitor(fileName: fileName, converter: SourceLocationConverter(fileName: fileName, tree: tree), members: members)
 			visitor.walk(tree)
@@ -56,7 +58,7 @@ enum GraphFuzzerCarrierMembers {
 		let members = carrierMembers(in: generatedFiles)
 		guard !members.isEmpty else { return 0 }
 		var count = 0
-		for (fileName, contents) in generatedFiles where contents.contains("Carrier") {
+		for (fileName, contents) in generatedFiles where holdsCarriers(contents) {
 			let tree = Parser.parse(source: contents)
 			let visitor = Visitor(fileName: fileName, converter: SourceLocationConverter(fileName: fileName, tree: tree), members: members)
 			visitor.walk(tree)
@@ -65,16 +67,31 @@ enum GraphFuzzerCarrierMembers {
 		return count
 	}
 
-	/// A member of a carrier class: whether it is a closure, and the carrier it returns or is, if any.
+	/// A member of a carrier: whether it is a closure, and the carrier it returns or is, if any.
 	struct Member: Equatable {
 		let isClosure: Bool
-		let carrier: String?
+		let carrier: CarrierSpelling?
 	}
 
-	/// The members of each carrier class the files declare, by class name and member label.
+	/// A carrier as a type spells it, and the types and enums around that spelling, the outermost first.
+	struct CarrierSpelling: Equatable {
+		let components: [String]
+		let scopes: [String]
+	}
+
+	/// Whether `contents` can declare or read a carrier.
+	private static func holdsCarriers(_ contents: String) -> Bool {
+		contents.contains("Carrier") || contents.contains(levelStructName)
+	}
+
+	/// The name that the struct of each level has.
+	private static let levelStructName = "__safeDI_Builder"
+
+	/// The members of each carrier the files declare, by the carrier's dotted path from the outermost type around it, and by
+	/// member label.
 	static func carrierMembers(in generatedFiles: [String: String]) -> [String: [String: Member]] {
 		var members = [String: [String: Member]]()
-		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where contents.contains("Carrier") {
+		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where holdsCarriers(contents) {
 			let collector = CarrierCollector(viewMode: .sourceAccurate)
 			collector.walk(Parser.parse(source: contents))
 			members.merge(collector.members) { first, _ in first }
@@ -82,42 +99,76 @@ enum GraphFuzzerCarrierMembers {
 		return members
 	}
 
-	/// The first carrier class `type` spells, read as its last dotted component: `__safeDI_ApiCarrier` in
-	/// `Inner.__safeDI_ApiCarrier<any Api>`.
-	static func firstCarrier(in type: String) -> String? {
+	/// The first carrier that `type` spells, inside `scopes`.
+	static func firstCarrier(in type: String, scopes: [String]) -> CarrierSpelling? {
 		for token in type.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }) {
-			if let last = token.split(separator: ".").last.map(String.init), GraphFuzzerScopeDeclarations.isCarrierName(last) {
-				return last
+			let components = token.split(separator: ".").map(String.init)
+			if let last = components.last, isCarrierName(last) {
+				return CarrierSpelling(components: components, scopes: scopes)
 			}
 		}
 		return nil
 	}
 
-	private final class CarrierCollector: SyntaxVisitor {
+	private static func isCarrierName(_ name: String) -> Bool {
+		name == levelStructName || GraphFuzzerScopeDeclarations.isCarrierName(name)
+	}
+
+	/// A walk that knows the extended types and enums around the node it is at.
+	private class ScopedVisitor: SyntaxVisitor {
+		private(set) var scopes = [String]()
+
+		override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+			scopes = node.extendedType.trimmedDescription.split(separator: ".").map(String.init)
+			return .visitChildren
+		}
+
+		override func visitPost(_: ExtensionDeclSyntax) {
+			scopes.removeAll()
+		}
+
+		override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
+			scopes.append(node.name.text)
+			return .visitChildren
+		}
+
+		override func visitPost(_: EnumDeclSyntax) {
+			scopes.removeLast()
+		}
+	}
+
+	private final class CarrierCollector: ScopedVisitor {
 		private(set) var members = [String: [String: Member]]()
 
 		override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-			let name = node.name.text
-			guard GraphFuzzerScopeDeclarations.isCarrierName(name) else { return .visitChildren }
-			var classMembers = [String: Member]()
-			for member in node.memberBlock.members {
+			collect(node.name.text, node.memberBlock)
+		}
+
+		override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+			collect(node.name.text, node.memberBlock)
+		}
+
+		private func collect(_ name: String, _ memberBlock: MemberBlockSyntax) -> SyntaxVisitorContinueKind {
+			guard isCarrierName(name) else { return .visitChildren }
+			var carrierMembers = [String: Member]()
+			for member in memberBlock.members {
 				guard let variable = member.decl.as(VariableDeclSyntax.self) else { continue }
 				for binding in variable.bindings {
 					guard let type = binding.typeAnnotation?.type else { continue }
 					let label = binding.pattern.trimmedDescription.replacingOccurrences(of: "`", with: "")
 					if let functionType = type.as(FunctionTypeSyntax.self) ?? type.as(AttributedTypeSyntax.self)?.baseType.as(FunctionTypeSyntax.self) {
-						classMembers[label] = Member(isClosure: true, carrier: firstCarrier(in: functionType.returnClause.type.trimmedDescription))
+						carrierMembers[label] = Member(isClosure: true, carrier: firstCarrier(in: functionType.returnClause.type.trimmedDescription, scopes: scopes))
 					} else {
-						classMembers[label] = Member(isClosure: false, carrier: firstCarrier(in: type.trimmedDescription))
+						carrierMembers[label] = Member(isClosure: false, carrier: firstCarrier(in: type.trimmedDescription, scopes: scopes))
 					}
 				}
 			}
-			members[name] = classMembers
+			members[(scopes + [name]).joined(separator: ".")] = carrierMembers
 			return .skipChildren
 		}
 	}
 
-	private final class Visitor: SyntaxVisitor {
+	private final class Visitor: ScopedVisitor {
 		init(fileName: String, converter: SourceLocationConverter, members: [String: [String: Member]]) {
 			self.fileName = fileName
 			self.converter = converter
@@ -130,7 +181,11 @@ enum GraphFuzzerCarrierMembers {
 
 		override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
 			// A carrier's own declaration stores its members; it reads none.
-			GraphFuzzerScopeDeclarations.isCarrierName(node.name.text) ? .skipChildren : .visitChildren
+			isCarrierName(node.name.text) ? .skipChildren : .visitChildren
+		}
+
+		override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+			isCarrierName(node.name.text) ? .skipChildren : .visitChildren
 		}
 
 		override func visit(_: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -240,12 +295,20 @@ enum GraphFuzzerCarrierMembers {
 		/// The member that `memberAccess` reads, if the value before the dot is a carrier.
 		private func carrierMember(of memberAccess: MemberAccessExprSyntax) -> Member? {
 			guard let carrier = memberAccess.base.flatMap(carrier(of:)) else { return nil }
-			return members[carrier]?[memberAccess.declName.baseName.text.replacingOccurrences(of: "`", with: "")]
+			return members(ofCarrier: carrier)[memberAccess.declName.baseName.text.replacingOccurrences(of: "`", with: "")]
+		}
+
+		/// The members of the carrier that `spelling` means: the one declared in the innermost of the scopes around it that has
+		/// it, else the one it names itself, whose path can begin with a module's name.
+		private func members(ofCarrier spelling: CarrierSpelling) -> [String: Member] {
+			let paths = (0...spelling.scopes.count).reversed().map { spelling.scopes.prefix($0) + spelling.components }
+				+ spelling.components.indices.dropFirst().map { Array(spelling.components[$0...]) }
+			return paths.lazy.compactMap { [members] in members[$0.joined(separator: ".")] }.first ?? [:]
 		}
 
 		/// The carrier `expression` evaluates to: a name of one, a member that is one, or a call of a carrier's member that
 		/// returns one.
-		private func carrier(of expression: ExprSyntax) -> String? {
+		private func carrier(of expression: ExprSyntax) -> CarrierSpelling? {
 			if let reference = expression.as(DeclReferenceExprSyntax.self) {
 				return names.carriers[reference.baseName.text]
 			} else if let optionalChaining = expression.as(OptionalChainingExprSyntax.self) {
@@ -262,7 +325,7 @@ enum GraphFuzzerCarrierMembers {
 
 		private func bind(_ name: String, toValueOf type: TypeSyntax?) {
 			let isFunction = type.map { ($0.as(AttributedTypeSyntax.self)?.baseType ?? $0).is(FunctionTypeSyntax.self) } ?? false
-			let carrier = type.flatMap { firstCarrier(in: $0.trimmedDescription) }
+			let carrier = type.flatMap { firstCarrier(in: $0.trimmedDescription, scopes: scopes) }
 			names.carriers[name] = isFunction ? nil : carrier
 			names.carriersReturned[name] = isFunction ? carrier : nil
 			names.members[name] = nil
@@ -280,9 +343,9 @@ enum GraphFuzzerCarrierMembers {
 		/// What the names in reach stand for.
 		private struct Names {
 			/// The carrier that each name was last bound to.
-			var carriers = [String: String]()
+			var carriers = [String: CarrierSpelling]()
 			/// The carrier that calling each name returns, for a parameter whose type is a function.
-			var carriersReturned = [String: String]()
+			var carriersReturned = [String: CarrierSpelling]()
 			/// The closure member of a carrier that each name was last bound to.
 			var members = [String: Member]()
 		}
