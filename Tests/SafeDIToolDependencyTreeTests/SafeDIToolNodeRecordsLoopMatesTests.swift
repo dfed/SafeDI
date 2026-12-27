@@ -780,6 +780,44 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [1, 2, 3, 4])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachBuilderPairItsOwnValues_whenRootHoldsBuilderPairsEachSharingALoopFunction(pairCount: Int) async throws {
+		// Each pair is `builderSharedByTwoRootBuildersFixture`’s shape with a loop of its own. Every value a call forwards
+		// reaches the types beneath it, a call that forwards another value hands on that one, and a type that reads `t3` only
+		// if available through a builder it received gets the value of the function that made the builder.
+		guard compileVerificationIsEnabled else { return }
+		let fixtureFiles = ["Root.swift": Self.builderPairsSharingLoopFunctions(pairCount: pairCount), "Other.swift": Self.rootBuildingLoopTypePlainly]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let builders = (1...pairCount).flatMap { pair in ["t1Builder\(pair)", "t5Builder\(pair)"].map { (label: $0, pair: pair) } }
+		let probes = builders.map { builder in
+			DifferentialValueProbe(
+				name: builder.label,
+				expression: """
+				{ () -> [Bool] in
+				    let outer = T3x\(builder.pair)(), inner = T3x\(builder.pair)(), innermost = T3x\(builder.pair)()
+				    let t5 = Root().\(builder.label).instantiate(outer)
+				    let t4 = t5.t4Builder.instantiate(inner)
+				    let t6 = t5.t6Builder.instantiate(t5)
+				    let t4OfT6 = t6.t4Builder.instantiate(innermost)
+				    return [
+				        t5.t3 === outer, t5.t5 == nil,
+				        t4.t3 === inner, t4.t3Alias === inner, t4.t6Builder?.instantiate(nil).t3Alias === outer,
+				        t6.t5 === t5, t6.t3Alias === outer,
+				        t4OfT6.t3 === innermost, t4OfT6.t3Alias === innermost, t4OfT6.t6Builder?.instantiate(nil).t3Alias === outer,
+				    ]
+				}()
+				""",
+			)
+		}
+		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)), probes: probes, filesToDelete: &filesToDelete)
+		var expected = ""
+		for builder in builders {
+			expected += "probe \(builder.label)\nArray<Bool>\n" + (0..<10).map { "  \($0): Bool true\n" }.joined()
+		}
+		#expect(description == expected)
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutRootInWorkLinearInThePairs_whenRootHoldsBuilderPairsEachSharingALoop() async throws {
