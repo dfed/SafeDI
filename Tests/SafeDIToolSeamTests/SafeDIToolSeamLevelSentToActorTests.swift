@@ -228,7 +228,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        @inline(never) func __safeDI_contentBuilder(up: Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<any Badge>>) -> Frame.__safeDI_ContentCarrier<any Content> {
 		            .init(content: { __safeDI_content(up: { up.content() }) })
 		        }
-		        @inline(never) func __safeDI_content(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_content(up: @escaping () -> Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_2585083715806EE8.self
 		            return Sheet(__safeDI_user: user, __safeDI_badgeBuilder: up())
 		        }
@@ -736,12 +736,12 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhoseActorBuildsItselfAgain(sheet: sheet, throughTab: true, isLedgerSendable: false), reversed: reversed)
 	}
 
-	/// `Sheet` fills the place of another library’s `Frame`, whose carrier returns whatever its caller put there, so nothing in the
-	/// app says that an actor keeps the level. Swift refuses the library’s code instead.
+	/// `Sheet` fills the place of another library’s `Frame`, whose carrier returns whatever its caller put there. The library’s
+	/// signature says that an actor keeps the level, so Swift checks in the app what `Pin` shares.
 	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryWouldShareTheLedgerOfTheRoot(content: String, reversed: Bool) async throws {
-		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), inModule: "Social", reversed: reversed)
+		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), reversed: reversed)
 	}
 
 	/// If the `Tab` that fills the actor’s own place got the app’s `Pin`, Swift 6 would refuse the library, or an app whose `Pin`
@@ -776,19 +776,12 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// The page opens its panels through a `Sendable` builder, whose closures capture only `Sendable` values. A panel that makes a
-	/// ledger before its frame hands it to them all the same, so the level that they return may hold it, and the actor must not
-	/// take that level.
-	@Test(arguments: ["Ledger", "LazilyInstantiated<Ledger>", "Instantiator<Ledger>"])
+	/// ledger before its frame, or is forwarded one, hands it to them all the same, so the level that they return may hold it.
+	/// SafeDI’s own error stops a `Pin` that reads the ledger past the actor, so there is no app in which the two share it.
+	@Test(arguments: [("@Instantiated", "Ledger"), ("@Instantiated", "LazilyInstantiated<Ledger>"), ("@Instantiated", "Instantiator<Ledger>"), ("@Forwarded", "Ledger")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryReadsLevelThatMayHoldTheLedgerOfPanelInSendableBuilder(ledger: String) async throws {
-		try await expectSwiftRefusesToSendLevel(in: Self.librariesWhosePanelInSendableBuilderHolds("@Instantiated", ledger), reversed: false)
-	}
-
-	/// The panel is forwarded its ledger, which the closure of the `Sendable` builder hands on whichever property comes first.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryReadsLevelThatMayHoldTheLedgerForwardedToPanelInSendableBuilder(reversed: Bool) async throws {
-		try await expectSwiftRefusesToSendLevel(in: Self.librariesWhosePanelInSendableBuilderHolds("@Forwarded", "Ledger"), reversed: reversed)
+	mutating func generate_handsActorItsBadge_whenPanelInSendableBuilderHoldsLedger(ledger: (macro: String, type: String), reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhosePanelInSendableBuilderHolds(ledger.macro, ledger.type), reversed: reversed)
 	}
 
 	/// The actor holds what fills its place in a `LazilyInstantiated`, whose closure asks the level for it when the actor reads it.
@@ -845,13 +838,12 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 
 	/// `Page` builds the actor `Sheet`, a library type that leads back to it, and hands it to the place of the library type `Frame` too. One
 	/// function builds the actor for both. What `Frame` holds may keep the ledger of the root, which isn’t `Sendable` and which
-	/// `Pin` reads, so that function takes a `sending` level, and Swift refuses the library’s code. In one module Swift refuses
-	/// the same types.
+	/// `Pin` reads, so Swift checks in the app what the actor shares, and refuses it as it does in one module.
 	@Test(arguments: LoopThroughPage.builtByTheLibrary.filter(\.isActorLibraryType), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftRefuses_whenActorOfLoopFillsPlaceOfAnotherLibraryTooAndWouldShareTheLedgerOfTheRoot(loop: LoopThroughPage, reversed: Bool) async throws {
 		for isRootOnMainActor in [false, true] {
-			try await expectSwiftRefusesApp(Self.appWhoseActorOfLoopFillsPlaceOfAnotherLibraryToo(loop, isRootOnMainActor: isRootOnMainActor), inModule: "Pages", reversed: reversed)
+			try await expectSwiftRefusesApp(Self.appWhoseActorOfLoopFillsPlaceOfAnotherLibraryToo(loop, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
 		}
 	}
 
@@ -974,22 +966,6 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			#expect(failure.moduleName == refusedModule)
 			#expect(["risks causing data races", "isolated value cannot be sent"].contains { failure.standardError.contains($0) }, "Unexpected compiler output \(failure.standardError)")
 		}
-	}
-
-	/// Expects Swift to refuse, in `Social` and for this alone, that an actor takes the level its function is handed.
-	private mutating func expectSwiftRefusesToSendLevel(in libraries: LibraryOwnTreeApp, reversed: Bool) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: libraries.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-
-		guard compileVerificationIsEnabled else { return }
-		let failure = try #require(output.compilation?.failure)
-		#expect(failure.moduleName == "Social")
-		let errors = failure.standardError.split(separator: "\n").compactMap { line in
-			line.range(of: ".swift:").flatMap { _ in line.range(of: " error: ") }.map { error in
-				// Swift 6.2 ends the message with the name of its group.
-				String(line[error.upperBound...].prefix { $0 != "[" }).trimmingCharacters(in: .whitespaces)
-			}
-		}
-		#expect(Set(errors) == ["sending 'up' risks causing data races"], "Unexpected compiler output \(failure.standardError)")
 	}
 
 	private mutating func expectSameValuesAsInOneModule(_ app: LibraryOwnTreeApp, oneModuleOf appInOneModule: LibraryOwnTreeApp? = nil, reversed: Bool) async throws {
@@ -2646,10 +2622,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		)
 	}
 
-	/// Two libraries and no app. `Page` opens panels through a `Sendable` builder, each panel holds a ledger, declared as `macro`
+	/// Two libraries and an app. `Page` opens panels through a `Sendable` builder, each panel holds a ledger, declared as `macro`
 	/// and `type` say, and a `Frame` of the other library, and the actor `Sheet` fills the place of the frame and leaves its own
-	/// `Badge` to an app.
-	private static func librariesWhosePanelInSendableBuilderHolds(_ macro: String, _ type: String) -> LibraryOwnTreeApp {
+	/// `Badge` to the app’s `Pin`.
+	private static func appWhosePanelInSendableBuilderHolds(_ macro: String, _ type: String) -> LibraryOwnTreeApp {
 		let label = type.hasPrefix("Instantiator") ? "ledgerBuilder" : "ledger"
 		return LibraryOwnTreeApp(
 			name: "actor-behind-sendable-builder",
@@ -2685,12 +2661,23 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				public init(panelBuilder: SendableInstantiator<Panel>) { self.panelBuilder = panelBuilder }
 				@Instantiated public let panelBuilder: SendableInstantiator<Panel>
 			}
+			// module: App package: Shop
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Main: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
 			""",
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,
 			rejection: nil,
 			reversedRejection: nil,
-			openedValues: "[]",
+			openedValues: "Main().page.panelBuilder.instantiate(\(macro == "@Forwarded" ? "Ledger()" : "")).frame",
 		)
 	}
 
