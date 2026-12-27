@@ -1609,6 +1609,7 @@ extension DependencyTreeGenerator {
 		// The builders that take them.
 		func shapeBuilders(of reading: inout SeamReading) {
 			guard let world = reading.world, var siteWalk = reading.siteWalk, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
+			let receivesHandedByType = siteWalk.reentryMemo.receivesHandedByType
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
 					of: reading.seam,
@@ -1619,6 +1620,7 @@ extension DependencyTreeGenerator {
 					proof: proof,
 					instantiables: instantiables,
 					ownScopeEnums: ownScopeEnums,
+					receivesHandedByType: receivesHandedByType,
 					holeTypesLeftNil: Set(placesLeftNil.compactMap(\.holeTypeNamedBefore)),
 				)
 			}
@@ -1638,9 +1640,14 @@ extension DependencyTreeGenerator {
 			// from the builders. The places are read once more, and only where there is such a loop.
 			if let world = reading.world, reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true {
 				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
+				reading.siteWalk?.reentryMemo.findReceivesLackedByLevelsMadeAnew(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable, instantiables: instantiables)
 				reading.siteWalk?.sitesAskedFor = Set(reading.shapedBuilders.holes.map(\.site))
 				try readHoles(of: &reading)
 				shapeBuilders(of: &reading)
+				if reading.siteWalk?.reentryMemo.handReceivesLostByLevelsMadeAnew(instantiables: instantiables) == true {
+					try readHoles(of: &reading)
+					shapeBuilders(of: &reading)
+				}
 			}
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)

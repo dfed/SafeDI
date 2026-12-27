@@ -233,8 +233,10 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 
 	/// A round of these rings opens in a `@Sendable` function that the title of the round before stays outside of, beside a way
 	/// back through the fill `Page`, on which another type is the last. Each round’s title has to be told apart on either way.
-	@Test(arguments: RingApp.leavingTitleOutside, [false, true])
-	mutating func generate_throwsValueOutsideSendableFunction_whenTheRingComesBackThroughAFillToo(app: (ring: RingApp, refusal: RingApp.Refusal), reversed: Bool) async {
+	/// `Ring1` opens in such a function and doesn’t receive the title, so nothing hands it to the mark there.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueOutsideSendableFunction_whenTheRingComesBackThroughAFillToo(reversed: Bool) async {
+		let app = RingApp.leavingTitleOutside
 		let modules = app.ring.app.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -244,6 +246,22 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The rings of these apps open their rounds in the same way, and the type that builds the mark receives the title itself. So
+	/// its level can hand the title on.
+	@Test(arguments: RingApp.receivingTitleBesideTheMark, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsTitle_whenTheTypeThatBuildsTheMarkReceivesIt(ring: RingApp, reversed: Bool) async throws {
+		try await compareWithOneModule(ring.app, reversed: reversed)
+	}
+
+	/// The hall’s own later rounds, through the vault, and those that the basket opens build it in a `@Sendable` function that the
+	/// vault’s lock stays outside of. The hall receives that lock and hands it to its shade in each of them.
+	@Test(arguments: ["@Received public let lock: Lock", "@Received(onlyIfAvailable: true) public let lock: Lock?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsShadeTheLockOfItsRound_whenBasketOpensVaultAgain(shade: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.hallOfVaults(shade: shade), reversed: reversed)
 	}
 
 	/// The way through the fill enters the ring a second time and builds each of its types again, `Ring1` beneath `Ring1` among
@@ -870,6 +888,32 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// `Basket` fills the place of `Shelf`, another library’s type, and opens `Vault` again. The app’s `Shade` fills `Hall`’s place.
+	private static func hallOfVaults(shade: String) -> LibraryOwnTreeApp {
+		let receivesLock = "@Received public let lock: Lock"
+		let makesLock = "@Instantiated public let lock: Lock"
+		let text = """
+		// module: Feature package: Port
+		public protocol Goods: Sendable {}
+		\(type("Lock", "", []))
+		\(type("Shelf", "generateDependencyTree: true", ["@Instantiated(fulfilledByType: \"Basket\") public let goods: any Goods"]))
+		// module: Store package: Port
+		import Feature
+		public protocol Shading: Sendable {}
+		\(type("Hall", "", ["@Instantiated(fulfilledByType: \"Shade\") public let shade: any Shading", receivesLock, "@Instantiated public let roomBuilder: SendableInstantiator<Room>", "@Instantiated public let shelfBuilder: SendableInstantiator<Shelf>"]))
+		\(type("Room", "", [receivesLock, "@Instantiated public let vaultBuilder: SendableInstantiator<Vault>"]))
+		\(type("Vault", "", [makesLock, "@Instantiated public let hallBuilder: SendableInstantiator<Hall>"]))
+		\(type("Basket", "fulfillingAdditionalTypes: [(any Goods).self]", conformance: "Goods", ["@Instantiated public let returnBuilder: SendableInstantiator<Vault>"]))
+		\(type("Shop", "generateDependencyTree: true", ["@Instantiated public let room: Room", makesLock]))
+		// module: App package: Port
+		import Feature
+		import Store
+		\(type("Shade", "fulfillingAdditionalTypes: [(any Shading).self]", conformance: "Shading", [shade]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let shop: Shop"]))
+		"""
+		return LibraryOwnTreeApp(name: "hall-of-vaults", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	/// A ring of `Home`’s types, `Ring0` first, whose rounds open in `@Sendable` functions, and a `Board`, whose place `Page` fills
 	/// with a type that leads back into the ring.
 	struct RingApp: CustomTestStringConvertible {
@@ -898,103 +942,76 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		private static let readsTitle = "@Received(onlyIfAvailable: true) public let title: Title?"
 		private static let makesTitle = "@Instantiated public let title: Title"
 
-		static let leavingTitleOutside: [(ring: RingApp, refusal: Refusal)] = [
-			(
-				ring: RingApp(
-					name: "the ring comes back through a fill to the type that made the title",
-					board: [receivesTitle],
-					rings: [
-						["@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
-						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let open: LazilyInstantiated<Ring0>"],
-						[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
-					],
-					page: [receivesTitle, "@Instantiated public let back: LazilyInstantiated<Ring2>"],
-					homesRing: "Ring2",
-					mark: [receivesTitle],
-				),
-				refusal: Refusal(
-					readerAndLine: ("RealMark", 6),
-					error: "`title: Title`, which `Ring0`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring0`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
-					makerAndLine: ("Ring2", 19),
-				),
+		static let leavingTitleOutside: (ring: RingApp, refusal: Refusal) = (
+			ring: RingApp(
+				name: "the fill comes back to the last of four types",
+				board: [receivesTitle],
+				rings: [
+					["@Instantiated public let next: SendableInstantiator<Ring1>"],
+					["@Instantiated public let mark: any Mark", "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let board: SendableInstantiator<Board>"],
+					[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring3>"],
+					["@Instantiated public let round: SendableInstantiator<Ring0>"],
+				],
+				page: ["@Instantiated public let back: Ring3"],
+				homesRing: "Ring2",
+				mark: [readsTitle],
 			),
-			(
-				ring: RingApp(
-					name: "a type beneath the mark reads the title",
-					board: [receivesTitle],
-					rings: [
-						[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
-						[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
-						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>", "@Instantiated public let open: LazilyInstantiated<Ring0>", "@Instantiated public let board: Instantiator<Board>"],
-					],
-					page: [receivesTitle, "@Instantiated public let back: Instantiator<Ring0>"],
-					homesRing: "Ring0",
-					mark: ["@Instantiated public let reader: Reader"],
-					reader: [readsTitle],
-				),
-				refusal: Refusal(
-					readerAndLine: ("Reader", 11),
-					error: "`title: Title?`, which `Ring1`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring2>`, because a cycle inside `Ring1`’s tree passes it (`Ring0` declares `title: Title`), and SafeDI hands the builder for `Ring2`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring2` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
-					makerAndLine: ("Ring0", 5),
-				),
+			refusal: Refusal(
+				readerAndLine: ("RealMark", 6),
+				error: "`title: Title?`, which `Ring3`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring3`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+				makerAndLine: ("Ring2", 17),
 			),
-			(
-				ring: RingApp(
-					name: "the fill comes back to the last of four types",
-					board: [receivesTitle],
-					rings: [
-						["@Instantiated public let next: SendableInstantiator<Ring1>"],
-						["@Instantiated public let mark: any Mark", "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let board: SendableInstantiator<Board>"],
-						[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring3>"],
-						["@Instantiated public let round: SendableInstantiator<Ring0>"],
-					],
-					page: ["@Instantiated public let back: Ring3"],
-					homesRing: "Ring2",
-					mark: [readsTitle],
-				),
-				refusal: Refusal(
-					readerAndLine: ("RealMark", 6),
-					error: "`title: Title?`, which `Ring3`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring3`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
-					makerAndLine: ("Ring2", 17),
-				),
+		)
+
+		static let receivingTitleBesideTheMark = [
+			RingApp(
+				name: "the ring comes back through a fill to the type that made the title",
+				board: [receivesTitle],
+				rings: [
+					["@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
+					["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>", "@Instantiated public let open: LazilyInstantiated<Ring0>"],
+					[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
+				],
+				page: [receivesTitle, "@Instantiated public let back: LazilyInstantiated<Ring2>"],
+				homesRing: "Ring2",
+				mark: [receivesTitle],
 			),
-			(
-				ring: RingApp(
-					name: "the mark is built only if available",
-					board: [],
-					rings: [
-						[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
-						[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
-						["@Instantiated(onlyIfAvailable: true) public let mark: (any Mark)?", receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>", "@Instantiated public let open: LazilyInstantiated<Ring0>", "@Instantiated public let board: LazilyInstantiated<Board>"],
-					],
-					page: ["@Instantiated public let back: SendableInstantiator<Ring1>"],
-					homesRing: "Ring0",
-					mark: [readsTitle],
-				),
-				refusal: Refusal(
-					readerAndLine: ("RealMark", 6),
-					error: "`title: Title?`, which `Ring1`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring2>`, because a cycle inside `Ring1`’s tree passes it (`Ring0` declares `title: Title`), and SafeDI hands the builder for `Ring2`’s `mark: (any Mark)?` (`mark` of `markOptionalSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring2` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
-					makerAndLine: ("Ring0", 5),
-				),
+			RingApp(
+				name: "a type beneath the mark reads the title",
+				board: [receivesTitle],
+				rings: [
+					[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
+					[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
+					["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>", "@Instantiated public let open: LazilyInstantiated<Ring0>", "@Instantiated public let board: Instantiator<Board>"],
+				],
+				page: [receivesTitle, "@Instantiated public let back: Instantiator<Ring0>"],
+				homesRing: "Ring0",
+				mark: ["@Instantiated public let reader: Reader"],
+				reader: [readsTitle],
 			),
-			(
-				ring: RingApp(
-					name: "the title is declared by the type that opens the round",
-					board: [],
-					rings: [
-						["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
-						[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
-						[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
-					],
-					page: ["@Instantiated public let back: SendableInstantiator<Ring2>"],
-					homesRing: "Ring1",
-					mark: [readsTitle],
-				),
-				refusal: Refusal(
-					readerAndLine: ("RealMark", 6),
-					error: "`title: Title?`, which `Ring2` declares outside the `@Sendable` function that builds `round: SendableInstantiator<Ring0>`, and SafeDI hands the builder for `Ring0`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring0`, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
-					makerAndLine: ("Ring2", 19),
-				),
+			RingApp(
+				name: "the mark is built only if available",
+				board: [],
+				rings: [
+					[makesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>"],
+					[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
+					["@Instantiated(onlyIfAvailable: true) public let mark: (any Mark)?", receivesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>", "@Instantiated public let open: LazilyInstantiated<Ring0>", "@Instantiated public let board: LazilyInstantiated<Board>"],
+				],
+				page: ["@Instantiated public let back: SendableInstantiator<Ring1>"],
+				homesRing: "Ring0",
+				mark: [readsTitle],
+			),
+			RingApp(
+				name: "the title is declared by the type that opens the round",
+				board: [],
+				rings: [
+					["@Instantiated public let mark: any Mark", receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring1>", "@Instantiated public let board: SendableInstantiator<Board>"],
+					[receivesTitle, "@Instantiated public let next: SendableInstantiator<Ring2>"],
+					[makesTitle, "@Instantiated public let round: SendableInstantiator<Ring0>"],
+				],
+				page: ["@Instantiated public let back: SendableInstantiator<Ring2>"],
+				homesRing: "Ring1",
+				mark: [readsTitle],
 			),
 		]
 

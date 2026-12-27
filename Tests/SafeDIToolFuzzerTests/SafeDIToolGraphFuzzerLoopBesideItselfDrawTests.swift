@@ -67,16 +67,21 @@ struct SafeDIToolGraphFuzzerLoopBesideItselfDrawTests {
 				let isDrawnBack = draws.contains { $0.back == holding }
 				let isSendable = holding == .sendableBuilder
 				let isBuilder = holding == .builder || isSendable
-				#expect(isDrawnBeside == (shape == .nested || !isSendable), "beside \(holding), \(shape)")
-				#expect(isDrawnInner == (shape == .nested ? isBuilder : !isSendable), "inner \(holding), \(shape)")
+				let expected = switch shape {
+				case .nested: (beside: true, inner: isBuilder, back: holding != .lazy)
+				case .besideItself: (beside: !isSendable, inner: !isSendable, back: true)
+				case .madeAnew: (beside: holding != .value, inner: isBuilder, back: holding != .value)
+				}
+				#expect(isDrawnBeside == expected.beside, "beside \(holding), \(shape)")
+				#expect(isDrawnInner == expected.inner, "inner \(holding), \(shape)")
 				#expect(isDrawnBoard == (holding != .value), "board \(holding), \(shape)")
-				#expect(isDrawnBack == (shape == .besideItself || holding != .lazy), "back \(holding), \(shape)")
+				#expect(isDrawnBack == expected.back, "back \(holding), \(shape)")
 			}
 		}
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator. SafeDI once refused those whose types met the loop first
-	/// where fewer of its types stood above.
+	/// where fewer of its types stood above, and those whose level a thread-safe function made anew without the title.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
@@ -115,7 +120,7 @@ struct SafeDIToolGraphFuzzerLoopBesideItselfDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 48
+	private static let floorSeedCount: UInt64 = 72
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func expectEachFloorSeedPasses(isOneModule: Bool) async throws {

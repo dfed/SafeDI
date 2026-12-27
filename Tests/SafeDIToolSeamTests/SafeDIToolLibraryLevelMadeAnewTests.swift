@@ -45,6 +45,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(Loop.openingRoomLazily.app, reversed: reversed)
 	}
 
+	/// `Room` receives the lamp and hands it to its window itself. The `@Sendable` function of `Porch`’s place makes `Room`’s
+	/// level anew from `House`’s `Sendable` builder, whose member for `Room` has no lamp to hand over.
+	@Test(arguments: Loop.receivingLampInRoom, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenSendableMemberForRoomHandsNone(loop: Loop, reversed: Bool) async throws {
+		try await compareWithOneModule(loop.app, reversed: reversed)
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -54,6 +62,22 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: loop.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// As above, but `Room` doesn’t receive the lamp, so nothing hands it to the window of the later `Room`. With every type’s
+	/// properties in reverse, each round gets its lamp.
+	@Test
+	mutating func generate_throwsUnfulfillable_whenRoomWithoutTheLampOpensAgainAroundLevelWrittenOut() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares outside the `@Sendable` function that builds `next: LazilyInstantiated<Room>`, and SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):23:2: note: `Hall` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `House` declares outside the `@Sendable` function that builds `room: LazilyInstantiated<Room>`, and SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Instantiate `lamp` outside `House` and declare `@Received let lamp: Lamp` on `House`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):42:2: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.openingRoomAroundAttic(testDescription: "Room receives no lamp", attic: "Instantiator", roomReceivesLamp: false).app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -213,6 +237,36 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			],
 			pane: ["@Received let lamp: Lamp"],
 		)
+
+		static let receivingLampInRoom = [
+			openingRoomAroundAttic(testDescription: "the function writes the level of Hall out, which leaves the lamp out", attic: "Instantiator"),
+			openingRoomAroundAttic(testDescription: "House opens Room through a Sendable builder", hall: "Instantiator", first: "SendableInstantiator"),
+			openingRoomAroundAttic(testDescription: "Room’s level only leads the function to Attic’s", hall: "Instantiator", first: "Instantiator", paneRequiresLamp: true),
+		]
+
+		/// `House`, `Room`, `Attic` and `Hall` each hold the next type, `Hall` a `Room` again, and `Pole` an `Attic`.
+		static func openingRoomAroundAttic(
+			testDescription: String,
+			attic: String = "LazilyInstantiated",
+			hall: String = "LazilyInstantiated",
+			first: String = "LazilyInstantiated",
+			roomReceivesLamp: Bool = true,
+			paneRequiresLamp: Bool = false,
+		) -> Loop {
+			Loop(
+				testDescription: testDescription,
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window"] + (roomReceivesLamp ? ["@Received let lamp: Lamp"] : []) + ["@Instantiated let attic: \(attic)<Attic>"]),
+					("Attic", ["@Received let lamp: Lamp", "@Instantiated let next: \(hall)<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Received let lamp: Lamp", "@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: \(first)<Room>", "@Instantiated let lamp: Lamp"]),
+				],
+				pane: [paneRequiresLamp ? "@Received let lamp: Lamp" : "@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			)
+		}
 
 		static let withoutLevel = Loop(
 			testDescription: "only levels that take the lamp lead to Passage",

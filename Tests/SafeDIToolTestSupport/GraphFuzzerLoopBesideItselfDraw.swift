@@ -24,15 +24,19 @@ import Foundation
 /// back to its first type without that place, so that one place of the app’s is reached beneath the fill and beside it.
 /// SafeDI once walked the types that a loop closes on only the first time it met them, though the types above decide which
 /// loops close, and refused such an app in one order of its properties (`Shape.nested`). It also handed on the level that was
-/// in hand where the way back needs one of its own, and refused the app for the level’s value (`Shape.besideItself`).
+/// in hand where the way back needs one of its own, and refused the app for the level’s value (`Shape.besideItself`). Where a
+/// thread-safe function makes a level anew, a type’s own received value was left out of it, and the place beneath got `nil` or
+/// the app was refused (`Shape.madeAnew`).
 ///
 /// `Kit`’s seam `Board` has the place `row`, which `Feature`’s `Page` fills. `Passage` makes a `title` of its own each time it
-/// is built. The place `mark` is `App`’s to fill with `Pane`, a reader of `title`. The seam `House` builds the first types. Every
+/// is built, or receives the one that `House` or `Closet` makes (`Shape.madeAnew`). The place `mark` is `App`’s to fill with `Pane`, a reader of `title`. The seam `House` builds the first types. Every
 /// type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 /// - `Shape.nested`: `Passage` builds a `Closet`, whose `Shelf` has the place and opens a `Passage` again, and a `Board`, whose
 ///   `Page` opens a `Passage` again.
 /// - `Shape.besideItself`: `Passage` has the place and builds a `Board`, whose `Page` opens a `Yard`, which holds a `Passage`
 ///   again. `Attic` holds a `Yard`, and a `Page` beside it.
+/// - `Shape.madeAnew`: `Passage` has the place and holds a `Yard`, which holds a `Closet`. `Closet` holds a `Passage` again, and a
+///   `Board`, whose `Page` opens a `Yard` again. `House` holds its `Passage` under another label than `Closet` does.
 ///
 /// What each probe reads: whether the `Pane` of each of three rounds holds the `title` of that round’s `Passage`.
 ///
@@ -47,6 +51,10 @@ import Foundation
 ///   both orders, since `Closet`’s types are then built by plain and by `@Sendable` code (`Draw.isSupported`).
 /// - A `Page` and a `Shelf` that declare the same property for their `Passage`, beneath a `Closet` that a `Sendable` builder
 ///   opens: SafeDI 2.4.6 and later refuse the app in both orders, so `Page` names it `back`.
+/// - A `Page` that opens its `Yard` through no `Sendable` builder beneath a `Board` that one opens, in `Shape.madeAnew`: SafeDI
+///   refuses these apps in one order, as 2.4.6 does, and the error asks for a type that fulfills `Mark` in `Feature`.
+/// - A `Passage` of `Shape.madeAnew` that doesn’t receive `title` itself: SafeDI refuses the app in one order for the later round’s
+///   `title`.
 /// - A `Shelf` that doesn’t receive `title` itself: SafeDI 2.4.6 and later refuse the app, and the error names the receive.
 /// - A `Board` held lazily or a `Page` that holds what it leads to by value, both at once: the types would build each other without
 ///   end.
@@ -61,6 +69,7 @@ enum GraphFuzzerLoopBesideItselfDraw {
 	enum Shape: CaseIterable, Equatable {
 		case nested
 		case besideItself
+		case madeAnew
 	}
 
 	/// How a type holds another.
@@ -93,11 +102,11 @@ enum GraphFuzzerLoopBesideItselfDraw {
 	struct Draw: Equatable {
 		let seed: UInt64
 		let shape: Shape
-		/// How `Passage` holds its `Closet`, or `Attic` its `Page`.
+		/// How `Passage` holds its `Closet`, or `Attic` its `Page`, or `Passage` its `Yard` and `House` and `Closet` their `Passage`.
 		let beside: Holding
-		/// How `Shelf`, or `Yard`, holds its `Passage`.
+		/// How `Shelf`, or `Yard`, holds its `Passage`, or `Yard` its `Closet`.
 		let inner: Holding
-		/// How `Passage` holds its `Board`.
+		/// How `Passage`, or `Closet`, holds its `Board`.
 		let board: Holding
 		/// How `Page` holds what it leads back to.
 		let back: Holding
@@ -120,6 +129,12 @@ enum GraphFuzzerLoopBesideItselfDraw {
 					&& inner != .sendableBuilder
 					&& board != .value
 					&& [inner, board, back].contains(.builder)
+			case .madeAnew:
+				beside != .value
+					&& (inner == .builder || inner == .sendableBuilder)
+					&& board != .value
+					&& back != .value
+					&& (board != .sendableBuilder || back == .sendableBuilder)
 			}
 		}
 	}
@@ -178,6 +193,7 @@ enum GraphFuzzerLoopBesideItselfDraw {
 			Member(attribute: "@Instantiated", label: label, type: "any \(prefix)\(type)")
 		}
 		let title = instantiated("title", "Title")
+		let receivedTitle = Member(attribute: "@Received", label: "title", type: "\(prefix)Title")
 		let board = instantiated("board", "Board", draw.board)
 		let kit = [
 			"public protocol \(prefix)Row: Sendable {}\n",
@@ -190,7 +206,7 @@ enum GraphFuzzerLoopBesideItselfDraw {
 			switch draw.shape {
 			case .nested:
 				[
-					declaration(of: "Shelf", [place("mark", "Mark"), Member(attribute: "@Received", label: "title", type: "\(prefix)Title"), instantiated("passage", "Passage", draw.inner)]),
+					declaration(of: "Shelf", [place("mark", "Mark"), receivedTitle, instantiated("passage", "Passage", draw.inner)]),
 					declaration(of: "Closet", [instantiated("shelf", "Shelf")]),
 					declaration(of: "Passage", [title, instantiated("closet", "Closet", draw.beside), board]),
 					declaration(of: "Page", fulfilling: "Row", [instantiated("back", "Passage", draw.back)]),
@@ -203,6 +219,14 @@ enum GraphFuzzerLoopBesideItselfDraw {
 					declaration(of: "Page", fulfilling: "Row", [instantiated("yard", "Yard", draw.back)]),
 					declaration(of: "Attic", [instantiated("yard", "Yard"), instantiated("page", "Page", draw.beside)]),
 					declaration(of: "House", macro: library, [instantiated("attic", "Attic")]),
+				]
+			case .madeAnew:
+				[
+					declaration(of: "Passage", [place("mark", "Mark"), receivedTitle, instantiated("yard", "Yard", draw.beside)]),
+					declaration(of: "Yard", [receivedTitle, instantiated("closet", "Closet", draw.inner)]),
+					declaration(of: "Closet", [title, instantiated("next", "Passage", draw.beside), board]),
+					declaration(of: "Page", fulfilling: "Row", [receivedTitle, instantiated("yard", "Yard", draw.back)]),
+					declaration(of: "House", macro: library, [instantiated("passage", "Passage", draw.beside), title]),
 				]
 			}
 		}()
@@ -246,6 +270,14 @@ enum GraphFuzzerLoopBesideItselfDraw {
 			ways = [
 				(name: "from the attic’s yard", first: "root.house.attic.yard.passage\(draw.inner.read)", next: next),
 				(name: "from the attic’s page", first: "root.house.attic.page\(draw.beside.read).yard\(draw.back.read).passage\(draw.inner.read)", next: next),
+			]
+		case .madeAnew:
+			mark = "passage.mark"
+			let first = "root.house.passage\(draw.beside.read)"
+			let closet = "passage.yard\(draw.beside.read).closet\(draw.inner.read)"
+			ways = [
+				(name: "through the yards", first: first, next: "\(closet).next\(draw.beside.read)"),
+				(name: "through the boards", first: first, next: "(\(closet).board\(draw.board.read).row as! \(prefix)Page).yard\(draw.back.read).closet\(draw.inner.read).next\(draw.beside.read)"),
 			]
 		}
 		return ways.map { way in

@@ -1215,6 +1215,7 @@ extension DependencyTreeGenerator {
 			holes: some Sequence<SeamSignature.Hole>,
 			parameters: [SeamSignature.Parameter],
 			bindsReceivesAgain: Bool,
+			receivesHandedByType: [TypeDescription: [Property]],
 			namesApartAtRoot: PublicMockRootLevel.NamesApart,
 		) {
 			var holeTypeByOwnedProperty = [SeamDeclarationGraph.TypeAndProperty: SeamSignature.HoleType]()
@@ -1227,7 +1228,7 @@ extension DependencyTreeGenerator {
 			reboundPropertiesOfAnyBuild = DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt: generator)
 			receivesBoundAgainOfAnyBuild = bindsReceivesAgain
 				? DependencyTreeGenerator.receivesBoundAgainOfAnyBuild(inTreeRootedAt: generator, rootFields: parameters.map(\.property), namesApartAtRoot: namesApartAtRoot)
-				: [:]
+				: receivesHandedByType
 			// A mock's root declares no child of a label its root level's fields hold, or one that only names apart bind.
 			// Deliberate gap: a public mock has no level for a call that fills a place, whose own fills' places it leaves out
 			// (`placesAndCalls(in:reenteredFillsByKey:fulfillersHaveLevels:)`).
@@ -1452,6 +1453,7 @@ extension DependencyTreeGenerator {
 
 		private let cycleParametersOfAnyBuild: [TypeDescription: [LevelCycleParameter]]
 		private let reboundPropertiesOfAnyBuild: [TypeDescription: [Property]]
+		/// The receives that each type’s own level holds: what a mock binds again, or what a library’s level made anew lacks.
 		private let receivesBoundAgainOfAnyBuild: [TypeDescription: [Property]]
 		private let labelsNoRootChildDeclares: Set<String>
 		private var declarationsByType = [TypeDescription: [SeamSignature.Hole.Field]]()
@@ -1535,12 +1537,22 @@ extension DependencyTreeGenerator {
 				fields.removeAll { $0.property.label == property.label }
 				fields.append(field(of: property))
 			}
-			for property in receivesBoundAgain {
-				fields.removeAll { $0.property.label == property.label }
-				fields.append(field(of: property))
+			if bindsReceivesAgain {
+				for property in receivesBoundAgain {
+					fields.removeAll { $0.property.label == property.label }
+					fields.append(field(of: property))
+				}
 			}
 		}
+		var receivesToHandOn = isSeamRoot || bindsReceivesAgain ? [] : receivesBoundAgain.filter { property in !fields.contains { $0.property.label == property.label } }
 		for child in build.shapingChildren(propertiesGeneratedLater: []) {
+			// A child that receives the value has it at hand itself. Its case leaves the value out, so that a level without the
+			// value can still make the child’s.
+			receivesToHandOn.removeAll { property in
+				guard child.node.builtInstantiable?.dependencies.contains(where: { $0.property == property && $0.source == .received(onlyIfAvailable: false) }) != true else { return false }
+				fields.append(field(of: property))
+				return true
+			}
 			guard let childProperty = child.node.property, !labelsNamedApart.contains(childProperty.label) else { continue }
 			// A mock's root binds what it promotes as the non-optional value it builds.
 			let property = isSeamRoot && bindsReceivesAgain ? mockRootBinding(ofChild: childProperty, of: instantiable) : childProperty

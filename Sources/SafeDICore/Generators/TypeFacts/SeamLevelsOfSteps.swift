@@ -230,7 +230,7 @@ struct SeamLevelsOfSteps {
 	}
 
 	/// The level of the type that the property of `enumCase` builds, or of the type that fills the place of what it calls.
-	private static func heldLevel(of enumCase: SeamSignature.ScopeEnum.Case) -> (key: SeamSignature.ScopeEnum.Key, fill: Fill?)? {
+	static func heldLevel(of enumCase: SeamSignature.ScopeEnum.Case) -> (key: SeamSignature.ScopeEnum.Key, fill: Fill?)? {
 		switch enumCase.kind {
 		case let .fill(innerKey, _, heldKey, _, _):
 			(heldKey, Fill(calledType: innerKey.seamType, holeType: innerKey.holeType, filledType: heldKey.describedType ?? heldKey.seamType))
@@ -323,8 +323,13 @@ struct SeamLevelsOfSteps {
 	/// step holds it, the seam's root can make it with no value at hand, or `type` has no level that isn't `Sendable`.
 	func canMakeLevelAnew(of type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, at step: Step) -> Bool {
 		typesWithPlainLevel[holeType]?.contains(type) != true
-			|| levelsMadeFromRoot.contains(SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: false, describedType: type))
+			|| isMadeFromRoot(type, leadingTo: holeType)
 			|| levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: step).held.contains { !$0.isSendable }
+	}
+
+	/// Whether the seam’s root can make the level of `type` that isn’t `Sendable` with no value at hand.
+	func isMadeFromRoot(_ type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		levelsMadeFromRoot.contains(SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: false, describedType: type))
 	}
 
 	/// Whether `type` has a level that isn’t `Sendable`, which a `@Sendable` function can capture none of.

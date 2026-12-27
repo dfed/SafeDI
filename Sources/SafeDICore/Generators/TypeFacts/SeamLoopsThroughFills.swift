@@ -284,12 +284,18 @@ struct SeamLoopsThroughFills {
 	/// for the step. If it has none, the step passes along the level that the functions around it have: the last one that a
 	/// function of the built type itself was handed, or that was made anew.
 	///
-	/// Each step of the loops is taken once, and twice at most for each type whose level is passed along.
+	/// Where no level that a `@Sendable` function can read leads to the one it needs without a value, the function writes that
+	/// one out around the level that the seam’s root makes (`TypeBody.MadeLevel`). What a member of the written level takes is
+	/// left out, so the next type’s level lacks the value even where the member takes it.
+	///
+	/// Each step of the loops is taken twice at most, and twice more for each type whose level is passed along.
 	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
 		/// A level that a type’s function has: its own, or one of another type that it passes along.
 		struct Level: Hashable {
 			let holder: TypeDescription
 			let type: TypeDescription
+			/// Whether a `@Sendable` function writes the level out, leaving out what its members take.
+			var isWrittenOut = false
 		}
 
 		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
@@ -306,6 +312,9 @@ struct SeamLoopsThroughFills {
 			for step in loops.reenteringSteps {
 				if loops.stepsInSendableFunctions.contains(step) {
 					typesBuiltInSendableFunctions.append(type)
+					if !levels.canMakeLevelAnew(of: type, leadingTo: holeType, at: step) {
+						toVisit.append(Level(holder: type, type: type, isWrittenOut: true))
+					}
 					if !levels.labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label) {
 						toVisit.append(Level(holder: type, type: type))
 					}
@@ -334,8 +343,8 @@ struct SeamLoopsThroughFills {
 			for step in stepsOfHolder {
 				// Its own level makes the next type’s, and any level is passed along to where a step has no case for it.
 				var handed = [Level]()
-				if isOwn, step.hasCase, !step.holdsLabel {
-					handed.append(Level(holder: step.type, type: step.type))
+				if isOwn, step.hasCase, level.isWrittenOut || !step.holdsLabel {
+					handed.append(Level(holder: step.type, type: step.type, isWrittenOut: level.isWrittenOut && !levels.isMadeFromRoot(step.type, leadingTo: holeType)))
 				}
 				if typesPassedAlong.contains(level.type), step.type != level.type || !step.hasCase {
 					handed.append(Level(holder: step.type, type: level.type))
@@ -344,7 +353,8 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
-		return Set(levelsWithoutValue.lazy.filter { $0.holder == $0.type }.map(\.type))
+		// A level that is written out holds what its own type binds, whose places read it there.
+		return Set(levelsWithoutValue.lazy.filter { $0.holder == $0.type && !$0.isWrittenOut }.map(\.type))
 	}
 
 	/// Whether every round of `type` finds the levels made anew that lead to it, its own and those of the types that lead on to it

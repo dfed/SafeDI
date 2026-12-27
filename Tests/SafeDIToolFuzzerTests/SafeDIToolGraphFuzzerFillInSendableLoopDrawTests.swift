@@ -119,7 +119,7 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 	}
 
 	/// The way back leads through a second library type: refused where a `Sendable` builder opens one that binds no note of its
-	/// own. Before the check knew the value of a later round, SafeDI accepted these and handed the app’s type `nil`.
+	/// own and the fill receives none to hand on. Before the check knew the value of a later round, SafeDI accepted these and handed the app’s type `nil`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generation_refusesExactlyTheReadsOfTheFirstRoundsNote_whenFillLeadsBackThroughSecondLibrary() async throws {

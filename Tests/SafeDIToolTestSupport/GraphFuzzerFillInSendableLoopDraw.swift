@@ -134,7 +134,8 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		}
 
 		/// Whether SafeDI refuses the graph: a `Sendable` builder builds a type that has the place `extra` without a library type
-		/// that binds a new note, in a `@Sendable` function that can’t capture the note, which needn’t be `Sendable`.
+		/// that binds a new note, in a `@Sendable` function that can’t capture the note, which needn’t be `Sendable`. Through a
+		/// second library, a fill that receives the note hands it on to the function that builds the reader.
 		var isRefused: Bool {
 			switch way {
 			case .row, .child, .inTurn:
@@ -142,7 +143,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			case .screen, .screenByAnotherLabel, .rowAndScreen, .rowAndScreenThroughChild:
 				false
 			case .secondLibrary, .secondLibraryInTurn:
-				liveReadsNote && loopIsSendable && !secondLibraryBindsNote
+				liveReadsNote && loopIsSendable && !secondLibraryBindsNote && !fillReceivesNote
 			}
 		}
 	}

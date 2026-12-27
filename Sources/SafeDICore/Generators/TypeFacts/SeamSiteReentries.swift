@@ -69,10 +69,60 @@ struct SeamCycleReentryMemo {
 	/// Whether some later round of `type` gets a plain level for places of `holeType` that was made anew and knows no value of
 	/// `label` (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
 	mutating func levelsMadeAnewLose(_ label: String, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
-		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType) else { return false }
+		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType), receivesHandedByType[type]?.contains(where: { $0.label == label }) != true else { return false }
 		var known = typesLosingLabels
 		defer { typesLosingLabels = known }
-		return typesLosing(label, leadingTo: holeType, levels: levelsOfSteps, knownFrom: &known).contains(type)
+		let isLost = typesLosing(label, leadingTo: holeType, levels: levelsOfSteps, knownFrom: &known).contains(type)
+		if isLost {
+			labelsLostByType[type, default: []].insert(label)
+		}
+		return isLost
+	}
+
+	/// The labels that `levelsMadeAnewLose(_:before:leadingTo:)` found some round of a type to lack, by the type.
+	var labelsLostByType = [TypeDescription: Set<String>]()
+
+	/// Lets the levels of the types that receive a value which a level made anew lacks hand it on themselves.
+	/// - Returns: Whether there is such a type, so that the places have to be read again.
+	mutating func handReceivesLostByLevelsMadeAnew(instantiables: [TypeDescription: Instantiable]) -> Bool {
+		var found = false
+		for (type, labels) in labelsLostByType {
+			let all = labels.union(receivesHandedByType[type]?.map(\.label) ?? [])
+			let receives = instantiables[type]?.dependencies.filter { all.contains($0.property.label) && $0.source == .received(onlyIfAvailable: false) }.map(\.property) ?? []
+			if receives != receivesHandedByType[type, default: []] {
+				receivesHandedByType[type] = receives
+				found = true
+			}
+		}
+		return found
+	}
+
+	/// The receives that the types’ own levels hand on, since the member of the seam’s `Sendable` builder that makes the level
+	/// lacks them. A type has what it receives at hand in every round.
+	private(set) var receivesHandedByType = [TypeDescription: [Property]]()
+
+	/// Finds `receivesHandedByType`. The seam’s `Sendable` builder has a member for a level that isn’t `Sendable` where a
+	/// `@Sendable` function makes one anew around it. Such a member hands no value that only the function around it has.
+	///
+	/// Each case of the seam’s own `Sendable` enums is read once, with its fields and the dependencies of the type it is for.
+	mutating func findReceivesLackedByLevelsMadeAnew(scopeEnums: [SeamSignature.ScopeEnum], of seamType: TypeDescription, instantiables: [TypeDescription: Instantiable]) {
+		var work = 0
+		var labelsByType = [TypeDescription: Set<String>]()
+		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && scopeEnum.key.isSendable && scopeEnum.key.describedType == nil {
+			for enumCase in scopeEnum.cases {
+				work += 1
+				guard let level = SeamLevelsOfSteps.heldLevel(of: enumCase)?.key, !level.isSendable, let type = level.describedType, let dependencies = instantiables[type]?.dependencies else { continue }
+				let labelsHanded = Set(enumCase.values?.fields.map(\.property.label) ?? [])
+				work += labelsHanded.count + dependencies.count
+				for dependency in dependencies where dependency.source == .received(onlyIfAvailable: false) && !labelsHanded.contains(dependency.property.label) {
+					labelsByType[type, default: []].insert(dependency.property.label)
+				}
+			}
+		}
+		for (type, labels) in labelsByType {
+			receivesHandedByType[type] = instantiables[type]?.dependencies.map(\.property).filter { labels.contains($0.label) }
+		}
+		GenerationWork.record(work, by: .findingValuesMadeAnew)
 	}
 
 	private mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [String: Set<TypeDescription>]]) -> Set<TypeDescription> {

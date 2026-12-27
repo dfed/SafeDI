@@ -200,6 +200,8 @@ extension DependencyTreeGenerator {
 	///     it, which its builders follow and are named apart from as a seam's builders are from its parameters.
 	///   - bindsReceivesAgain: Whether the tree is a public mock's, whose levels hold the receives it binds again (see
 	///     `mockBindsAgain(receiving:beneath:)`).
+	///   - receivesHandedByType: For a library type, the receives that a type’s own level hands on
+	///     (`SeamCycleReentryMemo.receivesHandedByType`).
 	///   - namesApartAtRoot: For a public mock, what its root binds only under names apart, which no level declares.
 	///   - holeTypesLeftNil: The hole types of the places that `generator` leaves out (`PlaceLeftNil.holeTypeNamedBefore`), which
 	///     the builders are named apart from all the same, as in SafeDI 2.4.6.
@@ -215,6 +217,7 @@ extension DependencyTreeGenerator {
 		ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
 		scopeTypeNames: ScopeTypeNames = .seam,
 		bindsReceivesAgain: Bool = false,
+		receivesHandedByType: [TypeDescription: [Property]] = [:],
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
 		factsView _: SeamFactsView? = nil,
 		holeTypesLeftNil: Set<SeamSignature.HoleType> = [],
@@ -441,6 +444,7 @@ extension DependencyTreeGenerator {
 			holes: flatHoles,
 			parameters: parameters,
 			bindsReceivesAgain: bindsReceivesAgain,
+			receivesHandedByType: receivesHandedByType,
 			namesApartAtRoot: namesApartAtRoot,
 		)
 		// Each hole type's built type, found in one pass over the places: found per hole type, every place was read once per type.
