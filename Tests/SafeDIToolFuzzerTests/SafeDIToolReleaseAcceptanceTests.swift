@@ -260,27 +260,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// removes its seed here.
 	static let loopMatrixOpenDefects: [ListedSeed] = {
 		let defectsByReason: [[ListedSeed]] = [
-			openDefects(.currentRejects, reason: cannotGenerateYetReason, seeds: [
-				0, 1, 2, 5, 7, 8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 42, 47, 49, 53, 54, 57, 62, 64, 65, 67, 73, 81, 83,
-				86, 90, 91, 95, 98, 100, 110, 112, 113, 616, 649, 656, 662, 670, 671, 673,
-			]),
-			openDefects(.currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
-				101,
-			]),
-			openDefects(.currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				40, 50, 77, 107,
-			]),
-			openDefects(.currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				66, 68, 71, 665,
-			]),
 			openDefects(.valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
 				76, 78, 79, 87, 88, 93, 97, 99, 106, 617,
-			]),
-			openDefects(.valuesDiffer, reason: overrideReachesOtherPlacesReason, seeds: [
-				35, 41,
-			]),
-			openDefects(.valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
-				80,
 			]),
 			openDefects(.valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				674, 675,
@@ -308,49 +289,45 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let crossModuleOpenDefects: [ListedSeed] = {
 		let defectsByReason: [[ListedSeed]] = [
 			openDefects(.crossModuleFilled, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				39, 44, 52, 56, 59, 60, 80, 95, 97, 100, 107, 109, 166, 447, 573, 614, 633, 647, 654, 687, 719, 727,
-				737, 749, 755, 765, 773, 784, 822, 883, 892, 896, 909, 923, 938, 1_022, 1_034, 1_073, 1_078, 1_109,
-				1_134, 1_195, 1_213, 1_224, 1_235, 1_258, 1_266, 1_279, 1_282, 1_305, 1_322, 1_364,
+				166, 447, 573, 614, 633, 647, 654, 687, 719, 727, 737, 749, 755, 765, 773, 784, 822, 883, 892, 896, 909,
+				923, 938, 1_022, 1_034, 1_073, 1_078, 1_109, 1_134, 1_195, 1_213, 1_224, 1_235, 1_258, 1_266, 1_279,
+				1_282, 1_305, 1_322, 1_364,
 			]),
 			openDefects(.crossModuleFilled, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				37, 61, 77, 111, 128, 131, 181, 235, 236, 255, 373, 411, 430, 442, 454, 522, 825, 847, 1_009, 1_014,
-				1_044, 1_065, 1_083, 1_103, 1_203, 1_208,
+				111, 128, 131, 181, 235, 236, 255, 373, 411, 430, 442, 454, 522, 825, 847, 1_009, 1_014, 1_044, 1_065,
+				1_083, 1_103, 1_203, 1_208,
 			]),
 			openDefects(.crossModuleFilled, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				69, 112, 153, 223, 264, 299, 302, 323, 342, 429, 440, 483, 513, 524, 631,
-			]),
-			openDefects(.crossModuleFilled, .valuesDiffer, reason: createsMoreInstancesReason, seeds: [
-				38,
+				112, 153, 223, 264, 299, 302, 323, 342, 429, 440, 483, 513, 524, 631,
 			]),
 			openDefects(.crossModuleFilled, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				374,
 			]),
 			openDefects(.crossModuleFills, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				348, 422, 425, 434, 505, 506, 549, 553, 558, 584, 600, 641, 732, 757, 776, 786, 807, 828, 917, 987,
-				1_277, 1_397, 1_777, 1_804, 2_008, 2_268, 2_410,
+				422, 425, 434, 505, 506, 549, 553, 558, 584, 600, 641, 732, 757, 776, 786, 807, 828, 917, 987, 1_277,
+				1_397, 1_777, 1_804, 2_008, 2_268, 2_410,
 			]),
 			exemptions(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
 				209,
 			]),
 			openDefects(.crossModuleConnect, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				525, 528, 792, 882, 884, 914, 1_183, 1_188, 1_189, 1_198, 1_199, 1_214, 1_220, 1_222, 1_225, 1_234,
-				1_235, 1_237, 1_240, 1_245, 1_246, 1_248, 1_250, 1_252, 1_254, 1_255, 1_258, 1_261, 1_264, 1_265, 1_267,
-				1_270, 1_271, 1_272, 1_273, 1_408, 1_409, 1_410, 1_411, 1_412, 1_413, 1_414, 1_415, 1_416, 1_417, 1_418,
-				1_419, 1_420, 1_421, 1_422, 1_423, 1_424, 1_425, 1_426, 1_427, 1_428, 1_429, 1_430, 1_432, 1_433, 1_434,
-				1_435, 1_436, 1_437, 1_438, 1_439, 1_440, 1_441, 1_442, 1_443, 1_444, 1_446, 1_447, 1_448, 1_449, 1_450,
-				1_451, 1_452, 1_453, 1_454, 1_455, 1_456, 1_457, 1_458, 1_459, 1_460, 1_461, 1_462, 1_463, 1_464, 1_465,
-				1_466, 1_467, 1_468, 1_469, 1_470, 1_471, 1_472, 1_833, 1_834, 1_840, 1_841, 1_842, 1_843, 1_845, 1_846,
-				1_847, 1_849, 1_852, 1_853, 1_858, 1_859, 1_860, 1_862, 1_868, 1_871, 1_873, 1_878, 1_879, 1_881, 1_885,
-				1_888, 1_889, 1_890, 1_895, 1_897, 1_898, 1_902, 1_903, 1_904, 1_906, 1_911, 1_915, 1_918, 1_920, 1_922,
-				1_927, 1_931, 1_932, 1_935, 1_938, 1_939, 1_940, 1_946, 1_948, 1_949, 1_952, 1_954, 1_956, 1_957, 1_959,
-				3_052, 3_057, 3_058, 3_063, 3_071, 3_081, 3_086, 3_088, 3_091, 3_097, 3_100, 3_102, 3_106, 3_118, 3_195,
-				3_203, 3_204, 3_206, 3_219, 3_223,
+				1_183, 1_188, 1_189, 1_198, 1_199, 1_214, 1_220, 1_222, 1_225, 1_234, 1_235, 1_237, 1_240, 1_245, 1_246,
+				1_248, 1_250, 1_252, 1_254, 1_255, 1_258, 1_261, 1_264, 1_265, 1_267, 1_270, 1_271, 1_272, 1_273, 1_408,
+				1_409, 1_410, 1_411, 1_412, 1_413, 1_414, 1_415, 1_416, 1_417, 1_418, 1_419, 1_420, 1_421, 1_422, 1_423,
+				1_424, 1_425, 1_426, 1_427, 1_428, 1_429, 1_430, 1_432, 1_433, 1_434, 1_435, 1_436, 1_437, 1_438, 1_439,
+				1_440, 1_441, 1_442, 1_443, 1_444, 1_446, 1_447, 1_448, 1_449, 1_450, 1_451, 1_452, 1_453, 1_454, 1_455,
+				1_456, 1_457, 1_458, 1_459, 1_460, 1_461, 1_462, 1_463, 1_464, 1_465, 1_466, 1_467, 1_468, 1_469, 1_470,
+				1_471, 1_472, 1_833, 1_834, 1_840, 1_841, 1_842, 1_843, 1_845, 1_846, 1_847, 1_849, 1_852, 1_853, 1_858,
+				1_859, 1_860, 1_862, 1_868, 1_871, 1_873, 1_878, 1_879, 1_881, 1_885, 1_888, 1_889, 1_890, 1_895, 1_897,
+				1_898, 1_902, 1_903, 1_904, 1_906, 1_911, 1_915, 1_918, 1_920, 1_922, 1_927, 1_931, 1_932, 1_935, 1_938,
+				1_939, 1_940, 1_946, 1_948, 1_949, 1_952, 1_954, 1_956, 1_957, 1_959, 3_052, 3_057, 3_058, 3_063, 3_071,
+				3_081, 3_086, 3_088, 3_091, 3_097, 3_100, 3_102, 3_106, 3_118, 3_195, 3_203, 3_204, 3_206, 3_219, 3_223,
 			]),
 			openDefects(.crossModuleConnect, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				43, 48, 49, 50, 64, 1_181, 1_186, 1_187, 1_196, 1_205, 1_208, 1_213, 1_216, 1_218, 1_224, 1_226, 1_239,
-				1_275, 1_382, 1_384, 1_388, 1_390, 1_399, 1_401, 1_445, 1_631, 1_681, 1_838, 1_848, 1_851, 1_854, 1_861,
-				1_864, 1_867, 1_870, 1_872, 1_874, 1_876, 1_877, 1_892, 1_896, 1_908, 1_912, 1_921, 1_923, 1_925, 1_926,
-				1_928, 1_929, 1_950, 1_951, 1_958, 3_084,
+				1_181, 1_186, 1_187, 1_196, 1_205, 1_208, 1_213, 1_216, 1_218, 1_224, 1_226, 1_239, 1_275, 1_382, 1_384,
+				1_388, 1_390, 1_399, 1_401, 1_445, 1_631, 1_681, 1_838, 1_848, 1_851, 1_854, 1_861, 1_864, 1_867, 1_870,
+				1_872, 1_874, 1_876, 1_877, 1_892, 1_896, 1_908, 1_912, 1_921, 1_923, 1_925, 1_926, 1_928, 1_929, 1_950,
+				1_951, 1_958, 3_084,
 			]),
 			openDefects(.crossModuleConnect, .valuesDiffer, reason: ignoresSuppliedBuilderReason, seeds: [
 				1_886, 1_905, 1_953,
@@ -388,8 +365,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 				597, 782, 803, 832, 973, 1_006,
 			]),
 			openDefects(.crossModuleTypes, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				172, 178, 204, 580, 596, 598, 618, 632, 678, 687, 706, 716, 725, 740, 741, 769, 787, 798, 799, 840, 844,
-				849, 859, 865, 909, 961, 962, 964, 965, 991, 1_000,
+				580, 596, 598, 618, 632, 678, 687, 706, 716, 725, 740, 741, 769, 787, 798, 799, 840, 844, 849, 859, 865,
+				909, 961, 962, 964, 965, 991, 1_000,
 			]),
 			openDefects(.crossModuleTypes, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
 				243, 248, 249, 1_054, 1_056, 1_059, 1_060, 1_062, 1_064, 1_066, 1_068, 1_131, 1_133, 1_136, 1_137,
@@ -405,10 +382,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 				474, 640, 949,
 			]),
 			openDefects(.crossModuleManual, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				219, 791,
+				791,
 			]),
 			openDefects(.crossModuleManual, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				136, 145, 148, 153, 197, 199, 200, 201, 240, 483, 504, 512, 524, 562, 585, 588, 645,
+				483, 504, 512, 524, 562, 585, 588, 645,
 			]),
 			openDefects(.crossModuleManual, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
 				322, 371,
@@ -465,19 +442,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 				585,
 			]),
 			openDefects(.crossModuleReceived, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				7, 10, 27, 32, 40, 44, 47, 49, 50, 51, 52, 59, 67, 77, 79, 86, 87, 94, 98, 106, 112, 117, 118, 127, 135,
-				148, 152, 153, 160, 161, 162, 175, 185, 194, 195, 215, 219, 221, 228, 244, 248, 249, 281, 283, 312, 319,
-				340, 341, 376, 378, 379, 392, 412, 414, 416, 422, 423, 428, 429, 433, 440, 446, 464, 466, 470, 474, 485,
-				486, 493, 504, 505, 512, 517, 519, 522, 564, 566, 572, 573, 592, 604, 605, 610, 625, 628, 640, 641, 644,
-				645, 650, 656, 661, 670, 676, 698, 715, 716, 718, 723, 724, 729, 730, 731, 736, 738, 744, 789, 810, 819,
-				867, 886, 895, 901, 904, 908, 909, 910, 917, 922, 927, 937, 959, 968, 971, 1_000, 1_016, 1_039, 1_040,
-				1_042, 1_069, 1_105, 1_109, 1_128, 1_133, 1_144, 1_148, 1_151, 1_161, 1_162, 1_184, 1_187, 1_192, 1_203,
-				1_227, 1_232, 1_236, 1_243, 1_267, 1_278, 1_281, 1_284, 1_285, 1_303, 1_323, 1_340, 1_341, 1_342, 1_356,
-				1_358, 1_362, 1_388, 1_406, 1_407, 1_410, 1_413, 1_418, 1_420, 1_429, 1_431, 1_442, 1_443, 1_447, 1_450,
-				1_462, 1_467, 1_469, 1_474, 1_481, 1_491,
+				281, 283, 312, 319, 340, 341, 376, 378, 379, 392, 412, 414, 416, 422, 423, 428, 429, 433, 440, 446, 464,
+				466, 470, 474, 485, 486, 493, 504, 505, 512, 517, 519, 522, 564, 566, 572, 573, 592, 604, 605, 610, 625,
+				628, 640, 641, 644, 645, 650, 656, 661, 670, 676, 698, 715, 716, 718, 723, 724, 729, 730, 731, 736, 738,
+				744, 789, 810, 819, 867, 886, 895, 901, 904, 908, 909, 910, 917, 922, 927, 937, 959, 968, 971, 1_000,
+				1_016, 1_039, 1_040, 1_042, 1_069, 1_105, 1_109, 1_128, 1_133, 1_144, 1_148, 1_151, 1_161, 1_162, 1_184,
+				1_187, 1_192, 1_203, 1_227, 1_232, 1_236, 1_243, 1_267, 1_278, 1_281, 1_284, 1_285, 1_303, 1_323, 1_340,
+				1_341, 1_342, 1_356, 1_358, 1_362, 1_388, 1_406, 1_407, 1_410, 1_413, 1_418, 1_420, 1_429, 1_431, 1_442,
+				1_443, 1_447, 1_450, 1_462, 1_467, 1_469, 1_474, 1_481, 1_491,
 			]),
 			openDefects(.crossModuleLandings, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				185, 914, 946,
+				914, 946,
 			]),
 			openDefects(.crossModuleLandings, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				885, 892, 936,
@@ -511,19 +486,19 @@ struct SafeDIToolReleaseAcceptanceTests {
 				114,
 			]),
 			exemptions(.loopMatrix, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				17, 70, 620, 630, 632, 633, 639, 648, 658, 660, 664, 667, 672,
+				17, 70, 620, 630, 632, 633, 639, 648, 658, 660, 664, 667,
 			]),
 			exemptions(.crossModuleTypes, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				49, 67, 155, 414, 425, 450, 477, 506, 559, 2_053, 2_054,
+				67, 155, 414, 425, 450, 477, 506, 559, 2_053, 2_054,
 			]),
 			exemptions(.crossModuleAbove, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				0, 3, 6, 49, 54, 57, 61, 63, 76, 84, 85, 86, 90, 125, 130, 133, 146, 149, 154, 155, 160, 170, 172, 179,
-				191, 193, 202, 208, 214, 218, 242, 251, 253, 255, 266, 268, 285, 295, 321, 322, 327, 331, 333, 334, 341,
-				348, 350, 357, 362, 365, 395, 399, 404, 409, 413, 431, 432, 433, 441, 444, 447, 450, 456, 461, 462, 463,
-				464, 465, 473, 474, 475, 477, 479, 480, 481, 487, 493, 503, 504, 507, 508, 516, 517, 523, 524, 527, 528, 531,
-				534, 535, 540, 542, 543, 544, 545, 551, 552, 555, 557, 559, 560, 561, 566, 568, 687, 700, 702, 704, 706,
-				708, 711, 715, 717, 736, 739, 742, 759, 763, 767, 775, 783, 802, 813, 829, 875, 877, 881, 883, 886, 892,
-				904, 909, 910, 927, 938, 951, 956, 959, 960, 994, 997, 1_019, 1_020, 1_072, 1_076, 1_080, 1_086, 1_087,
+				191, 193, 208, 214, 218, 242, 251, 253, 255, 266, 268, 285, 295, 321, 322, 327, 333, 334, 341, 348, 350,
+				357, 362, 365, 395, 399, 404, 409, 413, 431, 432, 433, 441, 444, 447, 450, 456, 461, 462, 463, 464, 465,
+				473, 474, 475, 477, 479, 480, 481, 487, 493, 503, 504, 507, 508, 516, 517, 523, 524, 527, 528, 531, 534,
+				535, 540, 542, 543, 544, 545, 551, 552, 555, 557, 559, 560, 561, 566, 568, 687, 700, 702, 704, 706, 708,
+				711, 715, 717, 736, 739, 742, 759, 763, 767, 775, 783, 802, 813, 829, 875, 877, 881, 883, 886, 892, 904,
+				909, 910, 927, 938, 951, 956, 959, 960, 994, 997, 1_019, 1_020, 1_072, 1_076, 1_080, 1_086, 1_087,
 				1_088, 1_092, 1_104, 1_123, 1_126, 1_127, 1_129, 1_137, 1_152, 1_155, 1_159, 1_161, 1_175, 1_191, 1_207,
 				1_224, 1_227, 1_228, 1_229, 1_232, 1_236, 1_250, 1_262, 1_264, 1_268, 1_276, 1_278, 1_296, 1_304, 1_315,
 				1_322, 1_334, 1_337, 1_346, 1_359, 1_369, 1_386, 1_389, 1_399, 1_407, 1_414, 1_420, 1_431, 1_441, 1_451,
@@ -541,17 +516,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 				3_042, 3_045, 3_051, 3_053, 3_055, 3_057, 3_061, 3_065,
 			]),
 			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				7, 8, 12, 26, 27, 29, 31, 41, 49, 51, 54, 57, 58, 61, 62, 64, 67, 72, 74, 75, 77, 78, 80, 81, 83, 88,
-				89, 92, 94, 97, 106, 108, 109, 110, 112, 122, 128, 129, 131, 133, 138, 142, 147, 150, 153, 157, 158,
-				163, 164, 165, 166, 168, 171, 174, 180, 194, 196, 204, 211, 216, 223, 227, 230, 232, 235, 236, 237, 239,
-				241, 245, 250, 251, 254, 261, 262, 267, 269, 273, 279, 287, 289, 295, 303, 305, 307, 309, 313, 315, 318,
-				321, 324, 326, 331, 334, 336, 337, 339, 340, 341, 347, 348, 350, 351, 354, 356, 357, 359, 364, 365, 366,
-				373, 380, 383, 392, 393, 396, 397, 398, 408, 411, 413, 414, 415, 418, 420, 424, 429, 434, 435, 436, 439,
-				440, 451, 452, 456, 458, 462, 464, 473, 474, 475, 476, 477, 479, 482, 485, 490, 492, 509, 512, 518, 519,
-				520, 521, 523, 525, 537, 544, 548, 549, 553, 554, 561, 562, 563, 564,
+				8, 12, 26, 27, 29, 31, 41, 49, 51, 54, 57, 58, 61, 62, 64, 67, 72, 74, 75, 77, 78, 80, 81, 88, 89, 92,
+				94, 97, 106, 108, 109, 110, 112, 122, 128, 129, 131, 133, 138, 142, 147, 150, 153, 157, 158, 163, 164,
+				165, 166, 168, 171, 174, 180, 194, 196, 204, 211, 216, 223, 227, 230, 232, 235, 236, 237, 239, 241, 245,
+				250, 251, 254, 261, 262, 267, 269, 273, 279, 287, 289, 295, 303, 305, 307, 309, 313, 315, 318, 321, 324,
+				326, 331, 334, 336, 337, 339, 340, 341, 347, 348, 350, 351, 354, 356, 357, 359, 364, 365, 366, 373, 380,
+				383, 392, 393, 396, 397, 398, 408, 411, 413, 414, 415, 418, 420, 424, 429, 434, 435, 436, 439, 440, 451,
+				452, 456, 458, 462, 464, 473, 474, 475, 476, 477, 479, 482, 485, 490, 492, 509, 512, 518, 519, 520, 521,
+				523, 525, 537, 544, 548, 549, 553, 554, 561, 562, 563, 564,
 			]),
 			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				76, 81, 89, 92, 93, 101, 103, 108, 110, 111, 175, 383, 437, 450, 464, 471, 473,
+				76, 89, 92, 93, 101, 103, 108, 111, 175, 383, 437, 450, 464, 471, 473,
 			]),
 			exemptions(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				22, 25, 26, 89,
@@ -657,6 +632,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				38, 59, 526, 527, 529,
 			]),
+			exemptions(.seam, .valuesDiffer, reason: createdInOrderOfOneModuleReason, seeds: [
+				26, 30, 69, 83, 108, 187, 227, 241, 273, 347, 407, 494, 517, 562, 564, 699, 701, 709, 751, 850, 858,
+				864, 883, 886, 905, 929, 934, 947, 969, 990, 1_046, 1_139, 1_154, 1_168, 1_180, 1_301, 1_317, 1_464,
+				1_471, 1_475, 1_678, 1_763, 1_798, 1_823,
+			]),
+			exemptions(.crossModuleFills, .currentRejects, reason: refusesFillThatReadsEarlierRoundReason, seeds: [
+				52,
+			]),
+			openDefects(.crossModuleTypes, .valuesNotCompared, reason: testProgramCannotNameTypeReason, seeds: [
+				34,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -666,7 +652,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// seed's values may agree. A listed seed that loses none fails the run as stale.
 	static let seedsThatLoseParametersByRelease: [String: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64: String]]] = [
 		"2.4.6": [
-			.loopMatrix: [74: mockParameterIsGoneReason, 75: overrideIsGoneReason],
 			.crossModuleConnect: seeds([1_431, 1_445, 1_864, 1_874, 1_884, 1_894], losingFor: overrideIsGoneReason),
 			.crossModuleLandings: seeds([224, 225] + Array(1_122...1_134), losingFor: openPlaceIsFilledReason)
 				.merging([893: overrideIsGoneReason]) { _, reason in reason },
@@ -705,11 +690,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The compiler reports an error in the generated code, or stops without one.
 	static let lazyValueStaysLazyBeneathSendableBuilderReason = "release-noted: a plain lazy value a `Sendable` builder in a loop captures stays lazy, and the compiler refuses the capture, where 2.4.6 created the value early"
 	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
-	static let mockParameterIsGoneReason = "a public mock in a loop no longer takes a second value of one label that 2.4.6’s takes"
 	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
 	static let openPlaceIsFilledReason = "2.4.6’s plain initializer requires a builder of a type its own module builds, which this tree fills"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
-	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
 	/// The connect graphs 38, 59, 526, 527 and 529 written as one module call the builder at the same places as this tree, in
@@ -743,11 +726,16 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// value before or after the property that leads back into the loop, whichever entry stands first in the library. This tree
 	/// builds what leads back first in both property orders. The objects and their values are the same.
 	static let oneOrderWhereLastReleaseHasTwoReason = "the same objects and values, created in one order where 2.4.6’s order depends on which entry of a loop a library declares first"
+	/// A loop through a library that an app re-enters. This tree creates the objects of each round in the order one module
+	/// creates them, a value before the call that hands it back into the library’s place; 2.4.6 creates them in another in one
+	/// of the two property orders. The lead accepted the seeds on 2026-12-27.
+	static let createdInOrderOfOneModuleReason = "same values and the same number of objects; created in the order of one module, which 2.4.6 doesn’t follow here"
+	/// The error names the cure. 2.4.6 builds the app and hands the fill an earlier round’s value from the second round on.
+	static let refusesFillThatReadsEarlierRoundReason = "refuses a fill whose value the library makes after it, where 2.4.6 silently hands it an earlier round’s"
+	/// The app’s types are named `S34_Box`, and the probes name `Box`. Compared by hand, the values are equal.
+	static let testProgramCannotNameTypeReason = "the test program can’t name `Box`; its values, compared by hand, are equal"
 	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
 	static let onlyIfAvailableGetsValueWhereLastReleasePassesNilReason = "a receive only if available gets a value where 2.4.6 passes nil"
-	/// Seed 35's mock ignores an instantiator passed to it at a place where 2.4.6's calls it, and seed 41's calls one where
-	/// 2.4.6's does not.
-	static let overrideReachesOtherPlacesReason = "an instantiator passed to a mock builds at other places than with 2.4.6"
 	/// A type an app fills a library's place with reads, under another name, the value a loop forwards through the library.
 	/// In a later round 2.4.6 hands it the first round’s value, and this tree the current round’s, as the manual says and as
 	/// both do where one module holds all the types: 2.4.6’s defect, which this tree fixed.
@@ -826,11 +814,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// equal; each seed's only difference is that builder's identity.
 	/// Against 2.4.6 neither is listed: which builder object a type holds is no longer compared.
 	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 and 2.4.6 share or make another; values equal, builder identity only"
-
-	/// Seam seed 627: `CycleSeam`’s builder of `CycleA` hands the seam’s `LazilyInstantiated<CycleTag>` on, and
-	/// `CycleA`’s builder of `CycleB` reads its instance. 2.4.6 reads the instance where `CycleA` is built, so it creates
-	/// the tag before `CycleA` even if no `CycleB` is ever built; this tree creates it at that first read.
-	static let lazyValueCreatedAtFirstReadInSeamsCycleReason = "a lazy value a seam’s cycle hands on is created at its first read, where 2.4.6 creates it one builder earlier; values equal, creation order only"
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
@@ -945,22 +928,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 		}
 	}
 
-	/// The issues of those checks on graphs of the loop matrix that this tree's generator has not yet been changed for.
-	/// None alters what a graph's verdict judges.
-	static let loopMatrixCheckIssues = Set([11, 50, 82, 156, 311, 403, 429].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
-
-	/// The issues of those checks on graphs of the cross-module matrix's `fills` family.
-	static let crossModuleFillsCheckIssues = Set([378].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
-
-	/// The issues of those checks on the cross-module matrix's manual apps.
-	static let crossModuleManualCheckIssues = Set([152].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
-
 	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
-	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
-		.loopMatrix: loopMatrixCheckIssues,
-		.crossModuleFills: crossModuleFillsCheckIssues,
-		.crossModuleManual: crossModuleManualCheckIssues,
-	]
+	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [:]
 
 	// MARK: Classes
 
