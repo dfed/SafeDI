@@ -39,17 +39,11 @@ struct SafeDIToolScopeTableOverlayTests {
 	@Test(arguments: [1, 4])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_assemblesEveryPassTableAsItsOwnMapFreezes_whenRunOverSeamSmokeSeeds(taskCount: Int) async throws {
-		let passCount = Mutex(0)
+		let overlaysBySeed = Mutex([UInt64: [ScopeTableObservation.Overlay]]())
 		let mostTasks = Mutex(0)
-		let mismatchesBySeed = Mutex([UInt64: [String]]())
 		for seed in SafeDIToolGraphFuzzerTests.seamSmokeSeeds {
 			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
-			try await ScopeTableObservation.$overlayOracle.withValue(TaskLocalFunction { mismatches in
-				passCount.withLock { $0 += 1 }
-				if !mismatches.isEmpty {
-					mismatchesBySeed.withLock { $0[seed, default: []].append(contentsOf: mismatches) }
-				}
-			}) {
+			try await ScopeTableObservation.$overlayOracle.withValue(TaskLocalFunction { overlay in overlaysBySeed.withLock { $0[seed, default: []].append(overlay) } }) {
 				try await SeamSignatureObservation.$width.withValue(taskCount) {
 					try await SeamSignatureObservation.$observesLevels.withValue(TaskLocalFunction { level in mostTasks.withLock { $0 = max($0, level.taskCount) } }) {
 						_ = try await GraphFuzzerOracle.toolOutcome(of: fixture)
@@ -57,8 +51,11 @@ struct SafeDIToolScopeTableOverlayTests {
 				}
 			}
 		}
-		#expect(mismatchesBySeed.withLock { $0 } == [:])
-		#expect(passCount.withLock { $0 } > 0)
+		let judged = overlaysBySeed.withLock { $0 }
+		#expect(judged.filter { $0.value.contains { $0.assembled != $0.frozen } }.keys.sorted() == [])
+		#expect(judged.filter { $0.value.contains { !$0.keysOutsideThePass.isEmpty } }.keys.sorted() == [])
+		// A seed whose graph is refused before a pass, or holds no library type, isn’t judged.
+		#expect(judged.count >= 10)
 		#expect(mostTasks.withLock { $0 } == taskCount)
 	}
 }

@@ -1116,13 +1116,23 @@ public enum ScopeTableObservation {
 	/// Called with each table a map freezes, and each table a signature pass assembles (`FrozenScopeMap.overlaying`), as text
 	/// (`ScopeTable.projection`).
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ projection: String) -> Void>?
-	/// When set, called once per seam signature pass with each key whose record in the pass's table, assembled from the base
-	/// and the pass's overlay, differs from the record frozen from the pass's own map (by `ScopeTable.projectionByKey`), and
-	/// each key outside the pass's map that names a record: the overlay oracle. Empty when the two agree.
-	@TaskLocal public static var overlayOracle: TaskLocalFunction<@Sendable (_ mismatches: [String]) -> Void>?
+	/// When set, called once per seam signature pass with the pass's table as it was assembled and as it should be: the
+	/// overlay oracle.
+	@TaskLocal public static var overlayOracle: TaskLocalFunction<@Sendable (_ overlay: Overlay) -> Void>?
 	/// Called once per seam signature pass with the types, by `asSource` in sorted order, of the seam calls whose records
 	/// the pass's table takes from the pass's map rather than the base's (`FrozenScopeMap.overlaying`).
 	@TaskLocal public static var overlaidCallRecords: TaskLocalFunction<@Sendable (_ calledTypes: [String]) -> Void>?
+
+	/// One seam signature pass's table, assembled from the base and the pass's overlay (`FrozenScopeMap.overlaying`), beside
+	/// the table the pass's own map freezes to. The two hold the same records, and no key outside the pass's map names one.
+	public struct Overlay: Sendable {
+		/// The records of the pass's own map, by key (`ScopeTable.projectionByKey`).
+		public let frozen: [TypeDescription: String]
+		/// The records the assembled table holds under the same keys.
+		public let assembled: [TypeDescription: String]
+		/// The keys outside the pass's map that name a record in the assembled table.
+		public let keysOutsideThePass: Set<TypeDescription>
+	}
 }
 
 extension TypeDescription {
