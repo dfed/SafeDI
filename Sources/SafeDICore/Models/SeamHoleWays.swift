@@ -49,6 +49,30 @@ extension SeamSignature.Hole {
 			fields = field.map { [$0] } ?? []
 		}
 
+		/// What tells most forms of a label apart: how long each list is, what its declarations are and what a loop comes back to.
+		/// Every form that a way tells is hashed, and the whole path of each declaration costs more than all else about it.
+		public func hash(into hasher: inout Hasher) {
+			hasher.combine(label)
+			hasher.combine(fields)
+			hasher.combine(uncarriedDeclarations.count)
+			for declaration in uncarriedDeclarations {
+				hasher.combine(declaration.property)
+				hasher.combine(declaration.declaringType)
+				hasher.combine(declaration.declarationLocation)
+			}
+			hasher.combine(cycleReentryDeclarations.count)
+			for declaration in cycleReentryDeclarations {
+				hasher.combine(declaration.property)
+				hasher.combine(declaration.closedOnProperty)
+				hasher.combine(declaration.closedOnDeclaringType)
+				hasher.combine(declaration.reenteringType)
+			}
+			hasher.combine(reenteringCallDeclarations)
+			hasher.combine(reenteringPlaceFields)
+			hasher.combine(declarationsHiddenByFields.count)
+			hasher.combine(typesTakingParameters)
+		}
+
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]
