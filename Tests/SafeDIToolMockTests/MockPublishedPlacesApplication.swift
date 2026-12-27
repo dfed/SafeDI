@@ -744,6 +744,60 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A type builds a value again for itself, only if available, inside a loop beneath a mocked type that receives it, and a
+	/// place beneath both is told that value.
+	static let publishedPlaceBeneathValueBuiltAgainOnlyIfAvailable = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Bulb: Sendable {
+			    public init(_ watts: Int) { self.watts = watts }
+			    let watts: Int
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Stage: Instantiable, @unchecked Sendable {
+			    public init(crew: Crew?, crewBuilder: SendableInstantiator<Crew>, spotlight: Spotlight) {
+			        self.crew = crew
+			        self.crewBuilder = crewBuilder
+			        self.spotlight = spotlight
+			    }
+			    @Received(fulfilledByDependencyNamed: "hands", ofType: Crew?.self) let crew: Crew?
+			    @Instantiated let crewBuilder: SendableInstantiator<Crew>
+			    @Instantiated let spotlight: Spotlight
+			}
+
+			@Instantiable
+			public final class Crew: Instantiable, @unchecked Sendable {
+			    public init(tourBuilder: SendableInstantiator<Tour>) {
+			        self.tourBuilder = tourBuilder
+			    }
+			    @Instantiated let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Tour: Instantiable, @unchecked Sendable {
+			    public init(hands: Crew?, stage: Stage) {
+			        self.hands = hands
+			        self.stage = stage
+			    }
+			    @Instantiated(onlyIfAvailable: true) let hands: Crew?
+			    @Instantiated let stage: Stage
+			}
+
+			@Instantiable
+			public final class Spotlight: Instantiable, @unchecked Sendable {
+			    public init(bulb: Bulb) {
+			        self.bulb = bulb
+			    }
+			    @Instantiated let bulb: Bulb
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Stage.mock, bulbs 5 and 6", Stage.mock(bulbBuilder: { Bulb(5) }, bulbSendableBuilder: { Bulb(6) }))
+		"""# },
+	)
+
 	/// A mocked type builds itself again by a thread-safe builder, and through a child by plain ones. It and the child hold a
 	/// place each.
 	static let publishedPlaceInPlainAndThreadSafeWayAroundMockedType = Self(
