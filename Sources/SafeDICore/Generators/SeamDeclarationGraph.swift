@@ -469,7 +469,7 @@ enum SeamDeclarationGraph {
 			/// Whether `source`, which builds the declaration at `node` of a loop, hands it the plain level from a `Sendable` one.
 			func isHandedFromSendableLevel(_ node: Int, by source: Int) -> Bool {
 				guard let loop = loopsThroughFills.loops[node], let type = types[node], let handed = typesHandedFromSendableLevels[loop] else { return false }
-				return handed.types.contains(type) && (handed.isHandedInsideLoop || loopsThroughFills.loops[source] != loop)
+				return (loopsThroughFills.loops[source] == loop ? handed.typesHandedInsideLoop : handed.typesHandedByOpeners).contains(type)
 			}
 			if !typesHandedFromSendableLevels.isEmpty {
 				for node in reachedNodes where reachesPlain[node] {
@@ -550,11 +550,13 @@ enum SeamDeclarationGraph {
 		/// The loops with a type that they build again in plain code, where no `Sendable` level of the loop has a way to the type’s
 		/// plain one: the edges left from the loop’s `@Sendable` functions reach none of its declarations. A type’s level has the
 		/// members of all of its declarations, so such a way goes on from each of them. Each with the types whose
-		/// plain level is handed on from a `Sendable` one: those that its `@Sendable` functions read. Where the loop isn’t opened at
-		/// each of them, `Sendable` levels lead from the types it is opened at to the others, also through what fills a library’s
-		/// place, so that what a type on the way makes reaches the places of the next round. A type that itself fills a library’s
-		/// place gets its case beside the fill’s. Where no such way leads to one of them, whoever opens the loop hands on the plain
-		/// level of every type it is opened at instead, and the library writes the levels between out.
+		/// plain level is handed on from a `Sendable` one. Where the loop is opened at each type that its `@Sendable` functions
+		/// read, whoever opens it there hands those on. Otherwise the loop’s types hand them on, also through what fills a
+		/// library’s place, so that what a type on the way makes reaches the places of the next round. A type that itself fills a
+		/// library’s place gets its case beside the fill’s. No type of the loop has a member for the step back to a type that the
+		/// loop is opened at under the same declaration, so whoever opens the loop hands on that type’s level too. Where no way in
+		/// plain code leads from the types it is opened at to one of the types read, only whoever opens the loop hands levels on,
+		/// and the library writes the ones between out.
 		private func typesHandedFromSendableLevels(reachedNodes: [Int], reachesPlain: [Bool], declarationsRead: inout Int) -> [Int: TypesHandedOn] {
 			guard !loopsThroughFills.loops.isEmpty else { return [:] }
 			declarationsRead += reachedNodes.count
@@ -563,6 +565,7 @@ enum SeamDeclarationGraph {
 			var typesWithSendableLevel = Set<TypeDescription>()
 			var typesOpenedByLoop = [Int: Set<TypeDescription>]()
 			var typesBuiltInPlainCodeByLoop = [Int: [TypeDescription: Set<TypeDescription>]]()
+			var typesBuiltAgainByLoop = [Int: Set<TypeDescription>]()
 			for target in reachedNodes where reachesPlain[target] {
 				guard let loop = loopsThroughFills.loops[target], let builtType = types[target] else { continue }
 				declarationsRead += predecessorsByLeftEdges[target].count
@@ -578,6 +581,7 @@ enum SeamDeclarationGraph {
 					} else if let type = types[edge.source] {
 						plainTargets[type, default: []].insert(builtType)
 						typesBuiltInPlainCodeByLoop[loop, default: [:]][type, default: []].insert(builtType)
+						typesBuiltAgainByLoop[loop, default: []].insert(builtType)
 					}
 				}
 			}
@@ -601,9 +605,11 @@ enum SeamDeclarationGraph {
 					typesToVisit += builtTypes.filter { typesReached.insert($0).inserted }
 				}
 				typesHandedByLoop[loop] = if typesRead.isEmpty || !typesReached.isSuperset(of: typesRead) {
-					TypesHandedOn(types: typesOpened, isHandedInsideLoop: false)
+					TypesHandedOn(typesHandedByOpeners: typesOpened, typesHandedInsideLoop: [])
+				} else if typesOpened.isSuperset(of: typesRead) {
+					TypesHandedOn(typesHandedByOpeners: typesRead, typesHandedInsideLoop: [])
 				} else {
-					TypesHandedOn(types: typesRead, isHandedInsideLoop: !typesOpened.isSuperset(of: typesRead))
+					TypesHandedOn(typesHandedByOpeners: typesRead.union(typesOpened.subtracting(typesBuiltAgainByLoop[loop] ?? [])), typesHandedInsideLoop: typesRead)
 				}
 			}
 			return typesHandedByLoop
@@ -611,9 +617,10 @@ enum SeamDeclarationGraph {
 
 		/// The types of a loop whose plain level is handed on from a `Sendable` one.
 		private struct TypesHandedOn {
-			let types: Set<TypeDescription>
-			/// Whether the types of the loop that build them hand it on too, and not only whoever opens the loop.
-			let isHandedInsideLoop: Bool
+			/// The types whose plain level whoever opens the loop hands on.
+			let typesHandedByOpeners: Set<TypeDescription>
+			/// The types whose plain level the types of the loop that build them hand on.
+			let typesHandedInsideLoop: Set<TypeDescription>
 		}
 
 		/// The types whose plain level the `@Sendable` functions of `loop` read: those that they build, or that a type without a
