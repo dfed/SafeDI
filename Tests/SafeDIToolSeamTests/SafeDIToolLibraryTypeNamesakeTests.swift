@@ -1,0 +1,720 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// Apps in which a type of another module has the name of a type that a library means: of the type of a library's place, or of
+/// a value that the app hands a library type. SafeDI asks which module's type a name means, and the app's code spells no such
+/// name where none is needed. Each app is judged by what it builds, against the same types in one module, which can't hold two
+/// types of one name and so calls the other one something else.
+struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: Namesake.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppsOwnTypeHasTheNameOfThePlacesProtocol(namesake: Namesake, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithOpenPlace(namesake: namesake, named: $0) },
+			namesake: "Badge",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: ["(any Badge)?", "Instantiator<Tab>", "SendableInstantiator<Tab>", "LazilyInstantiated<Tab>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAnotherModulesTypeHasTheNameOfThePlacesProtocol(held: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithOpenPlace(ofPublicTypeNamed: $0, held: held) },
+			namesake: "Badge",
+			reversed: reversed,
+		)
+	}
+
+	/// `Walls` writes the protocol without its module, as it has no other type of the name, or with it.
+	@Test(arguments: ["Hall", "Doors.Hall"].flatMap { claimed in [Namesake.structure, .protocol, .alias].map { (claimed, $0) } }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenThirdModulesTypeMeansTheLibrarysProtocol(claimedBesideNamesake: (claimed: String, namesake: Namesake), reversed: Bool) async throws {
+		for place in ["@Instantiated(onlyIfAvailable: true) public let hall: (any Hall)?", "@Instantiated public let hall: any Hall"] {
+			try await expectSameValuesAsOneModule(
+				{ Self.appWithFillInThirdModule(claiming: claimedBesideNamesake.claimed, place: place, namesake: claimedBesideNamesake.namesake, named: $0) },
+				namesake: "Hall",
+				spellingRemovedInOneModule: "Doors.",
+				reversed: reversed,
+			)
+		}
+	}
+
+	/// The module that calls the library, an app or a library itself, has an `@Instantiable` type of the name too, which fills
+	/// no place.
+	@Test(arguments: PlaceType.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenAppsTypeFulfillsTheProtocolUnderItsModulesName(placeType: PlaceType, reversed: Bool) async throws {
+		for (isOptional, isInLibrary) in [(false, false), (true, false), (false, true), (true, true)] {
+			try await expectSameValuesAsOneModule(
+				{ Self.appWithTypeFulfillingTheProtocolUnderItsModulesName(placeType, isOptional: isOptional, isInLibrary: isInLibrary, namesake: $0) },
+				namesake: placeType.outermostName,
+				spellingRemovedInOneModule: "Social.",
+				reversed: reversed,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLoop_whenTypeThatFulfillsTheProtocolUnderItsModulesNameHoldsBuilderOfTheLibraryType(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithTypeFulfillingTheProtocolUnderItsModulesName(.protocol, isOptional: true, held: "pageBuilder: Instantiator<Page>", namesake: $0) },
+			namesake: "Badge",
+			spellingRemovedInOneModule: "Social.",
+			reversed: reversed,
+		)
+	}
+
+	@Test
+	mutating func generate_throwsDependencyCycle_whenTypeThatFulfillsTheProtocolUnderItsModulesNameHoldsTheLibraryType() async throws {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:2: error: Dependency cycle: `Page` -> `(any Badge)?` -> `Page`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `page: Page`, `badge: (any Badge)?` to an instantiator.
+			\(fixtures["Social"]!["Social.swift"]):6:1: note: `Page` is part of the cycle
+			\(fixtures["App"]!["App.swift"]):2:1: note: `Badge` is part of the cycle
+			"""
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.appWithTypeFulfillingTheProtocolUnderItsModulesName(.protocol, isOptional: true, held: "page: Page", namesake: "Badge").modules(reversed: false),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// `Walls` can see two modules' public `Hall`, and SafeDI doesn’t read which one its file imports: the place keeps its name,
+	/// and Swift refuses the app, which has a `Hall` of its own.
+	@Test
+	mutating func generate_keepsTheNameOfThePlacesType_whenThirdModuleCouldMeanEitherOfTwoTypes() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWithFillThatCouldMeanEitherOfTwoTypes.modules(reversed: false),
+			integration: .swiftPackagePlugin,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Doors)
+		import Doors
+		#endif
+		#if canImport(Walls)
+		import Walls
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hallOptionalBuilder() -> Door.__safeDI_HallOptionalCarrier<(any Hall)?> {
+		            .init(hall: { Passage() })
+		        }
+		        func __safeDI_door() -> Door {
+		            _ = Door.__safeDI_Door_910A8E84553A941D.self // If this line does not compile, add the SafeDI plugin to the target that declares Door.
+		            return Door(__safeDI_hallOptionalBuilder: __safeDI_hallOptionalBuilder())
+		        }
+		        let door: Door = __safeDI_door()
+		        self.init(door: door)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	mutating func generate_throwsUnfilledPlaceSpelledWithItsModule_whenOnlyAnAppsTypeOfTheProtocolsNameIsThere() async throws {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:2: error: No @Instantiable type or extension that module `App` can see fulfills `Social.Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. Decorate `Social.Badge`, or an extension of it, with @Instantiable; list `Social.Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
+			\(fixtures["Social"]!["Social.swift"]):5:2: note: `Page` instantiates `badge: any Badge` here.
+			"""
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.appWithTypeOfTheProtocolsNameAlone.modules(reversed: false),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceBeneathActorsLoopEmpty_whenAppsTypeHasTheNameOfItsProtocol(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithPlaceBeneathActorsLoop(namesake: $0) },
+			namesake: "Badge",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: HandedValue.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheValue_whenTwoImportedModulesHaveTypeOfItsName(value: HandedValue, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appHanding(value, namesake: $0) },
+			namesake: "Lamp",
+			reversed: reversed,
+		)
+	}
+
+	/// `Left`'s call of the door stands beneath the mark, and `Right`'s doesn't.
+	@Test(arguments: ["root", "room", "shed", "shed with a mark"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachDoorTheMarkAroundIt_whenTwoLibraryTypesBuildTheDoorAndOneStandsBeneathTheMark(right: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ _ in Self.appWithTwoWaysToDoor(right: right) },
+			namesake: nil,
+			reversed: reversed,
+		)
+	}
+
+	/// The app's code reads a value beside the call of a library type, in a type that is opened round after round. SafeDI refuses
+	/// a lazy value in a `@Sendable` function.
+	@Test(arguments: ["Lamp", "LazilyInstantiated<Lamp>", "forwarded"].flatMap { value in ["Page", "Instantiator<Page>", "SendableInstantiator<Page>", "LazilyInstantiated<Page>"].map { (value, $0) } }.filter { $0 != ("LazilyInstantiated<Lamp>", "SendableInstantiator<Page>") }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheValueOfItsRound_whenTypeThatCallsItIsOpenedAgain(valueAndPage: (value: String, page: String), reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ _ in Self.appOpeningRoomAgain(value: valueAndPage.value, page: valueAndPage.page) },
+			namesake: nil,
+			reversed: reversed,
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Judges the app that `app` makes with the type of the name `namesake` against one module with that type called something else.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: (_ namesake: String) -> LibraryOwnTreeApp, namesake: String?, spellingRemovedInOneModule: String? = nil, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let splitApp = app(namesake ?? "")
+		let wholeApp = app("Other")
+		let oneModule = LibraryOwnTreeApp(
+			name: wholeApp.name,
+			text: spellingRemovedInOneModule.map { wholeApp.text.replacingOccurrences(of: $0, with: "") } ?? wholeApp.text,
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: splitApp.modules(reversed: reversed), oneModule: oneModule.oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
+	}
+
+	private static func app(_ name: String, openedValues: String? = nil, _ text: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: openedValues)
+	}
+
+	/// What the app's own type of the name is.
+	enum Namesake: CaseIterable {
+		case `class`, structure, enumeration, `protocol`, alias, nestedInRoot, instantiable
+
+		/// The declaration, and an `@Instantiable` type that mentions it: SafeDI records no plain type that none mentions.
+		func declaration(named name: String, isMentioned: Bool) -> String {
+			let declaration = switch self {
+			case .class: "final class \(name) {}"
+			case .structure: "struct \(name) {}"
+			case .enumeration: "enum \(name) {}"
+			case .protocol: "protocol \(name) {}"
+			case .alias: "typealias \(name) = Int"
+			case .nestedInRoot: ""
+			case .instantiable: "@Instantiable\nfinal class \(name): Instantiable {\n\tinit() {}\n}"
+			}
+			return isMentioned ? """
+			\(declaration)
+			@Instantiable
+			final class Uses: Instantiable {
+				init(used: \(self == .protocol ? "(any \(name))" : name)?) { self.used = used }
+				@Received(onlyIfAvailable: true) let used: \(self == .protocol ? "(any \(name))" : name)?
+			}
+			""" : declaration
+		}
+	}
+
+	private static func appWithOpenPlace(namesake: Namesake, named name: String) -> LibraryOwnTreeApp {
+		app("open-place", """
+		// module: Social package: Shop
+		public protocol Badge {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		// module: App package: Shop
+		import Social
+		\(namesake.declaration(named: name, isMentioned: false))
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+			\(namesake == .nestedInRoot ? "struct \(name) {}" : "")
+		}
+		""")
+	}
+
+	private static func appWithOpenPlace(ofPublicTypeNamed name: String, held: String) -> LibraryOwnTreeApp {
+		let property = held.contains("Tab") ? "@Instantiated public let tab: \(held)" : "@Instantiated(onlyIfAvailable: true) public let badge: \(held)"
+		let label = held.contains("Tab") ? "tab" : "badge"
+		return app("open-place-beside-public-type", """
+		// module: Social package: Shop
+		public protocol Badge: Sendable {}
+		@Instantiable
+		public final class Tab: Instantiable, Sendable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(\(label): \(held)) { self.\(label) = \(label) }
+			\(property)
+		}
+		// module: Signs package: Shop
+		public final class \(name) {
+			public init() {}
+		}
+		@Instantiable
+		public final class Sign: Instantiable {
+			public init() {}
+		}
+		// module: App package: Shop
+		import Signs
+		import Social
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page, sign: Sign) { self.page = page; self.sign = sign }
+			@Instantiated public let page: Page
+			@Instantiated public let sign: Sign
+		}
+		""")
+	}
+
+	private static func appWithFillInThirdModule(claiming claimed: String, place: String, namesake: Namesake, named name: String) -> LibraryOwnTreeApp {
+		app("fill-in-third-module", """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Door: Instantiable {
+			public init(hall: \(place.contains("?") ? "(any Hall)?" : "any Hall")) { self.hall = hall }
+			\(place)
+		}
+		// module: Walls package: Shop
+		import Doors
+		@Instantiable(fulfillingAdditionalTypes: [(any \(claimed)).self])
+		public final class Passage: Instantiable, \(claimed) {
+			public init() {}
+		}
+		// module: App package: Shop
+		import Doors
+		import Walls
+		\(namesake.declaration(named: name, isMentioned: true))
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(door: Door) { self.door = door }
+			@Instantiated public let door: Door
+		}
+		""")
+	}
+
+	/// How the library spells the type of its place.
+	enum PlaceType: CaseIterable {
+		case `protocol`, nestedProtocol, composition
+
+		/// The name that the app has a type of too.
+		var outermostName: String {
+			switch self {
+			case .protocol, .composition: "Badge"
+			case .nestedProtocol: "Signs"
+			}
+		}
+
+		/// The type, with `module` before the name that the app has a type of too.
+		func spelled(before module: String) -> String {
+			switch self {
+			case .protocol: "\(module)Badge"
+			case .nestedProtocol: "\(module)Signs.Badge"
+			case .composition: "\(module)Badge & Pinned"
+			}
+		}
+	}
+
+	/// - Parameters:
+	///   - isInLibrary: Whether a library holds the type that fills the place, and calls the library whose place it is.
+	///   - held: What the type that fills the place builds.
+	private static func appWithTypeFulfillingTheProtocolUnderItsModulesName(_ placeType: PlaceType, isOptional: Bool, isInLibrary: Bool = false, held: String = "ribbon: Ribbon", namesake: String) -> LibraryOwnTreeApp {
+		let place = isOptional ? "(any \(placeType.spelled(before: "")))?" : "any \(placeType.spelled(before: ""))"
+		let label = held.components(separatedBy: ":")[0]
+		return app("fulfills-under-modules-name", """
+		// module: Social package: Shop
+		public protocol Badge {}
+		public protocol Pinned {}
+		public enum Signs {
+			public protocol Badge {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: \(place)) { self.badge = badge }
+			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let badge: \(place)
+		}
+		// module: \(isInLibrary ? "Homes" : "App") package: Shop
+		import Social
+		@Instantiable
+		final class \(namesake): Instantiable {
+			init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any \(placeType.spelled(before: "Social."))).self])
+		final class Emblem: Instantiable, \(placeType.spelled(before: "Social.")) {
+			init(\(held)) { self.\(label) = \(label) }
+			@Instantiated let \(held)
+		}
+		@Instantiable
+		final class Ribbon: Instantiable {
+			init() {}
+		}
+		@Instantiable(\(isInLibrary ? "generateDependencyTree: true" : "isRoot: true"))
+		public final class \(isInLibrary ? "Home" : "Root"): Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+		}
+		\(isInLibrary ? """
+		// module: App package: Shop
+		import Homes
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(home: Home) { self.home = home }
+			@Instantiated public let home: Home
+		}
+		""" : "")
+		""")
+	}
+
+	private static let appWithFillThatCouldMeanEitherOfTwoTypes = app("either-of-two-types", """
+	// module: Doors package: Shop
+	public protocol Hall {}
+	@Instantiable(generateDependencyTree: true)
+	public final class Door: Instantiable {
+		public init(hall: (any Hall)?) { self.hall = hall }
+		@Instantiated(onlyIfAvailable: true) public let hall: (any Hall)?
+	}
+	// module: Floors package: Shop
+	public protocol Hall {}
+	@Instantiable
+	public final class Floor: Instantiable {
+		public init(hall: (any Hall)?) { self.hall = hall }
+		@Received(onlyIfAvailable: true) public let hall: (any Hall)?
+	}
+	// module: Walls package: Shop
+	import Doors
+	@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+	public final class Passage: Instantiable, Hall {
+		public init() {}
+	}
+	// module: App package: Shop
+	import Doors
+	import Walls
+	struct Hall {}
+	@Instantiable
+	final class Uses: Instantiable {
+		init(used: Hall?) { self.used = used }
+		@Received(onlyIfAvailable: true) let used: Hall?
+	}
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(door: Door) { self.door = door }
+		@Instantiated public let door: Door
+	}
+	""")
+
+	private static let appWithTypeOfTheProtocolsNameAlone = app("type-of-the-name-alone", """
+	// module: Social package: Shop
+	public protocol Badge {}
+	@Instantiable(generateDependencyTree: true)
+	public final class Page: Instantiable {
+		public init(badge: any Badge) { self.badge = badge }
+		@Instantiated public let badge: any Badge
+	}
+	// module: App package: Shop
+	import Social
+	@Instantiable
+	final class Badge: Instantiable {
+		init() {}
+	}
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(page: Page) { self.page = page }
+		@Instantiated public let page: Page
+	}
+	""")
+
+	private static func appWithPlaceBeneathActorsLoop(namesake: String) -> LibraryOwnTreeApp {
+		app("place-beneath-actors-loop", openedValues: "Root().street.page.list.itemBuilder.instantiate(Token())", """
+		// module: Lists package: Shop
+		public protocol Item: Sendable {}
+		public final class Token: Sendable {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class List: Instantiable, @unchecked Sendable {
+			public init(itemBuilder: SendableErasedInstantiator<Token, any Item>) { self.itemBuilder = itemBuilder }
+			@Instantiated(fulfilledByType: "Row") public let itemBuilder: SendableErasedInstantiator<Token, any Item>
+		}
+		// module: Rows package: Shop
+		import Lists
+		public protocol Label: Sendable {}
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Item).self])
+		public final class Row: Instantiable, Item, @unchecked Sendable {
+			public init(token: Token, label: any Label) { self.token = token; self.label = label }
+			@Forwarded public let token: Token
+			@Instantiated public let label: any Label
+		}
+		// module: Social package: Shop
+		import Lists
+		import Rows
+		public protocol Badge: Sendable {}
+		@Instantiable
+		actor Sheet: Instantiable {
+			init(badge: (any Badge)?, againBuilder: Instantiator<Sheet>) { self.badge = badge; self.againBuilder = againBuilder }
+			@Instantiated(onlyIfAvailable: true) let badge: (any Badge)?
+			@Instantiated let againBuilder: Instantiator<Sheet>
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Label).self])
+		public final class Tab: Instantiable, Label, @unchecked Sendable {
+			init(sheet: Sheet) { self.sheet = sheet }
+			@Instantiated let sheet: Sheet
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable, @unchecked Sendable {
+			public init(list: List) { self.list = list }
+			@Instantiated public let list: List
+		}
+		// module: Streets package: Shop
+		import Social
+		@Instantiable
+		final class Leaf: Instantiable, Sendable {
+			init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Street: Instantiable, @unchecked Sendable {
+			init(page: Page, sheet: Leaf) { self.page = page; self.sheet = sheet }
+			@Instantiated public let page: Page
+			@Instantiated let sheet: Leaf
+		}
+		// module: App package: Shop
+		import Streets
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(street: Street) { self.street = street }
+			@Instantiated public let street: Street
+		}
+		@Instantiable
+		final class \(namesake): Instantiable, Sendable {
+			init() {}
+		}
+		""")
+	}
+
+	/// How the lamp that `Holder` makes gets to the library. Where a builder makes the lamp, or a type between the two
+	/// builds the page, the app doesn’t compile, as on SafeDI 2.4.6: its code names the lamp’s type.
+	enum HandedValue: CaseIterable {
+		case received, readOnlyIfAvailable, readByFill, besideBuilder, besideSendableBuilder
+	}
+
+	/// `Social`, which the app imports, has the lamp, and `Shades`, which it imports too, a public type named `namesake`, whose
+	/// initializer takes an argument. No code of the app writes the name.
+	private static func appHanding(_ value: HandedValue, namesake: String) -> LibraryOwnTreeApp {
+		let pageProperty: String? = switch value {
+		case .received, .besideBuilder, .besideSendableBuilder: "@Received public let lamp: Lamp"
+		case .readOnlyIfAvailable: "@Received(onlyIfAvailable: true) public let lamp: Lamp?"
+		case .readByFill: nil
+		}
+		let pageType = pageProperty?.components(separatedBy: "let lamp: ").last
+		let held = switch value {
+		case .besideBuilder: "Instantiator<Page>"
+		case .besideSendableBuilder: "SendableInstantiator<Page>"
+		case .received, .readOnlyIfAvailable, .readByFill: "Page"
+		}
+		return app("value-of-shared-name", """
+		// module: Social package: Shop
+		public protocol Badge: Sendable {}
+		@Instantiable
+		public final class Lamp: Instantiable, Sendable {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(\(pageType.map { "lamp: \($0), " } ?? "")badge: (any Badge)?) { \(pageType == nil ? "" : "self.lamp = lamp; ")self.badge = badge }
+			\(pageProperty ?? "")
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		// module: Holders package: Shop
+		import Social
+		@Instantiable
+		public final class Holder: Instantiable {
+			public init(lamp: Lamp, held: \(held)) { self.lamp = lamp; self.held = held }
+			@Instantiated public let lamp: Lamp
+			@Instantiated public let held: \(held)
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Pin: Instantiable, Badge, Sendable {
+			public init(lamp: Lamp?) { self.lamp = lamp }
+			@Received(onlyIfAvailable: true) public let lamp: Lamp?
+		}
+		// module: Shades package: Shop
+		public struct \(namesake) {
+			public init(name: String) {}
+		}
+		@Instantiable
+		public final class Shade: Instantiable {
+			public init() {}
+		}
+		// module: App package: Shop
+		import Holders
+		import Shades
+		import Social
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(holder: Holder, shade: Shade) { self.holder = holder; self.shade = shade }
+			@Instantiated public let holder: Holder
+			@Instantiated public let shade: Shade
+		}
+		""")
+	}
+
+	private static func appWithTwoWaysToDoor(right: String) -> LibraryOwnTreeApp {
+		let rootHolds = switch right {
+		case "root": "right: Right"
+		case "room": nil as String?
+		default: "shed: Shed"
+		}
+		func properties(_ properties: [String]) -> String {
+			"public init(\(properties.joined(separator: ", "))) { \(properties.map { $0.components(separatedBy: ":")[0] }.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }\n\t" + properties.map { "@Instantiated public let \($0)" }.joined(separator: "\n\t")
+		}
+		return app("two-ways-to-door", """
+		// module: Doors package: Shop
+		public protocol Handle {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Door: Instantiable {
+			public init(handle: (any Handle)?) { self.handle = handle }
+			@Instantiated(onlyIfAvailable: true) public let handle: (any Handle)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Left: Instantiable {
+			\(properties(["door: Door"]))
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Right: Instantiable {
+			\(properties(["door: Door"]))
+		}
+		// module: App package: Shop
+		import Doors
+		@Instantiable
+		public final class Mark: Instantiable {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Handle).self])
+		public final class Knob: Instantiable, Handle {
+			public init(mark: Mark?) { self.mark = mark }
+			@Received(onlyIfAvailable: true) public let mark: Mark?
+		}
+		@Instantiable
+		public final class Room: Instantiable {
+			\(properties(["mark: Mark", "left: Left"] + (right == "room" ? ["right: Right"] : [])))
+		}
+		@Instantiable
+		public final class Shed: Instantiable {
+			\(properties((right == "shed with a mark" ? ["mark: Mark"] : []) + ["right: Right"]))
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			\(properties(["room: Room"] + (rootHolds.map { [$0] } ?? [])))
+		}
+		""")
+	}
+
+	private static func appOpeningRoomAgain(value: String, page: String) -> LibraryOwnTreeApp {
+		let isForwarded = value == "forwarded"
+		let lamp = isForwarded ? "Lamp" : value
+		let pageValue = page.contains("<") ? (page.hasPrefix("Lazily") ? "room.page.instance" : "room.page.instantiate()") : "room.page"
+		let argument = isForwarded ? "Lamp()" : ""
+		return app("room-opened-again", openedValues: """
+		{ () -> [Any] in
+			var room = Root().roomBuilder.instantiate(\(argument))
+			var rounds = [Any]()
+			for _ in 0..<3 {
+				rounds += [room, \(pageValue), \(pageValue)]
+				room = room.nextBuilder.instantiate(\(argument))
+			}
+			return rounds
+		}()
+		""", """
+		// module: Social package: Shop
+		public protocol Badge: Sendable {}
+		@Instantiable
+		public final class Lamp: Instantiable, Sendable {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		// module: App package: Shop
+		import Social
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Pin: Instantiable, Badge, @unchecked Sendable {
+			public init(lamp: \(lamp)) { self.lamp = lamp }
+			@Received public let lamp: \(lamp)
+		}
+		@Instantiable
+		public final class Room: Instantiable {
+			public init(lamp: \(lamp), page: \(page), nextBuilder: Instantiator<Room>) { self.lamp = lamp; self.page = page; self.nextBuilder = nextBuilder }
+			\(isForwarded ? "@Forwarded" : "@Instantiated") public let lamp: \(lamp)
+			@Instantiated public let page: \(page)
+			@Instantiated public let nextBuilder: Instantiator<Room>
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(roomBuilder: Instantiator<Room>) { self.roomBuilder = roomBuilder }
+			@Instantiated public let roomBuilder: Instantiator<Room>
+		}
+		""")
+	}
+}
