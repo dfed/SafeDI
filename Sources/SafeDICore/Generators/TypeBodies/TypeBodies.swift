@@ -2435,80 +2435,23 @@ struct TypeBodies: Sendable {
 				hand(row: row, ofBody: body, atCall: call, of: caller)
 			}
 		}
-		func handChangedRows() {
-			while true {
-				if let (body, row) = changedRows.popLast() ?? changedWrapperRows.popLast() {
-					if isMadeAgainWhereRootLacksLevel, let level = values[Int(bodies[body].rows[Int(row)].value)].level {
-						isMadeInVain = isMadeInVain || bodies[body].isRoot
-						let levelAskedFor = LevelAskedForInVain(level, by: bodies[body], at: body, levelsPublished: levelsPublished)
-						guard rowsByLevelAskedFor[levelAskedFor, default: row] == row else {
-							rowsWaiting.append((body, row))
-							continue
-						}
-						rowsByLevelAskedFor[levelAskedFor] = row
-					}
-					handOn(row: row, ofBody: body)
-				} else if !isMadeInVain, let (body, row) = rowsWaiting.popLast() {
-					handOn(row: row, ofBody: body)
-				} else {
-					break
-				}
-			}
-		}
-		handChangedRows()
-		if forMockGeneration, readsOnlyIfAvailable {
-			// A type that reads a value only if available gets `nil` while the nearest declaration is still to be bound, as in an
-			// app. What a mock hands a place for the next round is the value further out, as for a value the place requires.
-			let answeredByNothing = answersOfPlacesByNothing()
-			lookUps += answeredByNothing.steps
-			answersPlacesAlone = true
-			for (index, read) in answeredByNothing.reads {
-				answer(read: read, in: index)
-			}
-			for (index, call, row) in answeredByNothing.rows {
-				hand(row: Int32(row), ofBody: Int(bodies[index].calls[call].body), atCall: call, of: index)
-			}
-			handChangedRows()
-			answersPlacesAlone = false
-		}
-		if forMockGeneration, readsOnlyIfAvailable || roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) {
-			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
-			let loops = loopsOfTypes()
-			noteLoopsOfMockedTypes(loops)
-			var rowsCapturedByBuilders = rowsCapturedByBuilders()
-			func noteSecondRows(_ secondRows: [RowOfBody: Int32]) {
-				for (row, secondRow) in secondRows where rowsCapturedByBuilders.contains(row) {
-					rowsCapturedByBuilders.insert(RowOfBody(body: row.body, row: Int(secondRow)))
-				}
-			}
-			noteSecondRows(splitRowsLeftToOverrides())
-			noteSecondRows(splitRowsPassedOnInLoops(loops))
-			let optionalRowsByBody = bodies.map(optionalRows(of:))
-			let entries = entries(intoLoops: loops)
-			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
-			var rowsHandedOtherwise = [RowOfBody]()
-			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
-					rowsHandedOtherwise.append(RowOfBody(body: index, row: Int(above)))
-					guard isHanded else {
-						bodies[index].calls[call].answers[row] = .nothing
-						bodies[index].calls[call].forms[row] = []
+		while true {
+			if let (body, row) = changedRows.popLast() ?? changedWrapperRows.popLast() {
+				if isMadeAgainWhereRootLacksLevel, let level = values[Int(bodies[body].rows[Int(row)].value)].level {
+					isMadeInVain = isMadeInVain || bodies[body].isRoot
+					let levelAskedFor = LevelAskedForInVain(level, by: bodies[body], at: body, levelsPublished: levelsPublished)
+					guard rowsByLevelAskedFor[levelAskedFor, default: row] == row else {
+						rowsWaiting.append((body, row))
 						continue
 					}
-					var value = values[Int(bodies[index].rows[Int(above)].value)]
-					value.isGivenOnlyByOverride = true
-					value.isHandedOnInLoop = true
-					value.isHiddenFromReaderInPublicMocks = isHiddenInPublicMocks
-					value.isHiddenFromReaderInOtherMocks = isHiddenInOtherMocks
-					value.loopEnteredFromOutside = loopEnteredFromOutside
-					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
+					rowsByLevelAskedFor[levelAskedFor] = row
 				}
+				handOn(row: row, ofBody: body)
+			} else if !isMadeInVain, let (body, row) = rowsWaiting.popLast() {
+				handOn(row: row, ofBody: body)
+			} else {
+				break
 			}
-			for (root, overrides) in overridesReadUnderRename() {
-				bodies[root].overridesReadUnderRename = overrides
-			}
-			handChangedRows()
-			leaveOutUnusedRows(rowsHandedOtherwise)
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
 		// Spelled once every function handed on is known. An actor's initializer takes only a level that is `Sendable`, or that
@@ -2516,13 +2459,6 @@ struct TypeBodies: Sendable {
 		for (value, isPlain) in functionOfLevelIsPlain where !isPlain {
 			spellFunctionOfLevelSendable(value)
 		}
-	}
-
-	/// Whether a type of the module reads a value from above only if available. Where none does, no caller may leave a row
-	/// without a value, so no answer changes once every row has one. The work grows with the bodies' rows.
-	var readsOnlyIfAvailable: Bool {
-		GenerationWork.record(bodies.reduce(0) { $0 + $1.rows.count }, by: .answeringReadsFromAbove)
-		return bodies.contains { $0.rows.contains { !$0.isRequired } }
 	}
 
 	/// The levels of a library's tree that a member of an enum returns, or that a level is formed of
