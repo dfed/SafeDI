@@ -169,19 +169,45 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesCallToHandWrittenInitializer_whenItTakesOnlySendableBuilder(reversed: Bool) async throws {
-		// Nothing is reported, and the call builds what the person who wrote the initializer gives: no window of the caller’s.
-		let text = Self.cottageText(windowIsRequired: false).replacingOccurrences(
-			of: "public final class Cottage: Instantiable, @unchecked Sendable {",
-			with: """
-			public final class Cottage: Instantiable, @unchecked Sendable {
-				public convenience init(windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) { self.init(windowOptionalBuilder: { nil }, windowOptionalSendableBuilder: { nil }) }
-			""",
-		)
+		// `Garage` asks for two builders, and one can’t stand for the other. Nothing is reported, and the call builds what the
+		// person who wrote the initializer gives: neither oil of the caller’s.
+		let text = Self.garageText(plainOneForwards: true).replacingOccurrences(of: "public protocol Oil: AnyObject {}", with: """
+		public protocol Oil: AnyObject {}
+		public final class DryOil: Oil {}
+		""") + """
+
+		// module: App package: Shop
+		import Cars
+		import Garages
+		import Motors
+		@Instantiable(fulfillingAdditionalTypes: [Oil.self])
+		public final class ThickOil: Instantiable, Oil {
+			public init() {}
+		}
+		@Instantiable
+		public final class ThinOil: Instantiable, Oil {
+			public init(grade: Int) { self.grade = grade }
+			@Forwarded public let grade: Int
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(garage: Garage) { self.garage = garage }
+			@Instantiated public let garage: Garage
+		}
+		"""
 		try await expect(
-			"[(Cottage(windowOptionalSendableBuilder: { Glass() }).porch.instantiate().post as! Pole).passage.instantiate().window as Any]",
-			toEqual: "[Window?.none as Any]",
-			in: text,
-			oneModuleOf: Self.cottageText(windowIsRequired: false),
+			"""
+			{
+				let garage = Garage(oilSendableBuilder: { ThickOil() })
+				return [garage.canBuilder.instantiate().oil, ((garage.carBuilder.instantiate().drive as! Motor).engine as! Piston).oil.instantiate(1)]
+			}()
+			""",
+			toEqual: "[DryOil() as any Oil, DryOil() as any Oil]",
+			in: text.replacingOccurrences(of: "public final class Garage: Instantiable {", with: """
+			public final class Garage: Instantiable {
+				public convenience init(oilSendableBuilder: @escaping @Sendable () -> any Oil) { self.init(oilSendableBuilder: { DryOil() }, thinOil_OilBuilder: { _ in DryOil() }) }
+			"""),
+			oneModuleOf: text,
 			reversed: reversed,
 		)
 	}
