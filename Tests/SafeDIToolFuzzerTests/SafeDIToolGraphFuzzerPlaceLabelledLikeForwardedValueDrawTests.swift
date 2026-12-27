@@ -59,6 +59,8 @@ struct SafeDIToolGraphFuzzerPlaceLabelledLikeForwardedValueDrawTests {
 			#expect(draws.count { $0.panelBuilderIsSendable == isDrawn } >= 10, "Sendable builder of the panel \(isDrawn)")
 			#expect(draws.count { $0.plugBuilderIsSendable == isDrawn } >= 5, "Sendable builder of the plug \(isDrawn)")
 			#expect(draws.count { $0.readIsOnlyIfAvailable == isDrawn } >= 10, "only if available \(isDrawn)")
+			#expect(draws.count { $0.isPanelOpenedByGarage == isDrawn } >= 10, "a panel with two parents \(isDrawn)")
+			#expect(draws.count { $0.isOpenedByStreet && $0.isHouseHeldByRootToo == isDrawn } >= 5, "a house with two parents \(isDrawn)")
 		}
 		#expect(Set(draws.map { $0.order.map { "\($0)" }.joined() }).count == 6)
 		for integration in MultiModuleIntegration.allCases {
