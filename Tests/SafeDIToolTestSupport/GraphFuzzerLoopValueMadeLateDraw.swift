@@ -25,7 +25,7 @@ import Foundation
 ///
 /// `Houses`' `House` enters the loop of `Hall`, `Passage` and `Room` at one or two of them (`entrances`). `Hall` and `Room` may each
 /// make a `lamp` (`Maker`), and `House` always makes one. The place `window` stands on `Passage`, on `Nook` beneath it or on
-/// `Pole`, which fills a place of `Porches`' `Porch` beneath it (`PlaceOwner`). `App`'s `Pane` fills it and receives `lamp`. Every
+/// `Pole`, which fills a place of `Porches`' `Porch` beneath it (`PlaceOwner`). `Pole` may lead back to `Hall` (`fillLeadsBack`). `App`'s `Pane` fills it and receives `lamp`. Every
 /// type's name starts with `V<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// SafeDI may refuse a graph whose level can't hold the value of its round, but never build one that reads another round's. What
@@ -35,6 +35,7 @@ import Foundation
 /// - The types at which `House` enters the loop, and how it holds them: drawn, by value and in builders.
 /// - Declaration order: drawn, of what each type makes and what it leads to, and of all that `House` declares.
 /// - Which steps of the loop are builders: drawn, one at least; all of them plain or all `Sendable`.
+/// - Whether the type at another library type's place leads back into the loop: drawn.
 /// - What makes the value on the loop, and where the place stands: drawn.
 /// - How the value is made: drawn, at once or lazily. How it is read: drawn, required or only if available.
 /// - Integrations: both are drawn.
@@ -104,6 +105,8 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 		let lampIsLazy: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether `Pole`, at the place of a `Porch` that the loop holds, holds a builder of `Hall`.
+		let fillLeadsBack: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -148,6 +151,7 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			readIsOnlyIfAvailable: random.percentChance(50),
 			lampIsLazy: random.percentChance(20),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			fillLeadsBack: random.percentChance(30),
 		)
 	}
 
@@ -170,10 +174,11 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 		house.insert(lamp, at: draw.positionOfHousesLamp)
 		func members(of type: LoopType) -> [Member] {
 			let next = instantiated(type.next.label, type.next.rawValue, inBuilder: draw.builderSteps.contains(type))
+			let porch = type == .hall && draw.fillLeadsBack && draw.owner != .fillOfAnotherLibrary ? [instantiated("porch", "Porch")] : []
 			return switch draw.makes(type) {
-			case .no: [next]
-			case .beforeTheNextType: [lamp, next]
-			case .afterTheNextType: [next, lamp]
+			case .no: [next] + porch
+			case .beforeTheNextType: [lamp, next] + porch
+			case .afterTheNextType: [next, lamp] + porch
 			}
 		}
 		let owner = switch draw.owner {
@@ -186,11 +191,11 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			"public protocol \(prefix)Post: Sendable {}\n",
 			declaration(of: "\(prefix)Porch", macro: seam, members: [Member(attribute: "@Instantiated", label: "post", type: "any \(prefix)Post")]),
 		]
-		let ownerBeneathTheLoop: [String] = switch draw.owner {
-		case .passage: []
-		case .nook: [declaration(of: "\(prefix)Nook", members: [window])]
-		case .fillOfAnotherLibrary: [declaration(of: "\(prefix)Pole", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Post).self])", conformances: ", \(prefix)Post", members: [window])]
-		}
+		let nook = draw.owner == .nook ? [declaration(of: "\(prefix)Nook", members: [window])] : []
+		let membersOfPole = (draw.owner == .fillOfAnotherLibrary ? [window] : []) + (draw.fillLeadsBack ? [instantiated("hallBuilder", "Hall", inBuilder: true)] : [])
+		let pole = membersOfPole.isEmpty ? [] : [
+			declaration(of: "\(prefix)Pole", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Post).self])", conformances: ", \(prefix)Post", members: membersOfPole),
+		]
 		let houses = [
 			"import Porches\nimport SafeDI\n",
 			"public protocol \(prefix)Window: Sendable {}\n",
@@ -199,7 +204,7 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			declaration(of: "\(prefix)Hall", members: members(of: .hall)),
 			declaration(of: "\(prefix)Passage", members: draw.ownerComesFirst ? [owner] + members(of: .passage) : members(of: .passage) + [owner]),
 			declaration(of: "\(prefix)Room", members: members(of: .room)),
-		] + ownerBeneathTheLoop
+		] + nook + pole
 		let app = [
 			"import Houses\nimport SafeDI\n",
 			declaration(
