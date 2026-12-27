@@ -488,6 +488,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
+		// 60 for each further layer. 28 of them find the types beneath the loop and the steps that lead to them, so that a type
+		// hanging beneath a loop gets its round’s value too; that adds 68 at any size.
 		#expect(workByLayerCount == [452, 572, 692, 812])
 	}
 
