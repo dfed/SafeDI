@@ -424,6 +424,11 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 	/// tree's tool did not crash on it.
 	var isListedAsTrappingButDoesNot = false
 
+	/// The first 16 digits of the SHA-256 digest of `details`, which stands for a text too long for a list of seeds.
+	var detailsDigest: String {
+		String(sha256HexDigest(of: Data(details.utf8)).prefix(16))
+	}
+
 	/// Why the list of the graphs that trap this tree's generator is out of date for the graph of `seed`, or `nil` where it
 	/// is not. It holds whatever the class is, so a listed graph the older release rejects is checked too.
 	func trapListProblem(ofSeed seed: UInt64) -> String? {
