@@ -315,7 +315,9 @@ struct GraphFuzzerSampleValues {
 		} else if let conformingClassName = plainClassNameByProtocolName[type.hasPrefix("any ") ? String(type.dropFirst("any ".count)) : type] {
 			let built = "\(conformingClassName)()"
 			return isMarked ? Self.marked(built, named: sampleName) : built
-		} else if plainTypeNames.contains(Self.lastComponent(of: type)) {
+		} else if plainTypeNames.contains(Self.lastComponent(of: type)), model.types[type] == nil || !constructibleTypeNames.contains(type) {
+			// A type that an `instantiate(…)` builds stores what the method takes where the value oracle compares it, so its
+			// `init()` is gone there: without a sample of each value the type has none.
 			let built = "\(qualifiedNameByNestedTypeName[type] ?? type)()"
 			// A helper struct is described by what it holds, which is nothing.
 			return isMarked && classTypeNames.contains(Self.lastComponent(of: type)) ? Self.marked(built, named: sampleName) : built
