@@ -724,6 +724,22 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(typesRead == growth.typesRead)
 	}
 
+	/// Each town of a ring builds the next one and hands on the lamps that the others ask for. A ring twice as long has twice the
+	/// towns and twice the lamps, so four times the receivers, and finding those of one lamp reads no other lamp’s.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsReceiversOfEachLampOnce_whenEveryTownOfRingHandsOnTheLampsOfTheOthers() async throws {
+		var receiversRead = [Int]()
+		for towns in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesBuildTownAgain(towns: towns, panesOfEachTown: 1, panesReadNextLamp: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			receiversRead.append(work.recorded.reduce(0) { $1.step == .matchingReceiversToParameters ? $0 + $1.elementCount : $0 })
+		}
+		#expect(receiversRead == [582, 2_514, 10_410])
+	}
+
 	enum GrowthOfTownsWithHub: String, CaseIterable, CustomTestStringConvertible {
 		case towns
 		case services

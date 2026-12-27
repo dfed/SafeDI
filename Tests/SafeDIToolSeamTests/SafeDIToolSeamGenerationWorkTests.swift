@@ -412,6 +412,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.settlingReadsOfMock,
 			.settlingLoopsOfLibraryTypes,
 			.readingTypesOfLoopsOfLibraryTypes,
+			.matchingReceiversToParameters,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,

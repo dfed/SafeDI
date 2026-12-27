@@ -1739,11 +1739,12 @@ def shape_library_places_left_nil(places):
     ]
 
 
-def shape_library_places_refused_in_turn(places):
+def shape_library_places_refused_in_turn(places, in_ring=False):
     """`shape_library_places_left_nil`'s modules with a `Street`, `Block`, `House` and `Room` per place. The library type `Town`
     in module `App` builds every street, and the pane that fills each place builds a `Town` again. Each pane but the last reads
     the lamp that the next one's place isn't handed, and the first its own place's too. So each fill is an error only while
-    the one before it is made, and every second place is filled."""
+    the one before it is made, and every second place is filled. `in_ring`: each street stands in a library type of its own,
+    `Town0` and so on, and the pane that fills its place builds the next one, the last the first."""
     public = "Instantiable, @unchecked Sendable"
     seam = "@Instantiable(generateDependencyTree: true"
     indices = range(places)
@@ -1756,9 +1757,10 @@ def shape_library_places_refused_in_turn(places):
     app = ""
     for index in indices:
         lamps = ([0] if index == 0 else []) + ([index + 1] if index + 1 < places else [])
-        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{index}).self])", f"Pane{index}", [("@Received", f"lamp{lamp}", f"Lamp{lamp}") for lamp in lamps] + [("@Instantiated", "townBuilder", "Instantiator<Town>")], conformances=f"{public}, Window{index}")
-    app += declaration(f"{seam})", "Town", [("@Instantiated", f"street{index}", f"Street{index}") for index in indices], conformances=public)
-    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in indices] + [("@Instantiated", "town", "Town")], conformances=public)
+        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{index}).self])", f"Pane{index}", [("@Received", f"lamp{lamp}", f"Lamp{lamp}") for lamp in lamps] + [("@Instantiated", "townBuilder", f"Instantiator<Town{(index + 1) % places if in_ring else ''}>")], conformances=f"{public}, Window{index}")
+    streets_by_town = [("Town" + (f"{index}" if in_ring else ""), [index] if in_ring else indices) for index in (indices if in_ring else [0])]
+    app += "".join(declaration(f"{seam})", town, [("@Instantiated", f"street{index}", f"Street{index}") for index in built], conformances=public) for town, built in streets_by_town)
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in indices] + [("@Instantiated", "town", streets_by_town[0][0])], conformances=public)
     return [
         ("Plans", [], plans),
         ("Houses", ["Plans"], "import SafeDI\nimport Plans\n\n" + houses),
@@ -2386,6 +2388,10 @@ GROWTH_ROWS = {
     # one before it is made. Before `FillsRefusedInTurn` it was settled twice for every two of them: 1.8 and 6.8 s on a debug
     # build at 16 and 32 places, 0.7 and 1.5 s since.
     "LPT-library-places-refused-in-turn": (lambda places: shape_library_places_refused_in_turn(places), (16, 32), {}),
+    # LPR: the same places, each in a library type of its own, and the pane that fills it builds the next of these types. Each
+    # hands on what every other one asks for, so the code holds types times lamps. Finding the
+    # receivers of one lamp read those of all lamps, the cube: 14.3 s of processor time at 256 places on Linux, 9.0 s since.
+    "LPR-library-places-refused-in-turn-in-a-ring": (lambda places: shape_library_places_refused_in_turn(places, in_ring=True), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up", "code": "listed debt, a loop's values at each of its types"}}),
     # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
     # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which
     # read the whole route again for each way, took 0.27 and 1.24 s of processor time for `Home` (4.6 times); 0.10 and 0.33 s
