@@ -84,12 +84,15 @@ struct SeamLoopsThroughFills {
 				case .sendableLevel: properties[frame].flatMap { levels.stepsToPlainLevelsInSendableFunctions(to: type, leadingTo: holeType, through: $0) }
 				case .plainLevel: nil
 				}
-				let key = TypeAndPlace(type: type, place: stepsToPlainLevels == nil ? place : SeamLevelsOfSteps.Place(holeType: holeType, handing: .plainLevel))
+				let stepsWithLevel = stepsToPlainLevels ?? levels.steps(to: type, leadingTo: place)
+				let typesHeld = levels.typesHeld(on: frames[...frame].compactMap { $0.map { world.graph.nodes[Int($0)].scope.instantiable.concreteInstantiable } }, leadingTo: holeType)
+				let stepsMakingLevel = stepsWithLevel.filter { !typesHeld.contains($0.type) }
+				let key = TypeAndPlace(type: type, place: stepsToPlainLevels == nil ? place : SeamLevelsOfSteps.Place(holeType: holeType, handing: .plainLevel), stepsMakingLevel: stepsMakingLevel)
 				let bound: [Bound]
 				if let known = boundOnWaysRound[key] {
 					bound = known
 				} else {
-					bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: stepsToPlainLevels ?? levels.steps(to: type, leadingTo: place))
+					bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: stepsWithLevel.subtracting(stepsMakingLevel))
 					boundOnWaysRound[key] = bound
 				}
 				let declarationsBetween = bound.compactMap { between in
@@ -557,6 +560,7 @@ struct SeamLoopsThroughFills {
 	private struct TypeAndPlace: Hashable {
 		let type: TypeDescription
 		let place: SeamLevelsOfSteps.Place
+		var stepsMakingLevel = Set<SeamLevelsOfSteps.Step>()
 	}
 
 	/// The property that a call is made for, and the type that declares it.

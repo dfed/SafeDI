@@ -83,6 +83,7 @@ struct SeamLevelsOfSteps {
 		var labelsHandedToPlainLevels = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByCalledTypes = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
+		var leveledSteps = [Place: [TypeDescription: [LeveledStep]]]()
 		var work = 0
 		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum](minimumCapacity: scopeEnums.count)
 		for scopeEnum in scopeEnums where enumsByKey[scopeEnum.key] == nil {
@@ -110,6 +111,7 @@ struct SeamLevelsOfSteps {
 					let place = Place(holeType: key.holeType, handing: held.key.isSendable ? .sendableLevel : .plainLevel)
 					let step = Step(type: type, property: property, fill: held.fill)
 					steps[place, default: []].insert(step)
+					leveledSteps[place, default: [:]][type, default: []].append(LeveledStep(step: step, target: held.key.describedType ?? held.key.seamType, takesNothing: enumCase.values?.fields.isEmpty ?? true))
 					if !held.key.isSendable {
 						if !key.isSendable {
 							stepsOfPlainLevels[key.holeType, default: []].insert(step)
@@ -171,6 +173,7 @@ struct SeamLevelsOfSteps {
 		self.levelsByCase = levelsByCase
 		stepsToPlainLevelsInSendableFunctions = stepsToPlainLevels
 		self.steps = steps
+		self.leveledSteps = leveledSteps
 		self.stepsOfPlainLevels = stepsOfPlainLevels
 		self.labelsHandedToPlainLevels = labelsHandedToPlainLevels
 		self.labelsHandedByCalledTypes = labelsHandedByCalledTypes
@@ -239,6 +242,36 @@ struct SeamLevelsOfSteps {
 		case .place, .inner:
 			nil
 		}
+	}
+
+	struct LeveledStep {
+		let step: Step
+		let target: TypeDescription
+		let takesNothing: Bool
+	}
+
+	private let leveledSteps: [Place: [TypeDescription: [LeveledStep]]]
+
+	/// The types whose levels a type of `frames`, the last of which a loop comes back to, can be handed on the way round.
+	func typesHeld(on frames: [TypeDescription], leadingTo holeType: SeamSignature.HoleType) -> Set<TypeDescription> {
+		var held = Set(frames)
+		func close(from start: [TypeDescription], onlyTakingNothing: Bool) -> Set<TypeDescription> {
+			var reached = Set(start)
+			var toVisit = start
+			while let type = toVisit.popLast() {
+				for handing in SeamLoopsThroughFills.Handing.allCases {
+					for step in leveledSteps[Place(holeType: holeType, handing: handing)]?[type] ?? [] where step.takesNothing || !onlyTakingNothing {
+						if reached.insert(step.target).inserted {
+							toVisit.append(step.target)
+						}
+					}
+				}
+			}
+			return reached
+		}
+		held.formUnion(close(from: frames, onlyTakingNothing: true))
+		held.formUnion(close(from: Array(frames.suffix(1)), onlyTakingNothing: false))
+		return held
 	}
 
 	/// The places that the levels of `type` lead to, in the order of the seam's scope enums.
