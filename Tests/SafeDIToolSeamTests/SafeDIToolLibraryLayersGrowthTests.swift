@@ -157,6 +157,47 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}
 
+	/// Each screen opens the next two, the last ones the first again, so the ways around the loop grow by a factor with each
+	/// screen.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLoopsCallsInWorkOfAPowerOfTheScreens_whenEachScreenOpensTheNextTwo() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [16, 24, 32] {
+			try await work.append(countedWork(of: [libraryOfScreens(screens) { [($0 + 1) % screens, ($0 + 2) % screens] }]))
+		}
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [22_026, 61_256, 132_848])
+		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [352, 816, 1_472])
+	}
+
+	/// Each screen opens every screen, so the calls grow with the square of the screens and the ways around the loop with their
+	/// factorial. Twelve screens take more calls than the first limit allows for finding the first declaration of each label, and
+	/// reading them by their scopes instead would take minutes. The work grows with about the eighth power of the screens. The tests' own walk of every way is left out, which would too.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLoopsCallsInWorkOfAPowerOfTheScreens_whenEveryScreenOpensEveryScreen() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [8, 10, 12] {
+			let library = libraryOfScreens(screens) { _ in Array(0..<screens) }
+			try await work.append(FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) { try await countedWork(of: [library]) })
+		}
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [79_822, 421_070, 1_998_360])
+		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [1_908, 7_084, 20_756])
+	}
+
+	/// A library whose `Home` opens the first of `count` screens. Each opens the screens that `opened` gives for it and builds a
+	/// title of its own, and the last one holds the place.
+	private func libraryOfScreens(_ count: Int, opened: (Int) -> [Int]) -> ModuleFixture {
+		let screens = (0..<count).map { index in
+			let place = index == count - 1 ? ["@Instantiated let place: any Place"] : []
+			let builders = opened(index).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }
+			return seamFixtureType(named: "Screen\(index)", isFinalClass: true, declarations: place + builders + ["@Instantiated let title\(index): Title"])
+		}
+		let home = seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen0Builder: Instantiator<Screen0>"])
+		let title = seamFixtureType(named: "Title", isFinalClass: true, declarations: [])
+		return ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["public protocol Place: AnyObject {}", home] + screens + [title])
+	}
+
 	/// `Home` builds the screens, which all build `Panel`, and `Panel` holds the places. Each place tells of every other one and
 	/// of the screens built before its own, and the app reads that on each way, so the app's work grows with the square of the
 	/// places and with the square of the ways: half of places times (ways - 1) times (places + 2 times ways - 3).

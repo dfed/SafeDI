@@ -43,9 +43,9 @@ struct SeamCycleReentryMemo {
 	/// The groups whose ways down pass one declaration beneath many sets of members above it, which are read by
 	/// `SeamAssembledPlaces.firstDeclarationsOfLabels(closingOn:cycles:memo:)`.
 	fileprivate var groupsWithManyWays = Set<Int32>()
-	/// The groups whose cycles nest inside one another so that `firstDeclarationsOfLabels(closingOn:cycles:memo:)` reads their
-	/// calls over and over. Their scopes are read, however many those are.
-	fileprivate var groupsReadByScopes = Set<Int32>()
+	/// By how much the limits of both readings of a group are raised, where not by one: twice as much each time that both gave
+	/// up, so that together they take a few times what the shorter one takes.
+	fileprivate var raisedLimitByGroup = [Int32: Int]()
 	/// The scopes of each group that `firstDeclarationsOfLabels(closingOn:cycles:memo:)` answered.
 	fileprivate var scopesReadByWays = [Int32: [ScopeID]]()
 	/// How many declarations each group holds, counted once a scope has many beneath it.
@@ -881,9 +881,9 @@ extension SeamAssembledPlaces {
 				memo.scopesReadByWays[group, default: []].append(scope)
 				return declarations
 			} else {
-				// From here on the group is read as if it had been read by its scopes from the start.
+				// The group is read by its scopes again, up to twice as many, as if it had been read by them from the start.
 				memo.groupsWithManyWays.remove(group)
-				memo.groupsReadByScopes.insert(group)
+				memo.raisedLimitByGroup[group, default: 1] *= 2
 				for scopeReadByWays in memo.scopesReadByWays.removeValue(forKey: group) ?? [] {
 					memo.declarationsOfNestedCycles[scopeReadByWays] = nil
 					memo.reenteringTypesOfNestedCycles[scopeReadByWays] = nil
@@ -996,15 +996,14 @@ extension SeamAssembledPlaces {
 	}
 
 	/// Whether `scopesClosedOnInPostOrder(beneath:cycles:memo:)`, which entered `scopesEntered` scopes of `group`, may go
-	/// on: a limit on the scopes there are beneath a scope, whatever the order they are entered in. A group whose scopes are
-	/// read in any case has none.
+	/// on: a limit on the scopes there are beneath a scope, whatever the order they are entered in.
 	private func mayEnterFurtherScope(afterEntering scopesEntered: Int, ofGroup group: Int32, scopesEnteredPerDeclaration: Int, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> Bool {
 		if memo.declarationCountByGroup.isEmpty {
 			for group in cycles.cycleGroups where group >= 0 {
 				memo.declarationCountByGroup[group, default: 0] += 1
 			}
 		}
-		return memo.groupsReadByScopes.contains(group) || scopesEntered <= scopesEnteredPerDeclaration * memo.declarationCountByGroup[group, default: 0]
+		return scopesEntered <= scopesEnteredPerDeclaration * memo.declarationCountByGroup[group, default: 0] * memo.raisedLimitByGroup[group, default: 1]
 	}
 
 	/// How many scopes `scopesClosedOnInPostOrder(beneath:cycles:memo:)` enters for each declaration of the group before
@@ -1060,7 +1059,7 @@ extension SeamAssembledPlaces {
 		var declarations = [SeamCycleReentryDeclarationOnPath]()
 		var reenteringTypes = [TypeDescription]()
 		var callsRead = 0
-		let mostCallsRead = Self.callsReadPerDeclaration * memo.declarationCountByGroup[group, default: 0]
+		let mostCallsRead = Self.callsReadPerDeclaration * memo.declarationCountByGroup[group, default: 0] * memo.raisedLimitByGroup[group, default: 1]
 		/// The declarations on ways from `scope` that pass no member above it to calls that close a cycle on `closedOn`, but
 		/// `closedOn` itself; `nil` where there is no such way.
 		func declarationsOnWays(from scope: SeamCycleReentryScope, toCallsClosingOn closedOn: DeclarationID) -> Set<DeclarationID>? {
