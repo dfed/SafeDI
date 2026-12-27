@@ -65,12 +65,6 @@ struct FillDispatcher: Sendable {
 		/// The levels of other seams a way through the case passes before its target, which are no dispatchers of the call.
 		var carriedRoute: CarriedRoute?
 
-		/// The labels the case hands on from its payload: every field but one bound from a deferred parameter of the
-		/// called seam, whose memo inline never reads where the caller's own declaration is in scope.
-		var carriedLabels: Set<String> {
-			Set((values ?? []).filter { carriesDeferredFields || !$0.isDeferredParameter }.map(\.property.label))
-		}
-
 		struct Target: Sendable {
 			let key: String
 			/// Whether the target is a dispatcher that takes `passUp`.
@@ -79,7 +73,6 @@ struct FillDispatcher: Sendable {
 	}
 
 	let key: String
-	let returnType: TypeDescription
 	let isSendableFamily: Bool
 	/// Whether a way to the dispatcher passes a level of the `@Sendable` family of another seam (`Case.carriedRoute`), whose
 	/// function, `@Sendable` itself, calls the dispatcher's.
@@ -348,7 +341,6 @@ struct FillDispatcher: Sendable {
 	) -> [FillDispatcher] {
 		let enumsByKey = calledBuilders.enumsByKey
 		let holesBySite = calledBuilders.holeBySite
-		let builtTypeByHoleType = calledBuilders.holes.builtTypeByHoleType
 		let calledSeamTypes = Set(calledBuilders.builders.map(\.enumKey.seamType))
 		let filledSiteNumbers = calledBuilders.siteNumbers(of: filledSites)
 		/// The root enum whose routes from the enum of `key` a dispatcher for `family` serves: none, so every site the enum
@@ -482,8 +474,6 @@ struct FillDispatcher: Sendable {
 			let carriesDeferredFields = !decidesPerRoute && !calledSeamTypes.contains(key.seamType)
 			var dispatcher = FillDispatcher(
 				key: dispatcherKey,
-				// The most explicit of the places' spellings, as the called seam's builder spells it (`builtTypeByHoleType`).
-				returnType: builtTypeByHoleType[key.holeType] ?? key.holeType.builtType,
 				isSendableFamily: key.isSendable,
 				takesPassUp: takesPassUp(key, onRoutesOf: family),
 				cases: cases.map { dispatcherCase in

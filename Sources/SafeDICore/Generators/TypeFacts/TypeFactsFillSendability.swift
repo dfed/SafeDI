@@ -91,7 +91,6 @@ enum TypeFactsFillSendability {
 			of: calledBuilders,
 			filledSites: filledSites,
 			decidesPerRoute: scope.publicMockCall != nil,
-			declaresCarriedLevels: false,
 		)
 	}
 
