@@ -40,6 +40,7 @@ import Foundation
 /// - A loop: none, through an `Instantiator`, and through a `SendableInstantiator`.
 /// - A type that receives the property only if available: drawn.
 /// - A value of the same label and type above the property: drawn, forwarded.
+/// - Two parents: in part of the graphs. `Root`, `Page` and the shelf before it build `Shelf`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A property typed as a type nothing declares: the base corpus draws it (`addingDependencyInstantiatedOnlyIfAvailable`).

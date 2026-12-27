@@ -43,6 +43,7 @@ import Foundation
 /// - Whether `window` is built only if available: drawn.
 /// - How `Hallway` and `Porch` hold their `Room`: drawn, by value and through an instantiator.
 /// - Integrations: both are drawn.
+/// - Two parents: always. `House`, `Hallway` and `Porch` build `Room`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A place on the way through the `Sendable` builder: only `@Sendable` code builds it, so its initializer takes one builder.

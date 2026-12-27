@@ -45,6 +45,7 @@
 /// - Whether another type stands between a `Room` and its place: drawn (`roomHoldsNook`).
 /// - Declaration order: drawn, each type’s properties as listed or in reverse.
 /// - Integrations: both are drawn.
+/// - Two parents: always. A `Street` builds a `House` as a `Block` does, or a `Gate` builds a `Block` as a `House` does.
 ///
 /// Cells not drawn, each with its reason:
 /// - A required place: where SafeDI hands `nil` on it reports a required place, which

@@ -41,6 +41,7 @@ import Foundation
 /// - What fills the place: drawn, a type that takes nothing, and one that receives a value of the cycle.
 /// - The cycle’s length: drawn, two and three types.
 /// - Declaration order: the properties of `House` and `Room` as drawn and in reverse.
+/// - Two parents: always. `House` and the type before it in the cycle build the type at which `House` enters.
 ///
 /// Cells not drawn, each with its reason:
 /// - A fill that receives the note beneath a `SendableInstantiator` of the `Lamp`: SafeDI refuses it, since that function binds

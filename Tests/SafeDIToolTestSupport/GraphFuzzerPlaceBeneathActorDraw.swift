@@ -39,6 +39,7 @@ import Foundation
 ///   where the place stays empty, so that nothing is shared.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
+/// - Two parents: in part of the graphs. Where the `Tab` opens the next sheet, `Page` or `Frame` builds `Sheet` too.
 ///
 /// Cells not drawn, each with its reason:
 /// - An actor that leaves its own place open and stands in `Page`, or in a place of `Frame` that holds an instance or a lazy

@@ -44,6 +44,8 @@ import Foundation
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
+/// - Two parents: in part of the graphs. `Page`, the place of `Frame` and the sheet before it build `Sheet`, one or several of
+///   them.
 ///
 /// Cells not drawn, each with its reason:
 /// - A value that the library forwards and that isn't `Sendable`: a probe can't read it from outside the actor, so

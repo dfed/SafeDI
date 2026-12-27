@@ -43,6 +43,8 @@ import Foundation
 /// - The builder’s wrapper, and whether the app’s types are `Sendable`: drawn.
 /// - Whether `Row` forwards a token of its own, and whether the types beneath it have the same place: drawn.
 /// - Declaration order: each type’s properties as drawn and in reverse.
+/// - Two parents: in part of the graphs. Where the fill holds the library type’s builder again, `Holder` and `DefaultBadge`
+///   both build `Row`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A `Row` that receives the token beneath a `SendableInstantiator`: SafeDI refuses the app where a fill beneath the builder
