@@ -199,7 +199,7 @@ extension DependencyTreeGenerator {
 				// count. Each fill fills a hole of its call's.
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 				let fill = FillOfCall(call: callInsideFills, key: ScopeGenerator.fillKey(of: fillHole))
-				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule, reenterings: &reenterings)
+				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
 				hiddenByFill[fill] = hiddenFromFill
 				fillsAroundSite.append(fill)
 				// At most the labels the walk gathered for this owner visit, which it read to get here.
@@ -667,7 +667,7 @@ extension DependencyTreeGenerator {
 				if let key, let hidden = hiddenFromFills[key] {
 					return (context.declaredLabels, hidden)
 				} else {
-					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, fillingModule: seamModule, reenterings: &reenterings)
+					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, fillingModule: seamModule)
 					if let key {
 						hiddenFromFills.setValue(hidden, for: key)
 					}
