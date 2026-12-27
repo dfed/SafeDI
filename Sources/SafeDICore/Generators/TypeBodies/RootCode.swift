@@ -28,6 +28,7 @@ struct RootCode {
 	init(of reads: RootReads, in module: TypeBodies) {
 		self.reads = reads
 		self.module = module
+		knownTypes = ScopeGenerator.LevelsWithoutScope.KnownTypes(instantiables: module.instantiables, moduleName: reads.functions.first.flatMap { module.bodies[$0.body].scope.instantiable.moduleName })
 		let library = reads.functions.first.flatMap { module.libraries[module.bodies[$0.body].scope.instantiable.concreteInstantiable] }
 		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
 		functionNames = reads.functions.map { function in
@@ -82,7 +83,7 @@ struct RootCode {
 			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
 				let libraries = Self.libraries(ofLevel: level, in: body)
 				if levelsWithoutScope[libraries] == nil {
-					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [], instantiables: nil)
+					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [], knownTypes: nil)
 				}
 			}
 		}
@@ -102,6 +103,7 @@ struct RootCode {
 
 	private let reads: RootReads
 	private let module: TypeBodies
+	private let knownTypes: ScopeGenerator.LevelsWithoutScope.KnownTypes
 	/// The name of each of the root's functions; the root's own is empty.
 	private let functionNames: [String]
 	/// The name under which each function of a library's call binds the struct of what it is forwarded, which it hands to each
@@ -1445,9 +1447,9 @@ struct RootCode {
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
 	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
 	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
-		var levelsWithoutScope = levelsWithoutScope[Self.libraries(ofLevel: level, in: body)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], instantiables: nil)
+		var levelsWithoutScope = levelsWithoutScope[Self.libraries(ofLevel: level, in: body)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
 		// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
-		levelsWithoutScope.instantiables = held == nil ? module.instantiables : nil
+		levelsWithoutScope.knownTypes = held == nil ? knownTypes : nil
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
 		let value = keys.reversed().reduce(held) { held, key in
