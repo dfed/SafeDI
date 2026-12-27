@@ -399,6 +399,28 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The builder that a test passes is read by the type itself. Its loop builds a `Reader` of its own, which reads the loop’s builder. An override reaches every round, but not the passed builder.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenPublicMockInLoopIsPassedBuilderOfItsLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockInLoopReceivesBuilderOfItsLoop,
+			order: order,
+			printed: #"""
+			Reader.mock, note set: Reader 1 zoom=1
+			  noteBuilder(): Note 2 text=set
+			    pageBuilder(): Page 3
+			      noteBuilder(): Note 4 text=set
+			      readerBuilder(): Reader 5 zoom=1
+			Reader.mock, note builder passed, note set: Reader 1 zoom=1
+			  noteBuilder(): Note 2 text=passed
+			    pageBuilder(): Page 3
+			      noteBuilder(): Note 4 text=inner
+			      readerBuilder(): Reader 5 zoom=1
+			"""#,
+		)
+	}
+
 	/// A public mock hands an autoclosure on, from its own parameter and from an override, inside a thread-safe builder and beside it.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

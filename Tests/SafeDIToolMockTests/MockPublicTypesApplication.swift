@@ -579,6 +579,48 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A public mock of a type inside the loop whose builder it receives: `Page` builds both, and each `Note` builds a `Page`.
+	static let publicMockInLoopReceivesBuilderOfItsLoop = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Reader: Instantiable {
+			    public init(noteBuilder: Instantiator<Note>, zoom: Int = 1) {
+			        self.noteBuilder = noteBuilder
+			        self.zoom = zoom
+			    }
+			    @Received let noteBuilder: Instantiator<Note>
+			    let zoom: Int
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Note: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, text: String = "empty") {
+			        self.pageBuilder = pageBuilder
+			        self.text = text
+			    }
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    let text: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    public init(noteBuilder: Instantiator<Note>, readerBuilder: Instantiator<Reader>) {
+			        self.noteBuilder = noteBuilder
+			        self.readerBuilder = readerBuilder
+			    }
+			    @Instantiated let noteBuilder: Instantiator<Note>
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Reader.mock, note set", Reader.mock(safeDIOverrides: .init(noteBuilder: .init(text: "set"))))
+		let passed = Instantiator<Note> { Note(pageBuilder: Instantiator { Page.mock(safeDIOverrides: .init(noteBuilder: .init(text: "inner"))) }, text: "passed") }
+		describe("Reader.mock, note builder passed, note set", Reader.mock(noteBuilder: passed, safeDIOverrides: .init(noteBuilder: .init(text: "set"))))
+		"""# },
+	)
+
 	/// A public mock builds, inside a thread-safe builder and beside it, a type whose initializer takes an autoclosure.
 	static let publicMockBuildsTypeThatTakesAutoclosure = Self(
 		modules: [
