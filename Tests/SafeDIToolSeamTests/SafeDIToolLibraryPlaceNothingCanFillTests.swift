@@ -789,6 +789,17 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		))
 	}
 
+	/// `Frame`, a library type that `Pane` calls, receives two labels in another form than `Room`, so one call passes both on. The
+	/// reason named is the label that `Frame` declares first, whichever name sorts first.
+	@Test(arguments: [("candle", "lantern"), ("lantern", "candle")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesLabelDeclaredFirst_whenOneCallPassesTwoLabelsReceivedInAnotherForm(first: String, second: String) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhoseFrameReceives(first: first, second: second).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
+			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `\(first)` as `\(first): LazilyInstantiated<Lamp>?` on `Room` and `\(first): Lamp?` on `Frame`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `\(first)` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let \(first): LazilyInstantiated<Lamp>`.",
+		])
+	}
+
 	/// `Street` calls `Room` itself too, where SafeDI 2.4.6 asked for the place, beside a `Lamp` and a `Bulb` of its own. The
 	/// first look stops at one of the two in either order of the properties, and the run reports both.
 	@Test(arguments: [false, true])
@@ -1482,6 +1493,46 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	/// The comments of `output`’s app that say why a place is `nil`.
 	private static func commentsOfPlacesLeftNil(in output: MultiModuleTestOutput) -> [String] {
 		(output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
+	}
+
+	/// An app whose `Pane` calls `Frame`, a library type that reads the instances of two values that `Room` receives lazily.
+	private static func appWhoseFrameReceives(first: String, second: String) -> LibraryOwnTreeApp {
+		let lazyValues = ["@Received(onlyIfAvailable: true) public let \(first): LazilyInstantiated<Lamp>?", "@Received(onlyIfAvailable: true) public let \(second): LazilyInstantiated<Bulb>?"]
+		let values = ["@Received(onlyIfAvailable: true) public let \(first): Lamp?", "@Received(onlyIfAvailable: true) public let \(second): Bulb?"]
+		let text = """
+		// module: Plans package: Town
+		public protocol Window: Sendable {}
+		public protocol Home: Sendable {}
+		public protocol Den: Sendable {}
+		public protocol Knob: Sendable {}
+		\(type("Lamp", []))
+		\(type("Bulb", []))
+		\(type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"]))
+		// module: Frames package: Town
+		import Plans
+		\(type("Frame", isLibraryType: true, values + ["@Instantiated public let knob: any Knob"]))
+		// module: Houses package: Town
+		import Plans
+		\(type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let den: any Den"]))
+		// module: Rooms package: Town
+		import Plans
+		\(type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", lazyValues + ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		// module: Streets package: Town
+		import Houses
+		import Plans
+		import Rooms
+		\(type("Street", isLibraryType: true, ["@Instantiated public let block: Block"]))
+		// module: App package: Town
+		import Frames
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\(type("Dial", conformances: ", Knob", fulfilling: "Knob", []))
+		\(type("Pane", conformances: ", Window", fulfilling: "Window", ["@Instantiated public let frame: Frame"]))
+		\(type("Root", isRoot: true, ["@Instantiated public let \(first): Lamp", "@Instantiated public let \(second): Bulb", "@Instantiated public let street: Street"]))
+		"""
+		return LibraryOwnTreeApp(name: "one-call-passes-two-labels", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false, lamps: Int = 1, streetMakesBulb: Bool = false, aideReadsFirstLamp: Bool = false, roomReceivesTag: Bool = false, paneReceivesLamp: Bool = true) -> LibraryOwnTreeApp {
