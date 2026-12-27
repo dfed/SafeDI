@@ -2187,7 +2187,7 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// `addingWrapperMixShapes`, `addingPlacesOfOneCaseShapes`, `addingSeamRingShapes` or `addingNestedCycleHoleShapes` draws this shape of a fixed
 	/// generator defect, whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten
 	/// each: every shape but those the tool rejects by design – `passingUpCopiesHideLabel`, which the renamings judge, and
-	/// the unremedied reads of a value one route holds, which `toolRuns_rejectRootsModulesFillWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied` judges,
+	/// the unremedied reads of a value one route holds, whose error 2.4.7 no longer gives, which `toolRuns_rejectBuildForOtherReadsAlone_whenRootsModulesFillReadsValueOnlyOneRouteHolds` judges,
 	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which
 	/// `toolRuns_rejectRootsModulesFillWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
 	/// the optional wrapper a carried level's fill reads beside a plain memo, whether `CarriedOuter` declares, receives or

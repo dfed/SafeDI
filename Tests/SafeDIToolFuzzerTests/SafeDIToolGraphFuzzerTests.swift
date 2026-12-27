@@ -3464,25 +3464,32 @@ struct SafeDIToolGraphFuzzerTests {
 		try await Self.expectNoRenamedGraphFailureUnderPathHoldingALabel(of: GraphFuzzerGenerator.fixture(forSeed: 731))
 	}
 
-	@Test(arguments: [UInt64(56), 88])
+	@Test(arguments: [
+		(UInt64(56), ["SafeDI cannot fill the builder for `S56_StoodForPanel`’s `stoodForApi: any S56_StoodForApi` (`stoodForApi` of `s56_StoodForApiSendableBuilder`) in `S56_StoodForHome`’s dependency tree: `S56_StoodForLive`"]),
+		(UInt64(88), [
+			"`S88_ReenteredGadgetImpl` receives `reenteredTag: S88_ReenteredTag?`",
+			"SafeDI cannot fill the builder for `S88_StoodForPanel`’s `stoodForApi: any S88_StoodForApi` (`stoodForApi` of `s88_StoodForApiBuilder`) in `S88_StoodForHome`’s dependency tree: `S88_StoodForLive`",
+		]),
+	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func toolRuns_rejectRootsModulesFillWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied(seed: UInt64) async throws {
+	func toolRuns_rejectBuildForOtherReadsAlone_whenRootsModulesFillReadsValueOnlyOneRouteHolds(seed: UInt64, otherErrors: [String]) async throws {
 		// `ReenteredGadgetImpl`, which fills a place `ReenteredHost` passes up, reads `reenteredMark` only if available, which
 		// `ReenteredFirstImpl` binds before its call that builds `ReenteredSubB` again, so only that route holds it; seed
-		// 88's `ReenteredHost` also binds the label above its call of `ReenteredTop`, which lifts nothing. The build
-		// that fills the place from the roots' module rejects the read with `declarationBoundOnPathToReenteringCall`, naming
-		// the reader and the declaring type.
+		// 88's `ReenteredHost` also binds the label above its call of `ReenteredTop`, which lifts nothing. Each route is
+		// handed its own value, so the build that fills the place from the roots' module has no error about it: its errors are
+		// about another draw's place, and in seed 88 also about the field that only one place carries. Since those keep every
+		// such build of the seeds from generating,
+		// `generate_handsEachWayItsMark_whenOnlyTheWayThroughAFillMakesOneAndTheAppsFillReadsIt` compares the values of the shape.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		let drawFeatures = GraphFuzzerFeature.seamDrawFeatures(of: fixture)
 		#expect(drawFeatures.contains(.reenteredFillReadsValueOfOneRoute) || drawFeatures.contains(.reenteredFillReadsValueOfOneRouteBoundAboveCall))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
-		let prefix = fixture.typeNamePrefix
-		let finding = "`\(prefix)ReenteredGadgetImpl` receives `reenteredMark: \(prefix)ReenteredMark?`, which `\(prefix)ReenteredFirstImpl` declares between the builder for"
 		guard case let .rejected(diagnostics) = runs.firstOutcome else {
 			Issue.record("Seed \(seed)’s build is not rejected")
 			return
 		}
-		#expect(diagnostics.contains(finding), "Seed \(seed):\n\(diagnostics)")
+		let errors = diagnostics.split(separator: "\n").compactMap { line in line.range(of: ": error: ").map { String(line[$0.upperBound...]) } }
+		#expect(errors.map { String($0.prefix { $0 != "," }) } == otherErrors, "Seed \(seed):\n\(diagnostics)")
 	}
 
 	@Test(arguments: [UInt64(56), 88, 279, 306])

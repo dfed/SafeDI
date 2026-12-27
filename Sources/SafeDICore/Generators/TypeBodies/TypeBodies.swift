@@ -27,13 +27,19 @@ struct TypeBodies: Sendable {
 	/// - Throws: What an initializer's arguments throw, and an error for a library's place that is left unfilled though the
 	///   module may hold a type for it (`PlaceWithoutFillError`).
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
-		try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: [])
+		try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: [], leavingEmpty: [])
 		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
 		// bodies are then made once more, with the types of the loop making the levels they are handed none of, or reading the
 		// `Sendable` one where a place that fills another library's hands no plain one.
 		let levelsLacking = levelsLackingAtRoots
 		if !levelsLacking.isEmpty {
-			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
+			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking, leavingEmpty: [])
+			// A level that no type made, as it would leave out a value, and that no way into the loop hands either would be an empty
+			// one, with `nil` for every place beneath it. The bodies are then made a last time, with the types making those levels.
+			let levelsLeftEmpty = levelsNotMade.intersection(levelsLackingAtRoots.lazy.map { $0.keys[$0.keys.count - 1] })
+			if !levelsLeftEmpty.isEmpty {
+				try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty)
+			}
 			findLevelsBehindValuesOfOtherModules()
 			handNothingForOptionalLevels()
 		}
@@ -41,8 +47,10 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
-	/// the bodies read before in vain, name one of its library's.
-	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
+	/// the bodies read before in vain, name one of its library's. It makes one that leaves out a value only of `levelsLeftEmpty`,
+	/// which no way into the loop hands on.
+	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>, leavingEmpty levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>) throws {
+		self.levelsLeftEmpty = levelsLeftEmpty
 		self.instantiables = instantiables
 		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.map { $0.keys[$0.keys.count - 1].seamType })
@@ -92,8 +100,8 @@ struct TypeBodies: Sendable {
 					let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[level.keys.count - 1].holeType, isSendable: isSendable, describedType: nil)
 					let ways = waysByOwnKey[ownKey] ?? (all: library.waysThroughFills(from: ownKey, includingValuesOfOtherModules: true), callable: library.waysThroughFills(from: ownKey))
 					waysByOwnKey[ownKey] = ways
-					isReachedByAny = isReachedByAny || ways.all.way(to: level, in: library) != nil
-					isReachedByCallable = isReachedByCallable || ways.callable.way(to: level, in: library) != nil
+					isReachedByAny = isReachedByAny || ways.all.reaches(level)
+					isReachedByCallable = isReachedByCallable || ways.callable.reaches(level)
 				}
 				if isReachedByAny, !isReachedByCallable {
 					levelsBehindValuesOfOtherModules.insert(level)
@@ -352,11 +360,16 @@ struct TypeBodies: Sendable {
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
 	/// Those of `librariesMakingLevels` whose own levels no root holds. In the others the caller holds a level of a type that a
-	/// type of the loop reads, so none is made there that leaves out a value its members take.
+	/// type of the loop reads, so none is made there that leaves out a value its members take, unless `levelsLeftEmpty` names it.
 	private let librariesLackingOwnLevels: Set<TypeDescription>
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
+	/// The levels that nothing hands to some place that reads them, even where the loop’s types make those that leave out no
+	/// value, and that a type can make from its own if it leaves out one.
+	private let levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>
+	/// The levels that a type could have made from its own, but for a value that they would leave out.
+	private var levelsNotMade = Set<SeamSignature.ScopeEnum.Key>()
 	/// By the library, the hole types of the places that a type leads to through its `Sendable` level though the property isn’t
 	/// `Sendable`, as in a loop that some `Sendable` builder is on, where the plain level’s member takes values that the
 	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. Where the library’s signature lists the
@@ -1598,7 +1611,12 @@ struct TypeBodies: Sendable {
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), member: way.last, way: way.dropLast(), spot: made.spot)
 						} else {
 							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).flatMap { madeLevel in
-								guard librariesLackingOwnLevels.contains(library.type) || !madeLevel.leavesOutValues else { return nil }
+								// Where a way into the loop hands on a level that holds the value, that one is read, since a level made here
+								// would give what fills its places the value of a round before.
+								guard librariesLackingOwnLevels.contains(library.type) || levelsLeftEmpty.contains(level.keys[0]) || !madeLevel.leavesOutValues else {
+									levelsNotMade.insert(level.keys[0])
+									return nil
+								}
 								return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), made: madeLevel, spot: made.spot)
 							}
 						}
