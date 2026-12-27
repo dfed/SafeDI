@@ -20,13 +20,11 @@
 
 // A public mock's builder parameters read from its mock root's world and records, never from its tree: the world fact whose
 // absence keeps a public mock's tree wherever it holds a hole, a call of another module's public mock, or a fill
-// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.fillOrPlace` and
-// `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holes:…)` shapes them from the holes the
-// tree's walk gives (`holes(of:generator:…)`), in `buildMockRootTree`.
+// (`TreeHoldings.fillOrPlace`).
 //
 // The public mock's own hole sites are read by the reader a seam's own sites are read by
 // (`DependencyTreeGenerator.ownHolesFromFacts`), with the public mock's root level in place of a seam's parameters, and shaped
-// over the facts' nodes (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`). This reader gives the
+// over the facts' nodes (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`). This reader gives the
 // builders of the plan another module computes of the public mock
 // (`DependencyTreeGenerator.ownPublicMockPlans(ofTypes:)`). A
 // call of another module's public mock or of a seam adds the places it passes up beside the public mock's own sites
@@ -67,8 +65,6 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - names: The names and receives of the mock's tree.
 	///   - childrenInBuildOrder: What the mocked type builds itself, but for the places it holds.
-	///   - namesMemberBindings: Whether the mock is written from its node records, which bind the struct each member call
-	///     on the way to a place returns. The bodies of its types take each level as a parameter and bind none.
 	///   - planParameters: The parameters of the plan the builders give.
 	func publicMockBuilders(
 		of instantiable: Instantiable,
@@ -78,7 +74,6 @@ extension DependencyTreeGenerator {
 		in places: PublicMockPlacesWorld,
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext,
-		namesMemberBindings: Bool,
 		planParameters: (ShapedBuilders) -> [PublicMockParameter],
 	) throws -> ShapedBuilders {
 		let world = places.world
@@ -139,7 +134,6 @@ extension DependencyTreeGenerator {
 				scopeTypeNames: .publicMock,
 				bindsReceivesAgain: true,
 				namesApartAtRoot: rootLevel.namesApart,
-				namesMemberBindings: namesMemberBindings,
 			)
 		}
 		let builders = shapedBuilders(namedApartFrom: [])

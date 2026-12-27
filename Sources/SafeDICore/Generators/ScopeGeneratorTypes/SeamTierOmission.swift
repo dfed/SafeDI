@@ -43,5 +43,5 @@ struct SeamTierOmission: Sendable {
 	let referenceLocation: Dependency.DeclarationLocation?
 	/// When the provider is a pass-through parameter of the seam whose tree this is, the receives in that tree that
 	/// make it one, which the error notes beside the omitted parameter's receivers; empty otherwise.
-	var providerReceivers = [SeamSignature.Receiver]()
+	let providerReceivers: [SeamSignature.Receiver]
 }

@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An internal mock root one of whose types is built where a label some receive only if available reads has a
-/// declaration and where it has none, laid out from the node records of its world (`OnlyIfAvailableAnswers`): the type
+/// declaration and where it has none, laid out from the node records of its world: the type
 /// is one variant, whose function every call shares.
 struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	// MARK: Initialization
@@ -45,12 +45,8 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTypeInOneFunction_whenItIsBuiltBeforePromotedPropertyAndBeneathTypeThatReceivesIt() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `mock()` builds `badge` before `session`, which it promotes for `Settings`, and `Settings` builds `badge` after
 		// it: both calls are of the one `__safeDI_badge`, as are the calls of what `Badge` builds.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -136,9 +132,7 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEveryOverride_whenTypeIsBuiltBeforePromotedPropertyAndBeneathTypeThatReceivesIt() async throws {
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func badge(_ place: String) -> String {
 			".init(icon: { marked(Icon(), \"\(place).icon\") }, formatter: { marked(Formatter(), \"\(place).formatter\") }, panelBuilder: { marked(Panel(title: $0), \"\(place).panel\") }, { marked(Badge(icon: $0, formatter: $1, panelBuilder: $2), \"\(place)\") })"
 		}
@@ -173,12 +167,8 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesEachCallsNearestDeclaration_whenOnlyOneCallerDeclaresLabelReceivedOnlyIfAvailable() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfOneCallerDeclaringSession], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfOneCallerDeclaringSession], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `mock()` binds `session` from its overrides before any node, so no call of `__safeDI_readerBuilder` passes `nil`:
 		// `A`'s passes the root's `session`, and `B`'s the `session` it builds.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -386,24 +376,4 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	    public init() {}
 	}
 	"""
-
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// mock root of the run, in the order of the roots' names.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports.sorted { $0.root < $1.root })
-	}
 }

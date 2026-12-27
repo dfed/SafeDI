@@ -21,7 +21,7 @@
 /// Which fills of a world's calls build their tree in a `@Sendable` function of their own: the per-type facts' column of
 /// the tree's mark, `ScopeGenerator.buildsInSendableFunction(ofFill:)`.
 ///
-/// The tree decides it once per call, bottom-up (`ScopeGenerator.fillReferences`): each fill and dispatcher of the call
+/// The tree decides it once per call, bottom-up: each fill and dispatcher of the call
 /// is a node of a worklist that starts `@Sendable` where the seam takes the fill `@Sendable`, where it is a dispatcher of
 /// the `@Sendable` family, or where a `@Sendable` function inside the call's fills that does not enclose the call refers to
 /// it, and a node made `@Sendable` makes `@Sendable` every node it refers to. What the fills refer to of an enclosing
@@ -81,28 +81,18 @@ enum TypeFactsFillSendability {
 	}
 
 	/// The dispatchers the tree declares for the call `scope` makes where no enclosing call declares one of their enums
-	/// (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
-	/// which `FillsOfCall` reads too: their names, which decide nothing here, from an allocator of their own. Each make is
-	/// counted (`GenerationWork.Step.makingFillSendabilityDispatchers`).
+	/// (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:decidesPerRoute:)`), which `FillsOfCall` reads too. Each
+	/// make is counted (`GenerationWork.Step.makingFillSendabilityDispatchers`).
 	static func callDispatchers(of scope: ConstructionScope) -> [ScopeGenerator.FillDispatcher] {
 		guard let calledBuilders = scope.calledBuilders else { return [] }
 		GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
 		var filledSites = Set<SeamSignature.Hole.Site>()
-		// The placeholder names a call's records give its fills where no name is read (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
-		// which read these where no enclosing call declares a function.
-		var fillNames = [String: String]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledSites.insert(hole.site)
-			let fillKey = ScopeGenerator.fillKey(of: hole)
-			fillNames[fillKey] = "fill \(fillKey)"
 		}
-		var names = GeneratedNameAllocator(reserving: [])
 		return ScopeGenerator.FillDispatcher.dispatchers(
 			of: calledBuilders,
 			filledSites: filledSites,
-			enclosingDispatchers: [:],
-			fillNames: fillNames,
-			names: &names,
 			decidesPerRoute: scope.publicMockCall != nil,
 		)
 	}

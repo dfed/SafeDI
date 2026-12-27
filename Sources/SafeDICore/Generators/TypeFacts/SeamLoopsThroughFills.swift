@@ -1074,7 +1074,7 @@ struct SeamLoopsThroughFills {
 				}
 				if hole != nil {
 					let step = Step(source: source, target: beneath)
-					if world.isReenteredFill(from: declaration, edgeIndex: index) {
+					if world.graph.isReentered(edgeOffset + index) {
 						stepsPassingFillOnByName.insert(step)
 					} else {
 						stepsBuildingFills.insert(step)

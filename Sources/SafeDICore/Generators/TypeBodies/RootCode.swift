@@ -190,7 +190,7 @@ struct RootCode {
 	/// the root writes.
 	///
 	/// The type reads the item of exactly the property a dependency declares, or, where there is none, the item of the
-	/// property's other form (`UnbuiltMockRoot.loopMembersBoundNowhere(of:inWorld:)`). A label alone doesn't tell: a mock may
+	/// property's other form. A label alone doesn't tell: a mock may
 	/// take `x: X` and build a loop member `x: Instantiator<X>`.
 	private static func areItemsReadByName(in body: TypeBody) -> [Bool] {
 		let dependencies = body.scope.instantiable.dependencies
@@ -698,9 +698,12 @@ struct RootCode {
 		return Set(positions.map { body.forwarded[$0].label })
 	}
 
+	/// The indentation of a root's statements.
+	static let rootStatementIndentation = "        "
+
 	/// The root's statements, each indented as a root's are.
-	func statements() throws -> [GeneratedCode] {
-		guard let root = reads.functions.first else { return [] }
+	func body() throws -> String {
+		guard let root = reads.functions.first else { return "" }
 		let body = module.bodies[root.body]
 		let functionsByRootItem = functionsInOrderDeclared()
 		var lines = [String]()
@@ -711,7 +714,7 @@ struct RootCode {
 			lines += try itemLines(at: spot, in: 0)
 		}
 		lines = linesGivingValuesToChildrenOfActors() + linesSharingObjectsWithActors() + lines
-		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
+		return GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: Self.rootStatementIndentation)
 	}
 
 	/// The declaration of the function the module calls the root's body by outside every root, each of its lines unindented:
@@ -1189,7 +1192,7 @@ struct RootCode {
 		} else {
 			let called = reads.function(ofBody: built)
 			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
-			value = Expression.call(function: functionNames[called], arguments: (TypeKeyLayout.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
+			value = Expression.call(function: functionNames[called], arguments: (CallArgument.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
 		}
 		return form.handedToClosureInPlaceOfCall(value, for: builder, ofBody: reads.functions[function].body, forwardsValue: isForwarded)
 	}
@@ -1313,7 +1316,7 @@ struct RootCode {
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
 			if property.propertyType.isAnyInstantiator {
 				// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
-				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+				let forwarded = CallArgument.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
 				let arguments = forwarded + arguments(of: body.calls[Int(call)], at: place, calling: called, isInsideClosure: true, in: function).map(\.spelled)
 				let call = Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", "))
 				// An erased place's instantiator builds the place's own type around the fill.
@@ -1647,7 +1650,7 @@ struct RootCode {
 			guard property.propertyType.isAnyInstantiator else {
 				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased)
 			}
-			let forwardedArguments = (TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded) + arguments).joined(separator: ", ")
+			let forwardedArguments = (CallArgument.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded) + arguments).joined(separator: ", ")
 			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
 			if reads.buildersSharedWithActors.contains(RootReads.LoopMember(function: function, item: spot)), !Self.rowsShared(at: spot, of: function, in: module, reads).isEmpty {
 				let made = shared(.call(function: functionNames[called], arguments: forwardedArguments), erasedTo: isErased ? property.typeDescription.unwrapped.asInstantiatedType : nil, withActor: true, at: spot, in: function)

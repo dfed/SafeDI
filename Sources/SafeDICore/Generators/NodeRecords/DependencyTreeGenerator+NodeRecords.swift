@@ -32,32 +32,6 @@ extension DependencyTreeGenerator {
 		solvedCycleFunctionParameters(of: world).map { world.unpassableCycleLabelValues(of: $0) } ?? []
 	}
 
-	/// The error of the first place of `world`, in declaration order, built as an erased instantiator whose first generic
-	/// argument is not the `@Forwarded` properties of the type it builds, which node records refuse
-	/// (`NodeRecordRefusal.erased`) and the tree reported where it built the place. Read only for a root its records do
-	/// not lay out, so that the error is reported in place of their refusal. A fill's place, which the tree checked seeing
-	/// through its hole's modules, is not read: its world is refused as a fill's.
-	static func erasedInstantiatorForwardedPropertiesMismatch(in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
-		for parent in 0..<DeclarationID(world.declarationCount) {
-			let parentInstantiable = world.scope(of: parent).instantiable
-			for child in world.edges(from: parent) {
-				let node = world.graph.nodes[Int(child)]
-				guard node.key.leaf == .none, !node.key.isFill, let property = node.property,
-				      let error = ErasedInstantiatorForwardedPropertiesMismatchError(
-				      	property: property,
-				      	declarationLocation: parentInstantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
-				      	parent: parentInstantiable.concreteInstantiable,
-				      	builtInstantiable: node.scope.instantiable,
-				      	declaringModuleNames: [],
-				      	declaredTypeNames: declaredTypeNames,
-				      )
-				else { continue }
-				return error
-			}
-		}
-		return nil
-	}
-
 	/// The error of the first of `fillHoles`, fill edges of `graph` in edge order, whose hole is an erased instantiator
 	/// that does not forward the properties of the type that fills it, seen through the modules of the library that holds the
 	/// hole (`SeamSignature.Hole.declaringModuleNames`).
@@ -80,27 +54,18 @@ extension DependencyTreeGenerator {
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
 	/// linear checks find no label in (`mayHoldUnpassableCycleLabel`, `receivesSomeLabelInFormsOneParameterMayNotPass`).
-	/// The records of the same world read them (`NodeRecords.init(world:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
+	/// The records of the same world read them (`NodeRecords.init`)
 	/// rather than solve them again.
 	static func solvedCycleFunctionParameters(of world: TypeFactsGraph) -> TypeFactsCycleFunctionParameters? {
 		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel, world.receivesSomeLabelInFormsOneParameterMayNotPass else { return nil }
 		return world.cycleFunctionParameters(in: cycleFacts)
 	}
 
-	/// The plan of `rootInfo`'s code: its node records' layout where nothing forces its tree, and its tree's places
-	/// otherwise. No tree is built beside the records to compare with them: the values of the generated code against the
-	/// last release, and the compile checks, stand in for that comparison. A forced root whose world node records accept is
-	/// laid out from them where `NodeRecordsObservation.laysOutRoots` is on, whether or not a test observes them. A run no
-	/// test observes lays out a seam's own root from its records where they accept its world.
-	static func plannedRootCode(of rootInfo: RootScopeInfo) -> GeneratedCode {
+	/// The code of `rootInfo`, laid out from its world's facts.
+	static func plannedRootCode(of rootInfo: RootScopeInfo) -> String {
 		switch rootInfo.built {
 		case let .nodeRecords(layout):
-			let root = rootInfo.instantiable.concreteInstantiable.asSource
-			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles))
-			if let observer = NodeRecordsObservation.observer {
-				observer(NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: []))
-			}
-			return layout.code
+			layout.code
 		}
 	}
 }

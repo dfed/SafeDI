@@ -98,15 +98,6 @@ struct NamesBoundInMockTree: Sendable {
 		return union
 	}
 
-	/// Every name, sorted: only for a test that observes them, since it lists what mocks share.
-	func sortedForObservation() -> [String] {
-		beneath.reduce(into: listed) { names, beneath in
-			for state in beneath.states {
-				names.formUnion(beneath.table.rows.columns(of: state).map { beneath.table.names[Int($0)] })
-			}
-		}.sorted()
-	}
-
 	private var listed: Set<String>
 	private var beneath = [(table: Table, states: [Int32])]()
 }

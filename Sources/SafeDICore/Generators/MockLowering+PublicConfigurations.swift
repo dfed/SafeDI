@@ -96,7 +96,7 @@ extension MockLowering {
 		var recordsByType = [TypeDescription: [PublicConstructionRecord]]()
 		var typesInOrder = [TypeDescription]()
 		// The types every root configures above its repeated ancestors, then those configured only
-		// beneath them (`DependencyTreeGenerator.configurationsBeneathRepeatedAncestors`).
+		// beneath them.
 		for record in records.filter(\.describesConfiguration) + records.filter({ !$0.describesConfiguration }) {
 			if recordsByType[record.concreteType] == nil {
 				typesInOrder.append(record.concreteType)
@@ -408,5 +408,3 @@ extension MockLowering.PublicConstructionRecord {
 		return lines
 	}
 }
-
-extension MockLowering.PublicConstructionRecord.ChildMember {}

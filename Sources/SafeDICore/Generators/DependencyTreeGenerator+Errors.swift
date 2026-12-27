@@ -113,9 +113,8 @@ extension DependencyTreeGenerator {
 		/// Reported at each declaration whose access keeps the generated code from constructing a type, or, when the
 		/// declaration's file cannot be read, where this module refers to the construction. See `InaccessibleConstruction`.
 		case inaccessibleConstructions([InaccessibleConstruction])
-		/// Reported at the declaration of a root whose code its node records do not lay out, which the place tree laid out
-		/// before it was deleted, with why (`TreeFallback`), and a note that names what the records could not lay out where
-		/// they know it.
+		/// Reported at the declaration of a root whose code its node records do not lay out, with why (`TreeFallback`), and a
+		/// note that names what the records could not lay out where they know it.
 		case notLaidOut(TreeFallback, root: Instantiable, note: SourceDiagnostic? = nil)
 		/// Reported at the declaration of a seam whose generated initializer SafeDI cannot write. See `SeamError`.
 		case seam(SeamError)

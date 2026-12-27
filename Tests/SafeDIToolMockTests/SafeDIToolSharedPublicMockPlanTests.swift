@@ -218,10 +218,10 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlans_foldPromotionFactsOfScopesWithHolesAlone_whenComputedForModuleBeneath() async throws {
 		// `Library1`'s run computes the plan of `Library0`'s public mock. Each of the two types it builds has a scope with
-		// holes and one without, and only the first is read. Folding both counted 24.
+		// holes and one without, and only the first is read. Folding both would count 20.
 		let modules = Self.stackedLibraries([0, 1])
 		let recordsRead = try await workOfOtherModulesGenerators(by: "Library1", of: modules, step: .foldingPromotionRecordFacts)
-		#expect(recordsRead == 12)
+		#expect(recordsRead == 10)
 	}
 
 	@Test

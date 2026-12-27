@@ -19,8 +19,7 @@
 // SOFTWARE.
 
 /// The reads a mock root's world adds where places of one hole type are reached beneath other modules' public mocks built
-/// inline and outside them, so that each route reads the builder `mock()` takes, or none, as 2.4.5's walk reads it
-/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): each such place reads its hole type's builder from
+/// inline and outside them, so that each route reads the builder `mock()` takes, or none, as SafeDI 2.4.5 did: each such place reads its hole type's builder from
 /// above (`ReadChannel.inlinePlaceBuilder`), each public mock of another module built inline binds it, and the variant
 /// worklist tells the routes apart by what they read. Only the root's world built again for that root reads them: every
 /// other world reads none, and holds no read, label or answer more.
@@ -32,10 +31,4 @@ struct TypeFactsInlinePlaceBuilderReads: Sendable {
 	/// builder, and `false` where it sees one, so they read none, as beneath no public mock. Either way it declares the label,
 	/// and hides it from above.
 	let answersByBinder: [DeclarationID: [String: Bool]]
-
-	/// The label of a hole type's builder: one no property can be labeled, since no identifier, raw or not, holds a line
-	/// break, so it never meets a label the module declares.
-	static func label(of holeType: SeamSignature.HoleType) -> String {
-		"\n#builderOf(\(holeType.instantiatedType.asSource), \(holeType.builtType.asSource))"
-	}
 }

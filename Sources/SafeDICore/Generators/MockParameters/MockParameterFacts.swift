@@ -35,7 +35,7 @@ struct MockParameterFacts {
 	///   - recordFacts: What each record gives its facts, and the module's tables.
 	init(roots: [ConstructionScope], startsByRoot: [Int: [SiblingOrder.Start]] = [:], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
-		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
+		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, recordFacts: &recordFactsByRecord)
 		let graph = walk.graph
 		self.graph = graph
 		self.roots = rootDeclarations.map { graph.index(of: $0) ?? 0 }
@@ -49,7 +49,7 @@ struct MockParameterFacts {
 		let receiveColumns = TypeFactsGraph.receiveColumns(
 			of: walk,
 			forMockGeneration: true,
-			seeds: nil,
+			hasRoot: true,
 			mockRootPins: nil,
 			makesFillsAtEveryCall: false,
 			nodeProperties: nodeProperties,
@@ -62,7 +62,7 @@ struct MockParameterFacts {
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: true,
-			seeds: nil,
+			hasRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receiveColumns.childProperties,
@@ -256,8 +256,7 @@ struct MockParameterFacts {
 		let inlinePosition: Int32
 	}
 
-	/// What the mocked type of the root at `node` builds or renames itself, as
-	/// `MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)` lists it.
+	/// What the mocked type of the root at `node` builds or renames itself.
 	private static func rootChildren(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], positions: [Int32], inlinePositions: [Int32], loops: [Int32]) -> [RootChild] {
 		// A child that lists a property a sibling before it lists is never built.
 		var listed = Set<Property>()

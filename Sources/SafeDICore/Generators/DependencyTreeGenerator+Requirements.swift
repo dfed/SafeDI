@@ -115,10 +115,9 @@ extension DependencyTreeGenerator {
 			let publicFacts = roots.contains(where: \.generatesPublicMock) ? PublicMockParameterFacts(facts: facts, context: makePublicMockContext(proof: ownAccessProof().proof)) : nil
 			let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: roots.map(\.promoted.worldRoot), asks: roots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
 			let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
-			var worldAnswersFold = TypeFactsWorldAnswersFold()
 			for (position, root) in roots.enumerated() {
 				do {
-					results[root.index] = try .success(requirements(of: root, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, mockScopes: mockScopes, worldAnswersFold: &worldAnswersFold))
+					results[root.index] = try .success(requirements(of: root, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, mockScopes: mockScopes))
 				} catch {
 					failure = (root.index, error)
 					break
@@ -194,15 +193,14 @@ extension DependencyTreeGenerator {
 		mayHoldUnpassableCycleLabel: Bool,
 		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
 		mockScopes: MockScopes,
-		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> TypeRequirements {
 		let promoted = root.promoted
 		let instantiable = promoted.instantiable
 		let concreteType = instantiable.concreteInstantiable
 		// The labels no one parameter of a cycle's function can pass are reported before anything else of the root, as
 		// `generateMockCode` reports them.
-		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
-			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
+		if mayHoldUnpassableCycleLabel {
+			try Self.validateCycleLabelsArePassable(Self.unpassableCycleLabels(ofMockRoot: promoted))
 		}
 		let treeNodes = facts.builtNodes(ofRoot: position)
 		try Self.validateErasedInstantiators(amongNodes: treeNodes, errors: erasedInstantiatorErrors)

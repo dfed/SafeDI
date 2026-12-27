@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A call of another module’s seam declares the dispatchers of the seam’s tree. Each that captures nothing of the call is
-/// declared once, at the top of the root that holds the call, before its first statement (`RootFunctionHoisting`). Every
+/// declared once, at the top of the root that holds the call, before its first statement. Every
 /// cell compiles.
 struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	// MARK: Initialization
@@ -946,7 +946,6 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		let rootPath = try #require(output.modules["App"]).fixtures["Root.swift"]
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
