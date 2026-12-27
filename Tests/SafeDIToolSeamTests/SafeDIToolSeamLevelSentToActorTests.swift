@@ -303,61 +303,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// A `Profile`’s builder outlives it here, and holds nothing of its round: the level it hands the next `Profile` takes no
-	/// user, since that one is forwarded its own.
+	/// user, since that one is forwarded its own. Whether SafeDI may instantiate the `User` changes nothing.
 	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_releasesTheUser_whenBuilderOfLibraryThatIsActorOutlivesIt(builder: String, reversed: Bool) async throws {
-		let app = LibraryOwnTreeApp(
-			name: "actor-whose-builder-outlives-it",
-			text: """
-			// module: Social package: Shop
-			public protocol Badge: Sendable {}
-			public final class User: Sendable {
-				public init() {}
-			}
-			@Instantiable(generateDependencyTree: true)
-			public actor Profile: Instantiable {
-				public init(user: User, badge: any Badge, friendBuilder: \(builder)<Profile>) { self.user = user; self.badge = badge; self.friendBuilder = friendBuilder }
-				@Forwarded nonisolated public let user: User
-				@Instantiated nonisolated public let badge: any Badge
-				@Instantiated public let friendBuilder: \(builder)<Profile>
-			}
-			// module: App package: Shop
-			import Social
-			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
-			public final class Pin: Instantiable, Badge, @unchecked Sendable {
-				public init(user: User, friendBuilder: \(builder)<Profile>) { self.user = user; self.friendBuilder = friendBuilder }
-				@Received public let user: User
-				@Received public let friendBuilder: \(builder)<Profile>
-			}
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(profileBuilder: Instantiator<Profile>) { self.profileBuilder = profileBuilder }
-				@Instantiated public let profileBuilder: Instantiator<Profile>
-			}
-			""",
-			openAsWrittenUntil: nil,
-			openReversedUntil: nil,
-			rejection: nil,
-			reversedRejection: nil,
-			openedValues: """
-			{
-				let root = Root()
-				weak var userOfFirst: User?
-				let friendBuilder = {
-					let user = User()
-					userOfFirst = user
-					return (root.profileBuilder.instantiate(user).badge as! Pin).friendBuilder
-				}()
-				let isReleased = userOfFirst == nil
-				let next = User()
-				return [isReleased, (friendBuilder.instantiate(next).badge as! Pin).user === next]
-			}()
-			""",
-		)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		for user in ["public final class User: Sendable", "@Instantiable public final class User: Instantiable, Sendable"] {
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let app = Self.appWhoseActorsBuilderOutlivesIt(builder: builder, user: user)
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		}
 	}
 
 	/// `Sheet` fills the place of `Frame`, which holds a builder of it that forwards a note, and `Page` hands it the user. `Page`
@@ -750,16 +705,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		)
 	}
 
-	/// The actor holds `Other` in a `Sendable` builder, which SafeDI 2.4.6’s code for the library compiles with. The members of
-	/// the actor’s own place don’t say `sending` then: Swift would refuse this app, whose objects share only a `Sendable` ledger.
-	@Test(arguments: [false, true], [false, true])
+	/// The ledger is `Sendable`, so the actors may share it, however the actor holds `Other` and wherever the root’s code runs.
+	@Test(arguments: ["Other", "Instantiator<Other>", "LazilyInstantiated<Other>", "SendableInstantiator<Other>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilder(isRootOnMainActor: Bool, reversed: Bool) async throws {
+	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageBuildsAnotherLibraryTypeToo(other: String, reversed: Bool) async throws {
 		func app(isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
-			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: "SendableInstantiator<Other>", ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
+			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
 		}
-		// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
-		try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		for isRootOnMainActor in [false, true] {
+			// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
+			try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		}
 	}
 
 	/// The actor holds `Other` in a `Sendable` builder and once more, not in one: SafeDI 2.4.6’s code for the library doesn’t compile
@@ -859,7 +815,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("call to main actor-isolated initializer 'init(ledger:)' in a synchronous nonisolated context"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The actor holds a class with the place, whose level is part of the actor’s own.
@@ -872,7 +828,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("call to main actor-isolated initializer 'init(ink:)' in a synchronous nonisolated context"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The member that returns the class’s level is handed the `Badge` built before the class, so the actor’s function calls it
@@ -1892,11 +1848,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		#expect(work[2] - work[1] == work[1] - work[0], "\(work)")
 	}
 
-	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder,
-	/// so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
-	@Test
+	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder or a
+	/// lazy place, so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
+	@Test(arguments: ["readerBuilder: Instantiator<Reader>", "badge: LazilyInstantiated<any Badge>"])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_looksAtEachLevelAsOften_whenMoreActorsAndLongerChainsLeadToABuilder() async throws {
+	mutating func run_looksAtEachLevelAsOften_whenMoreActorsAndLongerChainsLeadToAKeptLevel(through last: String) async throws {
 		var work = [Int]()
 		for size in [10, 20, 40] {
 			try await work.append(countedElements(of: .declaringLevelsOfHoleTypes, generating: [ModuleFixture(
@@ -1905,7 +1861,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				swiftFileContent: [
 					"public protocol Badge {}",
 					seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated public let desk\($0): Desk\($0)" }),
-					seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Instantiated public let readerBuilder: Instantiator<Reader>"]),
+					seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Instantiated public let \(last)"]),
 					seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Instantiated public let badge: any Badge"]),
 				] + (0..<size).flatMap { index in
 					[
@@ -2285,6 +2241,58 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				let page = root.pageBuilder.instantiate(ledger)
 				let sheets = [page.sheet\(ledger.instance), page.sheet\(ledger.instance)]
 				return [page.ledger === ledger, sheets[0].badge as! Pin === sheets[1].badge as! Pin]
+			}()
+			""",
+		)
+	}
+
+	/// An actor `Profile` that is a library type and builds itself again, and a `Pin` of the app that keeps its builder.
+	private static func appWhoseActorsBuilderOutlivesIt(builder: String, user: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-whose-builder-outlives-it",
+			text: """
+			// module: Social package: Shop
+			public protocol Badge: Sendable {}
+			\(user) {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Profile: Instantiable {
+				public init(user: User, badge: any Badge, friendBuilder: \(builder)<Profile>) { self.user = user; self.badge = badge; self.friendBuilder = friendBuilder }
+				@Forwarded nonisolated public let user: User
+				@Instantiated nonisolated public let badge: any Badge
+				@Instantiated public let friendBuilder: \(builder)<Profile>
+			}
+			// module: App package: Shop
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+				public init(user: User, friendBuilder: \(builder)<Profile>) { self.user = user; self.friendBuilder = friendBuilder }
+				@Received public let user: User
+				@Received public let friendBuilder: \(builder)<Profile>
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(profileBuilder: Instantiator<Profile>) { self.profileBuilder = profileBuilder }
+				@Instantiated public let profileBuilder: Instantiator<Profile>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				weak var userOfFirst: User?
+				let friendBuilder = {
+					let user = User()
+					userOfFirst = user
+					return (root.profileBuilder.instantiate(user).badge as! Pin).friendBuilder
+				}()
+				let isReleased = userOfFirst == nil
+				let next = User()
+				return [isReleased, (friendBuilder.instantiate(next).badge as! Pin).user === next]
 			}()
 			""",
 		)

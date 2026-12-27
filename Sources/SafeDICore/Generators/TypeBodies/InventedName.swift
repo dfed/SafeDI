@@ -33,6 +33,8 @@ struct InventedName {
 		case maker
 		/// The two functions that give a builder to a child of an actor, of which Swift picks one.
 		case giver
+		/// The functions through which an object goes into a place that an actor keeps.
+		case sharer
 		/// The types of the children of actors that take a builder, where there are several.
 		case takers
 		/// A parameter that takes a value from above a function whose body has the label for another value.
@@ -57,7 +59,7 @@ struct InventedName {
 
 	let kind: Kind
 	/// The label of the value the name is of, or for a level or a run what names it; empty for `values`, which is of all a
-	/// closure takes, and for `giver`.
+	/// closure takes, and for `giver` and `sharer`.
 	let label: String
 
 	/// The first of the name's spellings that is not taken, tried in a fixed order.
@@ -78,6 +80,7 @@ struct InventedName {
 		case .function: "\(ScopeGenerator.functionName(toBuildPropertyNamed: label))\(copy)".spelledAsJoinedIdentifier
 		case .maker: "\(ReservedName.builderFunctionNamePrefix)make_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .giver: "\(ReservedName.builderFunctionNamePrefix)giveAway\(copy)"
+		case .sharer: "\(ReservedName.builderFunctionNamePrefix)shared\(copy)"
 		case .takers: "\(ReservedName.builderFunctionNamePrefix)takersOf_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier

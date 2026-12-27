@@ -488,7 +488,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	}
 
 	/// Each module of the app, generated on its own.
-	func modules(reversed: Bool) -> [ModuleFixture] {
+	func modules(reversed: Bool, swiftLanguageMode: String = "6") -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
 		return sections.enumerated().map { index, section in
 			ModuleFixture(
@@ -502,7 +502,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	}
 
 	/// Every type in one module, with no library type, so `Root`'s tree is built inline.
-	func oneModule(reversed: Bool) -> [ModuleFixture] {
+	func oneModule(reversed: Bool, swiftLanguageMode: String = "6") -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
 		let moduleNames = Set(sections.map(\.name))
 		let source = sections.map(\.source).joined(separator: "\n")

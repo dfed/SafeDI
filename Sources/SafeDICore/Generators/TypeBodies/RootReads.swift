@@ -159,6 +159,16 @@ struct RootReads {
 		let field: Int32
 	}
 
+	/// The builders that a place an `actor` keeps the object of reads from the code around it, which may keep them too
+	/// (`findBuildersSharedWithActors()`).
+	private(set) var buildersSharedWithActors = Set<LoopMember>()
+
+	/// The functions that an `actor` may run, which keeps what they make (`findFunctionsRunByActors()`).
+	private(set) var functionsRunByActors = Set<Int>()
+
+	/// The rows, by their index among the root's, whose value code outside an `actor` may keep (`findRowsKeptOutsideActors()`).
+	private var rowsKeptOutsideActors = Set<Int>()
+
 	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
 	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
 	private var parametersHandedNil = Set<FieldOfLevel>()
@@ -242,6 +252,9 @@ struct RootReads {
 		answerRows()
 		if capturesRootValues {
 			findMembersMadeForActors()
+			findBuildersSharedWithActors()
+			findFunctionsRunByActors()
+			findRowsKeptOutsideActors()
 			findRootValues()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
@@ -603,6 +616,161 @@ struct RootReads {
 				}
 			}
 		}
+	}
+
+	// MARK: Builders shared with an actor
+
+	/// Finds the builders that a place an `actor` keeps the object of (`TypeBody.isBeneathActor`) reads from the code around it.
+	///
+	/// The code that made such a builder may keep it, and a builder that isn’t `Sendable` may still be shared: what it makes is
+	/// new at each call, unless the function it calls reads a value from around it. So the place says nothing of the builder,
+	/// and Swift checks what the builder’s function reads where the builder is made (`RootCode.shared(_:erasedTo:withActor:at:in:)`).
+	///
+	/// It visits each builder and each row on the way to one once, and each answer to such a row.
+	private mutating func findBuildersSharedWithActors() {
+		var answers = [(function: Int, answer: TypeBody.Answer)]()
+		func visit(_ call: TypeBody.Call, of caller: Int, in reads: RootReads) {
+			for (row, held) in reads.bodies[Int(call.body)].rows.enumerated() where reads.isPlainBuilder(held) {
+				answers.append((caller, call.answers[row]))
+			}
+		}
+		for (level, function) in functions.enumerated() where bodies[function.body].isBeneathActor {
+			for call in bodies[function.body].calls {
+				rowSteps += call.answers.count
+				visit(call, of: level, in: self)
+			}
+		}
+		guard !answers.isEmpty else { return }
+		var callsByFunction = [[(caller: Int, call: Int)]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() {
+			rowSteps += bodies[function.body].calls.count
+			for (index, call) in bodies[function.body].calls.enumerated() where !call.isInPlace {
+				callsByFunction[self.function(ofBody: call.body)].append((caller, index))
+			}
+		}
+		var rowsVisited = Set<Int>()
+		while let (function, answer) = answers.popLast() {
+			rowSteps += 1
+			let body = bodies[functions[function].body]
+			switch answer {
+			case let .item(item), let .made(item):
+				guard case let .built(_, call, _) = body.items[Int(item)].kind, buildersSharedWithActors.insert(LoopMember(function: function, item: Int(item))).inserted else { continue }
+				rowSteps += body.calls[Int(call)].answers.count
+				visit(body.calls[Int(call)], of: function, in: self)
+			case let .row(row):
+				guard rowsVisited.insert(index(ofRow: row, in: function)).inserted else { continue }
+				answers += callsByFunction[function].map { ($0.caller, bodies[functions[$0.caller].body].calls[$0.call].answers[Int(row)]) }
+			case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
+				continue
+			}
+		}
+	}
+
+	/// Finds the functions that an `actor` may run: each that forms a level whose places the `actor` keeps the objects of
+	/// (`TypeBody.isBeneathActor`), each that makes what a builder shared with it gives, and all that those call.
+	///
+	/// It visits each such function once, with its calls.
+	private mutating func findFunctionsRunByActors() {
+		var toVisit = functions.indices.filter { bodies[functions[$0].body].isBeneathActor }
+		toVisit += buildersSharedWithActors.compactMap { builder in
+			guard case let .built(built, _, _) = bodies[functions[builder.function].body].items[builder.item].kind else { return nil }
+			return function(ofBody: built)
+		}
+		while let function = toVisit.popLast() {
+			guard functionsRunByActors.insert(function).inserted else { continue }
+			let calls = bodies[functions[function].body].calls
+			rowSteps += 1 + calls.count
+			toVisit += calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }
+		}
+	}
+
+	/// Finds the rows whose value code outside an `actor` may keep: one that the root's code binds, one handed on by a member
+	/// whose level its library gives an `actor` (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`), whichever library the value
+	/// comes from, one that a closure reads which fills a place of another library whose level leads to an `actor`, and one
+	/// that the level of an `actor` takes: what stands around that `actor` made the value, be it an `actor` too.
+	///
+	/// At every other member the library's own code holds the value and what the member returns together, and Swift checks there
+	/// that the `actor` which takes the one gives nobody the other. A function that takes such a value takes it as a plain
+	/// parameter, which Swift would refuse to share with the `actor` though nobody else has it: a value that the `actor`, or what
+	/// it builds, makes itself.
+	///
+	/// Asked only where an `actor` runs a function of the root's. It visits each answer of each call once, and each row found
+	/// with the answers it gives.
+	private mutating func findRowsKeptOutsideActors() {
+		guard !functionsRunByActors.isEmpty else { return }
+		let functionsLeadingToActors = functionsLeadingToActors()
+		var rowsFound = [Int]()
+		var rowsAnswered = [Int: [Int]]()
+		for (caller, function) in functions.enumerated() {
+			let body = bodies[function.body]
+			for call in body.calls where !call.isInPlace {
+				let called = self.function(ofBody: call.body)
+				let givesLevelToActor = body.givesLevelToActor(at: Int(call.spot)) || bodies[Int(call.body)].isLevelOfActorsPlaces || call.within.contains { functionsLeadingToActors.contains(self.function(ofBody: body.calls[Int($0)].body)) }
+				rowSteps += call.answers.count + call.within.count
+				for (row, answer) in call.answers.enumerated() {
+					let taken = index(ofRow: Int32(row), in: called)
+					switch answer {
+					case .item, .made, .forwarded, .handed:
+						rowsFound.append(taken)
+					case .field:
+						if givesLevelToActor {
+							rowsFound.append(taken)
+						}
+					case let .row(row):
+						if givesLevelToActor {
+							rowsFound.append(taken)
+						} else {
+							rowsAnswered[index(ofRow: row, in: caller), default: []].append(taken)
+						}
+					case .level, .nothing, .notBoundYet:
+						continue
+					}
+				}
+			}
+		}
+		while let row = rowsFound.popLast() {
+			guard rowsKeptOutsideActors.insert(row).inserted else { continue }
+			let answered = rowsAnswered[row] ?? []
+			rowSteps += 1 + answered.count
+			rowsFound += answered
+		}
+	}
+
+	/// The functions of levels that a library gives an `actor` (`TypeBody.isLevelOfActor`) or that fill the places of one beneath
+	/// an `actor` (`TypeBody.isLevelOfActorsPlaces`), and of the levels that lead to one. It visits each call of a level once, and
+	/// once more backwards from such a level.
+	private mutating func functionsLeadingToActors() -> Set<Int> {
+		var found = Set<Int>()
+		var toVisit = [Int]()
+		var callers = [Int: [Int]]()
+		for (caller, function) in functions.enumerated() where bodies[function.body].formsLevel {
+			let body = bodies[function.body]
+			if body.isLevelOfActor || body.isLevelOfActorsPlaces {
+				toVisit.append(caller)
+			}
+			rowSteps += 1 + body.calls.count
+			for call in body.calls where !call.isInPlace {
+				callers[self.function(ofBody: call.body), default: []].append(caller)
+			}
+		}
+		while let function = toVisit.popLast() {
+			guard found.insert(function).inserted else { continue }
+			let callersOfFunction = callers[function] ?? []
+			rowSteps += 1 + callersOfFunction.count
+			toVisit += callersOfFunction
+		}
+		return found
+	}
+
+	/// Whether code outside an `actor` may keep the value that `function` takes as its row `row`.
+	func mayBeKeptOutsideActor(row: Int32, of function: Int) -> Bool {
+		rowsKeptOutsideActors.contains(index(ofRow: row, in: function))
+	}
+
+	/// Whether the value of `row` is a builder that isn’t `Sendable`.
+	func isPlainBuilder(_ row: TypeBody.Row) -> Bool {
+		let type = values[Int(row.value)].property.propertyType
+		return type.isAnyInstantiator && !type.isSendable
 	}
 
 	// MARK: Builders a function makes itself
