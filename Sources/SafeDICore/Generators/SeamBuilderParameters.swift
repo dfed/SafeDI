@@ -164,10 +164,13 @@ extension DependencyTreeGenerator {
 		// What the calls inside each call's fills hide from them, folded once per call and the fills enclosing it.
 		struct CallInsideFills: Hashable {
 			let call: DeclarationID
-			let enclosingKeys: Set<String>
+			let enclosingKeySet: Int
 		}
+		// The number of each set of keys of the fills enclosing a call: the sets grow with the fills around a site, and each
+		// look-up below would hash them anew.
+		var enclosingKeySets = [Set<String>: Int]()
 		var hidingsByCall = [CallInsideFills: TypeFactsGraph.ReentryHidingsFold]()
-		var cycleParameters = TypeFactsGraph.ReentryCycleParameters()
+		var reentryStates = TypeFactsGraph.ReentryFoldStates()
 		// A fill of a call, by the key of the place it fills.
 		struct FillOfCall: Hashable {
 			let call: CallInsideFills
@@ -192,16 +195,33 @@ extension DependencyTreeGenerator {
 			var fillsAroundSite = [FillOfCall]()
 			var hiddenFromFills = [(declaredLabels: Set<String>, hidden: HiddenFromFill)]()
 			for fillAround in placedSite.fillsAround {
-				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
-				var work = 0
-				let fold = hidingsByCall[callInsideFills] ?? factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: true, cycleParameters: &cycleParameters, work: &work)
-				hidingsByCall[callInsideFills] = fold
+				let enclosingKeySet: Int
+				if let known = enclosingKeySets[fillAround.enclosingKeys] {
+					enclosingKeySet = known
+				} else {
+					enclosingKeySet = enclosingKeySets.count
+					enclosingKeySets[fillAround.enclosingKeys] = enclosingKeySet
+				}
+				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeySet: enclosingKeySet)
+				let fold: TypeFactsGraph.ReentryHidingsFold
+				if let known = hidingsByCall[callInsideFills] {
+					fold = known
+				} else {
+					var work = 0
+					fold = factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: true, states: &reentryStates, work: &work)
+					hidingsByCall[callInsideFills] = fold
+				}
 				// The fold answers a fill's tree that closes a cycle too, where the parameters of every place of a function count; and
 				// each fill fills a hole of its call's.
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 				let fill = FillOfCall(call: callInsideFills, key: ScopeGenerator.fillKey(of: fillHole))
-				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
-				hiddenByFill[fill] = hiddenFromFill
+				let hiddenFromFill: HiddenFromFill
+				if let known = hiddenByFill[fill] {
+					hiddenFromFill = known
+				} else {
+					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
+					hiddenByFill[fill] = hiddenFromFill
+				}
 				fillsAroundSite.append(fill)
 				// At most the labels the walk gathered for this owner visit, which it read to get here.
 				hiddenFromFills.append((hiddenFromFill.labels.intersection(fillAround.declaredLabels), hiddenFromFill))
@@ -265,6 +285,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces)
+		GenerationWork.record(reentryStates.work, by: .makingStatesInsideFills)
 		var workInOrder = 0
 		defer { GenerationWork.record(workInOrder, by: .orderingHiddenValuesOfOwnPlaces) }
 		// The calls that pass places up, in the order the tree's walk meets them, and what they present: the places passed up,

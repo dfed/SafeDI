@@ -652,12 +652,38 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(workByRoomCount == [84, 132, 180])
 	}
 
-	/// The house holds a passage whose attic opens that passage’s own library again, and a chain of libraries whose passages each
-	/// open the next, the last holding the attic too. A later round enters the first library’s fill from a `@Sendable`
-	/// function, so what each window reads outside it is asked of every fill around the window.
+	/// A later round enters the first library’s fill from a `@Sendable` function, so what each window reads outside it is asked
+	/// of every fill around the window.
 	@Test(arguments: [(everyPassageHasWindow: false, work: [516, 744, 1_200]), (everyPassageHasWindow: true, work: [758, 1_368, 3_044])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenFillsNest(app: (everyPassageHasWindow: Bool, work: [Int])) async throws {
+		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: app.everyPassageHasWindow)
+
+		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 191n + 300,
+		// where a straight line from the first two sizes would end at 2,588.
+		#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
+	}
+
+	/// What the calls inside the fills around a window hide from it is asked of each of those fills, and the fills of the calls
+	/// further in are the same for all of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
+		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
+
+		// 4n² + 40n + 100: the square is of the keys of the fills around each fill, one set for each.
+		#expect(workByFillCount == [196, 324, 676])
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// How much of `step` a run of the tool records for 2, 4 and 8 fills in each other. The house holds a passage whose attic
+	/// opens that passage’s own library again, and a chain of libraries whose passages each open the next, the last holding the
+	/// attic too.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workOfNestedFills(of step: GenerationWork.Step, everyPassageHasWindow: Bool) async throws -> [Int] {
 		var workByFillCount = [Int]()
 		for fillCount in [2, 4, 8] {
 			let doors = (0...fillCount).flatMap { index in
@@ -670,7 +696,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 				let beneath = index == 0 || index == fillCount
 					? "@Instantiated public let attic: Attic"
 					: "@Instantiated public let door\(index + 1)Builder: SendableInstantiator<Door\(index + 1)>"
-				let window = app.everyPassageHasWindow || index == fillCount ? ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"] : []
+				let window = everyPassageHasWindow || index == fillCount ? ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"] : []
 				return seamFixtureType(named: "Passage\(index)", isFinalClass: true, declarations: [beneath] + window, conformances: ", Hall\(index), @unchecked Sendable")
 			}
 			let modules = [
@@ -685,17 +711,10 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			workByFillCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
+			workByFillCount.append(totals.recorded.filter { $0.step == step }.reduce(0) { $0 + $1.elementCount })
 		}
-
-		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 191n + 300,
-		// where a straight line from the first two sizes would end at 2,588: a growth row for it follows by December 28.
-		#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
+		return workByFillCount
 	}
-
-	// MARK: Private
-
-	private var filesToDelete: [URL]
 
 	/// The shades of four rooms that open one another, each new one under the next number, as printed by code beside a shop
 	/// whose initializer is handed one `Sendable` builder, as SafeDI 2.4.6 declares it.

@@ -50,7 +50,8 @@ struct SeamCycleReentryMemo {
 	fileprivate var scopesReadByWays = [Int32: [ScopeID]]()
 	/// How many declarations each group holds, counted once a scope has many beneath it.
 	fileprivate var declarationCountByGroup = [Int32: Int]()
-	/// For a declaration of such a group, the labels its scope binds or its function takes as a parameter at any place.
+	/// For each declaration of a group, the labels its scope binds or its function takes as a parameter at any place, read for
+	/// all groups at once, where the ways of one are first read.
 	fileprivate var labelsDeclaredByDeclaration = [DeclarationID: Set<String>]()
 	/// The same without the cycles nested deeper: what the ways down themselves declare.
 	fileprivate var declarationsOnPaths = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
@@ -1096,10 +1097,10 @@ extension SeamAssembledPlaces {
 		}
 		let declarationsBeneath = declarationsOnWays(from: memo.scopes[Int(scope)], toCallsClosingOn: world.declaration(of: memo.scopes[Int(scope)].variant)) ?? []
 		if declarationsBeneath.contains(where: { memo.labelsDeclaredByDeclaration[$0] == nil }) {
-			for declaration in cycles.cycleGroups.indices where cycles.cycleGroups[declaration] == group {
+			for declaration in cycles.cycleGroups.indices where cycles.cycleGroups[declaration] >= 0 {
 				memo.labelsDeclaredByDeclaration[DeclarationID(declaration)] = Set(world.graph.nodes[declaration].scope.instantiable.dependencies.lazy.filter(Self.isBoundByItsScope).map(\.property.label))
 			}
-			for (place, parameters) in cycles.parametersByPlace where cycles.cycleGroups[Int(place.declaration)] == group {
+			for (place, parameters) in cycles.parametersByPlace {
 				memo.labelsDeclaredByDeclaration[place.declaration, default: []].formUnion(parameters.map(\.parameter.property.label))
 			}
 		}
