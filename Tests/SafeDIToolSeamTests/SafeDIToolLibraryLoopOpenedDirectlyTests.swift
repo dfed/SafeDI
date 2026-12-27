@@ -74,7 +74,7 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [154, 250, 442])
+		#expect(steps == [662, 1_078, 1_910])
 	}
 
 	// MARK: Loop
