@@ -1091,7 +1091,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Streets
 		\(numbers.map { number in
 			let neighbor = number.isMultiple(of: 2) ? number - 1 : number + 1
-			let lamps = if panesReadNextLamp {
+			let lamps: [Int] = if panesReadNextLamp {
 				(number == 1 ? [1] : []) + (number == numbers.upperBound ? [] : [number + 1])
 			} else {
 				[neighbor] + (secondPaneReadsHiddenLamp && number == 2 ? [2] : [])

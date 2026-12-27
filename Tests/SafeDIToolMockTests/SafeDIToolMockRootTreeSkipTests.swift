@@ -1796,6 +1796,25 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	/// The error’s first advice spells one property, `screenBuilder: Instantiator<Screen>`. It helps wherever the property that closes
+	/// the cycle has another label or is another kind of builder.
+	@Test(arguments: [(property: "next: Instantiator<Screen>", builder: "serviceBuilder"), (property: "screenBuilder: SendableInstantiator<Screen>", builder: "serviceSendableBuilder")])
+	mutating func mock_advisesBuilderOfPublicMocksType_whenFillClosesItsCycleThroughAnotherPropertyOfThatType(closing: (property: String, builder: String)) async {
+		let label = closing.property.prefix { $0 != ":" }
+		let messages = await errorMessagesGenerating(screenHolding: closing.property, fillHolding: closing.property)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `\(closing.builder)`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `\(closing.property)`, which `Screen`’s tree is building where it builds `service` (Screen -> \(label) -> Screen -> panel -> Panel -> service -> DefaultService -> \(label)). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `\(closing.property)` here.",
+		])
+	}
+
+	/// What that error advises.
+	@Test
+	mutating func mock_buildsFill_whenFillHoldsBuilderOfPublicMocksTypeAsCycleErrorAdvises() async {
+		let messages = await errorMessagesGenerating(screenHolding: "next: Instantiator<Screen>", fillHolding: "screenBuilder: Instantiator<Screen>")
+		#expect(messages == [])
+	}
+
 	@Test(arguments: [false, true])
 	mutating func mock_reportsEachFillOnce_whenTwoMocksCallOneMockWhoseFillClosesACycle(isReversed: Bool) async {
 		// `Home` and `Shop` both call the mock of `Screen`, and `Shop` calls the mock of `Page` too. The fills of both close a
@@ -6749,6 +6768,60 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// Each layer adds the same work, 86, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
 		// and 3,926 at 3 to 6 layers.
 		#expect(work == [316, 402, 488, 574, 1_090, 2_122])
+	}
+
+	/// The errors for the public mock of `Screen`, which holds `screenProperty` beside a `Panel` whose `Service` the app’s
+	/// `DefaultService` fills, which holds `fillProperty`.
+	private mutating func errorMessagesGenerating(screenHolding screenProperty: String, fillHolding fillProperty: String) async -> [String] {
+		func label(of property: String) -> String {
+			String(property.prefix { $0 != ":" })
+		}
+		return await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, \(screenProperty)) {
+			        self.panel = panel
+			        self.\(label(of: screenProperty)) = \(label(of: screenProperty))
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			    @Instantiated let \(screenProperty)
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
+			public final class DefaultService: Service, Instantiable {
+			    public init(\(fillProperty)) {
+			        self.\(label(of: fillProperty)) = \(label(of: fillProperty))
+			    }
+
+			    @Instantiated let \(fillProperty)
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			""",
+		)
 	}
 
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {

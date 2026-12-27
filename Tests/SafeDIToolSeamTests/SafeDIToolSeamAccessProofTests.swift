@@ -2115,7 +2115,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 						name: "App",
 						packageName: "Other",
 						swiftFileContent: [
-							"import Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Shell", declarations: ["@Forwarded let style: \(Self.unreadableThemeType)", "@Received(fulfilledByDependencyNamed: \"style\", ofType: \(Self.unreadableThemeType).self) let theme: \(Self.unreadableThemeType)", "@Instantiated let service: Service"]),
+							Self.aliasOfUnreadableThemeType,
+							"import Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Shell", declarations: ["@Forwarded let style: Style", "@Received(fulfilledByDependencyNamed: \"style\", ofType: Style.self) let theme: \(Self.unreadableThemeType)", "@Instantiated let service: Service"]),
 							"import Feature\nimport SafeDI\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
 						],
 						dependencies: ["Feature"],
@@ -2184,9 +2185,10 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 						name: "App",
 						packageName: "Other",
 						swiftFileContent: [
+							Self.aliasOfUnreadableThemeType,
 							"import Feature\n\n" + seamFixtureType(named: "Shell", declarations: [
-								"@Forwarded let color: \(Self.unreadableThemeType)",
-								"@Received(fulfilledByDependencyNamed: \"color\", ofType: \(Self.unreadableThemeType).self) let theme: \(Self.unreadableThemeType)",
+								"@Forwarded let color: Style",
+								"@Received(fulfilledByDependencyNamed: \"color\", ofType: Style.self) let theme: \(Self.unreadableThemeType)",
 								"@Instantiated let service: Service",
 							]),
 							seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shellBuilder: Instantiator<Shell>"]),
@@ -2354,6 +2356,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 	/// while SafeDI proves it narrower. A fixture that compiles cannot spell it, which needs a newer Swift and platform than
 	/// SafeDI supports, so only fixtures whose run is an error use it.
 	private static let unreadableThemeType = "[3 of Int]"
+	/// `ofType:` takes only a type that the macro can read, so a rename names the type by an alias.
+	private static let aliasOfUnreadableThemeType = "public typealias Style = \(unreadableThemeType)"
 
 	@Test(arguments: MultiModuleIntegration.allCases, [OwnReceiveProvider.forwardedByCaller, .instantiatedBeforeSeam, .instantiatedAfterSeam])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
