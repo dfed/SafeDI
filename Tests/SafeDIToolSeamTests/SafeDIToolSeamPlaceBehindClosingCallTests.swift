@@ -42,7 +42,8 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 	// MARK: Tests
 
 	/// The declarations `Street` publishes are those of SafeDI 2.4.6: both the plain and the `Sendable` form of `Alley`, `Bench`
-	/// and `Crate`. An app compiled against one form alone reads a builder the other form’s caller doesn’t hand over.
+	/// and `Crate`. An app compiled against one form alone reads a builder the other form’s caller doesn’t hand over. Beyond those
+	/// of 2.4.6, `Street` opens the loop at two of its types, so the plain form has a member for each: also for `Yard`’s porch.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_publishesBothFormsOfLoop_whenLoopThroughFillClosesInSendableInstantiatorAndLibraryEntersItAgain() async throws {
@@ -154,6 +155,25 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 
 		extension Street {
 		    nonisolated public enum SafeDIScope_Leaf {
+		        nonisolated public struct yard_porchBuilder_Values {}
+
+		        nonisolated public struct bench_Values {
+		            public let yard: Yard
+		        }
+
+		        nonisolated public enum Alley_Scope {
+		            nonisolated public struct bench_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let bench: (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(bench: @escaping (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.bench = bench
+		                }
+		            }
+		        }
+
 		        nonisolated public enum Bench_Scope {
 		            nonisolated public struct crate_Values {}
 
@@ -180,16 +200,14 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		            }
 		        }
 
-		        nonisolated public enum Alley_Scope {
-		            nonisolated public struct bench_Values {}
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let yard_porchBuilder: (yard_porchBuilder_Values) -> Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let bench: (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>
 
-		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let bench: (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>
-
-		                public init(bench: @escaping (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>) {
-		                    self.bench = bench
-		                }
+		            public init(yard_porchBuilder: @escaping (yard_porchBuilder_Values) -> Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<__safeDI_Built>>, bench: @escaping (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.yard_porchBuilder = yard_porchBuilder
+		                self.bench = bench
 		            }
 		        }
 		    }
@@ -265,15 +283,14 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		    // SafeDI counts `Leaf` as `public`: no module it reads declares it narrower. If `Leaf` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_leafSendableBuilder: SafeDISendableScope_Leaf.__safeDI_Builder<Leaf>) {
-		        @inline(never) func __safeDI_porchBuilder(up: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard.__safeDI_PorchCarrier<any Porch> {
-		            .init(porch: { __safeDI_porch(up: up) })
+		    public convenience init(__safeDI_leafBuilder: SafeDIScope_Leaf.__safeDI_Builder<Leaf>, __safeDI_leafSendableBuilder: SafeDISendableScope_Leaf.__safeDI_Builder<Leaf>) {
+		        @inline(never) func __safeDI_porchBuilder(up: Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard.__safeDI_PorchCarrier<any Porch> {
+		            .init(porch: { __safeDI_porch(up: up.porch(), up_above: up_above) })
 		        }
-		        @inline(never) func __safeDI_porch(up: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Alley {
-		            let up_bench_Sendable = up.bench_Sendable(SafeDISendableScope_Leaf.Alley_Scope.bench_Sendable_Values())
-		            let up_bench = up.bench(SafeDISendableScope_Leaf.Alley_Scope.bench_Values())
+		        @inline(never) func __safeDI_porch(up: SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Alley {
+		            let up_above_bench_Sendable = up_above.bench_Sendable(SafeDISendableScope_Leaf.Alley_Scope.bench_Sendable_Values())
 		            let bench = Instantiator<Bench> {
-		                __safeDI_bench(up: up_bench, up_above: up_bench_Sendable)
+		                __safeDI_bench(up: up.bench(SafeDIScope_Leaf.Alley_Scope.bench_Values()), up_above: up_above_bench_Sendable)
 		            }
 		            return Alley(bench: bench)
 		        }
@@ -313,18 +330,18 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		            }
 		            return Crate(leaf: leaf, alley: alley)
 		        }
-		        @inline(never) func __safeDI_yard(up: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard {
+		        @inline(never) func __safeDI_yard(up: Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard {
 		            _ = Yard.__safeDI_Yard_00449E03A53EF7C9.self // If this line does not compile, compile the code SafeDI generates for module Part into Part: under Bazel, add Part’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Yard(__safeDI_porchBuilder: __safeDI_porchBuilder(up: up))
+		            return Yard(__safeDI_porchBuilder: __safeDI_porchBuilder(up: up, up_above: up_above))
 		        }
-		        let yard: Yard = __safeDI_yard(up: __safeDI_leafSendableBuilder.yard_porchBuilder_Sendable(SafeDISendableScope_Leaf.yard_porchBuilder_Sendable_Values()))
-		        let bench: Bench = __safeDI_bench(up: __safeDI_leafSendableBuilder.yard_porchBuilder_Sendable(SafeDISendableScope_Leaf.yard_porchBuilder_Sendable_Values()).bench(SafeDISendableScope_Leaf.Alley_Scope.bench_Values()), up_above: __safeDI_leafSendableBuilder.bench_Sendable(SafeDISendableScope_Leaf.bench_Sendable_Values()))
+		        let yard: Yard = __safeDI_yard(up: __safeDI_leafBuilder.yard_porchBuilder(SafeDIScope_Leaf.yard_porchBuilder_Values()), up_above: __safeDI_leafSendableBuilder.yard_porchBuilder_Sendable(SafeDISendableScope_Leaf.yard_porchBuilder_Sendable_Values()))
+		        let bench: Bench = __safeDI_bench(up: __safeDI_leafBuilder.bench(SafeDIScope_Leaf.bench_Values(yard: yard)), up_above: __safeDI_leafSendableBuilder.bench_Sendable(SafeDISendableScope_Leaf.bench_Sendable_Values()))
 		        self.init(yard: yard, bench: bench)
 		    }
 		}
 
 		extension Street {
-		    public enum __safeDI_Street_3A399785FE4A6D9D {}
+		    public enum __safeDI_Street_7DC280BC8BF78451 {}
 		}
 		"""])
 	}
