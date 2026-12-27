@@ -44,6 +44,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
+	/// `Pole` opens `Attic` in a `@Sendable` function, and `Attic` has a window of its own, or builds a type outside the loop that
+	/// has one. The level that `Pole` reads leads to that window, and not to the one of `Room`, which `Attic` builds again.
+	@Test(arguments: Loop.withWindowsOnBothSides, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundBothWindows_whenTheTypeReadBuildsAgainOneWithItsOwn(loop: Loop, reversed: Bool) async throws {
+		try await compareWithOneModule(loop.app, reversed: reversed)
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -128,19 +136,22 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	mutating func generate_followsTheWayToTheTypeReadInProportionToItsTypes_whenLoopIsLong() async throws {
 		var steps = [Int]()
 		for cellarCount in [4, 8, 16] {
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			let modules = Loop.leadingToTypeRead(cellarCount: cellarCount).app.modules(reversed: false)
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			}
-			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
+			try await steps.append(stepsOfReadingPlaces(in: .leadingToTypeRead(cellarCount: cellarCount)))
 		}
 		#expect(steps == [316, 412, 604])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsOfReadingPlaces(in loop: Loop) async throws -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: loop.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 }
+	}
+
 	private mutating func stepsOfLaterRounds(in loop: Loop) async throws -> Int {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
@@ -149,6 +160,17 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			try await executeSafeDIToolMultiModuleTest(modules: loop.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
 		return work.recorded.reduce(0) { $1.step == .findingValuesOfLaterRounds ? $0 + $1.elementCount : $0 }
+	}
+
+	/// The types that `Attic` builds again are looked at once each for windows of their own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForWindowsOfTypesBuiltAgainInProportionToTheTypes_whenEachHasOne() async throws {
+		var steps = [Int]()
+		for cellarCount in [4, 8, 16] {
+			try await steps.append(stepsOfReadingPlaces(in: .buildingAgain(cellarCount: cellarCount)))
+		}
+		#expect(steps == [0, 0, 0])
 	}
 
 	// MARK: Loop
@@ -280,6 +302,67 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			),
 		]
 
+		static let withWindowsOnBothSides = [
+			Loop(
+				testDescription: "Attic has a window too",
+				types: [
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let window: any Window"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+			),
+			Loop(
+				testDescription: "Hall stands between Attic and Room, with a window each",
+				types: [
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: LazilyInstantiated<Attic>"]),
+					("Attic", ["@Instantiated let hall: Instantiator<Hall>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let window: any Window"]),
+					("Hall", ["@Instantiated let window: any Window", "@Instantiated let room: Room"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+			),
+			Loop(
+				testDescription: "a second loop leads on from Attic",
+				types: [
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let cellar: Instantiator<Cellar>"]),
+					("Cellar", ["@Instantiated let window: any Window", "@Instantiated let shelf: Instantiator<Shelf>"]),
+					("Shelf", ["@Instantiated let cellar: Instantiator<Cellar>", "@Instantiated let gate: LazilyInstantiated<Gate>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Instantiated let shelf: SendableInstantiator<Shelf>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+			),
+			Loop(
+				testDescription: "Pane reads a lamp that House makes",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let cellar: Cellar"]),
+					("Cellar", ["@Instantiated let window: any Window"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+			Loop(
+				testDescription: "Pane reads a lamp that Attic makes",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let window: any Window"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+		]
+
 		static let throughAnotherLibrary = Loop(
 			testDescription: "the way to Room’s plain level leads through Porch’s place",
 			types: [
@@ -348,6 +431,23 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				types: [
 					("Room", ["@Instantiated let window: any Window", "@Instantiated let next: Instantiator<Cellar0>"]),
 					("Attic", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				] + cellars,
+			)
+		}
+
+		/// `Attic`, which `Pole` opens again, leads back to `Room` through every `Cellar`, each with a window.
+		static func buildingAgain(cellarCount: Int) -> Loop {
+			let cellars = (0..<cellarCount).map { index in
+				("Cellar\(index)", ["@Instantiated let window: any Window", index + 1 < cellarCount ? "@Instantiated let next: Instantiator<Cellar\(index + 1)>" : "@Instantiated let next: Instantiator<Room>"])
+			}
+			return Loop(
+				testDescription: "\(cellarCount) cellars between Attic and Room",
+				types: [
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let next: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let window: any Window", "@Instantiated let cellar: Instantiator<Cellar0>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
 					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
 					("Bolt", []),
 					("House", ["@Instantiated let room: Instantiator<Room>"]),
