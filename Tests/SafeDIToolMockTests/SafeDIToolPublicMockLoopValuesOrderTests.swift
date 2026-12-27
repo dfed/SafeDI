@@ -168,6 +168,68 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		""")
 	}
 
+	/// The second album’s own `artist` is still being built where its caption reads one, so it hides the artist of the mock.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesOptionalReadOfLaterRoundEmpty_whenNearestDeclarationIsStillBeingBuilt(declaresCoverFirst: Bool) async throws {
+		let cover = "@Instantiated public let cover: Cover"
+		let artist = "@Instantiated public let artist: Artist"
+		try await expectReleasedValues(
+			of: [
+				"""
+				public final class Cover {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Artist: Instantiable {
+				    public init(captionBuilder: Instantiator<Caption>, albumBuilder: Instantiator<Album>) {
+				        self.captionBuilder = captionBuilder
+				        self.albumBuilder = albumBuilder
+				    }
+				    @Instantiated public let captionBuilder: Instantiator<Caption>
+				    @Instantiated public let albumBuilder: Instantiator<Album>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Album: Instantiable {
+				    public init(cover: Cover, artist: Artist) {
+				        self.cover = cover
+				        self.artist = artist
+				    }
+				    \(declaresCoverFirst ? cover : artist)
+				    \(declaresCoverFirst ? artist : cover)
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Caption: Instantiable {
+				    public init(artist: Artist?) {
+				        self.artist = artist
+				    }
+				    @Received(onlyIfAvailable: true) public let artist: Artist?
+				}
+				""",
+			],
+			showing: """
+			let passed = Artist.mock(coverBuilder: { Cover() })
+			let first = Artist.mock(coverBuilder: { Cover() }, artist: passed)
+			walk.show("the first round’s caption has the passed artist", first.captionBuilder.instantiate().artist === passed)
+			let second = first.albumBuilder.instantiate().artist
+			walk.show("the second round’s caption", second.captionBuilder.instantiate().artist as Any)
+			walk.show("the third round’s caption", second.albumBuilder.instantiate().artist.captionBuilder.instantiate().artist as Any)
+			""",
+			printed: """
+			the first round’s caption has the passed artist = true
+			the second round’s caption = nil
+			the third round’s caption = nil
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_carriesDrawerBuilderInLampsValues_whenLampLeadsBackToThePlaceThroughTheDeskAlone() async throws {
