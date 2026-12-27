@@ -97,6 +97,14 @@ struct TypeFactsVariantCycleParameters {
 		}
 	}
 
+	/// The labels that the function of the last declaration of `route`, a route down the seam's tree from its root, takes as
+	/// parameters at the place the route builds it, in the order it takes them (`parameterLabelsAtEachPlace(along:in:)`).
+	func parameterLabels(atEndOf route: [DeclarationID], in world: TypeFactsGraph) -> [String] {
+		guard let declaration = route.last else { return [] }
+		let membersAbove = placeMembers(of: declaration, in: Array(route.dropLast()), in: world)
+		return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+	}
+
 	/// The members of `declaration`'s group on `path`, outermost first, that the place of its function keeps
 	/// (`TypeFactsCycleFunctionParameters.Place.componentMembersAbove`); none for a declaration in no group. `path` may
 	/// hold the members of the group alone. `world` is the world whose cycle fold this is.
