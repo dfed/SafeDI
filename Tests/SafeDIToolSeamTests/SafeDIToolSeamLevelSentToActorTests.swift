@@ -821,6 +821,14 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The same library, where `Pin` reads a ledger that isn’t `Sendable`, which the root keeps. The root’s generated code hands
+	/// it over, so Swift refuses the app.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorOfLibraryWithPlainInitializersWouldShareTheLedgerOfTheRoot(sheet: String, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(Self.appWhoseLibraryDeclaresPlainInitializers(sheet: sheet, isActorLibraryType: false, isLedgerSendable: false), reversed: reversed)
+	}
+
 	/// The member reads the level the actor keeps from a closure.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1993,10 +2001,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// The library `Pages`, which declares plain initializers, builds the actor `Sheet`, whose builder of `Reader` keeps the
-	/// level it is handed. `App` builds `Page` by a root and by the plain initializer.
+	/// level it is handed. `App` builds `Page` by a root and, where its ledger is `Sendable`, by the plain initializer.
 	/// - Parameter isActorInPlaceOfAnotherLibrary: Whether `Sheet` fills the place of `Frame` too, a library type of another
 	///   module that `Page` holds, so that `Page` hands its levels on in structs of closures.
-	private static func appWhoseLibraryDeclaresPlainInitializers(sheet: String, isActorLibraryType: Bool, isActorInPlaceOfAnotherLibrary: Bool = false) -> LibraryOwnTreeApp {
+	private static func appWhoseLibraryDeclaresPlainInitializers(sheet: String, isActorLibraryType: Bool, isActorInPlaceOfAnotherLibrary: Bool = false, isLedgerSendable: Bool = true) -> LibraryOwnTreeApp {
 		let framesModule = """
 		// module: Frames package: Shop
 		public protocol Content: Sendable {}
@@ -2012,13 +2020,18 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			isActorInPlaceOfAnotherLibrary ? "fulfillingAdditionalTypes: [(any Content).self]" : nil,
 		].compactMap(\.self).joined(separator: ", ")
 		let frame = isActorInPlaceOfAnotherLibrary ? (parameter: ", frame: Frame", assignment: "; self.frame = frame", declaration: "\n\t@Instantiated public let frame: Frame") : (parameter: "", assignment: "", declaration: "")
+		let callByHand = """
+		public func pageByHand(ledger: Ledger) -> Page {
+			Page(user: User(), badgeBuilder: { Pin(ledger: ledger) }\(isActorInPlaceOfAnotherLibrary ? ", badgeSendableBuilder: { Pin(ledger: ledger) }" : ""))
+		}
+		"""
 		return LibraryOwnTreeApp(
 			name: "actor-of-library-with-plain-initializers",
 			text: """
 			\(isActorInPlaceOfAnotherLibrary ? framesModule : "")// module: Pages package: Shop
 			\(isActorInPlaceOfAnotherLibrary ? "import Frames" : "")
 			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
-			public protocol Badge: Sendable {}
+			public protocol Badge\(isLedgerSendable ? ": Sendable" : "") {}
 			public final class User: Sendable {
 				public init() {}
 			}
@@ -2030,7 +2043,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			@Instantiable\(sheetArguments.isEmpty ? "" : "(\(sheetArguments))")
 			public actor Sheet: Instantiable\(isActorInPlaceOfAnotherLibrary ? ", Content" : "") {
 				public init(badge: any Badge, readerBuilder: Instantiator<Reader>) { self.badge = badge; self.readerBuilder = readerBuilder }
-				@Instantiated nonisolated public let badge: any Badge
+				@Instantiated \(isLedgerSendable ? "nonisolated " : "")public let badge: any Badge
 				@Instantiated public let readerBuilder: Instantiator<Reader>
 			}
 			@Instantiable(generateDependencyTree: true)
@@ -2042,8 +2055,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			// module: App package: Shop
 			import Pages
 			@Instantiable
-			public final class Ledger: Instantiable, Sendable {
-				public init() {}
+			public final class Ledger: Instantiable\(isLedgerSendable ? ", Sendable" : "") {
+				public init() {}\(isLedgerSendable ? "" : "\n\tpublic var entries = 0")
 			}
 			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
 			public final class Pin: Instantiable, Badge {
@@ -2056,9 +2069,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				@Instantiated public let ledger: Ledger
 				@Instantiated public let pageBuilder: Instantiator<Page>
 			}
-			public func pageByHand(ledger: Ledger) -> Page {
-				Page(user: User(), badgeBuilder: { Pin(ledger: ledger) }\(isActorInPlaceOfAnotherLibrary ? ", badgeSendableBuilder: { Pin(ledger: ledger) }" : ""))
-			}
+			\(isLedgerSendable ? callByHand : "")
 			""",
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,
