@@ -463,7 +463,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// in one module takes from nowhere.
 	var splitProbe: String?
 
-	/// The `-swift-version` both sides compile in.
+	/// The `-swift-version` both sides compile in, where a test names none.
 	var swiftLanguageMode = "6"
 
 	/// Whether each module depends only on the modules it imports, as a Bazel target lists its direct `deps`, and not on every
@@ -487,8 +487,8 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 		reversed ? reversedRejection ?? rejection : rejection
 	}
 
-	/// Each module of the app, generated on its own.
-	func modules(reversed: Bool, swiftLanguageMode: String = "6") -> [ModuleFixture] {
+	/// Each module of the app, generated on its own, compiled in `swiftLanguageMode` or else the app’s own.
+	func modules(reversed: Bool, swiftLanguageMode: String? = nil) -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
 		return sections.enumerated().map { index, section in
 			ModuleFixture(
@@ -496,13 +496,13 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
 				dependencies: sections.prefix(index).map(\.name).filter { !dependsOnlyOnImports || section.source.contains("import \($0)\n") },
-				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
+				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode ?? self.swiftLanguageMode),
 			)
 		}
 	}
 
 	/// Every type in one module, with no library type, so `Root`'s tree is built inline.
-	func oneModule(reversed: Bool, swiftLanguageMode: String = "6") -> [ModuleFixture] {
+	func oneModule(reversed: Bool, swiftLanguageMode: String? = nil) -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
 		let moduleNames = Set(sections.map(\.name))
 		let source = sections.map(\.source).joined(separator: "\n")
@@ -515,7 +515,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable")
 			.replacingOccurrences(of: ", generateDependencyTree: true", with: "")
 			.replacingOccurrences(of: "generateDependencyTree: true, ", with: "")
-		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode))]
+		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode ?? self.swiftLanguageMode))]
 	}
 
 	private struct Section {
