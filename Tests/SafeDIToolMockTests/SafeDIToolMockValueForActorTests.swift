@@ -76,6 +76,74 @@ struct SafeDIToolMockValueForActorTests: ~Copyable {
 		""")
 	}
 
+	/// The loop closes at `Page`, so `mock()` takes no override for the `Client`, and none for what it builds. 2.4.6 builds each
+	/// with its initializer alone. A call of a builder that a test can’t pass would send the `actor` two values, one of which
+	/// holds the other, and Swift refuses that.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsActorOfTwoSharedLazyValuesInEveryRound_whenNoOverrideReachesActor(isReversed: Bool) async throws {
+		func inOrder(_ properties: [String]) -> [String] {
+			isReversed ? properties.reversed() : properties
+		}
+		let fixtureFiles = ["App.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(page: Page) { self.page = page }
+		    @Instantiated public let page: Page
+		}
+
+		@Instantiable
+		public final class Page: Instantiable, @unchecked Sendable {
+		    public init(client: Client) { self.client = client }
+		    @Instantiated public let client: Client
+		}
+
+		@Instantiable
+		public actor Client: Instantiable {
+		    public init(\(inOrder(["service: LazilyInstantiated<Service>", "router: LazilyInstantiated<Router>"]).joined(separator: ", "))) {
+		        self.service = service
+		        self.router = router
+		    }
+		\(inOrder(["    @Instantiated let service: LazilyInstantiated<Service>", "    @Instantiated let router: LazilyInstantiated<Router>"]).joined(separator: "\n"))
+		    func summary() -> String { "\\(service.instance.router.instance === router.instance) \\(service.instance.retries)" }
+		    func next() -> Client { router.instance.pageBuilder.instantiate().client }
+		}
+
+		@Instantiable
+		public final class Service: Instantiable, @unchecked Sendable {
+		    public init(router: LazilyInstantiated<Router>, retries: Int = 3) {
+		        self.router = router
+		        self.retries = retries
+		    }
+		    @Received let router: LazilyInstantiated<Router>
+		    let retries: Int
+		}
+
+		@Instantiable
+		public final class Router: Instantiable, @unchecked Sendable {
+		    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+		    @Instantiated let pageBuilder: Instantiator<Page>
+		}
+
+		"""]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			running: #"""
+			let client = Root.mock().page.client
+			let next = await client.next()
+			print("\(await client.summary()), \(await next.summary()), \(await next.next().summary()), \(client === next)")
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == """
+		true 3, true 3, true 3, false
+
+		""")
+	}
+
 	/// A `mock()` that hands an `actor` what the test may go on using has a data race, so Swift has to refuse it. Swift 6.2 takes
 	/// what a plain closure returns for a value nothing else holds, so a `mock()` that reads the value out of one compiles.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: unsafeShapes, [false, true])

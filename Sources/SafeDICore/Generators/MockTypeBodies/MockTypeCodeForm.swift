@@ -216,7 +216,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let leftOut = Self.adding(readAfresh, to: construction, omitting: mockConstruction.fieldArguments) { field in
 			self.field(field, of: "\(configurationType(of: instantiable).asSource)()", readBy: index)
 		}.expression.spelled
-		return if types.places.readsNoConfiguration[index] {
+		return if types.places.readsNoConfiguration[index] || bodiesWithoutOverrides?.contains(index) == true {
+			// A call of the closure would never run, and Swift refuses it where the closure takes two values, each `sending`,
+			// that hold one another (6.2: “sending 'service' risks causing data races”).
 			([], leftOut)
 		} else if locals.isEmpty, leftOut == configured.expression.spelled {
 			// One call serves a place left out and a place without a closure: a call names every argument, so writing it twice
