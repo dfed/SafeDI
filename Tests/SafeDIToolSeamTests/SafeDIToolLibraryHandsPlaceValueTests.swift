@@ -62,6 +62,22 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 		}
 	}
 
+	/// `Board` hands its place `title`, but the level of `Room` that `Hall` passes along through `Board` gets nothing of it.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenCalledTypeHandsItsPlaceValueThatALevelPassedAlongLacks(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			let app = fixtures["App"]!["App.swift"]
+			return """
+			\(app):6:2: error: `RealMark` receives `title: Title`, which `Board` declares outside the `@Sendable` function that builds `back: Hall`, and SafeDI hands the builder for `Hall`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Boards"]!["Boards.swift"]):\(reversed ? 11 : 10):2: note: `Board` declares `title: Title` here.
+			\(app):6:2: error: `RealMark` receives `title: Title`, which `Home` declares outside the `@Sendable` function that builds `hall: Hall`, and SafeDI hands the builder for `Hall`’s `mark: any Mark` (`mark` of `markBuilder`) only what that function binds. Instantiate `title` outside `Home` and declare `@Received let title: Title` on `Home`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 32 : 33):2: note: `Home` declares `title: Title` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: App.withLevelPassedAlongThroughBoard.ownTree.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What each level hands on is read once for each way that hands on fewer values, and here every way hands on the same.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -213,6 +229,28 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 				root: "@Instantiated let home: Home",
 			)
 		}
+
+		/// `Room` and `Hall` lead round through `Attic`, and `Page`, which fills the place of `Board`, leads back to `Hall`.
+		static let withLevelPassedAlongThroughBoard = App(
+			testDescription: "Board hands Page the title, and Hall leads on to Room",
+			libraries: [
+				("Boards", ["Row"], [
+					DeclaredType("Title", []),
+					DeclaredType("Board", isLibraryType: true, [title, "@Instantiated let row: any Row"]),
+				]),
+				("Homes", ["Mark"], [
+					DeclaredType("Attic", [title, "@Instantiated let room: Room"]),
+					DeclaredType("Room", [title, "@Instantiated let hall: Hall"]),
+					DeclaredType("Hall", [title, "@Instantiated let mark: any Mark", "@Instantiated let round: Instantiator<Attic>", "@Instantiated let board: SendableInstantiator<Board>"]),
+					DeclaredType("Page", conformance: "Row", [title, "@Instantiated let back: Hall"]),
+					DeclaredType("Home", isLibraryType: true, ["@Instantiated let room: Room", "@Instantiated let title: Title"]),
+				]),
+			],
+			filler: DeclaredType("RealMark", conformance: "Mark", [title]),
+			root: "@Instantiated let home: Home",
+		)
+
+		private static let title = "@Received let title: Title"
 
 		/// `Passage` fills the place of `Door`, which `Room` opens in a `@Sendable` function, and leads back to `Room`.
 		static let withLampOutsideSendableFunction = [

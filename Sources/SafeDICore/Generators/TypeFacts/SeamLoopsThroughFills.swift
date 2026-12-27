@@ -401,11 +401,14 @@ struct SeamLoopsThroughFills {
 		var plainSteps = [TypeDescription: [PlainStep]]()
 		var typesLosing = Set<TypeDescription>()
 		var typesPassedAlong = Set<TypeDescription>()
+		var typesBuiltInSendableFunctions = Set<TypeDescription>()
 		var steps = 0
 		for (type, loops) in loopsByType {
 			steps += loops.reenteringSteps.count
 			for step in loops.reenteringSteps {
 				if loops.stepsInSendableFunctions.contains(step) {
+					// What a called type hands its place goes into the level of the type that fills it alone.
+					typesBuiltInSendableFunctions.insert(type)
 					if !levels.labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label) {
 						typesLosing.insert(type)
 					}
@@ -419,10 +422,10 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		if !typesPassedAlong.isEmpty {
-			steps += typesLosing.count + plainSteps.values.reduce(0) { $0 + $1.count }
+			steps += typesBuiltInSendableFunctions.count + plainSteps.values.reduce(0) { $0 + $1.count }
 			typesLosing.formUnion(Self.typesGettingTheirLevelBack(
 				of: typesPassedAlong,
-				typesBuiltInSendableFunctions: typesLosing,
+				typesBuiltInSendableFunctions: typesBuiltInSendableFunctions,
 				typesBindingLabel: Set(plainSteps.keys.filter { isBound(label, by: $0) }),
 				plainSteps: plainSteps,
 			))
@@ -457,7 +460,7 @@ struct SeamLoopsThroughFills {
 	/// Wider than the rule: a type that binds the value counts for every level that is passed along on the loops, also for one
 	/// that never comes past it. That can only refuse too much, and telling them apart takes a second walk.
 	private static func typesGettingTheirLevelBack(of typesPassedAlong: Set<TypeDescription>, typesBuiltInSendableFunctions: Set<TypeDescription>, typesBindingLabel: Set<TypeDescription>, plainSteps: [TypeDescription: [PlainStep]]) -> Set<TypeDescription> {
-		// The node 0 leads to each type that a function without the value builds.
+		// The node 0 leads to each type that a `@Sendable` function builds, and to what a type binding the label builds.
 		var nodesByType = [TypeDescription: Int]()
 		var successors = [[Int]()]
 		func node(of type: TypeDescription) -> Int {
