@@ -679,7 +679,8 @@ public actor DependencyTreeGenerator {
 		/// laid out from, so no check reads a tree for them.
 		var sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 
-		/// The values the root's tree holds that the tiers it calls omit (`TypeBodies.valuesTiersOmit`), which the module reports
+		/// The values the root's tree holds that the tiers it calls omit, and no root before it reports
+		/// (`TypeBodies.valuesTiersOmit`), which the module reports
 		/// (`validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]
 		/// The labels the facts of the root's world find no one parameter of a function a lazy cycle closes on can pass

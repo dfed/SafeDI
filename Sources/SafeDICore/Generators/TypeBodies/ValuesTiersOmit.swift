@@ -21,15 +21,16 @@
 extension TypeBodies {
 	/// The values each root's tree holds for parameters that the tiers of the library types it calls omit, or that no tier
 	/// takes, by the root's position among `roots`: what the receivers inside the library would be handed were its tree built
-	/// inline, and are handed `nil` for instead. Empty for a module that drops no value, which reports nothing.
+	/// inline, and are handed `nil` for instead. A value that several roots' trees hold stands under the first of them, unless
+	/// its error names the root. Empty for a module that drops no value, which reports nothing.
 	///
 	/// A call reads such a parameter from the nearest type above it, on each way there, that declares its label. That type's
 	/// declaration gives the value where it is of the parameter's type, or a lazy wrapper of it, and is bound before what leads
 	/// to the call. A call inside a library's place is not judged: its ways end at the level the place is filled in.
 	///
-	/// Whether any value is dropped is asked once per omitted parameter, for the calls of every root together, among the types
+	/// What gives the calls a value for one property is looked for once, for the calls of every root together, among the types
 	/// that some root builds outside every library's place. Whatever builds a type that provides a value builds the call beneath
-	/// it, so a value found there is one that a root drops: only a module that reports an error looks root by root.
+	/// it, so a value found there is one that each root above the type that provides it drops.
 	/// - Parameters:
 	///   - signatures: The signature of the library type each root is, by the root's position; `nil` for any other root.
 	///   - isReadableFile: Whether the run can read a file a declaration records.
@@ -46,9 +47,9 @@ extension TypeBodies {
 			}
 		}
 		guard !omissions.isEmpty else { return [:] }
+		let reached = typesReached(from: roots)
 		var callers = [[Caller]](repeating: [], count: bodies.count)
-		for (index, body) in bodies.enumerated() {
-			guard case .type = body.kind else { continue }
+		for (index, body) in bodies.enumerated() where reached.contains(index) {
 			for call in body.calls {
 				callers[Int(call.body)].append((index, call.spot))
 			}
@@ -61,38 +62,42 @@ extension TypeBodies {
 		for omission in omissions {
 			callsByRead[omission.read, default: []].append(omission.body)
 		}
-		let reachedByAnyRoot = typesReached(from: roots)
-		let readsWithProvider = Set(callsByRead.filter { read, calls in
-			!providers(of: read, forCalls: calls, callers: callers, within: reachedByAnyRoot, signatureByRootBody: signatureByRootBody).isEmpty
-		}.keys)
-		guard !readsWithProvider.isEmpty else { return [:] }
+		let providersByRead = callsByRead.reduce(into: [Property: OmittedValueProviders]()) { providersByRead, callsOfRead in
+			providersByRead[callsOfRead.key] = providers(of: callsOfRead.key, forCalls: callsOfRead.value, callers: callers, signatureByRootBody: signatureByRootBody, isReadableFile: isReadableFile, isOwnFile: isOwnFile)
+		}
+		guard !providersByRead.isEmpty else { return [:] }
+		let positionsByRootBody = Dictionary(grouping: roots.indices, by: { roots[$0] })
+		let callerBodies = callers.map { $0.map(\.body) }
+		let bodiesARootIsAbove = Array(Set(providersByRead.values.flatMap(\.bodiesARootIsAbove)))
+		let rootsAbove = ElementsAbove(bodies: bodiesARootIsAbove, ownElements: positionsByRootBody, callers: { callerBodies[$0] })
+		// An error names the root above a provider only where the root itself takes the value from its callers, so any other is
+		// reported for the first of the roots above.
+		let firstRootAbove = bodiesARootIsAbove.reduce(into: [Int: [Int]]()) { firstRootAbove, body in
+			firstRootAbove[body] = rootsAbove[body].min().map { [$0] }
+		}
+		var steps = 0
 		var omissionsByRoot = [Int: [ScopeGenerator.SeamTierOmission]]()
-		for (position, root) in roots.enumerated() {
-			let reached = typesReached(from: [root])
-			for omission in omissions where readsWithProvider.contains(omission.read) {
-				for provider in providers(of: omission.read, forCalls: [omission.body], callers: callers, within: reached, signatureByRootBody: signatureByRootBody) {
-					// Where the module refers to what leads to the call is read only where the provider's file can't be.
-					let referenceLocations: [Dependency.DeclarationLocation?] = if provider.location.map({ isReadableFile($0.filePath) }) == true {
-						[nil]
-					} else {
-						self.referenceLocations(of: omission, handedBy: provider, callers: callers, within: reached, isOwnFile: isOwnFile)
-					}
-					for referenceLocation in referenceLocations {
-						omissionsByRoot[position, default: []].append(ScopeGenerator.SeamTierOmission(
-							seam: bodies[omission.body].scope.instantiable,
-							seamCall: omission.seamCall,
-							parameter: omission.parameter,
-							isNoTierParameter: omission.isNoTierParameter,
-							providerProperty: provider.property,
-							providerDeclaringType: provider.declaringType,
-							providerDeclarationLocation: provider.location,
-							referenceLocation: referenceLocation,
-							providerReceivers: provider.receivers,
-						))
-					}
+		for omission in omissions {
+			guard let providers = providersByRead[omission.read] else { continue }
+			for provided in providers.provided(toCall: omission.body) {
+				let positions = provided.provider.declaringType == nil ? rootsAbove[provided.bodyARootIsAbove].sorted() : firstRootAbove[provided.bodyARootIsAbove, default: []]
+				steps += 1 + positions.count
+				for position in positions {
+					omissionsByRoot[position, default: []].append(ScopeGenerator.SeamTierOmission(
+						seam: bodies[omission.body].scope.instantiable,
+						seamCall: omission.seamCall,
+						parameter: omission.parameter,
+						isNoTierParameter: omission.isNoTierParameter,
+						providerProperty: provided.provider.property,
+						providerDeclaringType: provided.provider.declaringType,
+						providerDeclarationLocation: provided.provider.location,
+						referenceLocation: provided.referenceLocation,
+						providerReceivers: provided.provider.receivers,
+					))
 				}
 			}
 		}
+		GenerationWork.record(steps, by: .judgingValuesTiersOmit)
 		return omissionsByRoot
 	}
 
@@ -112,8 +117,6 @@ extension TypeBodies {
 
 	/// The declaration that gives a call the value its tier omits.
 	private struct OmittedValueProvider {
-		/// The body of the type that declares it.
-		let body: Int
 		let property: Property
 		/// Whether the declaration binds the property as it is spelled, as a rename and a value handed to the type do.
 		let isDeclaredBinding: Bool
@@ -124,18 +127,108 @@ extension TypeBodies {
 		var receivers = [SeamSignature.Receiver]()
 	}
 
-	/// What gives the calls whose bodies are `calls` a value for `read`, on every way to them through `callers` of `reached`:
-	/// each body above them visited once.
-	private func providers(of read: Property, forCalls calls: [Int], callers: [[Caller]], within reached: Set<Int>, signatureByRootBody: [Int: SeamSignature]) -> [OmittedValueProvider] {
-		var providers = [OmittedValueProvider]()
+	/// A value that a call would be handed were the library type's tree built inline.
+	private struct ProvidedValue {
+		let provider: OmittedValueProvider
+		/// Where the module refers to what leads to the call, read only where the provider's file can't be.
+		let referenceLocation: Dependency.DeclarationLocation?
+		/// Each root above this body drops the value.
+		let bodyARootIsAbove: Int
+	}
+
+	/// What gives the calls that read one property a value for it, told apart by whether a provider's file can be read: only a
+	/// value whose provider's file can't is reported where the module refers to what leads to the call.
+	private struct OmittedValueProviders {
+		/// The values whose provider's file can be read, by the body of the type that provides each.
+		let readable: [Int: ProvidedValue]
+		/// The bodies of the types that provide each call's value.
+		let providersAbove: ElementsAbove
+		/// The values whose provider's file can't be read, one for each place where the module refers to what leads to a call.
+		let referred: [ProvidedValue]
+		/// The positions among `referred` of each call's values.
+		let referredAbove: ElementsAbove
+
+		var bodiesARootIsAbove: [Int] {
+			readable.values.map(\.bodyARootIsAbove) + referred.map(\.bodyARootIsAbove)
+		}
+
+		func provided(toCall call: Int) -> [ProvidedValue] {
+			providersAbove[call].sorted().compactMap { readable[$0] } + referredAbove[call].sorted().map { referred[$0] }
+		}
+	}
+
+	/// The elements that each of some bodies or a body above it holds. Equal sets are kept once, and a body that holds none
+	/// of its own beneath callers of one set takes that set, so a chain of them, or layers of bodies that each call every one
+	/// of the next, cost a step for each call, however many elements stand above them.
+	private struct ElementsAbove {
+		/// No element above any body.
+		init() {}
+
+		/// - Parameters:
+		///   - bodies: The bodies asked about.
+		///   - ownElements: The elements a body itself holds.
+		///   - callers: The bodies whose elements a body takes.
+		init(bodies: [Int], ownElements: [Int: [Int]], callers: (Int) -> [Int]) {
+			var steps = 0
+			var positionBySet: [Set<Int>: Int] = [[]: 0]
+			// A component comes after every component that calls it.
+			for component in DependencyTreeGenerator.stronglyConnectedComponents(of: bodies, edges: callers) {
+				var elements = Set<Int>()
+				var positionsAbove = Set<Int>()
+				for body in component {
+					elements.formUnion(ownElements[body, default: []])
+					for caller in callers(body) where !component.contains(caller) {
+						positionsAbove.insert(positionByBody[caller, default: 0])
+					}
+					steps += 1 + callers(body).count
+				}
+				positionsAbove.remove(0)
+				let position: Int
+				if elements.isEmpty, positionsAbove.count <= 1 {
+					position = positionsAbove.first ?? 0
+				} else {
+					for positionAbove in positionsAbove {
+						elements.formUnion(sets[positionAbove])
+						steps += sets[positionAbove].count
+					}
+					if let positionOfEqualSet = positionBySet[elements] {
+						position = positionOfEqualSet
+					} else {
+						position = sets.count
+						positionBySet[elements] = position
+						sets.append(elements)
+					}
+				}
+				for body in component {
+					positionByBody[body] = position
+				}
+			}
+			GenerationWork.record(steps, by: .judgingValuesTiersOmit)
+		}
+
+		subscript(body: Int) -> Set<Int> {
+			sets[positionByBody[body, default: 0]]
+		}
+
+		/// The different sets, the empty one first.
+		private var sets: [Set<Int>] = [[]]
+		private var positionByBody = [Int: Int]()
+	}
+
+	/// What gives the calls whose bodies are `calls` a value for `read`, on every way to them through `callers`: each body above
+	/// them visited once. `nil` where nothing does.
+	private func providers(of read: Property, forCalls calls: [Int], callers: [[Caller]], signatureByRootBody: [Int: SeamSignature], isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> OmittedValueProviders? {
+		var providerByBody = [Int: OmittedValueProvider]()
+		// The bodies that hand each body met a value, and those above it that declare nothing under the label.
+		var providersOfBody = [Int: [Int]]()
+		var callersThatPassOn = [Int: [Int]]()
 		// What each body met declares under the label, found once, however many of its calls lead to `calls`.
 		var declarationByBody = [Int: OmittedValueDeclaration]()
-		var providingBodies = Set<Int>()
 		var visited = Set(calls)
 		var toVisit = calls
 		var steps = 0
 		while let visitedBody = toVisit.popLast() {
-			for (caller, spot) in callers[visitedBody] where reached.contains(caller) {
+			for (caller, spot) in callers[visitedBody] {
 				steps += 1
 				let body = bodies[caller]
 				let declaration: OmittedValueDeclaration
@@ -149,16 +242,15 @@ extension TypeBodies {
 				let provider: OmittedValueProvider?
 				switch declaration {
 				case let .forwarded(position):
-					provider = OmittedValueProvider(body: caller, property: body.forwarded[position], isDeclaredBinding: true, declaringType: body.concreteType, location: body.locationOfDependency(body.forwardedDependencies[position]))
+					provider = OmittedValueProvider(property: body.forwarded[position], isDeclaredBinding: true, declaringType: body.concreteType, location: body.locationOfDependency(body.forwardedDependencies[position]))
 				case let .item(position):
 					let item = body.items[position]
 					let isBoundBefore = position < Int(spot) && (item.loop < 0 || item.loop != body.items[Int(spot)].loop)
-					provider = isBoundBefore ? OmittedValueProvider(body: caller, property: item.property, isDeclaredBinding: item.isAlias, declaringType: body.concreteType, location: body.locationOfDependency(item.dependency)) : nil
+					provider = isBoundBefore ? OmittedValueProvider(property: item.property, isDeclaredBinding: item.isAlias, declaringType: body.concreteType, location: body.locationOfDependency(item.dependency)) : nil
 				case let .parameter(parameter):
 					let instantiable = body.scope.instantiable
 					let ownDependency = instantiable.dependencies.first { $0.property == parameter.property }
 					provider = OmittedValueProvider(
-						body: caller,
 						property: parameter.property,
 						isDeclaredBinding: true,
 						declaringType: ownDependency.map { _ in body.concreteType },
@@ -167,53 +259,112 @@ extension TypeBodies {
 					)
 				case .none:
 					provider = nil
+					callersThatPassOn[visitedBody, default: []].append(caller)
 					if visited.insert(caller).inserted {
 						toVisit.append(caller)
 					}
 				}
-				if let provider, TierOmissionLevels.provides(read, provider.property, asDeclaredBinding: provider.isDeclaredBinding), providingBodies.insert(caller).inserted {
-					providers.append(provider)
+				if let provider, TierOmissionLevels.provides(read, provider.property, asDeclaredBinding: provider.isDeclaredBinding) {
+					providerByBody[caller] = provider
+					providersOfBody[visitedBody, default: []].append(caller)
 				}
 			}
 		}
 		GenerationWork.record(steps, by: .judgingValuesTiersOmit)
-		return providers
+		guard !providerByBody.isEmpty else { return nil }
+		let providersAbove = ElementsAbove(bodies: calls, ownElements: providersOfBody, callers: { callersThatPassOn[$0, default: []] })
+		let unreadableProviders = providerByBody.filter { $0.value.location.map { isOwnFile($0.filePath) || isReadableFile($0.filePath) } == false }
+		let referred = unreadableProviders.isEmpty ? (values: [], above: ElementsAbove()) : referredValues(
+			ofProviders: unreadableProviders,
+			toCalls: calls,
+			providersAbove: providersAbove,
+			providersOfBody: providersOfBody,
+			callersThatPassOn: callersThatPassOn,
+			callers: callers,
+			isOwnFile: isOwnFile,
+		)
+		return OmittedValueProviders(
+			readable: providerByBody.reduce(into: [:]) { readable, provider in
+				guard unreadableProviders[provider.key] == nil else { return }
+				readable[provider.key] = ProvidedValue(provider: provider.value, referenceLocation: nil, bodyARootIsAbove: provider.key)
+			},
+			providersAbove: providersAbove,
+			referred: referred.values,
+			referredAbove: referred.above,
+		)
 	}
 
-	/// Where the module refers to what leads to the call of `omission`, on each way there from `provider` through `callers` of `reached`:
-	/// at the nearest dependency above the call that a type in one of the module's own files declares, or, where no type on the
-	/// way is, at the declaration of the root. Each once.
-	private func referenceLocations(of omission: OmittedParameter, handedBy provider: OmittedValueProvider, callers: [[Caller]], within reached: Set<Int>, isOwnFile: (String) -> Bool) -> [Dependency.DeclarationLocation?] {
-		struct Way: Hashable {
-			let body: Int
-			/// Whether the way has passed the provider, above which a declaration of the label decides nothing.
-			let isAboveProvider: Bool
-			let location: Dependency.DeclarationLocation?
-		}
-		var locations = [Dependency.DeclarationLocation?]()
-		var visited = Set<Way>()
-		var toVisit = [Way(body: omission.body, isAboveProvider: false, location: nil)]
+	/// The values of `providers`, whose files can't be read, one for each place where the module refers to what leads through a
+	/// provider to one of `calls`, and the positions of each call's values among them. The place is the nearest dependency above
+	/// the call that a type in one of the module's own files declares: between the call and the provider, or above it, where
+	/// what a type declares under the label decides nothing. Every root is such a type, so each way has a place.
+	private func referredValues(
+		ofProviders providers: [Int: OmittedValueProvider],
+		toCalls calls: [Int],
+		providersAbove: ElementsAbove,
+		providersOfBody: [Int: [Int]],
+		callersThatPassOn: [Int: [Int]],
+		callers: [[Caller]],
+		isOwnFile: (String) -> Bool,
+	) -> (values: [ProvidedValue], above: ElementsAbove) {
 		var steps = 0
-		while let way = toVisit.popLast() {
-			let callersOfWay = callers[way.body].filter { reached.contains($0.body) }
-			if way.isAboveProvider, way.location != nil || callersOfWay.isEmpty {
-				locations.append(way.location ?? bodies[way.body].scope.instantiable.declarationLocation)
-				continue
-			}
-			for (caller, spot) in callersOfWay {
+		func isOwnType(_ body: Int) -> Bool {
+			bodies[body].scope.instantiable.sourceFilePath.map(isOwnFile) == true
+		}
+		func locationOfCall(_ caller: Caller) -> Dependency.DeclarationLocation? {
+			bodies[caller.body].locationOfDependency(bodies[caller.body].items[Int(caller.spot)].dependency)
+		}
+		// Above the providers.
+		var places = [Caller]()
+		var placesOfBody = [Int: [Int]]()
+		var visited = Set(providers.keys)
+		var toVisit = providers.keys.sorted()
+		while let body = toVisit.popLast() {
+			for caller in callers[body] {
 				steps += 1
-				let body = bodies[caller]
-				let isProvider = caller == provider.body
-				guard way.isAboveProvider || isProvider || body.declaration(ofLabel: omission.read.label, signature: nil).isNone else { continue }
-				let ownLocation = body.scope.instantiable.sourceFilePath.map(isOwnFile) == true ? body.locationOfDependency(body.items[Int(spot)].dependency) : nil
-				let next = Way(body: caller, isAboveProvider: way.isAboveProvider || isProvider, location: way.location ?? ownLocation)
-				if visited.insert(next).inserted {
-					toVisit.append(next)
+				if isOwnType(caller.body) {
+					placesOfBody[body, default: []].append(places.count)
+					places.append(caller)
+				} else if visited.insert(caller.body).inserted {
+					toVisit.append(caller.body)
 				}
 			}
 		}
+		let placesAbove = ElementsAbove(bodies: providers.keys.sorted(), ownElements: placesOfBody, callers: { callers[$0].map(\.body).filter { !isOwnType($0) } })
+		var values = [ProvidedValue]()
+		var valuesOfProvider = [Int: Range<Int>]()
+		for (body, provider) in providers {
+			let firstValue = values.count
+			for place in placesAbove[body] {
+				values.append(ProvidedValue(provider: provider, referenceLocation: locationOfCall(places[place]), bodyARootIsAbove: places[place].body))
+			}
+			valuesOfProvider[body] = firstValue..<values.count
+		}
+		// Between the calls and the providers.
+		var valuesOfBody = [Int: [Int]]()
+		visited = Set(calls)
+		toVisit = calls
+		while let body = toVisit.popLast() {
+			for provider in Set(providersOfBody[body, default: []]) {
+				valuesOfBody[body, default: []] += valuesOfProvider[provider, default: 0..<0]
+			}
+			let passersOn = Set(callersThatPassOn[body, default: []])
+			for caller in callers[body] where passersOn.contains(caller.body) {
+				steps += 1
+				if isOwnType(caller.body) {
+					for providerBody in providersAbove[caller.body] {
+						guard let provider = providers[providerBody] else { continue }
+						valuesOfBody[body, default: []].append(values.count)
+						values.append(ProvidedValue(provider: provider, referenceLocation: locationOfCall(caller), bodyARootIsAbove: providerBody))
+					}
+				} else if visited.insert(caller.body).inserted {
+					toVisit.append(caller.body)
+				}
+			}
+		}
+		steps += values.count
 		GenerationWork.record(steps, by: .judgingValuesTiersOmit)
-		return locations.uniqued()
+		return (values, ElementsAbove(bodies: calls, ownElements: valuesOfBody, callers: { callersThatPassOn[$0, default: []].filter { !isOwnType($0) } }))
 	}
 
 	/// The bodies of types that the roots whose bodies are `rootBodies` build outside every library's place, their own included.
@@ -275,12 +426,4 @@ private enum OmittedValueDeclaration {
 	case item(Int)
 	case parameter(SeamSignature.Parameter)
 	case none
-
-	var isNone: Bool {
-		if case .none = self {
-			true
-		} else {
-			false
-		}
-	}
 }
