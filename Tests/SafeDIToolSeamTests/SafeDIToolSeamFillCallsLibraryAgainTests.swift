@@ -362,6 +362,30 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		""")])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesBothBuildersOfPlace_whenLoopLeadsBackThroughPlainAndSendableBuilder(declaresPlainBuilderFirst: Bool) async throws {
+		// `Room`’s `back` leads to the place `window` through a plain builder, and to itself again through the `Sendable`
+		// builder of `front`. So `Porch`’s function opens the plain way from inside a `@Sendable` function too.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.roomWithTwoDoorsModules(declaresPlainBuilderFirst: declaresPlainBuilderFirst), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let initializers = output.modules["Feature"]?.generatedFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("public convenience init(") }.map { $0.trimmingCharacters(in: .whitespaces) }
+		#expect(initializers == ["public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?>, __safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<(any Window)?>) {"])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenLoopLeadsBackThroughPlainAndSendableBuilder(declaresPlainBuilderFirst: Bool) async throws {
+		try await expectSeamBuildsInlineValues(Self.roomWithTwoDoorsModules(declaresPlainBuilderFirst: declaresPlainBuilderFirst), probes: [DifferentialValueProbe("""
+		{ () -> [Bool] in
+			func porch(of room: Room) -> Porch { room.back.instantiate().yard as! Porch }
+			func roomBehindFront(of room: Room) -> Room { (room.front.instantiate().hall as! Hallway).room }
+			let room = Root().house.room
+			let next = porch(of: room).room
+			return [porch(of: room), porch(of: next), porch(of: roomBehindFront(of: room)), porch(of: roomBehindFront(of: next))].map { $0.window is Pane }
+		}()
+		""")])
+	}
+
 	/// The library types each root of an app builds, of those that lead to `Relay`.
 	enum WaysToRelay: CaseIterable {
 		case page
@@ -422,6 +446,33 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 	enum WhoDeclares: CaseIterable {
 		case library
 		case fill
+	}
+
+	/// `Room` opens two library types, `Front` through a `Sendable` builder and `Back` through a plain one, whose places
+	/// `Hallway` and `Porch` fill with a `Room` again. The app fills `Porch`’s `window`.
+	private static func roomWithTwoDoorsModules(declaresPlainBuilderFirst: Bool) -> [ModuleFixture] {
+		func inOrder(_ declarations: [String]) -> [String] {
+			declaresPlainBuilderFirst ? declarations.reversed() : declarations
+		}
+		return [
+			module("Kit", [
+				placeProtocol("Hall"),
+				placeProtocol("Yard"),
+				type("Front", isSeam: true, ["@Instantiated public let hall: any Hall"]),
+				type("Back", isSeam: true, ["@Instantiated public let yard: any Yard"]),
+			]),
+			module("Feature", [
+				placeProtocol("Window"),
+				fill("Hallway", of: "Hall", ["@Instantiated public let room: Room"]),
+				fill("Porch", of: "Yard", inOrder(["@Instantiated public let room: Room", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"])),
+				type("Room", inOrder(["@Instantiated public let front: SendableInstantiator<Front>", "@Instantiated public let back: Instantiator<Back>"])),
+				type("House", isSeam: true, ["@Instantiated public let room: Room"]),
+			], importing: ["Kit"]),
+			module("App", [
+				fill("Pane", of: "Window", []),
+				root(["@Instantiated let house: House"]),
+			], importing: ["Kit", "Feature"]),
+		]
 	}
 
 	private static func screenAndCardModules(service: [String], helper: [String]) -> [ModuleFixture] {

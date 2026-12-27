@@ -43,10 +43,10 @@
 /// A node shared by several paths is walked from the first that reaches it, and an edge to a node the walk is still
 /// building is a back edge: one with no fill edge between the two closes a cycle, which refers to the builder function it
 /// closes on and so to no fill, but makes that function `@Sendable` where a `@Sendable` function lies between; one with a
-/// fill edge between builds its target again inside the fill, a call that hands on every fill of its own the enclosing
-/// call already passes, and so refers to its keys alone. A fill edge of a call inside a call that passes the same key's
-/// fill, one the walk has open, is that fill built again, so it takes the column of the outermost such call, decided
-/// when that call is finished. Held only while the graph is built.
+/// fill edge between builds its target again inside the fill: a call hands on every fill of its own the enclosing call
+/// already passes, and so refers to its keys alone, and any other type refers there to all that the loop does. A fill edge
+/// of a call inside a call that passes the same key's fill, one the walk has open, is that fill built again, so it takes
+/// the column of the outermost such call, decided when that call is finished. Held only while the graph is built.
 ///
 /// The first walk of a loop ends at the calls and builder functions that are open where it enters the loop, so a node of
 /// the loop then holds less than its subtree refers to where a later path enters the loop at it. Such a path reads what the
@@ -636,6 +636,10 @@ enum TypeFactsFillSendability {
 						} else if callByNode[target] >= 0 {
 							// The call built again inside a fill of its own, which passes on each fill it already passes.
 							frames[frames.count - 1].references.addOwnKeys(of: calls[Int(callByNode[target])], work: &work)
+						} else {
+							// A type built again inside a fill beneath it builds there what it builds anywhere, also through the calls that the
+							// walk has yet to reach from it.
+							frames[frames.count - 1].references.raiseLoopRead(to: .read)
 						}
 					default:
 						guard let components else { continue }
