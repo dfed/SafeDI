@@ -454,8 +454,9 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		            let held = Instantiator<Panel>(up.held())
 		            return Owner(held: held)
 		        }
+		        let __safeDI_panelSendableBuilder_ownerBuilder = __safeDI_panelSendableBuilder.ownerBuilder
 		        let ownerBuilder = SendableInstantiator<Owner> {
-		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder.ownerBuilder())
+		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder_ownerBuilder())
 		        }
 		        self.init(navigator: navigator, analytics: analytics, held: held, ownerBuilder: ownerBuilder)
 		    }
@@ -2713,8 +2714,9 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		            let held = Instantiator<StringPanel>(up.held())
 		            return Owner(held: held)
 		        }
+		        let __safeDI_stringPanelSendableBuilder_ownerBuilder = __safeDI_stringPanelSendableBuilder.ownerBuilder
 		        let ownerBuilder = SendableInstantiator<Owner> {
-		            __safeDI_ownerBuilder(up: __safeDI_stringPanelSendableBuilder.ownerBuilder())
+		            __safeDI_ownerBuilder(up: __safeDI_stringPanelSendableBuilder_ownerBuilder())
 		        }
 		        self.init(later: later, ownerBuilder: ownerBuilder)
 		    }
