@@ -1667,6 +1667,7 @@ extension DependencyTreeGenerator {
 				parameters: parameters.parameters,
 				builderFunctionNames: parameters.builderFunctionNames,
 				callsSeam: reading.callsSeam,
+				holesReadBefore: (knownSeamRoots[reading.seam.concreteInstantiable] ?? nil)?.signature.holes ?? [],
 				fulfillersHaveLevels: true,
 				proof: proof,
 				instantiables: instantiables,
