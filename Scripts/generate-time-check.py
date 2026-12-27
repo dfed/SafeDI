@@ -1770,6 +1770,23 @@ def shape_library_places_refused_in_turn(places, in_ring=False):
     ]
 
 
+def shape_library_fills_reading_every_value(values, places=16):
+    """Module `Rooms`: `values` types, `Room`, which holds `places` places, `House`, which builds each of the values and the
+    `Room`, and `Street`, a seam that builds the `House`. Module `App`: the root, and a type for each place that fulfills it and
+    receives every value, so each place is handed all of them and each fill reads them all."""
+    rooms = "import SafeDI\n\n" + "".join(f"public protocol Window{index}: AnyObject {{}}\n" for index in range(places)) + "\n"
+    rooms += "".join(declaration("@Instantiable", f"Lamp{index}", []) for index in range(values))
+    rooms += declaration("@Instantiable", "Room", [("@Instantiated", f"window{index}", f"any Window{index}") for index in range(places)])
+    rooms += declaration("@Instantiable", "House", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in range(values)] + [("@Instantiated", "room", "Room")])
+    rooms += declaration("@Instantiable(generateDependencyTree: true)", "Street", [("@Instantiated", "house", "House")])
+    app = "".join(declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{place}).self])", f"Pane{place}", [("@Received", f"lamp{index}", f"Lamp{index}") for index in range(values)], conformances=f"Instantiable, Window{place}") for place in range(places))
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "street", "Street")])
+    return [
+        ("Rooms", [], rooms),
+        ("App", ["Rooms"], "import SafeDI\nimport Rooms\n\n" + app),
+    ]
+
+
 def shape_layers_building_both_of_the_next(layers):
     """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
     so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
@@ -2392,6 +2409,10 @@ GROWTH_ROWS = {
     # hands on what every other one asks for, so the code holds types times lamps. Finding the
     # receivers of one lamp read those of all lamps, the cube: 14.3 s of processor time at 256 places on Linux, 9.0 s since.
     "LPR-library-places-refused-in-turn-in-a-ring": (lambda places: shape_library_places_refused_in_turn(places, in_ring=True), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up", "code": "listed debt, a loop's values at each of its types"}}),
+    # LRV: a library type that hands 16 places 512 and 1,024 values, and a type for each place that receives them all. A place's
+    # values were looked through again for each value its fill reads, so that work grew with the square of the values:
+    # release 2.4.6 takes 1.0 and 3.05 s there.
+    "LRV-library-fills-reading-every-value": (lambda values: shape_library_fills_reading_every_value(values), (512, 1024), {}),
     # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
     # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which
     # read the whole route again for each way, took 0.27 and 1.24 s of processor time for `Home` (4.6 times); 0.10 and 0.33 s
