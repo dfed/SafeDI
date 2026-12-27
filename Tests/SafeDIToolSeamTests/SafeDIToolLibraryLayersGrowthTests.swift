@@ -383,7 +383,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
 		switch self {
 		case .underTwoLibraryTypes:
-			// Each type’s places are listed again in the list of each type above it.
+			// The tree of each layer holds the places of every layer beneath it.
 			[.comparingFormsOfSeamWays, .listingPlacesInTrees]
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds

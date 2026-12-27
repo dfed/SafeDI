@@ -435,8 +435,9 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		#expect(steps == [5_208, 7_738, 10_941, 14_844])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
-		// Each place of each distinct list of the places in a tree, counted by itself for the same reason.
-		#expect(listed == [28, 44, 64, 88])
+		// Each scope that a scope builds and each place that a list of the places in a tree is joined from, counted by itself for
+		// the same reason.
+		#expect(listed == [82, 130, 190, 262])
 	}
 
 	@Test
