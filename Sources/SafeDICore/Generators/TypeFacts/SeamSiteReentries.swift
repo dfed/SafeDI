@@ -517,6 +517,13 @@ extension SeamAssembledPlaces {
 
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
+		var positionsBoundAt: [String: Int]?
+		/// Whether the route binds `label` above `frame` alone, or not at all.
+		func isBoundOnlyAbove(_ frame: Int, _ label: String) -> Bool {
+			let positions = positionsBoundAt ?? answers.positionsBoundAt(in: places)
+			positionsBoundAt = positions
+			return (positions[label] ?? -1) < frame
+		}
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			let isFilled = declaringDeclaration < 0
@@ -533,7 +540,7 @@ extension SeamAssembledPlaces {
 				where between.property.label != siteLabel
 				&& (!isFilled || answers.labelsBoundOutsideSendableFunction.contains(between.property.label))
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
-				&& (answers.positionBoundAt[between.property.label] ?? -1) < frame
+				&& isBoundOnlyAbove(frame, between.property.label)
 			{
 				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
 					property: between.property,
