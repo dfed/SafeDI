@@ -51,28 +51,4 @@ enum GeneratedCodeText {
 		}
 		return String(decoding: result, as: UTF8.self)
 	}
-
-	/// The lines of `code`, empty ones included: the same strings as
-	/// `code.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)`.
-	static func lines(of code: String) -> [String] {
-		var code = code
-		return code.withUTF8 { bytes in
-			lineRanges(in: bytes).map { line in String(decoding: UnsafeBufferPointer(rebasing: bytes[line]), as: UTF8.self) }
-		}
-	}
-
-	/// The range of each line of `bytes`, empty ones included, as splitting on `"\n"` finds them: `"\r\n"` is one
-	/// `Character`, which is no `"\n"`, so its line feed ends no line. A line feed is a `Character` of its own everywhere else.
-	private static func lineRanges(in bytes: UnsafeBufferPointer<UInt8>) -> [Range<Int>] {
-		let lineFeed = UInt8(ascii: "\n")
-		let carriageReturn = UInt8(ascii: "\r")
-		var ranges = [Range<Int>]()
-		var lineStart = bytes.startIndex
-		for index in bytes.indices where bytes[index] == lineFeed && (index == bytes.startIndex || bytes[index - 1] != carriageReturn) {
-			ranges.append(lineStart..<index)
-			lineStart = index + 1
-		}
-		ranges.append(lineStart..<bytes.endIndex)
-		return ranges
-	}
 }

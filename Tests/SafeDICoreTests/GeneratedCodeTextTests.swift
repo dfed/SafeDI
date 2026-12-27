@@ -22,9 +22,8 @@ import Foundation
 import Testing
 @testable import SafeDICore
 
-/// `GeneratedCodeText` replaces two expressions the generator ran at every node of a tree with passes over UTF-8, which
-/// must return the same bytes: each test compares the bytes of the pass with those of the expression it replaces on every
-/// string of a few tokens, and spells results out, including the one case where the override path deliberately differs.
+/// `GeneratedCodeText` indents generated code in a pass over UTF-8, which must return the same bytes as splitting the code
+/// on newlines: a test compares both on every string of a few tokens, and the others spell results out.
 struct GeneratedCodeTextTests {
 	@Test
 	func indentingNonEmptyLines_indentsEachLineAndDropsEmptyLines_whenCodeHasBlankLines() {
@@ -41,7 +40,7 @@ struct GeneratedCodeTextTests {
 	@Test
 	func indentingNonEmptyLines_splitsBeforeCombiningMark_whenLineStartsWithCombiningMark() {
 		// Unicode breaks every grapheme after a line feed, so a line feed never forms one `Character` with the scalar after
-		// it, and splitting on `"\n"` splits here too, unlike a `"."` before a combining mark in an override path.
+		// it, and splitting on `"\n"` splits here too.
 		let code = "a\n\u{301}b"
 		#expect(code.split(separator: "\n").map(String.init) == ["a", "\u{301}b"])
 		#expect(Array(GeneratedCodeText.indentingNonEmptyLines(of: code, by: "\t").utf8) == Array("\ta\n\t\u{301}b".utf8))
@@ -63,43 +62,6 @@ struct GeneratedCodeTextTests {
 		#expect(codes.count == 55_987)
 		#expect(mismatches.map { Array($0.unicodeScalars) } == [])
 	}
-
-	@Test
-	func lines_keepsEmptyLinesAndCarriageReturnLineFeeds_whenCodeHasBoth() {
-		#expect(GeneratedCodeText.lines(of: "a\r\nb\n\nc\n") == ["a\r\nb", "", "c", ""])
-		#expect(GeneratedCodeText.lines(of: "") == [""])
-	}
-
-	@Test
-	func lines_returnsWhatSplittingOnNewlinesKeepingEmptyLinesReturns_forEveryStringOfUpToSixTokens() {
-		let codes = Self.strings(of: Self.lineTokens, upToLength: 6)
-		let mismatches = codes.filter { code in
-			let expected = code.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-			return GeneratedCodeText.lines(of: code).map { Array($0.utf8) } != expected.map { Array($0.utf8) }
-		}
-		#expect(codes.count == 55_987)
-		#expect(mismatches.map { Array($0.unicodeScalars) } == [])
-	}
-
-	@Test
-	func lines_returnsWhatSplittingOnNewlinesKeepingEmptyLinesReturns_forEveryStringOfUpToFiveTokensSpellingIdentifiersOutsideASCII() {
-		let codes = Self.strings(of: Self.identifierLineTokens, upToLength: 5)
-		let mismatches = codes.filter { code in
-			let expected = code.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-			return GeneratedCodeText.lines(of: code).map { Array($0.utf8) } != expected.map { Array($0.utf8) }
-		}
-		#expect(codes.count == 66_430)
-		#expect(mismatches.map { Array($0.unicodeScalars) } == [])
-	}
-
-	/// A line feed, a carriage return that forms `"\r\n"` with a line feed beside it, a multi-byte character, a combining
-	/// accent that extends the character before it, and plain text.
-	private static let lineTokens = ["x", "\n", "\r", "é", "\u{301}", " "]
-
-	/// A line feed, a carriage return, a raw identifier's backtick, a decomposed and a precomposed accent, a non-ASCII
-	/// letter, the Kelvin sign, the Greek varia, which is canonically equivalent to a backtick, and an emoji joined by a
-	/// zero-width joiner.
-	private static let identifierLineTokens = ["\n", "\r", "`", "e\u{301}", "\u{3C0}", "\u{212A}", "\u{1FEF}", "\u{1F468}\u{200D}", "\u{E9}"]
 
 	/// Every concatenation of up to `length` of `tokens`, the empty string first.
 	private static func strings(of tokens: [String], upToLength length: Int) -> [String] {
