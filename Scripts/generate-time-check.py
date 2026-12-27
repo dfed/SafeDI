@@ -1661,6 +1661,35 @@ def shape_library_places_left_nil(places):
     ]
 
 
+def shape_library_places_refused_in_turn(places):
+    """`shape_library_places_left_nil`'s modules with a `Street`, `Block`, `House` and `Room` per place. The library type `Town`
+    in module `App` builds every street, and the pane that fills each place builds a `Town` again. Each pane but the last reads
+    the lamp that the next one's place isn't handed, and the first its own place's too. So each fill is an error only while
+    the one before it is made, and every second place is filled."""
+    public = "Instantiable, @unchecked Sendable"
+    seam = "@Instantiable(generateDependencyTree: true"
+    indices = range(places)
+    plans = "import SafeDI\n\n" + "".join(f"public protocol {name}{index}: Sendable {{}}\n" for index in indices for name in ("Home", "Den", "Window")) + "\n"
+    plans += "".join(declaration("@Instantiable", f"Lamp{index}", [], conformances=public) for index in indices)
+    plans += "".join(declaration(f"{seam})", f"Block{index}", [(f'@Instantiated(fulfilledByType: "House{index}")', "houseBuilder", f"ErasedInstantiator<(), any Home{index}>")], conformances=public) for index in indices)
+    houses = "".join(declaration(f"{seam}, fulfillingAdditionalTypes: [(any Home{index}).self])", f"House{index}", [("@Instantiated", f"lamp{index}", f"Lamp{index}"), ("@Instantiated", "den", f"any Den{index}")], conformances=f"{public}, Home{index}") for index in indices)
+    rooms = "".join(declaration(f"{seam}, fulfillingAdditionalTypes: [(any Den{index}).self])", f"Room{index}", [("@Instantiated(onlyIfAvailable: true)", "window", f"(any Window{index})?")], conformances=f"{public}, Den{index}") for index in indices)
+    streets = "".join(declaration(f"{seam})", f"Street{index}", [("@Instantiated", "block", f"Block{index}")], conformances=public) for index in indices)
+    app = ""
+    for index in indices:
+        lamps = ([0] if index == 0 else []) + ([index + 1] if index + 1 < places else [])
+        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Window{index}).self])", f"Pane{index}", [("@Received", f"lamp{lamp}", f"Lamp{lamp}") for lamp in lamps] + [("@Instantiated", "townBuilder", "Instantiator<Town>")], conformances=f"{public}, Window{index}")
+    app += declaration(f"{seam})", "Town", [("@Instantiated", f"street{index}", f"Street{index}") for index in indices], conformances=public)
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"lamp{index}", f"Lamp{index}") for index in indices] + [("@Instantiated", "town", "Town")], conformances=public)
+    return [
+        ("Plans", [], plans),
+        ("Houses", ["Plans"], "import SafeDI\nimport Plans\n\n" + houses),
+        ("Rooms", ["Plans"], "import SafeDI\nimport Plans\n\n" + rooms),
+        ("Streets", ["Plans", "Houses", "Rooms"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\n\n" + streets),
+        ("App", ["Plans", "Houses", "Rooms", "Streets"], "import SafeDI\nimport Houses\nimport Plans\nimport Rooms\nimport Streets\n\n" + app),
+    ]
+
+
 def shape_layers_building_both_of_the_next(layers):
     """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
     so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
@@ -2256,6 +2285,10 @@ GROWTH_ROWS = {
     # 2.4.6's does where the library calls `Room` itself (755,769 bytes there and 751,146 here at 256 places).
     "LPN-library-places-left-nil": (lambda places: shape_library_places_left_nil(places), (16, 32), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
     "LPO-library-places-left-nil-more": (lambda places: shape_library_places_left_nil(places), (32, 64), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
+    # LPT: a library type each of whose places is filled by a pane that builds it again, so each fill is an error only while the
+    # one before it is made. Before `FillsRefusedInTurn` it was settled twice for every two of them: 1.8 and 6.8 s on a debug
+    # build at 16 and 32 places, 0.7 and 1.5 s since.
+    "LPT-library-places-refused-in-turn": (lambda places: shape_library_places_refused_in_turn(places), (16, 32), {}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
