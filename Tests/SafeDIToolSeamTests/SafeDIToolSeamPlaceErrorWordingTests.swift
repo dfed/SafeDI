@@ -99,7 +99,7 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 		}
 	}
 
-	/// `DefaultFirst` calls `SubB` again and then declares `x`, and its `SubB`’s builder is the one `Middle` fills for `Top`. One
+	/// `DefaultFirst` calls `SubB` again and then declares `x`, which reads that `SubB`, and its `SubB`’s builder is the one `Middle` fills for `Top`. One
 	/// that declares `x` first hands it over
 	/// (`SafeDIToolSeamReenteredFillTests.generate_handsTheValueDeclaredBeforeTheCall_whenAFillBuildsTheLibraryAgain`).
 	@Test
@@ -184,13 +184,15 @@ struct SafeDIToolSeamPlaceErrorWordingTests: ~Copyable {
 
 	/// `Top`, which builds `SubA` and `SubB`, whose places `Middle` fills with `DefaultFirst`, which calls `SubB` again, and
 	/// `DefaultSecond`, whose own place `App` fills with `DefaultGadget`, which declares `reader`; and the values named `x`
-	/// that stand between the two, beside `SubA`’s place, and on `Host`, whose tree calls `Top`.
+	/// that stand between the two, beside `SubA`’s place, and on `Host`, whose tree calls `Top`. The one between reads `SubB`
+	/// only if it’s available, so SafeDI can’t make it before the call.
 	private static func modulesCallingAgain(valueBetween: Bool = false, valueBesidePlace: Bool = false, valueOnHost: Bool = false, reader: String, reversed: Bool) -> [ModuleFixture] {
 		func besideValue(_ declaration: String, _ hasValue: Bool) -> [String] {
 			ordered((hasValue ? ["@Instantiated let x: X"] : []) + [declaration], reversed: reversed)
 		}
 		return SafeDIToolSeamReenteredFillTests.Fixture(
 			xIsFinalClass: true,
+			xDeclarations: valueBetween ? ["@Received(onlyIfAvailable: true) let subB: SubB?"] : [],
 			subADeclarations: besideValue("@Instantiated let first: any First", valueBesidePlace),
 			topDeclarations: ordered(["@Instantiated let subA: SubA", "@Instantiated let subB: SubB"], reversed: reversed),
 			defaultFirstDeclarations: besideValue("@Instantiated let subB: SubB", valueBetween),
