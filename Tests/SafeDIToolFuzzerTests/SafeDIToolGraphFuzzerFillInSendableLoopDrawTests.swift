@@ -182,6 +182,29 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 		}
 	}
 
+	@Test
+	func drawLeadingBackTwoWays_drawsCallersFillBeforeAndAfterEachBuilderOfTheCaller_whenCallerHoldsFill() {
+		let draws = (UInt64(0)..<Self.twoWaysSeedCount).map { GraphFuzzerFillInSendableLoopDraw.drawLeadingBackTwoWays(seed: $0, callerHoldsFill: true) }
+		for callersRowBuilder in GraphFuzzerFillInSendableLoopDraw.CallersRowBuilder.allCases {
+			for isDeclaredFirst in [false, true] {
+				#expect(draws.contains { $0.callersRowBuilder == callersRowBuilder && $0.callersFillIsDeclaredFirst == isDeclaredFirst }, "\(callersRowBuilder) fill first \(isDeclaredFirst)")
+			}
+		}
+	}
+
+	/// The same graphs where `Caller` holds a fill of its own too. Where it also opens a row with a plain builder, SafeDI took
+	/// the note that the loop hands the fill’s function for one outside it, and refused all 27 seeds that
+	/// draw one.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenCallerHoldsFillBesideItsBuilders() async throws {
+		let seeds = UInt64(0)..<Self.twoWaysSeedCount
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillInSendableLoopDraw.graph(of: GraphFuzzerFillInSendableLoopDraw.drawLeadingBackTwoWays(seed: $0, callerHoldsFill: true)) })
+		for (seed, outcome) in zip(seeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

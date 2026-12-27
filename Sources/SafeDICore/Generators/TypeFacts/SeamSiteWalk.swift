@@ -705,6 +705,10 @@ struct SeamSiteWalk {
 		// the walk goes down and up. The builders of the fill's own places are handed no other label from outside the function,
 		// though the function may take one that what it builds requires.
 		var fillEntriesOpened = [Int: Set<String>]()
+		// The positions of the levels whose function only a closing call makes `@Sendable`, each with the labels the calls of its
+		// loop hand that function. On a route that opens the loop above the level no call closes on the function, but it is the
+		// type's one function there too and takes the same labels.
+		var labelsHandedToLevels = [Int: Set<String>]()
 		var levelCountOnRoute = 0
 		/// The labels that the calls of a loop hand the function building each of its members. A type has one function, whichever
 		/// way leads to it, and the places a variant is met at tell only of the first.
@@ -898,6 +902,7 @@ struct SeamSiteWalk {
 					places: places.places,
 					cycleParameterLabelsAtPosition: places.cycleParameterLabelsAtPosition(of: walk, to: reentered.level),
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
+					labelsHandedToLevelsOpenedByClosingCalls: labelsHandedToLevels,
 				)
 				let labelsPassed = Set(reenteredHole.fields.map(\.property.label))
 				for answer in answers.uncarried {
@@ -927,7 +932,7 @@ struct SeamSiteWalk {
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
-						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
+						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, fillEntriesOpenedByClosingCalls: fillEntriesOpened, labelsHandedToLevelsOpenedByClosingCalls: labelsHandedToLevels)
 						var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 						for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
 							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex, among: answers)
@@ -979,6 +984,9 @@ struct SeamSiteWalk {
 					if walk.isAtFillOpenedByClosingCall() {
 						fillEntriesOpened[levelCountOnRoute - 1] = labelsHandedInCycle[world.cycle(of: world.declaration(of: step.callee)), default: []]
 					}
+					if step.kind == .property, world.isMadeSendableByClosingCall(step.callee), world.graph.nodes[Int(world.declaration(of: step.callee))].property?.propertyType.isSendable == false {
+						labelsHandedToLevels[levelCountOnRoute] = labelsHandedInCycle[world.cycle(of: world.declaration(of: step.callee)), default: []]
+					}
 				}
 				if walk.ways != nil {
 					nodeByVisit[walk.visit] = placeNodes.count
@@ -994,6 +1002,9 @@ struct SeamSiteWalk {
 				if let step = walk.route.last {
 					if step.kind == .filled {
 						fillEntriesOpened[levelCountOnRoute - 1] = nil
+					}
+					if step.kind == .property {
+						labelsHandedToLevels[levelCountOnRoute] = nil
 					}
 					levelCountOnRoute -= step.levelCount
 				}

@@ -477,6 +477,53 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(entriesByLayerCount == [72, 96, 120, 144])
 	}
 
+	/// The shop holds a lamp and a plain builder of rooms, whose lamps open rooms again with a `Sendable` one. On the way through
+	/// the shop’s own lamp, the first loop closes on the room, whose `@Sendable` function makes the lock and hands it to the
+	/// lamp’s. SafeDI took that lock for one outside the lamp’s function and refused the app.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsPlaceOfFillItsOwnRoomsLock_whenShopHoldsLampBesideBuilderOfRooms(houseBuilderIsSendable: Bool, reversed: Bool) async throws {
+		let modules = Self.modulesOfShopHoldingLamp(houseBuilderIsSendable: houseBuilderIsSendable, shadeReadsKey: false, reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		func locks(from lamp: Lamp, rounds: Int) -> [String] {
+		    guard rounds > 0 else { return [] }
+		    return [lamp.roomBuilder.instantiate(), lamp.houseBuilder.instantiate().roomBuilder.instantiate()].flatMap { room -> [String] in
+		        guard let next = room.light as? Lamp else { return ["no lamp"] }
+		        return [(next.shade as? Shade)?.lock === room.lock ? "own" : "other"] + locks(from: next, rounds: rounds - 1)
+		    }
+		}
+		func walk() {
+		    let shop = Root().shop
+		    let room = shop.roomBuilder.instantiate()
+		    guard let shade = shop.lamp.shade as? Shade, let lamp = room.light as? Lamp else { return }
+		    print(shade.lock == nil ? "none" : "a lock", (lamp.shade as? Shade)?.lock === room.lock ? "own" : "other")
+		    print(Set(locks(from: shop.lamp, rounds: 3) + locks(from: lamp, rounds: 3)).sorted())
+		}
+		walk()
+		""", filesToDelete: &filesToDelete)
+
+		if let printed {
+			#expect(printed == "none own\n[\"own\"]\n")
+		}
+	}
+
+	/// The key stands outside every `@Sendable` function that makes a lamp, and no call of the loop hands it on, so a shade in
+	/// a room can’t read it.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenShadeReadsKeyOfShopHoldingLamp(houseBuilderIsSendable: Bool, reversed: Bool) async {
+		let modules = Self.modulesOfShopHoldingLamp(houseBuilderIsSendable: houseBuilderIsSendable, shadeReadsKey: true, reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Shade.swift"]):12:5: error: `Shade` receives `key: Key?`, which `Shop` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: (any Shading)?` (`shade` of `shadingOptionalSendableBuilder`) only what that function binds. Instantiate `key` outside `Shop` and declare `@Received let key: Key` on `Shop`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Store"]!["Shop.swift"]):\(reversed ? 11 : 13):5: note: `Shop` declares `key: Key` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// Each lamp fills the place of a library of its own and opens the next, and the last opens the first room again from a
 	/// `@Sendable` function, so the places stand beneath more and more fills that a later round enters again.
 	@Test(arguments: [false, true])
@@ -520,6 +567,38 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A shop that holds a lamp beside a plain builder of the rooms whose place the lamp fills. The app’s shade stands in each
+	/// lamp and reads its room’s lock, and a key of the shop’s where `shadeReadsKey`.
+	private static func modulesOfShopHoldingLamp(houseBuilderIsSendable: Bool, shadeReadsKey: Bool, reversed: Bool) -> [ModuleFixture] {
+		func ordered(_ declarations: [String]) -> [String] {
+			reversed ? declarations.reversed() : declarations
+		}
+		let receive = "@Received(onlyIfAvailable: true) public let lock: Lock?"
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Light: AnyObject, Sendable {}",
+				"public protocol Shading: AnyObject, Sendable {}",
+				seamFixtureType(named: "Lock", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Key", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Room", isFinalClass: true, declarations: ordered(["@Instantiated public let light: any Light", "@Instantiated public let lock: Lock"]), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room>"], conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: [
+				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ordered([
+					receive,
+					"@Instantiated public let houseBuilder: \(houseBuilderIsSendable ? "Sendable" : "")Instantiator<House>",
+					"@Instantiated public let roomBuilder: SendableInstantiator<Room>",
+					"@Instantiated(onlyIfAvailable: true) public let shade: (any Shading)?",
+				]), conformances: ", Light, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Light).self])"),
+				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ordered(["@Instantiated public let roomBuilder: Instantiator<Room>", "@Instantiated public let lamp: Lamp"] + (shadeReadsKey ? ["@Instantiated public let key: Key"] : [])), conformances: ", @unchecked Sendable"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive] + (shadeReadsKey ? ["@Received(onlyIfAvailable: true) public let key: Key?"] : []), conformances: ", Shading, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])"),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let shop: Shop"]),
+			].map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
+		]
+	}
 
 	/// The shades of four rooms that open one another, each new one under the next number, as printed by code beside a shop
 	/// whose initializer is handed one `Sendable` builder, as SafeDI 2.4.6 declares it.
