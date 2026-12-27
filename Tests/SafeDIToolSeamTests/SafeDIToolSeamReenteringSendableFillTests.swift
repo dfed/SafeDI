@@ -1528,8 +1528,10 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			            .init(service: { __safeDI_service(up: up.service(), up_above: up_above) })
 			        }
 			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let up_above_pageBuilder_serviceBuilder = up_above.pageBuilder_serviceBuilder
+			            let up_above_pageBuilder_serviceBuilder_Sendable = up_above.pageBuilder_serviceBuilder_Sendable
 			            let pageBuilder = SendableInstantiator<Page> {
-			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			                __safeDI_pageBuilder(up: up_above_pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above_pageBuilder_serviceBuilder_Sendable(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
 			            }
 			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
 			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
@@ -1542,8 +1544,10 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			            .init(service: { __safeDI_service_(up: up.service(), up_above: up_above) })
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let up_above_pageBuilder_serviceBuilder = up_above.pageBuilder_serviceBuilder
+			            let up_above_pageBuilder_serviceBuilder_Sendable = up_above.pageBuilder_serviceBuilder_Sendable
 			            let pageBuilder = SendableInstantiator<Page> {
-			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			                __safeDI_pageBuilder(up: up_above_pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above_pageBuilder_serviceBuilder_Sendable(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
 			            }
 			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
 			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
