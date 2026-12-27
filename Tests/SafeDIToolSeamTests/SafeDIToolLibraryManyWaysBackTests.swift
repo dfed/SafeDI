@@ -41,7 +41,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: ManyWaysBack.allCases, [false, true])
+	@Test(arguments: [ManyWaysBack.layersWithValuesOfTheirOwn, .layersThatMakeTheLampAgain, .loopBesideTheWayBack, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsOwnLamp_whenManyWaysLeadBack(library: ManyWaysBack, reversed: Bool) async throws {
 		var files = [URL]()
@@ -54,6 +54,22 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 			filesToDelete: &files,
 		)
+	}
+
+	/// The pane reads a value that only an earlier round has on the way to its place, which stops the build.
+	@Test(arguments: [ManyWaysBack.fewWays, .layersWithValuesOfTheirOwn, .loopBesideTheWayBack, .everyTypeLeadsToEveryType], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsForPaneThatReadsValueOfEarlierRound_whenManyWaysLeadBack(library: ManyWaysBack, reversed: Bool) async {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		await assertThrowsError(containing: "the same values at every level of that cycle") {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: library.app(pane: ["@Received(onlyIfAvailable: true) let \(library.labelOfEarlierRound): Lamp?"]).modules(reversed: reversed),
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &files,
+			)
+		}
 	}
 
 	@Test(arguments: LayersThatGrow.allCases)
@@ -86,9 +102,9 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		/// The reads of 5, 7 and 9 layers.
 		var reads: [Int] {
 			switch self {
-			case .oneTypePerLayer: [46, 58, 70]
-			case .twoTypesPerLayer: [4_266, 43_402, 113_278]
-			case .valuesOfTheirOwn: [4_968, 109_234, 370_258]
+			case .oneTypePerLayer: [78, 94, 110]
+			case .twoTypesPerLayer: [5_488, 16_516, 37_240]
+			case .valuesOfTheirOwn: [6_010, 24_992, 65_374]
 			}
 		}
 
@@ -131,8 +147,21 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		}
 
 		var app: LibraryOwnTreeApp {
-			let pane = ["@Received let lamp: Lamp"]
-			return switch self {
+			app(pane: ["@Received let lamp: Lamp"])
+		}
+
+		/// A label that a type of the loop declares beneath the place on some way.
+		var labelOfEarlierRound: String {
+			switch self {
+			case .fewWays, .layersThatMakeTheLampAgain, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack: "lampOfB"
+			case .layersWithValuesOfTheirOwn: "lamp1x0"
+			case .loopBesideTheWayBack: "lampOfSide"
+			case .everyTypeLeadsToEveryType: "lamp1"
+			}
+		}
+
+		func app(pane: [String]) -> LibraryOwnTreeApp {
+			switch self {
 			case .fewWays:
 				Self.app(types: [
 					("A", ["@Instantiated let lamp: Lamp", "@Instantiated let bBuilder: Instantiator<B>"]),

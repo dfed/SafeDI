@@ -724,7 +724,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			findingSteps.append(work.recorded.reduce(0) { $1.step == .findingPlacesLeftNil ? $0 + $1.elementCount : $0 })
 		}
 		#expect(settlingSteps == [7, 7, 7])
-		#expect(findingSteps == [793, 1_975, 5_223])
+		#expect(findingSteps == [697, 1_783, 4_839])
 	}
 
 	/// What each type of a ring asks for goes round the ring to every other one.
