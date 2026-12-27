@@ -167,16 +167,11 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	}
 
 	/// The apps on which this tree's generator traps, judged as `GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of:)`
-	/// says. 2.4.6’s code for three of them doesn’t compile, so they are class A and are listed here alone.
+	/// says.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
-		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings, .formerTests:
+		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .received, .formMock, .landings, .formerTests:
 			[]
-		case .received:
-			[
-				13, 149, 225, 287, 484, 487, 609, 616, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_317,
-				1_402, 1_454,
-			]
 		}
 	}
 
