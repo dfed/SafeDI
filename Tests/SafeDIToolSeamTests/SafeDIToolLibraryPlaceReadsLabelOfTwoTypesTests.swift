@@ -58,6 +58,42 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		)
 	}
 
+	/// `House` builds the window’s own builder under the label by which `Pane` asks for a builder of lamps, so that builder is
+	/// what the library’s tree is building where it calls it. It gives no lamps, and `Pane` gets none, as in one module.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWindowWithoutBuilder_whenBuilderOfTheWindowItselfHasItsLabel(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = LibraryOwnTreeApp(name: "builder-of-two-types", text: """
+		// module: Shapes package: shop
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		// module: Houses package: shop
+		import Shapes
+		\(type.type("House", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Pane\") let itemBuilder: ErasedInstantiator<(), any Window>"]))
+		// module: Streets package: shop
+		import Shapes
+		import Houses
+		\(type.type("Street", isLibraryType: true, ["@Instantiated let house: House"]))
+		// module: App package: shop
+		import Shapes
+		import Houses
+		import Streets
+		\(type.type("Pane", conformance: "Window", ["@Received(onlyIfAvailable: true) let itemBuilder: Instantiator<Lamp>?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let street: Street"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	/// The `Fan` of `House` hides the `Lamp` from `Pane`, which one module refuses with the same words.
 	@Test(arguments: MakerOfLamp.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
