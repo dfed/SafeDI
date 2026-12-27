@@ -293,8 +293,8 @@ public struct GenerationWork: Sendable {
 		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
 		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value. Where a loop makes a
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
-		/// place, and the steps of the tree once for each such label that the loop binds too, and once for all the others
-		/// (`SeamLoopsThroughFills.leadRoundWithoutBinding(_:from:to:)`).
+		/// place, and the steps of the loops once for each such label and kind of place
+		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
@@ -711,7 +711,8 @@ public struct GenerationWork: Sendable {
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
 		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there. And finding
 		/// the places that such a loop leaves `nil` (`SeamCycleReentryMemo.loopsWithoutLevel(along:frames:places:in:)`): the steps
-		/// of the loops once, and for each place on a loop with a `@Sendable` function the steps of each route to it.
+		/// of the loops once, and for each place on a loop with a `@Sendable` function the steps of each route to it. Where a round
+		/// makes a level anew, the steps of the loops once for each type that they come back to so.
 		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`), and
 		/// each step beneath a type that binds such a label too late, once for each such label (`typesHandedLevel(without:in:)`).
