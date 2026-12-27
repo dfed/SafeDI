@@ -1324,6 +1324,24 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
+	/// The receiver, a type that a declaration can fulfill, without the module before its outermost name where that is one of
+	/// `moduleNames` (`any Social.Badge` becomes `any Badge`), or `nil` where no module stands there. Each member of a
+	/// composition loses its own.
+	public func removingModuleName(among moduleNames: Set<String>) -> TypeDescription? {
+		switch self {
+		case let .nested(name, .simple(moduleName, _), generics) where moduleNames.contains(moduleName):
+			.simple(name: name, generics: generics)
+		case let .nested(name, parentType, generics):
+			parentType.removingModuleName(among: moduleNames).map { .nested(name: name, parentType: $0, generics: generics) }
+		case let .any(type):
+			type.removingModuleName(among: moduleNames).map { .any($0) }
+		case let .composition(types):
+			Array(types).replacingElementsIfAny { $0.removingModuleName(among: moduleNames) }.map { .composition(UnorderedEquatingCollection($0)) }
+		case .array, .attributed, .closure, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .simple, .some, .tuple, .unknown, .variadic, .void:
+			nil
+		}
+	}
+
 	/// The generic argument that a type which instantiates another builds, or `nil` when the type named `name` with
 	/// `generics` is not such a type.
 	private static func builtGeneric(inGenerics generics: [TypeDescription], ofTypeNamed name: String) -> BuiltGeneric? {

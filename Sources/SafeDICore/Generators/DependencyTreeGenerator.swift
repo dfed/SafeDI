@@ -1256,6 +1256,9 @@ public actor DependencyTreeGenerator {
 			.map(\.concreteInstantiable),
 	)
 
+	/// What `typesFulfilledUnderModuleName(in:)` finds in the declarations this module sees.
+	lazy var typesFulfilledUnderModuleName = Self.typesFulfilledUnderModuleName(in: typeDescriptionToFulfillingInstantiableMap)
+
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath
 	/// a seam another module declares.

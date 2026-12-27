@@ -97,6 +97,20 @@ extension DependencyTreeGenerator {
 		return typesToReport
 	}
 
+	/// The types that a declaration of `instantiables` fulfills by a name spelled with its module (`any Social.Badge`), by the
+	/// same type spelled without it (`any Badge`). A library names the type of its place without the module, so a walk that
+	/// meets the short name goes on to these too: they fill the place where the short name means another type here
+	/// (`SeamSignature.Hole.typeToFulfill`). A type reached so that fills no place adds no code. Computed once per map.
+	static func typesFulfilledUnderModuleName(in instantiables: [TypeDescription: Instantiable]) -> [TypeDescription: [TypeDescription]] {
+		let moduleNames = Set(instantiables.values.compactMap(\.moduleName))
+		return Dictionary(
+			grouping: instantiables.keys.compactMap { type in
+				type.removingModuleName(among: moduleNames).map { (short: $0, spelled: type) }
+			},
+			by: \.short,
+		).mapValues { $0.map(\.spelled).sorted() }
+	}
+
 	/// The types the trees rooted at `roots` reach, beneath the seams other modules declare included.
 	func typesReachable(fromRoots roots: Set<TypeDescription>) -> Set<TypeDescription> {
 		var reachableTypeDescriptions = Set<TypeDescription>()
@@ -113,8 +127,11 @@ extension DependencyTreeGenerator {
 				// This is bad, but we'll handle this error in `validateReachableTypeDescriptions()`.
 				continue
 			}
-			for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency) {
-				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+			for dependency in instantiable.dependencies where dependency.isInstantiated {
+				if instantiates(dependency) {
+					typeDescriptionsToVisit.append(dependency.asInstantiatedType)
+				}
+				typeDescriptionsToVisit += typesFulfilledUnderModuleName[dependency.asInstantiatedType] ?? []
 			}
 		}
 		return reachableTypeDescriptions
