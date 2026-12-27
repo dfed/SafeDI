@@ -5590,7 +5590,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafBuilder__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middle, leafBuilder) } else { Member(middle: middle, leafBuilder: leafBuilder) }
+		            return Member(middle: middle, leafBuilder: leafBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_middle_(__safeDI_entered: __safeDI_SendableEntered<Middle.SafeDIMockConfiguration>) -> Middle {
 		            let memberMaker = SendableInstantiator<Member> {
@@ -5599,7 +5599,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberMaker) } else { Middle(memberMaker: memberMaker) }
 		        }
 		        @Sendable nonisolated func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.defaultStamp()) } else { Leaf(defaultStamp: __safeDI_entered.configuration.defaultStamp()) }
+		            Leaf()
 		        }
 		        func __safeDI_middle(__safeDI_entered: __safeDI_SendableEntered<Middle.SafeDIMockConfiguration>) -> Middle {
 		            let memberMaker = SendableInstantiator<Member> {

@@ -1416,13 +1416,13 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		            let bLinkBuilder = Instantiator<BLink> {
 		                __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bLinkBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { ALink(cache: cache, bLinkBuilder: bLinkBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, bLinkBuilder, __safeDI_entered.configuration.stamp) } else { ALink(cache: cache, bLinkBuilder: bLinkBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		            return ALink(cache: cache, bLinkBuilder: bLinkBuilder)
 		        }
 		        func __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_Entered<BLink.SafeDIMockConfiguration>) -> BLink {
 		            let zLinkBuilder = Instantiator<ZLink> {
 		                __safeDI_zLink(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.zLinkBuilder, nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { BLink(zLinkBuilder: zLinkBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(zLinkBuilder, __safeDI_entered.configuration.stamp) } else { BLink(zLinkBuilder: zLinkBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		            return BLink(zLinkBuilder: zLinkBuilder)
 		        }
 		        func __safeDI_cache(safeDIBuilder: ((Session?) -> Cache)?) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
