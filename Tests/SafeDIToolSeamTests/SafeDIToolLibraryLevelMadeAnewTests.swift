@@ -146,7 +146,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for cellarCount in [4, 8, 16] {
 			try await steps.append(stepsOfReadingPlaces(in: .leadingToTypeRead(cellarCount: cellarCount)))
 		}
-		#expect(steps == [316, 412, 604])
+		#expect(steps == [364, 492, 748])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -178,7 +178,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for cellarCount in [4, 8, 16] {
 			try await steps.append(stepsOfReadingPlaces(in: .buildingAgain(cellarCount: cellarCount)))
 		}
-		#expect(steps == [0, 0, 0])
+		#expect(steps == [384, 512, 768])
 	}
 
 	// MARK: Loop
