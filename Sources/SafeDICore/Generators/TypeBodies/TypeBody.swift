@@ -43,8 +43,14 @@ struct TypeBody: Sendable {
 		/// override may reach the one and not the other.
 		var isHandedOnInLoop = false
 		/// Whether the type that reads the value needs the label in another form, itself or beneath it. An app gives such a type
-		/// `nil`, and so does a mock, whatever a test sets.
-		var isHiddenFromReader = false
+		/// `nil`, and so does a public mock, whatever a test sets.
+		var isHiddenFromReaderInPublicMocks = false
+		/// The same for the mocks that are not public, where `loopEnteredFromOutside` is `nil`.
+		var isHiddenFromReaderInOtherMocks = false
+		/// The loop (`TypeBodies.loopsOfTypes()`) whose own types' mocks give the reader of such a value `nil`. The mock of a type
+		/// that stands outside the loop hands the reader the value when it enters the loop, and does so in every later round. Says
+		/// nothing about public mocks.
+		var loopEnteredFromOutside: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
 		/// An override does where no other type receives it (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
@@ -1206,6 +1212,9 @@ struct TypeBody: Sendable {
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
+	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
+	/// and where no type reads a value only if available.
+	var loopsOfMockedType = Set<Int>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -1358,6 +1367,26 @@ struct TypeBody: Sendable {
 	/// the body builds.
 	func name(ofForwarded position: Int, isHandedOn: Bool = false) -> String {
 		callsByForwarded[forwarded[position]] ?? (isHandedOn && !namesOfValuesHandedOn.isEmpty ? namesOfValuesHandedOn[position] : boundName(ofForwarded: position))
+	}
+
+	/// The names a mock's root binds among `forwarded` that neither its own code nor what it builds reads. The mocked type's own
+	/// initializer reads each label that it receives, which no read of the body says. The work grows with the root's reads,
+	/// what its calls hand and its type's dependencies.
+	var namesOfValuesUnread: Set<String> {
+		let labelsReceived = Set(scope.instantiable.dependencies.compactMap { dependency -> String? in
+			switch dependency.source {
+			case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
+			case .received, .forwarded: dependency.property.label
+			case .instantiated: nil
+			}
+		})
+		var read = Set(forwarded.indices.lazy.filter { labelsReceived.contains(forwarded[$0].label) }.map(boundName(ofForwarded:)))
+		for case let .forwarded(position) in [reads.map(\.answer), calls.flatMap(\.answers)].joined() {
+			read.insert(boundName(ofForwarded: Int(position)))
+			read.insert(name(ofForwarded: Int(position), isHandedOn: true))
+		}
+		GenerationWork.record(reads.count + calls.reduce(0) { $0 + $1.answers.count } + namesOfValues.count + scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
+		return Set(namesOfValues).subtracting(read)
 	}
 
 	/// The name the body binds the value `forwarded` holds at `position` under.

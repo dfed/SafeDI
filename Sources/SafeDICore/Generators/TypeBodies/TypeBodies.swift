@@ -2428,6 +2428,7 @@ struct TypeBodies: Sendable {
 		if forMockGeneration, readsOnlyIfAvailable || roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
+			noteLoopsOfMockedTypes(loops)
 			var rowsCapturedByBuilders = rowsCapturedByBuilders()
 			func noteSecondRows(_ secondRows: [RowOfBody: Int32]) {
 				for (row, secondRow) in secondRows where rowsCapturedByBuilders.contains(row) {
@@ -2438,20 +2439,22 @@ struct TypeBodies: Sendable {
 			noteSecondRows(splitRowsPassedOnInLoops(loops))
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
-			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
-			var rowsNotHandedOn = [RowOfBody]()
+			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
+			var rowsHandedOtherwise = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded, isHiddenFromReader) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+					rowsHandedOtherwise.append(RowOfBody(body: index, row: Int(above)))
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
 						bodies[index].calls[call].forms[row] = []
-						rowsNotHandedOn.append(RowOfBody(body: index, row: Int(above)))
 						continue
 					}
 					var value = values[Int(bodies[index].rows[Int(above)].value)]
 					value.isGivenOnlyByOverride = true
 					value.isHandedOnInLoop = true
-					value.isHiddenFromReader = isHiddenFromReader
+					value.isHiddenFromReaderInPublicMocks = isHiddenInPublicMocks
+					value.isHiddenFromReaderInOtherMocks = isHiddenInOtherMocks
+					value.loopEnteredFromOutside = loopEnteredFromOutside
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
@@ -2459,7 +2462,7 @@ struct TypeBodies: Sendable {
 				bodies[root].overridesReadUnderRename = overrides
 			}
 			handChangedRows()
-			leaveOutUnusedRows(rowsNotHandedOn)
+			leaveOutUnusedRows(rowsHandedOtherwise)
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
 		// Spelled once every function handed on is known. An actor's initializer takes only a level that is `Sendable`, or that
@@ -2864,6 +2867,19 @@ struct TypeBodies: Sendable {
 		guard !rowsLeftOut.isEmpty else { return [:] }
 		let rowsHidden = rowsHidden(optionalRowsByBody: optionalRowsByBody)
 		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden, placesReadSecondRow: true)
+	}
+
+	/// Notes at each mocked type which of `loops` its type stands in where another type builds it. The work grows with the
+	/// bodies.
+	private mutating func noteLoopsOfMockedTypes(_ loops: [Int]) {
+		GenerationWork.record(2 * bodies.count, by: .answeringReadsFromAbove)
+		var loopsByType = [TypeDescription: Set<Int>]()
+		for index in bodies.indices where !bodies[index].isRoot {
+			loopsByType[bodies[index].scope.instantiable.concreteInstantiable, default: []].insert(loops[index])
+		}
+		for index in bodies.indices where bodies[index].isRoot {
+			bodies[index].loopsOfMockedType = loopsByType[bodies[index].scope.instantiable.concreteInstantiable, default: []]
+		}
 	}
 
 	/// Splits each row of a type in a loop of `loops` that both a reader outside the loop, or the type itself, reads and the
