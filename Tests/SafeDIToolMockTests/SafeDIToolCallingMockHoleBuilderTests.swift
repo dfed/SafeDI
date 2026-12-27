@@ -108,7 +108,8 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		// `RingStep` builds `Ring` again through a `SendableInstantiator`, so `RingHost.mock()` builds `RingInner`, and its call
 		// of `Plug`’s public mock, both inside a `@Sendable` function and outside every one. `mock()` takes the builder of the
 		// places the call fills in both families, and the call made inside the `@Sendable` function must read the `@Sendable`
-		// one, which it can capture.
+		// one, which it can capture. The function outside reads the plain one first and then the `@Sendable` one, as it builds
+		// the round that `RingStep`’s builder starts too.
 		let modules = [
 			ModuleFixture(name: "Lib", packageName: "Lib", swiftFileContentByFilePath: [
 				"LibTypes.swift": """
@@ -896,7 +897,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	        }
 	        func __safeDI_plug_(safeDIBuilder: ((@escaping () -> any PlugApi) -> Plug)?) -> Plug {
 	            _ = Plug.__safeDI_Plug_mock_9F6F9930ABD6B317.self // If this line does not compile, compile the code SafeDI generates for module Lib into Lib: under Bazel, add Lib’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-	            return if let safeDIBuilder { safeDIBuilder({ if let plugApiBuilder { plugApiBuilder() } else { PlugImpl() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_()) }
+	            return if let safeDIBuilder { safeDIBuilder({ if let plugApiBuilder { plugApiBuilder() } else if let plugApiSendableBuilder { plugApiSendableBuilder() } else { PlugImpl() } }) } else { Plug.__safeDI_mock(plugApiBuilder: plugApiBuilder.map { .init(__safeDI_noScope: $0) } ?? plugApiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_plugApiBuilder_()) }
 	        }
 	        func __safeDI_plugApiBuilder_() -> Plug.SafeDIMockScope_PlugApi.__safeDI_Builder<any PlugApi> {
 	            .init(plugApi: { _ in PlugImpl() })
