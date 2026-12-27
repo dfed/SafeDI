@@ -91,6 +91,12 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 		/// A loop of types that each call a public mock, which receives as many values only if available that no
 		/// type of the loop declares.
 		case loopThatCallsPublicMockOfUndeclaredValues
+		/// Mocked types that each build one chain of as many shared types, each held in a builder whose label ends in `Builder`.
+		case mocksOverChainWithBuilderLabels
+		/// Public mocks that each build one shared type, beneath which as many types each receive a value of their own.
+		case publicMocksOverTypesThatReceiveValues
+		/// Mocked types that each build one chain of as many shared types, whose end builds a public mock and what the mock omits.
+		case mocksOverChainThatProvidesOmittedValue
 
 		/// The steps that grow by more than twice where the shape doubles, with their work at each size.
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -109,13 +115,20 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .chainOfMocksOverSharedType:
 				[.settlingReadsOfMock: [148, 668, 2_833], .workingOutMockParameters: [342, 842, 2_292]]
 			case .chainOfPublicMocksWithValues:
-				[.settlingReadsOfMock: [85, 670, 5_340]]
+				// Each mock asks which modules receive the values it takes, once for each parameter its `mock()` spells.
+				[.settlingReadsOfMock: [85, 670, 5_340], .workingOutMockParameters: [191, 461, 1_226]]
 			case .chainOfPublicMocksReceivingOmittedValue:
 				[.settlingReadsOfMock: [122, 387, 1_367]]
 			case .mocksThatReadOneLabelAsTypesOfTheirOwn:
 				[:]
 			case .loopThatCallsPublicMockOfUndeclaredValues:
 				[.findingReceivesHandedOnInLoops: [88, 268, 928], .settlingReadsOfMock: [233, 863, 3_323]]
+			case .mocksOverChainWithBuilderLabels:
+				[:]
+			case .publicMocksOverTypesThatReceiveValues:
+				[:]
+			case .mocksOverChainThatProvidesOmittedValue:
+				[:]
 			}
 		}
 
@@ -203,6 +216,55 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 						Self.type("Link\(number)", number == 0 ? .mock : .plain, [("@Instantiated", "shelf", "Shelf"), number + 1 < size ? ("@Instantiated", "next", "Link\(number + 1)") : ("@Instantiated", "firstBuilder", "Instantiator<Link0>")])
 					}, importing: ["Kit"]),
 				]
+			case .mocksOverChainWithBuilderLabels:
+				return [Self.module(
+					"App",
+					numbers.map { Self.type("Link\($0)", .plain, [("@Instantiated", "next\($0)Builder", "Instantiator<Link\($0 + 1)>")]) }
+						+ [Self.type("Link\(size)", .plain, [])]
+						+ numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) },
+				)]
+			case .publicMocksOverTypesThatReceiveValues:
+				return [Self.module(
+					"App",
+					numbers.map { Self.type("Value\($0)", .plain, []) }
+						+ numbers.map { Self.type("Reader\($0)", .plain, [("@Received", "value\($0)", "Value\($0)")]) }
+						+ [Self.type("Shelf", .plain, numbers.flatMap { [("@Instantiated", "value\($0)", "Value\($0)"), ("@Instantiated", "reader\($0)", "Reader\($0)")] })]
+						+ numbers.map { Self.type("Page\($0)", .publicMock, [("@Instantiated", "shelf", "Shelf")]) },
+				)]
+			case .mocksOverChainThatProvidesOmittedValue:
+				return [
+					Self.module("Kit", ["""
+					public enum Names {}
+
+					@Instantiable
+					package struct Cache: Instantiable {
+					    package init(filter: Names.Filter?) { self.filter = filter }
+					    @Received(onlyIfAvailable: true) let filter: Names.Filter?
+					}
+					""", """
+					extension Names {
+					    @Instantiable
+					    package struct Filter: Instantiable {
+					        package init(service: Service?) { self.service = service }
+					        @Received(onlyIfAvailable: true) let service: Service?
+					    }
+					}
+					""", """
+					@Instantiable(generateMock: .public)
+					public struct Service: Instantiable {
+					    package init(cache: Cache) { self.cache = cache }
+					    @Instantiated let cache: Cache
+					}
+					"""]),
+					Self.module("App", numbers.map { Self.type("Link\($0)", .plain, [("@Instantiated", "next", "Link\($0 + 1)")]) } + ["""
+					@Instantiable
+					public struct Link\(size): Instantiable {
+					    package init(filter: Names.Filter, service: Service) { self.filter = filter; self.service = service }
+					    @Instantiated let filter: Names.Filter
+					    @Instantiated let service: Service
+					}
+					"""] + numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) }, importing: ["Kit"]),
+				]
 			}
 		}
 
@@ -261,6 +323,6 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 	/// The steps that only mocks take.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static var stepsOfMocks: [GenerationWork.Step] {
-		[.workingOutMockParameters, .findingReceivesHandedOnInLoops, .passingOptionalReads, .findingInlinePlacesOfMockTypes, .settlingReadsOfMock]
+		[.workingOutMockParameters, .findingReceivesHandedOnInLoops, .passingOptionalReads, .findingInlinePlacesOfMockTypes, .settlingReadsOfMock, .judgingPublicMockTierOmissionsFromPlaces]
 	}
 }

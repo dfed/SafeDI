@@ -655,6 +655,42 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Every mock builds every `Store` itself, and each `Store` every `Shelf`, so the types that several mocks build are compared
+	/// at as many edges as they share.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithWhatTheTypesBuild_whenMocksAndSharedTypesDouble() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var stepsByBuiltProperty = [Double]()
+		for size in [10, 20, 40] {
+			let types = [session, Self.type("Client")] + (0..<size).flatMap { number in
+				[
+					Self.type("Shelf\(number)", ["@Instantiated session: Session"]),
+					Self.type("Store\(number)", ["@Instantiated session: Session"] + (0..<size).map { "@Instantiated shelf\($0): Shelf\($0)" }),
+					Self.type("Screen\(number)", ["@Instantiated session: Session"] + (0..<size).map { "@Instantiated store\($0): Store\($0)" }, hasMock: true),
+				]
+			}
+			let builtProperties = 1 + size + 2 * size * (size + 1)
+			try await stepsByBuiltProperty.append(Double(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0]) / Double(builtProperties))
+		}
+		#expect(stepsByBuiltProperty[0] > 0)
+		#expect(stepsByBuiltProperty[2] < 1.2 * stepsByBuiltProperty[0], "\(stepsByBuiltProperty)")
+	}
+
 	/// No two mocks share `Store`, whose `Badge` reads a `Theme` that only `Page` has, so the mocks that lead to it are looked for.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
