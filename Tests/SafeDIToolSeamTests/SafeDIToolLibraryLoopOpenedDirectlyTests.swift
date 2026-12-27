@@ -77,41 +77,25 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		#expect(steps == [662, 1_078, 1_910])
 	}
 
-	/// `House` opens a loop at each of its types, so the app’s call of `House` has a level for each. Each level reads the fields of
-	/// the window’s place once, for where they are declared and for whether they are the library’s parameters. A level holds a
-	/// field for each value that `House` makes before it, so the fields grow with the square of the types.
+	/// `House` opens a loop at each of its types, so the app’s call of `House` has a level for each, and a level holds a field for
+	/// each value that `House` makes before it: the fields grow with the square of the types, and so does the work.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsFieldsOfLibrarysPlaceOnceForEachLevel_whenHouseOpensLoopAtEveryType() async throws {
-		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+	mutating func generate_readsFieldsOfLibrarysPlaceInProportionToTheSquareOfItsTypes_whenHouseOpensLoopAtEveryType() async throws {
 		var steps = [Int]()
 		for count in [8, 16, 32] {
-			let steppingStones = (0..<count).map { stone in
-				type.type("Stone\(stone)", [stone == count - 1 ? "@Instantiated let hall: Hall" : "@Instantiated let stone\(stone + 1): Stone\(stone + 1)"])
-			}
-			let text = """
-			// module: Houses package: shop
-			public protocol Window: Sendable {}
-			\(type.type("Lamp", []))
-			\(type.type("Passage", ["@Instantiated let stone0: Stone0", "@Instantiated let lamp: Lamp"]))
-			\(type.type("Hall", ["@Instantiated let window: any Window", "@Instantiated let passage: Instantiator<Passage>"]))
-			\(steppingStones.joined(separator: "\n"))
-			\(type.type("House", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let passage: Passage"] + (0..<count).map { "@Instantiated let stone\($0): Stone\($0)" }))
-			// module: App package: shop
-			import Houses
-			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
-			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
-			"""
-			let app = LibraryOwnTreeApp(name: "loop-opened-at-every-type", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			}
-			steps.append(work.recorded.reduce(0) { $1.step == .bindingTypeBodies ? $0 + $1.elementCount : $0 })
+			try await steps.append(work(by: .bindingTypeBodies, whenHouseOpensLoopAtEachOf: count))
 		}
 		#expect(steps == [319, 763, 2_227])
+	}
+
+	/// Each reader of a place’s fields makes their list anew. The app’s call of `House` asks two things of it for each level,
+	/// where a field is declared and whether it is the library’s parameter, and makes it once for both.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsFieldsOfPlaceOnceForEachReader_whenHouseHasOnePlace() async throws {
+		let listed = try await work(by: .listingFieldsOfEveryWay, whenHouseOpensLoopAtEachOf: 1)
+		#expect(listed == 9)
 	}
 
 	// MARK: Loop
@@ -165,6 +149,36 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// The work of `step` for an app whose library `House` opens a loop at each of `count` types.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(by step: GenerationWork.Step, whenHouseOpensLoopAtEachOf count: Int) async throws -> Int {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let steppingStones = (0..<count).map { stone in
+			type.type("Stone\(stone)", [stone == count - 1 ? "@Instantiated let hall: Hall" : "@Instantiated let stone\(stone + 1): Stone\(stone + 1)"])
+		}
+		let text = """
+		// module: Houses package: shop
+		public protocol Window: Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Passage", ["@Instantiated let stone0: Stone0", "@Instantiated let lamp: Lamp"]))
+		\(type.type("Hall", ["@Instantiated let window: any Window", "@Instantiated let passage: Instantiator<Passage>"]))
+		\(steppingStones.joined(separator: "\n"))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let passage: Passage"] + (0..<count).map { "@Instantiated let stone\($0): Stone\($0)" }))
+		// module: App package: shop
+		import Houses
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		"""
+		let app = LibraryOwnTreeApp(name: "loop-opened-at-every-type", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+	}
 
 	private var filesToDelete: [URL]
 }
