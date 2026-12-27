@@ -57,17 +57,23 @@ struct SafeDIToolLibraryLoopWithValueOfFillTests: ~Copyable {
 		)
 	}
 
-	/// One module hands every round the `Lamp` of the `Door` before it. SafeDI 2.4.6 silently gives `Pane` none, so an error is the
-	/// better answer until a library’s levels hold such a value.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsErrorNamingLamp_whenDoorMakesItInsideLoopOfPlainValues(reversed: Bool) async throws {
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let error = await #expect(throws: SafeDIToolMultiModuleTestError.self) {
-			try await executeSafeDIToolMultiModuleTest(modules: Loop.doorMakesLamp.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+	/// All declarations of `Attic` are read once the first of them is found to lead to the window, not again for the others.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsDeclarationsInProportionToTheirNumber_whenPorchLeadsIntoTheLoopUnderManyLabels() async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32] {
+			var loop = Loop.doorMakesLamp
+			loop.porch += (0..<count).map { "@Instantiated let attic\($0): Attic" }
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: loop.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
-		let message = try "\(#require(error).underlyingError)"
-		#expect(try message[#require(message.range(of: "error: ")).lowerBound...].components(separatedBy: "\n").first == "error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `House` instantiates `porch: Porch` and where `Door` instantiates it again. Inline, the `Porch` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.")
+		#expect(steps == [436, 756, 1_396])
 	}
 
 	// MARK: Loop
@@ -82,6 +88,7 @@ struct SafeDIToolLibraryLoopWithValueOfFillTests: ~Copyable {
 		var house: [String]
 		var pane = ["@Received let lamp: Lamp"]
 
+		/// `Attic` leads into the loop, whose way back passes `Door`: each round has the `Lamp` of the `Door` before it.
 		static let doorMakesLamp = Loop(
 			testDescription: "Door makes the lamp, inside a loop of plain values",
 			door: ["@Instantiated let lamp: Lamp"],
@@ -96,6 +103,7 @@ struct SafeDIToolLibraryLoopWithValueOfFillTests: ~Copyable {
 		)
 
 		static let all = [
+			doorMakesLamp,
 			Loop(
 				testDescription: "Room leads in, and a Sendable builder opens Door",
 				types: [

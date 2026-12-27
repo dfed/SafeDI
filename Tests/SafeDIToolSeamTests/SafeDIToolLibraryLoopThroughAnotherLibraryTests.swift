@@ -155,6 +155,24 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		}
 	}
 
+	/// `Porch` leads back to `Attic` on a loop of its own, inside the one through `Door`, which makes the lamp. The windows of both
+	/// loops hold the lamp of the round they stand in.
+	@Test(arguments: [Loop.OwnerOfLamp.root, .nobody], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsOwnValue_whenLoopWithWindowsStandsInsideTheOneThatMakesTheValueAnew(ownerOfLamp: Loop.OwnerOfLamp, reversed: Bool) async throws {
+		let app = TwoLoops.porchInsideLoopOfDoor.app(ownerOfLamp: ownerOfLamp)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	/// `House` passes the place of the library type `Attic` up to the app. The error names one of the two places where a `Room`
 	/// that calls `Attic` is instantiated, the one that the tree of `House` reaches first.
 	@Test(arguments: [false, true], [false, true])
@@ -549,18 +567,6 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Door` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: LazilyInstantiated<any Window>` (`window` of `windowBuilder`) the same values at every level of that cycle.",
 			),
 			TwoLoops(
-				testDescription: "a loop of Porch inside the one through Door",
-				isLampInDoor: true,
-				types: [
-					("Passage", ["attic: Attic"]),
-					("Attic", ["window: any Window", "porchBuilder: Instantiator<Porch>", "yard: Yard"]),
-					("Porch", ["window: any Window", "attic: Attic"]),
-					("Yard", ["doorBuilder: Instantiator<Door>"]),
-					("House", ["passage: Passage"]),
-				],
-				expectedWayRound: "`Door` declares between where `House` instantiates `passage: Passage` and where `Door` instantiates it again. Inline, the `Passage` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) and `Porch`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle.",
-			),
-			TwoLoops(
 				testDescription: "the window on the loop without Door",
 				isLampInDoor: true,
 				types: [
@@ -586,12 +592,25 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			),
 		]
 
+		static let porchInsideLoopOfDoor = TwoLoops(
+			testDescription: "a loop of Porch inside the one through Door",
+			isLampInDoor: true,
+			types: [
+				("Passage", ["attic: Attic"]),
+				("Attic", ["window: any Window", "porchBuilder: Instantiator<Porch>", "yard: Yard"]),
+				("Porch", ["window: any Window", "attic: Attic"]),
+				("Yard", ["doorBuilder: Instantiator<Door>"]),
+				("House", ["passage: Passage"]),
+			],
+			expectedWayRound: "",
+		)
+
 		let testDescription: String
 		/// Whether `Door` makes the lamp, not `Yard`.
 		let isLampInDoor: Bool
 		/// `House`’s module: each type with what it instantiates. `Passage` fills `Door`’s place.
 		let types: [(name: String, properties: [String])]
-		/// What the error says between the received lamp and its advice.
+		/// What the error says between the received lamp and its advice. Empty where there is no error.
 		let expectedWayRound: String
 
 		/// The line of the lamp’s declaration, the first of its type’s.
