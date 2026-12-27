@@ -71,6 +71,15 @@ struct RootCode {
 				functionsByPlace[place.function, default: [:]][place.item, default: []].append(function)
 			}
 		}
+		for function in reads.functions {
+			let body = module.bodies[function.body]
+			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
+				let libraries = Self.libraries(ofLevel: level, in: body)
+				if levelsWithoutScope[libraries] == nil {
+					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [])
+				}
+			}
+		}
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
@@ -362,6 +371,15 @@ struct RootCode {
 		(linesOfRuns[Spot(function: function, item: Int32(spot))] ?? []) + (levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
 			"let \(levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
 		}
+	}
+
+	/// What builds the levels of `libraries(ofLevel:in:)` around a builder with no scope. A function builds one for each place that
+	/// it leaves `nil`, so the libraries' enums are read once here, not once for each of those places.
+	private var levelsWithoutScope = [[TypeDescription?]: ScopeGenerator.LevelsWithoutScope]()
+
+	/// The library whose tree `body` is of, and then those whose levels `level` is made of.
+	private static func libraries(ofLevel level: TypeBody.Level, in body: TypeBody) -> [TypeDescription?] {
+		[body.library] + level.keys.map(\.seamType)
 	}
 
 	/// The functions declared in another function, by that function and the item they stand before.
@@ -1390,7 +1408,7 @@ struct RootCode {
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
 	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
 	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
-		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [])
+		var levelsWithoutScope = levelsWithoutScope[Self.libraries(ofLevel: level, in: body)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [])
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
 		let value = keys.reversed().reduce(held) { held, key in
