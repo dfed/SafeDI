@@ -41,6 +41,7 @@ import Foundation
 /// - How `PageFooter` reads what it receives: drawn, required or only if available.
 /// - A second builder, of a type that receives the first: drawn (`Menu`), declared before the first or after it.
 /// - Declaration order: each type’s properties as drawn and in reverse.
+/// - Two parents: in part of the graphs. Where `Article` builds `Section` itself, `Page` or `Column` builds it too.
 ///
 /// Cells not drawn, each with its reason:
 /// - `Article` building `Section` itself where the builder is a `SendableInstantiator`: SafeDI refuses it, as 2.4.6 does.

@@ -38,6 +38,7 @@ import Foundation
 /// - How `Rack` is held on each way: drawn, by value, through an instantiator and lazily.
 /// - Access: drawn, a place as visible as the library type and one that isn't.
 /// - Integrations: both are drawn.
+/// - Two parents: in part of the graphs. `Garage`, `Piston` and its `Shelf` each may build `Rack`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A required place that isn't visible enough: SafeDI refuses it on every way.
