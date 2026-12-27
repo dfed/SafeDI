@@ -959,7 +959,7 @@ struct SeamSiteWalk {
 				      fillsNoted.insert(FillInScope(scope: scopesOnRoute[levelCount], fill: fill)).inserted,
 				      let filledHole = walk.filledHole(ofEdge: step.level)
 				else { continue }
-				let labelsSomeWayLacks = filledHole.labelsOfFieldsSomeWayLacks
+				let labelsSomeWayLacks = filledHole.labelsTold.ofFieldsSomeWayLacks
 				if !labelsSomeWayLacks.isEmpty {
 					labelsSomeWayLacksByFill[fill] = labelsSomeWayLacks
 				}

@@ -2168,7 +2168,7 @@ extension DependencyTreeGenerator {
 				let handed = signature.placesHandedToCallers(onePlacePerCase: placeWays != nil)
 				var seamCall = SeamCall(
 					parameters: signature.parameters(ofTierAt: tier),
-					holes: handed.holes.map { $0.atTier(tier) },
+					holes: SeamSignature.Hole.tellingLabelsOfTheirCases(handed.holes.map { $0.atTier(tier) }),
 					builders: signature.builders.map { $0.atTier(tier) },
 					scopeEnums: handed.scopeEnums,
 					guardTypeName: signature.guardTypeName,

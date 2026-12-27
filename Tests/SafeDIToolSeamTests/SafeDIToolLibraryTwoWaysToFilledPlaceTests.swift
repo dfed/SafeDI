@@ -58,6 +58,21 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		}
 	}
 
+	/// `News` opens its row by a builder and `Chat` holds one, so the library lists the two ways as places of their own. The one
+	/// that `Tabs` lists first doesn’t speak for the other.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenTheWayWithTheBadgeOpensTheRowByABuilder(listsNewsFirst: Bool) async {
+		let modules = TabsApp(listsNewsFirst: listsNewsFirst, listsBadgeFirst: false, newsOpensRow: true).app.modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Pages"]!["Pages.swift"]):18:2: note: `Page` declares `badge: Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// Two ways out for a badge made too late: `Page` lists it before the `Tabs`, or `Tabs` receive it as the error says.
 	@Test(arguments: [false, true], [(listsBadgeFirst: true, tabsReceiveBadge: false), (listsBadgeFirst: false, tabsReceiveBadge: true)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -123,6 +138,27 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		try await compareWithOneModule(TabsApp(builder: "SendableInstantiator", opensTabsAgain: wayOut.opensTabsAgain, listsNewsFirst: listsNewsFirst, badgeAround: wayOut.badgeAround).app, judgesRetention: wayOut.opensTabsAgain == .byPage)
 	}
 
+	/// What fills the place opens `Tabs` again in no `@Sendable` function of its own, so the app’s function for it holds the badge of
+	/// the `News` around it, which the way through `Chat` hands on. As with SafeDI 2.4.6, `newsBuilder` keeps the app’s badge alive without a `Page`.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLabelTheNearestBadge_whenPlainBuilderInTheFillOpensTabsAgain(isRequired: Bool, listsNewsFirst: Bool) async throws {
+		try await compareWithOneModule(TabsApp(isRequired: isRequired, builder: "SendableInstantiator", buildersOfTabs: ["Instantiator"], opensTabsAgain: .directly, listsNewsFirst: listsNewsFirst, badgeAround: .unknownToLibraries).app, judgesRetention: false)
+	}
+
+	/// A `SendableInstantiator` beside the plain one captures no badge, whichever of the two what fills the place lists first.
+	@Test(arguments: [["Instantiator", "SendableInstantiator"], ["SendableInstantiator", "Instantiator"]])
+	mutating func generate_throwsUnfulfillable_whenSendableBuilderBesideThePlainOneOpensTabsAgain(buildersOfTabs: [String]) async {
+		let modules = TabsApp(builder: "SendableInstantiator", buildersOfTabs: buildersOfTabs, opensTabsAgain: .directly, badgeAround: .unknownToLibraries).app.modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `News`, and that builder’s fill instantiates `Tabs` again (`tabs0Builder` and `tabs1Builder`). Inline, `BadgeLabel` would read `News`’s `badge` inside that `Tabs`, but those calls pass the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `BadgeLabel` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What each way to the place lacks is found once for the fill, so twice the ways are twice the work.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -161,10 +197,14 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 			case madeByService
 			/// `Root` makes it, and `Page` or `Pages` receives it.
 			case madeByRoot
+			/// `Root` makes it, and no library type receives it.
+			case unknownToLibraries
 		}
 
 		var isRequired = false
 		var builder = "Instantiator"
+		/// The builders by which what fills the place opens `Tabs` again, if not by one `builder`.
+		var buildersOfTabs = [String]()
 		var opensTabsAgain = OpenedAgain.byPage
 		var listsNewsFirst = true
 		var listsBadgeFirst = true
@@ -172,6 +212,8 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		var leavesPlaceBeneath = false
 		var readsBadgeBeneath = false
 		var badgeAround = BadgeAround.madeByLibrary
+		/// Whether `News` opens its `Row` by a builder rather than hold one.
+		var newsOpensRow = false
 		/// How many types like `News`, each with a badge of its own, lead to the place.
 		var newsCount = 1
 
@@ -180,15 +222,29 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 			let news = ["News"] + (1..<newsCount).map { "News\($0)" }
 			let ways = news.map { "@Instantiated public let \($0.lowercased())Builder: \(builder)<\($0)>" } + ["@Instantiated public let chatBuilder: \(builder)<Chat>"]
 			let makesBadge = "@Instantiated public let badge: Badge"
-			let badge = badgeAround == .madeByLibrary ? makesBadge : "@Received public let badge: Badge"
 			let tabs = "@Instantiated public let tabs: Tabs"
-			let holdsTabs = listsBadgeFirst ? [badge, tabs] : [tabs, badge]
+			let holdsTabs = switch badgeAround {
+			case .madeByLibrary:
+				listsBadgeFirst ? [makesBadge, tabs] : [tabs, makesBadge]
+			case .madeByService, .madeByRoot:
+				listsBadgeFirst ? ["@Received public let badge: Badge", tabs] : [tabs, "@Received public let badge: Badge"]
+			case .unknownToLibraries:
+				[tabs]
+			}
+			let rootMakesBadge = switch badgeAround {
+			case .madeByLibrary, .madeByService:
+				isRequired
+			case .madeByRoot, .unknownToLibraries:
+				true
+			}
 			let label = "@Instantiated public let label: any Label"
 			let opened = switch opensTabsAgain {
 			case .byPage:
 				["@Instantiated public let pageBuilder: \(builder)<Page>"]
 			case .directly:
-				["@Instantiated public let tabsBuilder: \(builder)<Tabs>"]
+				buildersOfTabs.isEmpty
+					? ["@Instantiated public let tabsBuilder: \(builder)<Tabs>"]
+					: buildersOfTabs.enumerated().map { "@Instantiated public let tabs\($0)Builder: \($1)<Tabs>" }
 			case .never:
 				[String]()
 			}
@@ -198,7 +254,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 			public protocol Service: AnyObject, Sendable {}
 			\(type("Badge", "", []))
 			\(type("Row", "", ["@Instantiated public let service: any Service"]))
-			\(news.map { type($0, "", [makesBadge, "@Instantiated public let row: Row"]) }.joined(separator: "\n"))
+			\(news.map { type($0, "", [makesBadge, newsOpensRow ? "@Instantiated public let rowBuilder: \(builder)<Row>" : "@Instantiated public let row: Row"]) }.joined(separator: "\n"))
 			\(type("Chat", "", ["@Instantiated public let row: Row"]))
 			\(type("Tabs", "generateDependencyTree: true", (tabsReceiveBadge ? [read] : []) + (listsNewsFirst ? ways : ways.reversed())))
 			// module: Pages package: Port
@@ -213,7 +269,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 			import Tabs
 			\(type("Sticker", "", [read]))
 			\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", [readsBadgeBeneath ? "@Instantiated public let sticker: Sticker" : read]))
-			\(type("Root", "isRoot: true", (isRequired || badgeAround == .madeByRoot ? [makesBadge] : []) + ["@Instantiated public let pages: Pages"]))
+			\(type("Root", "isRoot: true", (rootMakesBadge ? [makesBadge] : []) + ["@Instantiated public let pages: Pages"]))
 			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 	}
