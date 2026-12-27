@@ -2222,7 +2222,7 @@ struct TypeBodies: Sendable {
 				}
 				if use == nil, bodies[index].isRoot, level.isReturnedByClosure, level.keys.count == 1, let library = bodies[index].library.flatMap({ libraries[$0] }) {
 					// The library's own plain member returns the level too, which the closure can't capture.
-					use = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: true, in: library)
+					use = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: true, sendableFirst: true, in: library)
 					if use == nil {
 						// The way can lead through a place of a library that the type calls.
 						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
