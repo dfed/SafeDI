@@ -98,8 +98,8 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 	@Test(arguments: HandedValue.allCases.flatMap { [($0, false), ($0, true)] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorLevelItsInitializerCanTake_whenActorFillsPlaceInsideFill(handed: (value: HandedValue, isInLoop: Bool), reversed: Bool) async throws {
-		// A level read from a member that is handed a token goes to an actor only if the token is `Sendable`. A row that opens
-		// the next list hands its label a struct, which isn’t, so the actor gets no badge there, and the app builds none.
+		// The library hands the actor a level that is handed the token, whether or not the token is `Sendable`: the app’s code
+		// has Swift check what its badge shares.
 		try await expectSameValuesAsOneModule(
 			text: Self.actorText(handing: handed.value, isInLoop: handed.isInLoop),
 			openedValues: "(Root().home.list.rowBuilder.instantiate(Token()) as! TitledRow).label",
@@ -180,6 +180,12 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		    public enum __safeDI_House_ECE39654CE6A98D3 {}
 		}
 		""")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfRow_whenActorOfAnotherLibraryHoldsTheRow(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: Self.actorOfLibraryText, openedValues: "Main().house.listBuilder.instantiate()", reversed: reversed)
 	}
 
 	@Test(arguments: [false, true])
@@ -619,13 +625,6 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 				"""
 			}
 		}
-
-		var isKnownToBeSendable: Bool {
-			switch self {
-			case .typeSafeDIDoesNotSee: false
-			case .sendableType, .mainActorType: true
-			}
-		}
 	}
 
 	private static func shelfText(isOnlyIfAvailable: Bool) -> String {
@@ -1028,7 +1027,7 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		import Middle
 		import Upper
 
-		\(value.isKnownToBeSendable && !isInLoop ? badge : "")
+		\(badge)
 
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable, @unchecked Sendable {
