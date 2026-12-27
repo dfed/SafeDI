@@ -120,6 +120,34 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
+	/// The other type stands in a file that no `@Instantiable` declaration mentions, so SafeDI knows nothing of it. The libraries’
+	/// module is called something else, or as the type itself, which hides the module.
+	@Test(arguments: ["Block", "House", "Room", "Home", "Den", "Window", "Plans"].flatMap { name in ["Plans", "Block"].map { (name, $0) } }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsLibrariesPlaces_whenAppsOwnTypeHasTheNameOfALibrarysType(nameBesideModule: (name: String, moduleOfBlock: String), reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithLibrariesThatFillEachOther(moduleOfBlock: nameBesideModule.moduleOfBlock, namesake: $0, ofProtocol: ["Home", "Den", "Window"].contains(nameBesideModule.name), isInLibrary: false) },
+			namesake: nameBesideModule.name,
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: ["Block", "House", "Room", "Home", "Den", "Window"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsLibrariesPlaces_whenAnotherLibrarysTypeHasTheNameOfALibrarysType(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithLibrariesThatFillEachOther(moduleOfBlock: "Plans", namesake: $0, ofProtocol: ["Home", "Den", "Window"].contains(name), isInLibrary: true) },
+			namesake: name,
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsBothPlaces_whenNestedTypesNameReadsLikeAnotherTypesWithUnderscore(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule({ _ in Self.appWithNestedTypeAndTypeWithUnderscore }, namesake: nil, reversed: reversed)
+	}
+
 	/// `Walls` can see two modules' public `Hall`, and SafeDI doesn’t read which one its file imports: the place keeps its name,
 	/// and Swift refuses the app, which has a `Hall` of its own.
 	@Test
@@ -514,6 +542,109 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		@Instantiated public let page: Page
 	}
 	""")
+
+	private static func appWithLibrariesThatFillEachOther(moduleOfBlock: String, namesake: String, ofProtocol isProtocol: Bool, isInLibrary: Bool) -> LibraryOwnTreeApp {
+		let declaration = "public \(isProtocol ? "protocol" : "final class") \(namesake) {}"
+		return app("libraries-that-fill-each-other", """
+		// module: Shapes package: Shop
+		public protocol Den: Sendable {}
+		public protocol Home: Sendable {}
+		public protocol Window: Sendable {}
+		@Instantiable
+		public final class Mark: Instantiable, Sendable {
+			public init() {}
+		}
+		// module: \(moduleOfBlock) package: Shop
+		import Shapes
+		@Instantiable(generateDependencyTree: true)
+		public final class Block: Instantiable, @unchecked Sendable {
+			public init(mark: Mark, homeBuilder: ErasedInstantiator<(), any Home>) { self.mark = mark; self.homeBuilder = homeBuilder }
+			@Instantiated public let mark: Mark
+			@Instantiated(fulfilledByType: "House") public let homeBuilder: ErasedInstantiator<(), any Home>
+		}
+		// module: Houses package: Shop
+		import Shapes
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self])
+		public final class House: Instantiable, Home, @unchecked Sendable {
+			public init(mark: Mark, den: any Den) { self.mark = mark; self.den = den }
+			@Instantiated public let mark: Mark
+			@Instantiated public let den: any Den
+		}
+		// module: Rooms package: Shop
+		import Shapes
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])
+		public final class Room: Instantiable, Den, @unchecked Sendable {
+			public init(mark: Mark, window: (any Window)?) { self.mark = mark; self.window = window }
+			@Instantiated public let mark: Mark
+			@Instantiated(onlyIfAvailable: true) public let window: (any Window)?
+		}
+		// module: Streets package: Shop
+		import Shapes
+		import \(moduleOfBlock)
+		import Houses
+		import Rooms
+		@Instantiable(generateDependencyTree: true)
+		public final class Street: Instantiable, @unchecked Sendable {
+			public init(mark: Mark, block: Block) { self.mark = mark; self.block = block }
+			@Instantiated public let mark: Mark
+			@Instantiated public let block: Block
+		}
+		\(isInLibrary ? """
+		// module: Parks package: Shop
+		\(declaration)
+
+		""" : "")\
+		// module: App package: Shop
+		import Shapes
+		import \(moduleOfBlock)
+		import Houses
+		import Rooms
+		import Streets
+		\(isInLibrary ? "import Parks" : declaration)
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+			public init(mark: Mark, street: Street) { self.mark = mark; self.street = street }
+			@Instantiated public let mark: Mark
+			@Instantiated public let street: Street
+		}
+		""")
+	}
+
+	private static var appWithNestedTypeAndTypeWithUnderscore: LibraryOwnTreeApp {
+		app("nested-type-and-type-with-underscore", """
+		// module: Shapes package: Shop
+		public protocol Window {}
+		public protocol Door {}
+		public enum Plans {
+			@Instantiable(generateDependencyTree: true)
+			public final class Block: Instantiable {
+				public init(window: any Window) { self.window = window }
+				@Instantiated public let window: any Window
+			}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Plans_Block: Instantiable {
+			public init(door: any Door) { self.door = door }
+			@Instantiated public let door: any Door
+		}
+		// module: App package: Shop
+		import Shapes
+		@Instantiable(fulfillingAdditionalTypes: [(any Window).self])
+		public final class Pane: Instantiable, Window {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Door).self])
+		public final class Gate: Instantiable, Door {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(nested: Plans.Block, other: Plans_Block) { self.nested = nested; self.other = other }
+			@Instantiated public let nested: Plans.Block
+			@Instantiated public let other: Plans_Block
+		}
+		""")
+	}
 
 	private static func appWithPlaceBeneathActorsLoop(namesake: String) -> LibraryOwnTreeApp {
 		app("place-beneath-actors-loop", openedValues: "Root().street.page.list.itemBuilder.instantiate(Token())", """

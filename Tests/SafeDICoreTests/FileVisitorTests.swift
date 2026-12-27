@@ -2959,4 +2959,50 @@ struct FileVisitorTests {
 		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnActorOfThatName", "OnOtherGlobalActor", "InClause", "Inherited"])
 		#expect(fileVisitor.instantiables.filter(\.attributesNameMainActor).map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule"])
 	}
+
+	@Test
+	func walk_recordsThatAttributesLimitUse_whenAvailableOrSPIStandsOnTypeOrTypeAroundIt() {
+		let syntaxTree = Parser.parse(source: """
+		@Instantiable
+		public final class Plain: Instantiable {
+		    @available(*, deprecated)
+		    public init() {}
+		}
+		@available(*, deprecated, message: "Use Plain.")
+		@Instantiable
+		public final class Deprecated: Instantiable {
+		    public init() {}
+		}
+		@_spi(Internals)
+		@Instantiable
+		public final class Internal: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@available(iOS 18, *)
+		#endif
+		@Instantiable
+		public final class InClause: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@MainActor
+		#endif
+		@Instantiable
+		public final class OtherAttributeInClause: Instantiable {
+		    public init() {}
+		}
+		@available(iOS 18, *)
+		public enum Outer {
+		    @Instantiable
+		    public final class Inner: Instantiable {
+		        public init() {}
+		    }
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "Deprecated", "Internal", "InClause", "OtherAttributeInClause", "Outer.Inner"])
+		#expect(fileVisitor.instantiables.filter(\.attributesLimitUse).map(\.concreteInstantiable.asSource) == ["Deprecated", "Internal", "InClause", "Outer.Inner"])
+	}
 }

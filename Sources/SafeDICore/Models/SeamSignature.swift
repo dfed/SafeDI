@@ -2328,8 +2328,9 @@ public struct SeamSignature: Sendable {
 			var isLevelOfLoopTakenByActor = false
 		}
 
-		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {
+		public init(key: Key, seamTypeAliasName: String?, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {
 			self.key = key
+			self.seamTypeAliasName = seamTypeAliasName
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
@@ -2339,6 +2340,9 @@ public struct SeamSignature: Sendable {
 		}
 
 		public let key: Key
+		/// The name of the type alias of the seam's type its module declares (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`),
+		/// or `nil` where it declares none.
+		public let seamTypeAliasName: String?
 		public let typeName: String
 		/// The name of the root enum this one is nested in, or `nil` for a root enum.
 		public let rootTypeName: String?
@@ -2352,14 +2356,33 @@ public struct SeamSignature: Sendable {
 		/// once, by the seam's own module (`SeamCarrierValues.positionalLevels(of:memberAccess:)`), and recorded here, so a
 		/// caller reads the decision and never computes it again. `false` for every other enum.
 		public internal(set) var takesValuesPositionally: Bool
-		/// The enum's type, as a module that does not declare it spells it: qualified by the seam's type, through the root
-		/// enum.
+		/// The enum's type, as a module that does not declare it spells it: qualified by the seam's type, by the name no
+		/// other module's type can hide (`seamTypeAliasName`), through the root enum.
 		var type: TypeDescription {
-			let rootType: TypeDescription = .nested(name: rootTypeName ?? typeName, parentType: key.seamType, generics: [])
+			type(nestedIn: seamTypeAliasName.map { .simple(name: $0, generics: []) } ?? key.seamType)
+		}
+
+		/// The enum's type qualified by the seam's type as its own module names it, which generated names are made of.
+		var typeForGeneratedNames: TypeDescription {
+			type(nestedIn: key.seamType)
+		}
+
+		private func type(nestedIn seamType: TypeDescription) -> TypeDescription {
+			let rootType: TypeDescription = .nested(name: rootTypeName ?? typeName, parentType: seamType, generics: [])
 			if rootTypeName == nil {
 				return rootType
 			} else {
 				return .nested(name: typeName, parentType: rootType, generics: [])
+			}
+		}
+
+		/// What the enum's places build, as a module that does not declare the enum spells it: by the alias in the seam's
+		/// extension (`ReservedName.builtTypeAliasName(ofRootEnumNamed:)`), or `nil` where the seam's module declares none.
+		var builtTypeAlias: TypeDescription? {
+			seamTypeAliasName.flatMap { seamTypeAliasName in
+				ReservedName.builtTypeAliasName(ofRootEnumNamed: rootTypeName ?? typeName).map {
+					.nested(name: $0, parentType: .simple(name: seamTypeAliasName, generics: []), generics: [])
+				}
 			}
 		}
 

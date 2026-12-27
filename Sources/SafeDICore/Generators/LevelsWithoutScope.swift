@@ -160,7 +160,7 @@ extension ScopeGenerator {
 		}
 
 		private static func functionName(ofLevel key: SeamSignature.ScopeEnum.Key, in enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]) -> String {
-			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.type ?? key.seamType)
+			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.typeForGeneratedNames ?? key.seamType)
 		}
 
 		var knownTypes: KnownTypes?

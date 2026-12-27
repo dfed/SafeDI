@@ -918,7 +918,7 @@ struct RootCode {
 		let parameters = [rowParameters, placeBuilderParameter(of: body)].filter { !$0.isEmpty }.joined(separator: ", ")
 		let calledBuilders = body.scope.seamCall?.calledBuilders
 		let carrier = calledBuilders?.enumsByKey[key]
-		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: key.holeType.builtType)
+		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: carrier?.builtTypeAlias ?? key.holeType.builtType)
 		var members = [String]()
 		for (spot, enumCase) in (carrier?.cases ?? []).enumerated() where spot < body.items.count {
 			let value: String

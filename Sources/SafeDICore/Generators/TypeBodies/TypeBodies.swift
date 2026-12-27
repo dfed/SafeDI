@@ -1079,7 +1079,7 @@ struct TypeBodies: Sendable {
 			let innermostHoleType = (levelsHeldAtPlaces.last ?? scopeEnum.key).holeType
 			let builtByPlaces = bodies[index].placeBuilder >= 0 || bodies[index].isOfOpenPlaces
 				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-				: places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+				: (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
 			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
 				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
 			})

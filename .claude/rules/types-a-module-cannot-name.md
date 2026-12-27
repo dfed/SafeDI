@@ -32,3 +32,13 @@ A library names a place's type as its own module does (`any Hall`). Where the mo
 - **Without a second type of the name nothing changes**: a claim spelled with its module then fills no place, as on 2.4.6.
 - SafeDI records a type without `@Instantiable` only where an `@Instantiable` declaration mentions it, so an app's plain type of the name can be unknown to it. The functions of a place that nothing fills therefore name no type at all: they are generic over `ExpressibleByNilLiteral`, with `SendableMetatype`, without which Swift 6.2 warns about the metatype. The function that builds a library type reads its values from the code around it, for the same reason (`RootReads.findItemsCapturedByLibraryCalls()`). The protocols stand there without `Swift.` in front, since an app can have a type named `Swift`; an app’s own type named `ExpressibleByNilLiteral` doesn’t compile there.
 - An internal mock looks a place up by the bare name still, so it leaves `nil` a place that only a spelled claim fills beside a second type of the name.
+
+## A library type's name in the calling module's code
+
+The module that calls a library type writes the types SafeDI declares inside it, as `Block.__safeDI_HomeCarrier<(any Home)?>`. A type `Block` or `Home` of its own, or of another module it imports, hides or doubles the name, and SafeDI may not know of that type: it reads a plain type only where an `@Instantiable` declaration mentions it, and a build may list only direct modules. So the library's module declares names nobody else has, and calling code writes only those:
+
+- `public typealias __safeDI_Plans_Block = Block` after the extension (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`), and in the extension one for what the places of each hole type build, `__safeDI_HomeBuilt` (`builtTypeAliasName(ofRootEnumNamed:)`). `ScopeEnum.seamTypeAliasName` stores the first in the `.safedi` file, so both sides read one decision.
+- **The module's name in front is no way out**: a module can hold a type of the module’s own name, which hides the module.
+- **As few names as possible**: only for a library type that leaves a place open and that another module can name. None for a type with `@available` or `@_spi` on it or on a type around it (`Instantiable.attributesLimitUse`), since a declaration that names one is a warning or an error; its callers spell it as before.
+- The initializer's parameter spells what its places build by the alias too, so a deprecated protocol is named no more often than before.
+- A project raises SafeDI in all its modules at once, so the names can be removed again without care for older files.

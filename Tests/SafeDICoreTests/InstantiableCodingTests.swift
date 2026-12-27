@@ -35,6 +35,7 @@ struct InstantiableCodingTests {
 		#expect(decoded.map(\.customMockName) == ["fake", nil, nil])
 		#expect(decoded.map(\.conformanceListNamesUncheckedSendable) == [false, true, false])
 		#expect(decoded.map(\.attributesNameMainActor) == [false, true, false])
+		#expect(decoded.map(\.attributesLimitUse) == [false, true, false])
 		#expect(decoded.map { $0.mockGenerationArgumentRange != nil } == [true, false, false])
 		#expect(decoded.map { $0.enclosingExtensionAccess?.level } == [nil, nil, .public])
 	}
@@ -77,6 +78,7 @@ struct InstantiableCodingTests {
 	    public static func fake() -> Screen { Screen() }
 	}
 	@MainActor
+	@available(*, deprecated)
 	@Instantiable
 	public struct Plain: Instantiable, @unchecked Sendable {
 	    public init() {}

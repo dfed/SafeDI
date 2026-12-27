@@ -683,6 +683,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					conformanceListNamesSendable: conformanceListNamesSendable,
 					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 					attributesNameMainActor: attributesNameMainActor,
+					attributesLimitUse: attributesLimitUse,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 				)]
 			} else {
@@ -765,6 +766,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var conformanceListNamesUncheckedSendable = false
 	/// See `Instantiable.attributesNameMainActor`.
 	private var attributesNameMainActor = false
+	/// See `Instantiable.attributesLimitUse`.
+	private var attributesLimitUse = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -959,6 +962,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
 		attributesNameMainActor = node.attributes.namesMainActor
+		attributesLimitUse = Self.attributesLimitUse(of: node)
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {
@@ -1118,6 +1122,13 @@ extension InstantiableVisitor {
 }
 
 extension InstantiableVisitor {
+	/// See `Instantiable.attributesLimitUse`.
+	fileprivate static func attributesLimitUse(of declaration: some SyntaxProtocol) -> Bool {
+		sequence(first: Syntax(declaration), next: \.parent).contains {
+			$0.asProtocol((any WithAttributesSyntax).self)?.attributes.limitUse == true
+		}
+	}
+
 	/// Whether `conformance`, an entry of a declaration’s conformance list, is `Sendable` as the compiler checks it.
 	fileprivate static func isSendable(_ conformance: TypeDescription) -> Bool {
 		conformance == .simple(name: "Sendable") || conformance == .nested(name: "Sendable", parentType: .simple(name: "Swift"))
