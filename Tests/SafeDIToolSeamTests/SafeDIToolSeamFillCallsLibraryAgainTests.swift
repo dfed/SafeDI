@@ -430,7 +430,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// the structs that libraries share by the values they are handed. They grow with the square of the places on each library
 		// type, so in line with the app’s places. So do the steps that list the types and the places beneath each library type and
 		// that order siblings.
-		#expect(steps == [5_208, 7_738, 10_941, 14_844])
+		#expect(steps == [4_916, 7_323, 10_375, 14_099])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
 	}
