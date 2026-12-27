@@ -2949,6 +2949,9 @@ public enum SeamSignatureObservation {
 	/// When set, how many processors the settling of a module's seam components counts on in place of the machine's, so that
 	/// a test sees how many tasks the tool splits a level over on a machine with that many.
 	@TaskLocal public static var processorCount: Int?
+	/// When set, how many scopes beneath a place a loop closes on are entered for each type of the loop before the place is
+	/// read by the first declaration of each label instead, so that a test compares the two readings: 0 for that one alone.
+	@TaskLocal public static var scopesEnteredPerDeclaration: Int?
 	/// Called, when set, for each level of a module's seam components, in level order, with how many tasks settle it.
 	@TaskLocal public static var observesLevels: TaskLocalFunction<@Sendable (SeamSignatureLevel) -> Void>?
 }
