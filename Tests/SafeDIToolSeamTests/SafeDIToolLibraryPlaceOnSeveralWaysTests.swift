@@ -217,6 +217,15 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(Self.lampBeforeTheCall, reversed: false)
 	}
 
+	/// `Room` opens one library through a plain builder and one through a `Sendable` one, and what fills either place opens
+	/// `Room` again. SafeDI once gave `Porch`’s place in a later round the level of the thread-safe way, which has no such place:
+	/// a place built only if available was silently `nil`, and an app with a required one was refused.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPorchsWindowInEveryRound_whenPlainAndSendableBuildersBothLeadBackToRoom(windowIsOnlyIfAvailable: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.roomOfTwoDoors(windowIsOnlyIfAvailable: windowIsOnlyIfAvailable), reversed: reversed)
+	}
+
 	/// A round of these rings opens in a `@Sendable` function that the title of the round before stays outside of, beside a way
 	/// back through the fill `Page`, on which another type is the last. Each round’s title has to be told apart on either way.
 	@Test(arguments: RingApp.leavingTitleOutside, [false, true])
@@ -568,6 +577,32 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	private static func roomOfTwoDoors(windowIsOnlyIfAvailable: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "room-of-two-doors\(windowIsOnlyIfAvailable ? "-only-if-available" : "")", text: """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		public protocol Yard: AnyObject, Sendable {}
+		\(type("Front", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		\(type("Back", "generateDependencyTree: true", ["@Instantiated public let yard: any Yard"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Hallway", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let room: Instantiator<Room>"]))
+		\(type("Porch", "fulfillingAdditionalTypes: [Yard.self]", conformance: "Yard", [
+			windowIsOnlyIfAvailable ? "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?" : "@Instantiated public let window: any Window",
+			"@Instantiated public let room: Instantiator<Room>",
+		]))
+		\(type("Room", "", ["@Instantiated public let back: Instantiator<Back>", "@Instantiated public let front: SendableInstantiator<Front>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let room: Room"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Lamp", "", []))
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let lamp: Lamp", "@Instantiated public let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	private static let atticBesideTheWay = LibraryOwnTreeApp(name: "attic-beside-the-way", text: """
 	// module: Doors package: Port
