@@ -6833,7 +6833,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let nearBuilder = SendableInstantiator<Near> {
 		                __safeDI_near(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_nearBuilder__overrides, nearestOfType: true))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nearBuilder) } else { Far(nearBuilder: nearBuilder) }
+		            return Far(nearBuilder: nearBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_storeBuilder(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 		            let item = LazilyInstantiated<Item> {

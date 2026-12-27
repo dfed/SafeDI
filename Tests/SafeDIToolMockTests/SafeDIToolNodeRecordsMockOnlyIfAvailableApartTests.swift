@@ -215,11 +215,11 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		            let cardBuilder = Instantiator<Card> {
 		                __safeDI_cardBuilder(__safeDI_entered: __safeDI_entered.entering(1, Card.SafeDIMockConfiguration()))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, cardBuilder, nil) } else { Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: nil) }
+		            return Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: nil)
 		        }
 		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.panel))
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panel) } else { Feed(panel: panel) }
+		            return Feed(panel: panel)
 		        }
 		        let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.panel))
 		        return Feed(panel: panel)
@@ -403,15 +403,15 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		            let cardBuilder = Instantiator<Card> {
 		                __safeDI_cardBuilder(__safeDI_entered: __safeDI_entered.entering(1, Card.SafeDIMockConfiguration()))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, cardBuilder, nil) } else { Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: nil) }
+		            return Card(feedBuilder: feedBuilder, cardBuilder: cardBuilder, pane: nil)
 		        }
 		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.panel))
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panel) } else { Feed(panel: panel) }
+		            return Feed(panel: panel)
 		        }
 		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
 		            let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.pane))
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pane) } else { Panel(pane: pane) }
+		            return Panel(pane: pane)
 		        }
 		        let pane: Pane = __safeDI_pane(__safeDI_entered: __safeDI_entered.entering(3, safeDIOverrides.pane))
 		        return Panel(pane: pane)

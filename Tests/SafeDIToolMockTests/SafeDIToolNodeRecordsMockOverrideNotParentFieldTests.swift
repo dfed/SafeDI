@@ -1429,7 +1429,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		            let stepBuilder = Instantiator<Step> {
 		                __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(stepBuilder) } else { Page(stepBuilder: stepBuilder) }
+		            return Page(stepBuilder: stepBuilder)
 		        }
 		        let stepBuilder_Step = Instantiator<Step> {
 		            __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder_Step))

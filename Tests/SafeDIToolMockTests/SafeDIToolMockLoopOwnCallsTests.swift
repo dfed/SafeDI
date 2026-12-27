@@ -326,7 +326,7 @@ struct SafeDIToolMockLoopOwnCallsTests: ~Copyable {
 		        }
 		        func __safeDI_t1Builder(t4Builder: Instantiator<T4>, t2Builder: Instantiator<T2>, __safeDI_entered: __safeDI_Entered<T1.SafeDIMockConfiguration>) -> T1 {
 		            let t4: T4 = __safeDI_t4Builder(t2Builder: t2Builder, t4Builder: t4Builder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t4, nearestOfType: true))
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4, t4Builder) } else { T1(t4: t4, t4Builder: t4Builder) }
+		            return T1(t4: t4, t4Builder: t4Builder)
 		        }
 		        func __safeDI_t2Builder(t2Builder: Instantiator<T2>, safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
 		            func __safeDI_make_t4Builder_() -> Instantiator<T4> {

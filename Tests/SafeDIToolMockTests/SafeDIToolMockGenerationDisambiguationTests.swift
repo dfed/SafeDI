@@ -6262,7 +6262,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            let nodeBuilder = Instantiator<Node> {
 		                __safeDI_nodeBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.nodeBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nodeBuilder) } else { Child(nodeBuilder: nodeBuilder) }
+		            return Child(nodeBuilder: nodeBuilder)
 		        }
 		        let nodeBuilder_Node = Instantiator<Node> {
 		            __safeDI_nodeBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nodeBuilder_Node))
