@@ -50,8 +50,8 @@ extension DependencyTreeGenerator {
 					}
 					continue
 				}
-				for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency) {
-					typesToVisit.append(dependency.asInstantiatedType)
+				for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency, declaredBy: instantiable) {
+					typesToVisit.append(typeToBuild(for: dependency, declaredBy: instantiable))
 				}
 			}
 			return reached
@@ -100,7 +100,7 @@ extension DependencyTreeGenerator {
 	/// The types that a declaration of `instantiables` fulfills by a name spelled with its module (`any Social.Badge`), by the
 	/// same type spelled without it (`any Badge`). A library names the type of its place without the module, so a walk that
 	/// meets the short name goes on to these too: they fill the place where the short name means another type here
-	/// (`SeamSignature.Hole.typeToFulfill`). A type reached so that fills no place adds no code. Computed once per map.
+	/// (`SeamSignature.Hole.typeToFulfill`). A type reached so that fills no place adds no code.
 	static func typesFulfilledUnderModuleName(in instantiables: [TypeDescription: Instantiable]) -> [TypeDescription: [TypeDescription]] {
 		let moduleNames = Set(instantiables.values.compactMap(\.moduleName))
 		return Dictionary(
@@ -127,27 +127,32 @@ extension DependencyTreeGenerator {
 				// This is bad, but we'll handle this error in `validateReachableTypeDescriptions()`.
 				continue
 			}
-			for dependency in instantiable.dependencies where dependency.isInstantiated {
-				if instantiates(dependency) {
-					typeDescriptionsToVisit.append(dependency.asInstantiatedType)
-				}
-				typeDescriptionsToVisit += typesFulfilledUnderModuleName[dependency.asInstantiatedType] ?? []
+			for dependency in instantiable.dependencies where dependency.isInstantiated && instantiates(dependency, declaredBy: instantiable) {
+				typeDescriptionsToVisit.append(typeToBuild(for: dependency, declaredBy: instantiable))
 			}
 		}
 		return reachableTypeDescriptions
 	}
 
-	/// Whether a production tree instantiates `dependency`, an `@Instantiated` one: always, unless it is declared with
+	/// The type to look up what builds `dependency` by, an `@Instantiated` one of `instantiable`: its own, or for a type of
+	/// another module the one that fulfills it as a library's place (`TypesOfLibraryPlaces`), so that validation walks into
+	/// the declaration that the generated code builds.
+	func typeToBuild(for dependency: Dependency, declaredBy instantiable: Instantiable) -> TypeDescription {
+		let type = dependency.asInstantiatedType
+		return typesOfLibraryPlaces.typeToFulfill(for: type, writtenIn: instantiable.moduleName) ?? type
+	}
+
+	/// Whether a production tree instantiates `dependency`, an `@Instantiated` one of `instantiable`: always, unless it is declared with
 	/// `onlyIfAvailable: true` and no production declaration this module reads fulfills its type – none at all, or only a
 	/// `mockOnly` one, which only mocks build. Such a dependency reaches no type, so its type is never reported as one no
 	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it.
-	func instantiates(_ dependency: Dependency) -> Bool {
+	func instantiates(_ dependency: Dependency, declaredBy instantiable: Instantiable) -> Bool {
 		!dependency.isInstantiatedOnlyIfAvailable
-			|| Self.productionInstantiable(fulfilling: dependency.asInstantiatedType, in: typeDescriptionToFulfillingInstantiableMap) != nil
+			|| Self.productionInstantiable(fulfilling: typeToBuild(for: dependency, declaredBy: instantiable), in: typeDescriptionToFulfillingInstantiableMap) != nil
 	}
 
 	/// What a scope generates for `dependency`, an `@Instantiated(onlyIfAvailable: true)` one no production declaration
-	/// fulfills (`instantiates(_:)`): a scope of its own that builds nothing and binds the property to `nil`
+	/// fulfills (`instantiates(_:declaredBy:)`): a scope of its own that builds nothing and binds the property to `nil`
 	/// (`Scope.isUnavailableDependency`), never erased, since there is no value to erase. The trees of a module that generates
 	/// no seam bind it so. In a module that generates or calls one, only a property whose spelling can’t be a hole
 	/// (`canBeHole`), such as an array, is bound so. Any other is a hole (`populatePropertiesToGenerate`): a seam's tree takes
@@ -224,7 +229,7 @@ extension DependencyTreeGenerator {
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case let .instantiated(_, erasedToConcreteExistential):
-					let instantiatedType = dependency.asInstantiatedType
+					let instantiatedType = typeToBuild(for: dependency, declaredBy: scope.instantiable)
 					if let instantiable = Self.productionInstantiable(fulfilling: instantiatedType, in: typeDescriptionToFulfillingInstantiableMap),
 					   let instantiatedScope = typeDescriptionToScopeMap[instantiatedType]
 					{
@@ -240,7 +245,7 @@ extension DependencyTreeGenerator {
 							instantiatedScope,
 							erasedToConcreteExistential: erasedToConcreteExistential,
 						))
-					} else if !instantiates(dependency) {
+					} else if !instantiates(dependency, declaredBy: scope.instantiable) {
 						scope.propertiesToGenerate.append(Self.unavailableDependency(dependency))
 					}
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):

@@ -217,80 +217,33 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
-		return Self.spellingPlaces(
-			of: seamRoots,
-			readBy: seams.currentModule.moduleName,
-			instantiables: typeDescriptionToFulfillingInstantiableMap,
-			declaredTypeNames: declaredTypeNames,
-			mentionedDeclarations: mentionedDeclarations,
-		)
+		return Self.spellingPlaces(of: seamRoots, readBy: &typesOfLibraryPlaces)
 	}
 
-	/// `seamRoots`, the libraries of other modules that the module named `moduleName` calls, with the types of each place told
-	/// as that module has to write them (`SeamSignature.Hole.typesSpelledWithModule`). A library names a place's type as its own
-	/// module does. Where the calling module declares a type of that name itself, the name means that type there, which the
-	/// library can’t mean: the place's type is then spelled with the module that the library means it from, so the calling
-	/// module's own type neither fills the place nor stands in the code that hands the place on. A name stays as written where
-	/// SafeDI doesn’t know the one module that the library means it from, or where a type hides that module's name.
-	///
-	/// A third module's type that fulfills the name can mean the library's type by it, as that module writes it: it fills the
-	/// place then, and the name is kept to look it up by. Where SafeDI can't tell what that module means, the place keeps its
-	/// name in every respect, so that the compiler decides.
-	/// - Parameters:
-	///   - instantiables: The declarations that the module sees, by the types they fulfill.
-	///   - mentionedDeclarations: Makes what tells which declaration a module means by a type’s name. Called once, by a
-	///     module that declares a type of the name of a place's.
+	/// `seamRoots`, the libraries of other modules that the module of `typesOfPlaces` calls, with the types of each place told
+	/// as that module has to write them (`SeamSignature.Hole.typesSpelledWithModule`): `TypesOfLibraryPlaces` says when.
 	private static func spellingPlaces(
 		of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
-		readBy moduleName: String?,
-		instantiables: [TypeDescription: Instantiable],
-		declaredTypeNames: DeclaredTypeNames,
-		mentionedDeclarations: () -> TypeAccessProof.MentionedDeclarations,
+		readBy typesOfPlaces: inout TypesOfLibraryPlaces,
 	) -> [TypeDescription: ScopeGenerator.SeamRoot?] {
-		guard let moduleName else { return seamRoots }
-		var declarations: TypeAccessProof.MentionedDeclarations?
-		return seamRoots.mapValues { seamRoot in
-			guard let seamRoot else { return nil }
+		var spelledSeamRoots = seamRoots
+		for case let (type, .some(seamRoot)) in seamRoots {
 			var isAnyPlaceSpelled = false
 			let holes = seamRoot.signature.holes.map { hole in
-				guard let libraryModuleName = hole.typesToOwner.last?.moduleName ?? hole.scopeSeamModule.moduleName else { return hole }
-				/// The one module whose type `name` means where the module named `mentioningModuleName` writes it, or `nil` where
-				/// SafeDI knows no such module.
-				func meantModuleName(by name: String, in mentioningModuleName: String) -> String? {
-					let known = declarations ?? mentionedDeclarations()
-					declarations = known
-					let meaning = known.meaning(of: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: mentioningModuleName, isRunsOwnModule: false))
-					return meaning.isSingleKnownDeclaration ? meaning.moduleNames.first : nil
-				}
-				/// The module to spell before `name`, which the place's owner writes, or `nil` to keep the name as written.
-				func module(of name: String) -> TypeDescription? {
-					guard libraryModuleName != moduleName, declaredTypeNames.isDeclared(name, inModuleNamed: moduleName) else { return nil }
-					return meantModuleName(by: name, in: libraryModuleName).flatMap { meantModuleName in
-						meantModuleName != moduleName && !declaredTypeNames.contains(meantModuleName) ? .simple(name: meantModuleName) : nil
-					}
-				}
-				guard let builtType = hole.builtType.nestingOutermostNamesIfAny(in: module(of:)) else { return hole }
-				var typeToFulfill = hole.instantiatedType.nestingOutermostNames(in: module(of:))
-				if instantiables[typeToFulfill] == nil, let fulfiller = instantiables[hole.instantiatedType], let fulfillersModuleName = fulfiller.moduleName, fulfillersModuleName != moduleName {
-					var isMeaningKnown = true
-					let typeFulfilled = hole.instantiatedType.nestingOutermostNames { name in
-						guard module(of: name) != nil else { return nil }
-						let meantModuleName = meantModuleName(by: name, in: fulfillersModuleName)
-						isMeaningKnown = isMeaningKnown && meantModuleName != nil
-						return meantModuleName.map { .simple(name: $0) }
-					}
-					guard isMeaningKnown else { return hole }
-					if typeFulfilled == typeToFulfill {
-						typeToFulfill = hole.instantiatedType
-					}
-				}
+				let libraryModuleName = hole.typesToOwner.last?.moduleName ?? hole.scopeSeamModule.moduleName
+				guard let builtType = typesOfPlaces.spelled(hole.builtType, writtenIn: libraryModuleName),
+				      let instantiatedType = typesOfPlaces.typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName)
+				else { return hole }
 				isAnyPlaceSpelled = true
 				var spelled = hole
-				spelled.typesSpelledWithModule = SeamSignature.Hole.TypesSpelledWithModule(builtType: builtType, instantiatedType: typeToFulfill)
+				spelled.typesSpelledWithModule = SeamSignature.Hole.TypesSpelledWithModule(builtType: builtType, instantiatedType: instantiatedType)
 				return spelled
 			}
-			return isAnyPlaceSpelled ? ScopeGenerator.SeamRoot(signature: seamRoot.signature.withHoles(holes)) : seamRoot
+			if isAnyPlaceSpelled {
+				spelledSeamRoots[type] = ScopeGenerator.SeamRoot(signature: seamRoot.signature.withHoles(holes))
+			}
 		}
+		return spelledSeamRoots
 	}
 
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose

@@ -1137,10 +1137,19 @@ extension DependencyTreeGenerator {
 
 	/// Which of the module's declarations each module means by a type's name.
 	nonisolated func mentionedDeclarations() -> TypeAccessProof.MentionedDeclarations {
+		Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule)
+	}
+
+	/// Which of the declarations each module means by a type's name, as the run of `emittingModule` sees them.
+	static func mentionedDeclarations(
+		among instantiables: [TypeDescription: Instantiable],
+		plainTypeDeclarations: [PlainTypeDeclaration],
+		emittingModule: EmittingModule?,
+	) -> TypeAccessProof.MentionedDeclarations {
 		TypeAccessProof.MentionedDeclarations(
-			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values),
+			instantiables: Array(instantiables.values),
 			plainTypeDeclarations: plainTypeDeclarations,
-			reach: Self.moduleReach(viewedFrom: emittingModule?.identity, instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
+			reach: moduleReach(viewedFrom: emittingModule?.identity, instantiables: instantiables, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
 		)
 	}
 

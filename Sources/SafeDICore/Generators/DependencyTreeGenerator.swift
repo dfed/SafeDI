@@ -1256,8 +1256,16 @@ public actor DependencyTreeGenerator {
 			.map(\.concreteInstantiable),
 	)
 
-	/// What `typesFulfilledUnderModuleName(in:)` finds in the declarations this module sees.
-	lazy var typesFulfilledUnderModuleName = Self.typesFulfilledUnderModuleName(in: typeDescriptionToFulfillingInstantiableMap)
+	/// What this module means by the types of the places that other modules' libraries leave open.
+	lazy var typesOfLibraryPlaces = TypesOfLibraryPlaces(
+		moduleName: seams.currentModule.moduleName,
+		instantiables: typeDescriptionToFulfillingInstantiableMap,
+		declaredTypeNames: declaredTypeNames,
+		// The values and not the generator, which holds this one.
+		mentionedDeclarations: { [typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations, emittingModule] in
+			Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule)
+		},
+	)
 
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath
