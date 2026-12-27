@@ -60,6 +60,7 @@ struct MockTypeBodies: Sendable {
 			rootByMockedType[instantiable.concreteInstantiable] = position
 		}
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
+		bodiesBuildingActors = MockTypeHomes.bodiesBuildingActors(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		var holeTypesOfBuilders = Set(roots.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
@@ -75,7 +76,7 @@ struct MockTypeBodies: Sendable {
 		let closuresOfPlainValuesByRoot = zip(module.roots, closuresOfValuesByRoot).reduce(into: [Int: Set<Property>]()) { closures, root in
 			closures[root.0] = Set(root.1.lazy.filter(\.isOfPlainValue).map(\.closure))
 		}
-		unprovidedValues = MockUnprovidedValues(of: module, closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		unprovidedValues = MockUnprovidedValues(of: module, closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, bodiesBuildingActors: bodiesBuildingActors, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
 		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
@@ -93,6 +94,8 @@ struct MockTypeBodies: Sendable {
 	let inlinePlaces: MockInlinePlaces
 	let loopsWithSendableWay: MockLoopsWithSendableWay
 	let unprovidedValues: MockUnprovidedValues
+	/// See `MockTypeHomes.bodiesBuildingActors(in:)`.
+	let bodiesBuildingActors: Set<Int>
 	/// The types whose configurations store their members as `@Sendable` closures
 	/// (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`).
 	let sendableConfigurationTypeNames: Set<String>

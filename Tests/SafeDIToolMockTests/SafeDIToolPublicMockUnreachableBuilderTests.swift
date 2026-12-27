@@ -24,10 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A public mock that builds its own type again inside a `@Sendable` function can't hand that type the builders `mock()`
-/// takes, which aren't `@Sendable`. `App`'s `Planner` fills `any Uplanding`, a place of `Commons`' `Gateway`, which `Gateway`
-/// builds again behind the `SendableInstantiator` of its loop, and `Planner` passes up `Cache`'s place for `any
-/// QuartzDetecting`, which nothing provides.
+/// A public mock that builds its own type again inside a `@Sendable` function, which can't read the builders `mock()` takes.
+/// `App`'s `Planner` fills `any Uplanding`, a place of `Commons`' `Gateway`, which `Gateway` builds again behind the
+/// `SendableInstantiator` of its loop, and `Planner` passes up `Cache`'s place for `any QuartzDetecting`, which nothing
+/// provides.
 struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,14 +44,27 @@ struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	mutating func generate_throwsUnreachableMockBuilder_whenPublicMockBuildsItsTypeAgainInsideSendableFunction() async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Planner.swift"]):3:1: error: SafeDI cannot hand every `Planner` in `Planner`’s public mock the builder that `mock()` takes for `QuartzDetecting`: the mock builds `Planner` again inside a `@Sendable` function, which cannot read it. To fix this, use `generateMock: true` on `Planner`, whose mock then takes no builder, or declare an @Instantiable type that fulfills `QuartzDetecting` in this module or a module it lists among its SafeDI dependencies.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(generateMock: ".public"), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenPublicMockBuildsItsTypeAgainInsideSendableFunction() async throws {
+		try await expectReleasedValues(
+			of: Self.modules(generateMock: ".public"),
+			showing: """
+			final class Detector: QuartzDetecting {}
+			for (title, planner) in [("nothing passed", Planner.mock()), ("quartz passed", Planner.mock(quartzDetectingOptionalBuilder: { Detector() }))] {
+				let cache = planner.otherGatewayBuilder.instantiate(User()).cache.instance
+				let innerPlanner = cache.panel.uplanding as! Planner
+				walk.show("\\(title), quartz", cache.quartz as Any)
+				walk.show("\\(title), the inner planner’s quartz", innerPlanner.otherGatewayBuilder.instantiate(User()).cache.instance.quartz as Any)
+			}
+			""",
+			printed: """
+			nothing passed, quartz = nil
+			nothing passed, the inner planner’s quartz = nil
+			quartz passed, quartz = Detector#1
+			quartz passed, the inner planner’s quartz = Detector#2
+			""",
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
