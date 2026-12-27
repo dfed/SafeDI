@@ -119,27 +119,39 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 		#expect(refusedSeeds == draws.map(\.seed))
 	}
 
-	/// Where the door is `Sendable`, the windows of later rounds would be `nil`, so SafeDI refuses an app that fills them. The same
-	/// graph with a pane that fills none passes above.
+	/// Where the door is `Sendable`, each later round gets the level of its window anew, inside the door’s function. A pane that
+	/// reads a lamp which that level lacks is refused.
 	@Test
-	func generate_refusesTheGraph_whenThePaneFillsTheWindowBehindASendableDoor() async throws {
+	func generate_refusesTheGraph_whenThePaneReadsLampThatTheLevelBehindASendableDoorLacks() async throws {
 		var filesToDelete = [URL]()
 		defer {
 			for fileToDelete in filesToDelete {
 				try? FileManager.default.removeItem(at: fileToDelete)
 			}
 		}
-		let draws = (UInt64(0)..<Self.floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).fillingWindowBehindSendableDoor }
-		#expect(draws.count >= 10)
+		let draws = Self.drawsWithWindowBehindSendableDoor.filter(\.losesLampBehindSendableDoor)
+		#expect(draws.count >= 5)
 		var refusedSeeds = [UInt64]()
 		for draw in draws {
 			do {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerLoopThroughAnotherLibraryDraw.modules(of: draw), integration: draw.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("inside a `@Sendable` function, which cannot read it, so its value, `\(draw.typePrefix)Pane`, would be `nil` there") {
+			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("error: `\(draw.typePrefix)Pane` receives `lamp: \(draw.typePrefix)Lamp`, which ") {
 				refusedSeeds.append(draw.seed)
 			}
 		}
 		#expect(refusedSeeds == draws.map(\.seed))
+	}
+
+	/// Every other pane behind a `Sendable` door stands in the window of each round, with the lamp of its own round.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenThePaneFillsTheWindowBehindASendableDoor() async throws {
+		let draws = Self.drawsWithWindowBehindSendableDoor.filter { !$0.losesLampBehindSendableDoor }
+		#expect(draws.count >= 5)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerLoopThroughAnotherLibraryDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+		}
 	}
 
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
@@ -168,4 +180,6 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 
 	/// How many seeds, from 0, the floor’s batch judges.
 	private static let floorSeedCount: UInt64 = 80
+
+	private static let drawsWithWindowBehindSendableDoor = (0..<floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).fillingWindowBehindSendableDoor }
 }
