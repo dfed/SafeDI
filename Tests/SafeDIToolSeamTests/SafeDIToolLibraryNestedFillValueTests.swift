@@ -107,6 +107,18 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: HandedValue.allCases.flatMap { [($0, "any Label"), ($0, "LazilyInstantiated<any Label>")] }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceOfActorEmpty_whenPlainBuilderOpensRowThatHoldsTheActor(handed: (value: HandedValue, label: String), reversed: Bool) async throws {
+		// What a plain builder’s function hands the row may be shared, whatever the token is, so Swift 6 lets no actor take a
+		// level read from it, and refused the library though its app builds no badge.
+		try await expectSameValuesAsOneModule(
+			text: Self.actorText(handing: handed.value, isInLoop: false, rowBuilder: "ErasedInstantiator", label: handed.label, appBuildsBadge: false),
+			openedValues: "(Root().home.list.rowBuilder.instantiate(Token()) as! TitledRow).label",
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorLevelItsInitializerCanTake_whenActorHoldsPlaceFilledInsideFill(reversed: Bool) async throws {
@@ -958,7 +970,7 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		"""
 	}
 
-	private static func actorText(handing value: HandedValue, isInLoop: Bool) -> String {
+	private static func actorText(handing value: HandedValue, isInLoop: Bool, rowBuilder: String = "SendableErasedInstantiator", label: String = "any Label", appBuildsBadge: Bool = true) -> String {
 		let badge = """
 		@Instantiable(fulfillingAdditionalTypes: [Badging.self])
 		public final class Badge: Instantiable, Badging, @unchecked Sendable {
@@ -974,11 +986,11 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true)
 		public final class List: Instantiable, @unchecked Sendable {
-		    public init(rowBuilder: SendableErasedInstantiator<Token, any Row>) {
+		    public init(rowBuilder: \(rowBuilder)<Token, any Row>) {
 		        self.rowBuilder = rowBuilder
 		    }
 
-		    @Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: SendableErasedInstantiator<Token, any Row>
+		    @Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: \(rowBuilder)<Token, any Row>
 		}
 
 		// module: Middle package: shop
@@ -988,13 +1000,13 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Row.self])
 		public final class TitledRow: Instantiable, Row, @unchecked Sendable {
-		    public init(token: Token, \(isInLoop ? "listBuilder: SendableInstantiator<List>, " : "")label: any Label) {
+		    public init(token: Token, \(isInLoop ? "listBuilder: SendableInstantiator<List>, " : "")label: \(label)) {
 		        self.token = token\(isInLoop ? "\n        self.listBuilder = listBuilder" : "")
 		        self.label = label
 		    }
 
 		    @Forwarded public let token: Token\(isInLoop ? "\n    @Instantiated public let listBuilder: SendableInstantiator<List>" : "")
-		    @Instantiated public let label: any Label
+		    @Instantiated public let label: \(label)
 		}
 
 		// module: Upper package: shop
@@ -1028,7 +1040,7 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		import Middle
 		import Upper
 
-		\(value.isKnownToBeSendable && !isInLoop ? badge : "")
+		\(appBuildsBadge && value.isKnownToBeSendable && !isInLoop ? badge : "")
 
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable, @unchecked Sendable {

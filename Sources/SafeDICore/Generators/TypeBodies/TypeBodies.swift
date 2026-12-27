@@ -2465,7 +2465,10 @@ struct TypeBodies: Sendable {
 	/// A level read from a member may refer to every value the member is handed. Swift 6.2 lets an actor’s initializer take it
 	/// only if each of those values is `Sendable` (“sending value of non-Sendable type … risks causing data races”), and SafeDI
 	/// knows that only of a type that says so itself. 2.4.6 never lists such a place among those that the caller fills: it hands
-	/// `nil`. A place that a call outside every fill leads to is listed there too, and the app’s type fills it here as there, also
+	/// `nil`. Nor can an actor take a level read from a place that a plain builder’s function opens and that holds the actor
+	/// itself, whatever is handed there: what the function captures may be shared (`isHeldByPlace(_:in:rowsOfPlainOrigin:)`),
+	/// and Swift 6.2 refuses the library (“sending 'up' risks causing data races”), also where no app builds the place. A place
+	/// that a call outside every fill leads to is listed there too, and the app’s type fills it here as there, also
 	/// where a type that fills the actor’s own place leaves it open.
 	///
 	/// A place that a type filling the actor’s own place leaves open stays empty too where the actor itself fills a place of
@@ -2516,7 +2519,7 @@ struct TypeBodies: Sendable {
 				let made = bodies[caller].calls[call]
 				if case let .level(use) = made.answers[taken.row], let member = bodies[caller].levelUses[Int(use)].member {
 					let value = bodies[taken.body].rows[taken.row].value
-					let wouldBeSharedInsideFill = isOnlyInsideFills[caller] && !takesOnlySendableValues(member)
+					let wouldBeSharedInsideFill = isOnlyInsideFills[caller] && (!takesOnlySendableValues(member) || isHeldByPlace(made.answers[taken.row], in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin))
 					// Empty on purpose where the actor itself fills another library’s place: else Swift 6 refuses what 2.4.6 built.
 					let isBeneathActorInPlace = !rowsOfActorsOwnPlaces.contains(taken) && readsPlace(made.answers[taken.row], in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin)
 					guard wouldBeSharedInsideFill || isBeneathActorInPlace, let level = values[Int(value)].level else { continue }
