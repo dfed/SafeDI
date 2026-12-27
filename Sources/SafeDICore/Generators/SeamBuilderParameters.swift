@@ -1896,10 +1896,11 @@ extension DependencyTreeGenerator {
 			// The place's own case hands the label, which the seam reads in the round that builds the place. A field of a step above
 			// says nothing of the kind: an earlier round can have bound it. Nor does an optional field, which is `nil` on each way
 			// to the place that binds no value of the label, unless each value that the place leaves out is bound outside a
-			// `@Sendable` function: the case then takes what that function binds itself. A public mock's call
-			// keeps the error: SafeDI can't write the caller's mock of such a tree yet.
+			// `@Sendable` function: the case then takes what that function binds itself. A read that takes no optional
+			// keeps the error, since the case's field is one. So does a public mock's call: SafeDI can't write the caller's
+			// mock of such a tree yet.
 			let uncarriedReasons = hole.uncarriedDeclarations.filter { $0.property.label == property.label }.map(\.reason)
-			let handsWhatSendableFunctionsBind = !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
+			let handsWhatSendableFunctionsBind = property.typeDescription.isOptional && !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
 			let caseHandsLabel = !call.isPublicMockCall && hole.enumPlace?.values.contains { $0.property.label == property.label && (handsWhatSendableFunctionsBind || !$0.property.typeDescription.isOptional) } == true
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each

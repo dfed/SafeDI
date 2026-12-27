@@ -256,6 +256,30 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(ring.app, reversed: reversed)
 	}
 
+	/// The function that builds the type beside the hall binds no builder of the hall, so its window’s field of it is an optional
+	/// that holds the builder only in the hall’s own rounds. A `Pane` that takes no optional can’t be built from it.
+	@Test(arguments: ["Brick", "Porch"], [false, true])
+	mutating func generate_throwsError_whenPaneBesideTheHallRequiresTheHallsBuilder(opened: String, reversed: Bool) async {
+		let reason = reversed
+			? "`Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowSendableBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies; or declare `hallBuilder` before `besideBuilder` in `Room`."
+			: "`Room` declares outside the `@Sendable` function that builds `besideBuilder: SendableInstantiator<\(opened)>`, and SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare `@Forwarded let hallBuilder: SendableInstantiator<Hall>` on `\(opened)`, so that function binds it, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: SendableInstantiator<Hall>`, which \(reason)
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 17 : 16):2: note: `Room` declares `hallBuilder: SendableInstantiator<Hall>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.roomBesideTheHall(opening: opened, pane: "@Received public let hallBuilder: SendableInstantiator<Hall>").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The graphs of the test above, where the pane takes the builder only if available.
+	@Test(arguments: ["Brick", "Porch"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheHallsBuilder_whenPaneBesideTheHallTakesItOnlyIfAvailable(opened: String) async throws {
+		try await compareWithOneModule(Self.roomBesideTheHall(opening: opened, pane: "@Received(onlyIfAvailable: true) public let hallBuilder: SendableInstantiator<Hall>?"), reversed: false)
+	}
+
 	/// The hall’s own later rounds, through the vault, and those that the basket opens build it in a `@Sendable` function that the
 	/// vault’s lock stays outside of. The hall receives that lock and hands it to its shade in each of them.
 	@Test(arguments: ["@Received public let lock: Lock", "@Received(onlyIfAvailable: true) public let lock: Lock?"], [false, true])
@@ -886,6 +910,31 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			"""
 			return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
+	}
+
+	/// `Tile` opens its hall again through the builder of the room, beside which the room opens `opened`. That type’s window reads
+	/// the builder of the hall too, and `Brick` builds one in `Hall` as well.
+	private static func roomBesideTheHall(opening opened: String, pane: String) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Halls package: Port
+		public protocol Wall: Sendable {}
+		public protocol Roof: Sendable {}
+		\(type("Hall", "generateDependencyTree: true", ["@Instantiated public let wall: any Wall", "@Instantiated public let roof: any Roof"]))
+		\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let wall: any Wall"]))
+		// module: Houses package: Port
+		import Halls
+		public protocol Window: Sendable {}
+		\(type("Brick", "fulfillingAdditionalTypes: [(any Wall).self]", conformance: "Wall", ["@Instantiated public let window: any Window"]))
+		\(type("Tile", "fulfillingAdditionalTypes: [(any Roof).self]", conformance: "Roof", ["@Received public let hallBuilder: SendableInstantiator<Hall>"]))
+		\(type("Room", "", ["@Instantiated public let hallBuilder: SendableInstantiator<Hall>", "@Instantiated public let besideBuilder: SendableInstantiator<\(opened)>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let room: Room"]))
+		// module: App package: Port
+		import Halls
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformance: "Window", [pane]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "room-beside-the-hall-\(opened)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// `Basket` fills the place of `Shelf`, another library’s type, and opens `Vault` again. The app’s `Shade` fills `Hall`’s place.
