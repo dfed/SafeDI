@@ -1658,6 +1658,8 @@ extension DependencyTreeGenerator {
 		// The holes of the seam's own sites and the places its calls pass up.
 		func readHoles(of reading: inout SeamReading) throws {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, var siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
+			// Held once, so that what the walk keeps is freed as it is read.
+			reading.siteWalk = nil
 			// Where the facts decline a place, the seam is refused: a seam with no signature to go on must not generate code.
 			reading.holes = try Self.ownHolesFromFacts(
 				of: reading.seam,
