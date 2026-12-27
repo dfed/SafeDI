@@ -2707,6 +2707,10 @@ public struct SeamSignature: Sendable {
 			public let reenteringPlaceFieldLabels: Set<String>
 			/// The same of each label whose facts another way to the place tells differently.
 			public let factsOfOtherWays: Set<FactsOfOtherWay>
+			/// The way from the seam to the place, which the module's file lists. A seam of a loop passes up the way of the seam it
+			/// calls, as that seam was read last.
+			public let passedUpRoute: [SeamSignature.Hole.DeclaredProperty]
+			public let typesToOwner: [SeamSignature.Hole.PathType]
 		}
 
 		/// Which declarations of `label` another way to a hole's place tells of.
@@ -2769,6 +2773,8 @@ public struct SeamSignature: Sendable {
 							isReenteringPlaceField: !facts.reenteringPlaceFields.isEmpty,
 						)
 					}),
+					passedUpRoute: hole.passedUpRoute,
+					typesToOwner: hole.typesToOwner,
 				)
 			},
 			builders: callShape.builders,
