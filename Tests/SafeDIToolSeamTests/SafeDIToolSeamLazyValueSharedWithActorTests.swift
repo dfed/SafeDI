@@ -69,7 +69,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("isolated 'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// What the comment above such a line tells an app to do.

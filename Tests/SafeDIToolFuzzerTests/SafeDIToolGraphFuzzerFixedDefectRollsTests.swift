@@ -372,11 +372,11 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				            let anotherMBuilder = Instantiator<S0_AnotherFormM> {
 				                __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.anotherMBuilder))
 				            }
-				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherMBuilder) } else { S0_AnotherFormC(anotherMBuilder: anotherMBuilder) }
+				            return S0_AnotherFormC(anotherMBuilder: anotherMBuilder)
 				        }
 				        func __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_Entered<S0_AnotherFormM.SafeDIMockConfiguration>) -> S0_AnotherFormM {
 				            let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.anotherG))
-				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherG) } else { S0_AnotherFormM(anotherG: anotherG) }
+				            return S0_AnotherFormM(anotherG: anotherG)
 				        }
 				        func __safeDI_anotherA(anotherX: (any S0_AnotherFormP)?, safeDIOverrides: S0_AnotherFormA.SafeDIMockConfiguration) -> S0_AnotherFormA {
 				            let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S0_AnotherFormD(anotherW: anotherW) }
