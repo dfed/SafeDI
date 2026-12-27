@@ -67,9 +67,18 @@ struct RootCode {
 			names[value] = (0..<max(erasedCount, 1)).map { _ in allocator.claim(InventedName(.takers, of: value.label)) }
 		}
 		self.takersNames = takersNames
-		metatypesOfTakers = Dictionary(reads.typesHandingValuesToActors.map { value, takers in
+		let asksAboutErasers = reads.typesHandingValuesToActors.values.contains { $0.contains { $0.eraser != nil } }
+		self.asksAboutErasers = asksAboutErasers
+		spelledTakers = Dictionary(reads.typesHandingValuesToActors.map { value, takers in
 			let name = takersNames[value]?.last ?? takers.first?.type.asSource ?? ""
-			return (value, takers.contains { $0.eraser != nil } ? name : "\(name).self")
+			let spelled = if takers.contains(where: { $0.eraser != nil }) {
+				name
+			} else if asksAboutErasers {
+				Self.functionNaming(name)
+			} else {
+				"\(name).self"
+			}
+			return (value, spelled)
 		}, uniquingKeysWith: { first, _ in first })
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		for (function, place) in reads.places.enumerated() {
@@ -120,11 +129,13 @@ struct RootCode {
 	/// where the root has none.
 	private let giverName: String
 	/// The names of the types of the children that take a value beside an actor, by the value, where there are several or one is
-	/// erased: an alias, or a constant that holds the metatype for each erased one, of which the last names them all.
+	/// erased: an alias, or a constant for each erased one, of which the last names them all.
 	private let takersNames: [Property: [String]]
-	/// The metatype of the types that the actors beneath take with a value, by the value, as the function that gives the value
-	/// away is told them. Each closure that gives one away reads it, so it is spelled once.
-	private let metatypesOfTakers: [Property: String]
+	/// Whether an actor takes a child inside a type that erases it, so that the generated code asks Swift about both types.
+	private let asksAboutErasers: Bool
+	/// What tells the function that gives a value away the types that the actors beneath take with it, by the value. Each closure
+	/// that gives one away reads it, so it is spelled once.
+	private let spelledTakers: [Property: String]
 	/// The name the closures of each level's function take their cases' values under, by function
 	/// (`valuesNames(of:in:amongRowsNamed:)`).
 	private let valuesNames: [String]
@@ -569,21 +580,32 @@ struct RootCode {
 	///
 	/// An actor that takes a child inside a type that erases it takes nothing of the builder where either type is `Sendable`. Two
 	/// more functions of the same name, of which Swift picks one as well, tell which of the two types decides.
+	///
+	/// Their answer is a constant, which names a type by a `@Sendable` function that returns an optional of it and is never called.
+	/// A metatype would do where it is written at the call, but Swift 6.2.3 counts a constant that holds one a function returned as
+	/// shared, and then refuses to give away a builder that shares nothing: “sending value of non-Sendable type
+	/// 'Instantiator<Service>' risks causing data races”.
 	private func linesGivingValuesToChildrenOfActors() -> [String] {
 		guard !giverName.isEmpty else { return [] }
 		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: true)
+		let taker = asksAboutErasers ? "@Sendable () -> Taker?" : "Taker.Type"
 		var lines = [
-			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }",
-			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }",
+			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: \(taker)) -> Value { value }",
+			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: \(taker)) -> Value { value }",
 		]
-		if reads.typesHandingValuesToActors.values.contains(where: { $0.contains { $0.eraser != nil } }) {
-			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Eraser).Type { (Others, Eraser).self }")
-			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Child).Type { (Others, Child).self }")
+		if asksAboutErasers {
+			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: @Sendable () -> Others?, and _: Child.Type, in _: Eraser.Type) -> @Sendable () -> (Others, Eraser)? { { nil } }")
+			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser>(to _: @Sendable () -> Others?, and _: Child.Type, in _: Eraser.Type) -> @Sendable () -> (Others, Child)? { { nil } }")
 		}
 		for (value, names) in takersNames.sorted(by: { $0.key < $1.key }) {
 			lines += linesNamingTakers(reads.typesHandingValuesToActors[value] ?? [], names: names)
 		}
 		return lines
+	}
+
+	/// A function that names the type `type` for those that take one (`linesGivingValuesToChildrenOfActors()`).
+	private static func functionNaming(_ type: String) -> String {
+		"{ nil as (\(type))? }"
 	}
 
 	/// What names the types `takers` as one type: an alias, or where some are erased a constant for each of those, which adds the
@@ -596,7 +618,7 @@ struct RootCode {
 		let erasedTakers = takers.compactMap { taker in taker.eraser.map { (type: taker.type, eraser: $0) } }
 		guard !erasedTakers.isEmpty else { return names.map { "typealias \($0) = (\(plainTakers))" } }
 		GenerationWork.record(erasedTakers.count, by: .writingFunctionLines)
-		var others = plainTakers.isEmpty ? "Void.self" : "(\(plainTakers)).self"
+		var others = Self.functionNaming(plainTakers)
 		return zip(names, erasedTakers).map { name, taker in
 			let line = "let \(name) = \(giverName)(to: \(others), and: \(taker.type.asSource).self, in: \(taker.eraser.asSource).self)"
 			others = name
@@ -658,7 +680,7 @@ struct RootCode {
 			if taken.isGivenToActor {
 				"{ \(maker)() }"
 			} else if taken.isGivenToChildOfActor {
-				"{ \(giverName)(\(maker)(), to: \(metatypesOfTakers[value] ?? "")) }"
+				"{ \(giverName)(\(maker)(), to: \(spelledTakers[value] ?? "")) }"
 			} else {
 				maker
 			}
