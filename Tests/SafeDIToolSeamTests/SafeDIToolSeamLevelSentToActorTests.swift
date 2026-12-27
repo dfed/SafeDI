@@ -632,8 +632,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Page.__safeDI_Page_36EC4C53281CFC2C.self
 		            return Page(__safeDI_ledger: ledger, __safeDI_badgeBuilder: up)
 		        }
+		        let __safeDI_badgeBuilder_pageBuilder = __safeDI_badgeBuilder.pageBuilder
 		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(ledger: $0, up: __safeDI_badgeBuilder.pageBuilder())
+		            __safeDI_pageBuilder(ledger: $0, up: __safeDI_badgeBuilder_pageBuilder())
 		        }
 		        let badge: any Badge = __safeDI_badgeBuilder.badge(pageBuilder)
 		        self.init(badge: badge, pageBuilder: pageBuilder)
