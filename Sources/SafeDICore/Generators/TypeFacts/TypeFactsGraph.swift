@@ -4450,10 +4450,10 @@ struct FillsOfCall {
 	/// for all.
 	/// - Parameters:
 	///   - fillReads: Whether the tree of an edge's fill requires one of `labels` from above it, or reads one other than
-	///     `ownLabel` only if available.
+	///     `ownLabel` only if available that the ways which don't hand it bind for that read.
 	///   - readsAnotherForm: Whether the tree of an edge's fill reads a label in a form that the hole's field of it doesn't give
 	///     (`SeamSignature.Hole.refusesFill(readsOfLabel:)`).
-	func edgesOfRefusedFills(fillReads: (_ labels: Set<String>, _ edge: Int32, _ ownLabel: String) -> Bool, readsAnotherForm: (_ edge: Int32, _ hole: SeamSignature.Hole) -> Bool) -> [Int32] {
+	func edgesOfRefusedFills(fillReads: (_ labels: SeamSignature.Hole.LabelsNotHanded, _ edge: Int32, _ ownLabel: String) -> Bool, readsAnotherForm: (_ edge: Int32, _ hole: SeamSignature.Hole) -> Bool) -> [Int32] {
 		guard !isPublicMockCall else { return [] }
 		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
 		var refusedCaseKeys = Set<String>()
@@ -4481,14 +4481,14 @@ struct FillsOfCall {
 
 	/// The places filled at `edges`, whose targets `builtType` names. `labelsNotHanded` finds which of the labels that the fill
 	/// of a hole isn’t handed its tree reads (`PlaceOfCallLeftNil.labelsNotHanded`).
-	func placesLeftNil(atEdges edges: Set<Int>, builtType: (_ edge: Int) -> TypeDescription, labelsNotHanded: (_ edge: Int32, _ hole: SeamSignature.Hole, _ labels: Set<String>) -> Set<String>?) -> [PlaceOfCallLeftNil] {
+	func placesLeftNil(atEdges edges: Set<Int>, builtType: (_ edge: Int) -> TypeDescription, labelsNotHanded: (_ edge: Int32, _ hole: SeamSignature.Hole, _ labels: SeamSignature.Hole.LabelsNotHanded) -> Set<String>?) -> [PlaceOfCallLeftNil] {
 		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
 		return fillEdges.filter { edges.contains(Int($0.edge)) }.map { edge, hole in
 			PlaceOfCallLeftNil(
 				calledType: scope.instantiable.concreteInstantiable,
 				fillCaseKey: hole.fillCaseKey,
 				fulfillingType: builtType(Int(edge)),
-				labelsNotHanded: labelsNotHanded(edge, hole, labelsNotHandedToFillBySite[hole.site] ?? []),
+				labelsNotHanded: labelsNotHanded(edge, hole, labelsNotHandedToFillBySite[hole.site] ?? .init()),
 			)
 		}
 	}

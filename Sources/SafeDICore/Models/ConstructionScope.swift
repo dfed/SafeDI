@@ -92,7 +92,7 @@ struct ConstructionScope: Sendable {
 	}
 
 	/// See `ScopeRecord.labelsNotHandedToFillBySite`.
-	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>] {
+	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded] {
 		record.labelsNotHandedToFillBySite
 	}
 
