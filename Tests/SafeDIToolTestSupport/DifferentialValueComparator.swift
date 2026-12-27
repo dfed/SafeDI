@@ -314,6 +314,7 @@ struct DifferentialValueGraph {
 		exemptions: [DifferentialValueDifference] = [],
 		judgesRetention: Bool = false,
 		creationOrderScope: DifferentialValueCreationOrderScope? = nil,
+		keepsDescriptions: Bool = true,
 	) {
 		self.name = name
 		self.feature = feature
@@ -324,6 +325,7 @@ struct DifferentialValueGraph {
 		self.exemptions = exemptions
 		self.judgesRetention = judgesRetention
 		self.creationOrderScope = creationOrderScope
+		self.keepsDescriptions = keepsDescriptions
 	}
 
 	/// A graph whose one path builds each pair's two expressions.
@@ -344,6 +346,7 @@ struct DifferentialValueGraph {
 		self.exemptions = exemptions
 		judgesRetention = false
 		self.creationOrderScope = creationOrderScope
+		keepsDescriptions = true
 	}
 
 	let name: String
@@ -361,6 +364,9 @@ struct DifferentialValueGraph {
 	let judgesRetention: Bool
 	/// The instances whose creation order each probe's comparison judges, or `nil` for every instance it paired.
 	let creationOrderScope: DifferentialValueCreationOrderScope?
+	/// Whether the comparison keeps both paths' descriptions, which take over a gigabyte each for the longest graphs. A
+	/// caller that reads only what differs leaves them out, and both read as empty.
+	let keepsDescriptions: Bool
 
 	/// Whether the graph holds probe pairs in one path.
 	var isPaired: Bool {
@@ -1006,33 +1012,26 @@ enum DifferentialValueOracle {
 				knownRightSections = try describedKnownRight.result.get()
 			}
 			var start = 0
-			return graphs.map { graph in
+			var results = [Result<DifferentialValueComparison, DifferentialValueOracleError>]()
+			for graph in graphs {
 				let range = start..<(start + graph.probes.count)
 				start = range.upperBound
 				// Each graph's sections are read as trees only while it is compared, since the trees of a batch of graphs with
-				// long descriptions take gigabytes.
-				let featureProbes = featureSections[range].map(DescribedProbe.init)
-				let knownRightProbes = knownRightSections[range].map(DescribedProbe.init)
-				let probeComparisons = zip(featureProbes, knownRightProbes).map { feature, knownRight in
-					var comparison = ProbeComparison(feature: feature, knownRight: knownRight, creationOrderScope: graph.creationOrderScope)
-					comparison.compare()
-					return comparison
+				// long descriptions take gigabytes. Batches are compared side by side, so a graph whose trees alone are that
+				// large also waits until no other such graph is being compared.
+				let lineCount = zip(featureSections[range], knownRightSections[range]).reduce(0) { count, sections in
+					sections.0.agreesInEveryLine(with: sections.1) ? count : count + sections.0.lines.count + sections.1.lines.count
 				}
-				let retentionJudgments = graph.judgesRetention ? zip(featureProbes, knownRightProbes).map { feature, knownRight in
-					(probe: knownRight.name, judgment: DifferentialValueRetention.judgment(probe: knownRight.name, feature: feature.retentionLines, knownRight: knownRight.retentionLines))
-				} : []
-				let spentTraversals = probeComparisons.flatMap(\.spentTraversals).filter { !graph.exemptions.contains($0.difference) }
-				if let firstSpentTraversal = spentTraversals.first {
-					return .failure(error(spending: firstSpentTraversal, otherSpentTraversalCount: spentTraversals.count - 1, limits: limits))
-				} else {
-					return .success(DifferentialValueComparison(
-						featureDescription: featureProbes.map(\.text).joined(),
-						knownRightDescription: knownRightProbes.map(\.text).joined(),
-						differences: probeComparisons.flatMap(\.differences).filter { !graph.exemptions.contains($0) },
-						retentionJudgments: retentionJudgments,
-					))
+				let isLongDescription = lineCount > longDescriptionLineCount
+				if isLongDescription {
+					await longDescriptionSlot.acquire(for: Test.current?.id)
+				}
+				results.append(result(of: graph, feature: featureSections[range], knownRight: knownRightSections[range], limits: limits))
+				if isLongDescription {
+					await longDescriptionSlot.release()
 				}
 			}
+			return results
 		} catch let error as DifferentialValueOracleError where error.path != nil {
 			guard graphs.count > 1 else { return [.failure(error)] }
 			var resultsOfEachGraph = [Result<DifferentialValueComparison, DifferentialValueOracleError>]()
@@ -1040,6 +1039,36 @@ enum DifferentialValueOracle {
 				resultsOfEachGraph += try await results(of: [graph], limits: limits, memo: memo, filesToDelete: &filesToDelete)
 			}
 			return resultsOfEachGraph
+		}
+	}
+
+	/// The lines of both descriptions of one graph above which it is compared only while no other such graph is.
+	private static let longDescriptionLineCount = 200_000
+	/// The one place in which a graph with more lines than `longDescriptionLineCount` is compared.
+	private static let longDescriptionSlot = ProcessSlots(count: 1)
+
+	/// Compares one graph. It reads the sections of a probe as trees, which are gone when it returns, only where the two
+	/// paths' sections aren't the same text.
+	private static func result(
+		of graph: DifferentialValueGraph,
+		feature featureSections: ArraySlice<DescribedProbeSection>,
+		knownRight knownRightSections: ArraySlice<DescribedProbeSection>,
+		limits: DifferentialValueLimits,
+	) -> Result<DifferentialValueComparison, DifferentialValueOracleError> {
+		let probes = zip(featureSections, knownRightSections).map { ComparedProbe(feature: $0, knownRight: $1, of: graph) }
+		let retentionJudgments = graph.judgesRetention ? probes.map { probe in
+			(probe: probe.name, judgment: DifferentialValueRetention.judgment(probe: probe.name, feature: probe.featureRetentionLines, knownRight: probe.knownRightRetentionLines))
+		} : []
+		let spentTraversals = probes.flatMap(\.spentTraversals).filter { !graph.exemptions.contains($0.difference) }
+		if let firstSpentTraversal = spentTraversals.first {
+			return .failure(error(spending: firstSpentTraversal, otherSpentTraversalCount: spentTraversals.count - 1, limits: limits))
+		} else {
+			return .success(DifferentialValueComparison(
+				featureDescription: probes.map(\.featureText).joined(),
+				knownRightDescription: probes.map(\.knownRightText).joined(),
+				differences: probes.flatMap(\.differences).filter { !graph.exemptions.contains($0) },
+				retentionJudgments: retentionJudgments,
+			))
 		}
 	}
 
@@ -2412,6 +2441,56 @@ private struct DescribedProbeSection {
 	let heading: Substring
 	/// The lines beneath the heading.
 	let lines: [Substring]
+
+	/// Whether both sections hold the same lines and neither probe spent its traversals, so that every node agrees: equal
+	/// text numbers equal identities alike. Most graphs' sections do, and the trees of a long one take gigabytes.
+	func agreesInEveryLine(with other: DescribedProbeSection) -> Bool {
+		lines == other.lines && !lines.contains { $0.hasSuffix(DescribedLine.spentTraversalsSuffix) }
+	}
+
+	/// The line of each retention experiment, which is read apart from the description of the probe's value.
+	var retentionLines: [Substring] {
+		lines.filter { $0.hasPrefix(DifferentialValueRetention.linePrefix) }
+	}
+
+	/// The lines that describe the probe's value.
+	var valueLines: [Substring] {
+		lines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(DescribedProbe.creationOrderPrefix) && !$0.hasPrefix(DescribedProbe.instancesNotMetPrefix) }
+	}
+
+	/// The section as the description printed it, heading included, without the lines that don't describe the value.
+	var text: String {
+		([heading] + valueLines).map { "\($0)\n" }.joined()
+	}
+}
+
+/// What the comparison of one probe's two sections found.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+private struct ComparedProbe {
+	init(feature: DescribedProbeSection, knownRight: DescribedProbeSection, of graph: DifferentialValueGraph) {
+		name = knownRight.name
+		featureRetentionLines = feature.retentionLines
+		knownRightRetentionLines = knownRight.retentionLines
+		if feature.agreesInEveryLine(with: knownRight) {
+			differences = []
+			spentTraversals = []
+		} else {
+			var comparison = ProbeComparison(feature: DescribedProbe(feature), knownRight: DescribedProbe(knownRight), creationOrderScope: graph.creationOrderScope)
+			comparison.compare()
+			differences = comparison.differences
+			spentTraversals = comparison.spentTraversals
+		}
+		featureText = graph.keepsDescriptions ? feature.text : ""
+		knownRightText = graph.keepsDescriptions ? knownRight.text : ""
+	}
+
+	let name: String
+	let featureText: String
+	let knownRightText: String
+	let featureRetentionLines: [Substring]
+	let knownRightRetentionLines: [Substring]
+	let differences: [DifferentialValueDifference]
+	let spentTraversals: [ProbeComparison.SpentTraversal]
 }
 
 /// A probe's section of a description, as a tree of its lines: the probe's value, then each instance read last.
@@ -2432,16 +2511,13 @@ private struct DescribedProbe {
 	init(_ section: DescribedProbeSection) {
 		let allRawLines = section.lines
 		name = section.name
-		// A retention experiment's line is read apart from the description of the probe's value.
-		retentionLines = allRawLines.filter { $0.hasPrefix(DifferentialValueRetention.linePrefix) }
 		// The order the probe's stamped objects were initialized in is read apart too, once their identities are paired.
 		creationOrder = allRawLines.last { $0.hasPrefix(Self.creationOrderPrefix) }.map { line in
 			line.dropFirst(Self.creationOrderPrefix.count).split(separator: " ").map { String($0.dropFirst().dropLast()) }
 		} ?? []
 		// So is how many instances were built that the probe did not meet.
 		instancesNotMet = allRawLines.last { $0.hasPrefix(Self.instancesNotMetPrefix) }.map(String.init)
-		let rawLines = allRawLines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(Self.creationOrderPrefix) && !$0.hasPrefix(Self.instancesNotMetPrefix) }
-		text = ([section.heading] + rawLines).map { "\($0)\n" }.joined()
+		let rawLines = section.valueLines
 		var lines = [DescribedLine]()
 		var children = [[Int]]()
 		var parents = [Int?]()
@@ -2482,10 +2558,6 @@ private struct DescribedProbe {
 	}
 
 	let name: String
-	/// The section as the description printed it, heading included, without its retention experiments' lines.
-	let text: String
-	/// The line of each retention experiment the describer ran for the probe (`DifferentialValueRetention.linePrefix`).
-	let retentionLines: [Substring]
 	/// The identity of each stamped object the probe met, in the order the objects were initialized
 	/// (`Describer.describeCreationOrder()`).
 	let creationOrder: [String]
