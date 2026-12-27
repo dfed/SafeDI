@@ -49,10 +49,16 @@ struct SafeDIToolReleaseAcceptanceTests {
 		/// The whole text of the break's details, where the seed is accepted for this one cause: another text fails as a break
 		/// that isn't listed. `nil` accepts any break of the class.
 		var expectedDetails: String?
+		/// `GraphFuzzerReleaseVerdict.detailsDigest` of the break the seed is accepted for, where its text is too long to
+		/// write out: another text fails, as with `expectedDetails`. A digest changes only after the seed’s finished app was
+		/// compared with the older release again, object by object and in both property orders.
+		var expectedDetailsDigest: String?
 
 		/// Whether the seed is listed for what `verdict` shows.
 		func accounts(for verdict: GraphFuzzerReleaseVerdict) -> Bool {
-			verdictClass == verdict.verdictClass && (expectedDetails.map { $0 == verdict.details } ?? true)
+			verdictClass == verdict.verdictClass
+				&& (expectedDetails.map { $0 == verdict.details } ?? true)
+				&& (expectedDetailsDigest.map { $0 == verdict.detailsDigest } ?? true)
 		}
 
 		/// A known break and an exemption are breaks, a graph beyond the comparator is class X, and an open defect is either:
@@ -510,7 +516,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				0, 3, 6, 49, 54, 57, 61, 63, 76, 84, 85, 86, 90, 125, 130, 133, 146, 149, 154, 155, 160, 170, 172, 179,
 				191, 193, 202, 208, 214, 218, 242, 251, 253, 255, 266, 268, 285, 295, 321, 322, 327, 331, 333, 334, 341,
 				348, 350, 357, 362, 365, 395, 399, 404, 409, 413, 431, 432, 433, 441, 444, 447, 450, 456, 461, 462, 463,
-				464, 465, 473, 474, 475, 479, 480, 481, 487, 493, 503, 504, 507, 508, 516, 517, 523, 524, 527, 528, 531,
+				464, 465, 473, 474, 475, 477, 479, 480, 481, 487, 493, 503, 504, 507, 508, 516, 517, 523, 524, 527, 528, 531,
 				534, 535, 540, 542, 543, 544, 545, 551, 552, 555, 557, 559, 560, 561, 566, 568, 687, 700, 702, 704, 706,
 				708, 711, 715, 717, 736, 739, 742, 759, 763, 767, 775, 783, 802, 813, 829, 875, 877, 881, 883, 886, 892,
 				904, 909, 910, 927, 938, 951, 956, 959, 960, 994, 997, 1_019, 1_020, 1_072, 1_076, 1_080, 1_086, 1_087,
@@ -573,6 +579,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
 				88, 128,
 			]),
+			// The comparison of either graph doesn't end within its limit.
 			openDefects(.crossModuleAbove, .valuesNotCompared, reason: beyondComparatorReason, seeds: [
 				123, 2_922,
 			]),
@@ -596,7 +603,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.6": [
 			.loopMatrix: [74: mockParameterIsGoneReason, 75: overrideIsGoneReason],
 			.crossModuleConnect: seeds([1_431, 1_445, 1_864, 1_874, 1_884, 1_894], losingFor: overrideIsGoneReason),
-			.crossModuleAbove: seeds([477], losingFor: plainInitializerRequiresAnotherBuilderReason),
 			.crossModuleLandings: seeds([224, 225] + Array(1_122...1_134), losingFor: openPlaceIsFilledReason)
 				.merging([893: overrideIsGoneReason]) { _, reason in reason },
 		],
@@ -611,7 +617,16 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	private static func exemptions(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
-		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .exemption, verdictClass: verdictClass, reason: reason) }
+		seeds.map { seed in
+			ListedSeed(
+				corpus: corpus,
+				seed: seed,
+				kind: .exemption,
+				verdictClass: verdictClass,
+				reason: reason,
+				expectedDetailsDigest: GraphFuzzerAcceptedDifferences.detailsDigestsByCorpus[corpus]?[seed],
+			)
+		}
 	}
 
 	private static func openDefects(_ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
@@ -628,10 +643,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let mockParameterIsGoneReason = "a public mock in a loop no longer takes a second value of one label that 2.4.6’s takes"
 	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
 	static let openPlaceIsFilledReason = "2.4.6’s plain initializer requires a builder of a type its own module builds, which this tree fills"
-	/// An open defect: a plain loop and a `Sendable` one reach one place, and the plain initializer takes a builder for each,
-	/// where 2.4.6’s takes the `Sendable` one alone. A call written by hand for 2.4.6 no longer compiles. Only a module that
-	/// sets `generatePlainDependencyTreeInitializers` has such an initializer.
-	static let plainInitializerRequiresAnotherBuilderReason = "a library type’s plain initializer requires a plain builder of a place beside the `Sendable` one, which 2.4.6’s takes alone"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
 	/// The tool stops with a fatal error while it generates the graph, so release acceptance runs it over the graph in a
 	/// process of its own (`GraphFuzzerReleaseAcceptanceCorpus.seedsTrappingThisTree`).
@@ -660,6 +671,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// `__safeDI_mock` and a library’s initializer for generated code take a builder for each place, and a probe’s builders
 	/// write into the value they build the levels they were opened through. This tree opens other levels on the way than
 	/// 2.4.6, so that text differs; compared object by object, with what each builder is handed, the values are equal.
+	/// No app can build the root of `above` seed 2934, where a type receives a label nothing provides, so there the objects
+	/// are equal in everything an app can build.
 	static let placeIsReachedAnotherWayReason = "generated code reaches a place’s builder through other levels than in 2.4.6; the objects are equal"
 	/// Every object is the same, and only a lazily instantiated one, or one an initializer for generated code takes as a
 	/// closure, is created later than by 2.4.6, at its first read. More lazy is what the wrapper promises.
@@ -893,6 +906,32 @@ struct SafeDIToolReleaseAcceptanceTests {
 			#expect(listedSeed.accounts(for: GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: details)) == answer, "\(details)")
 		}
 		#expect(!listedSeed.accounts(for: GraphFuzzerReleaseVerdict(verdictClass: .currentRejects, details: expectedDetails)))
+	}
+
+	@Test
+	func listedSeed_accountsForItsBreak_onlyWhenTheDetailsHaveTheExpectedDigest() {
+		let details = "probe `App()` at page > window:\n  feature:     Pane(route: \"hall\")\n  known right: Pane(route: \"house\")"
+		let accepted = GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, details: details)
+		let listedSeed = ListedSeed(
+			corpus: .crossModuleAbove,
+			seed: 0,
+			kind: .exemption,
+			verdictClass: .valuesDiffer,
+			reason: Self.placeIsReachedAnotherWayReason,
+			expectedDetailsDigest: accepted.detailsDigest,
+		)
+		#expect(listedSeed.accounts(for: accepted))
+		// The planted fault: a second value is wrong beside the accepted difference.
+		#expect(!listedSeed.accounts(for: GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, details: "\(details)\nprobe `App()` at page > lamp:\n  feature:     nil\n  known right: Lamp")))
+	}
+
+	@Test
+	func acceptedDifferences_listOnlySeedsThatAreExempted() {
+		let exempted = Set((Self.listedSeedsByRelease["2.4.6"] ?? []).filter { $0.kind == .exemption && $0.expectedDetailsDigest != nil }.map { "\($0.corpus.rawValue) \($0.seed)" })
+		let digested = Set(GraphFuzzerAcceptedDifferences.detailsDigestsByCorpus.flatMap { corpus, digests in
+			digests.keys.map { "\(corpus.rawValue) \($0)" }
+		})
+		#expect(digested == exempted)
 	}
 
 	@Test
@@ -1311,6 +1350,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				for detailLine in verdict.details.split(separator: "\n") {
 					report.append("    \(detailLine)")
 				}
+				report.append("digest \(seed) \(verdict.detailsDigest)")
 				if let listedSeed, listedSeed.accounts(for: verdict) {
 					report.append("\(listedSeed.kind.rawValue) \(seed) \(listedSeed.reason)")
 				} else {
