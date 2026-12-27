@@ -513,6 +513,10 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.
 		case mergingFillFindings
+		/// Listing the declarations a fill of a place can't be handed
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
+		/// each way that tells it anew.
+		case listingLabelsOutOfReach
 		/// Finding the function that a level carrying a fill's level leads to (`ScopeGenerator.FillDispatcher`): each function
 		/// of the call that returns a level, once for the call, and each look-up of a level or of a function by its key.
 		/// Counted only by a call that hands on such levels.
@@ -759,6 +763,10 @@ public struct GenerationWork: Sendable {
 		/// builder’s own label only if available, what every call hands a few times, to find which such types get the mock’s
 		/// override (`TypeBodies.answersWithoutValue()`), with one more step for each 64 mocks that have such a builder.
 		case answeringReadsFromAbove
+		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
+		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
+		/// its trees, in a world that opens a `@Sendable` function.
+		case findingLoopsEnteredWithSendableWay
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each

@@ -166,12 +166,12 @@ enum FillFindingsFromFacts {
 		return declines ? .declined : .findings(recorded.compactMap(\.self).first)
 	}
 
-	/// What `judge` records of each of `roots`, with the way beneath the fill of the first cycles in source order named
-	/// whole (`DeclaredByFillsMemo.namedWays`). Which those are is known once every root is judged, so a run whose errors
-	/// leave types out judges its roots once more. The work grows with the roots times the fills' trees they share, in a run
-	/// that fails alone.
-	private static func recorded(ofEach roots: [DeclarationID], waysNamedIn declaredByFills: inout DeclaredByFillsMemo, judge: (DeclarationID, inout DeclaredByFillsMemo) -> Recorded?) -> [Recorded?] {
-		let recorded = roots.map { judge($0, &declaredByFills) }
+	/// What `judge` records of each of `groups`, roots that are judged as one, with the way beneath the fill of the first
+	/// cycles in source order named whole (`DeclaredByFillsMemo.namedWays`). Which those are is known once every group is
+	/// judged, so a run whose errors leave types out judges its groups once more. The work grows with the groups times the
+	/// fills' trees they share, in a run that fails alone.
+	private static func recorded(ofEach groups: [[DeclarationID]], waysNamedIn declaredByFills: inout DeclaredByFillsMemo, judge: ([DeclarationID], inout DeclaredByFillsMemo) -> Recorded?) -> [Recorded?] {
+		let recorded = groups.map { judge($0, &declaredByFills) }
 		let findings = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.inSourceOrder(recorded.flatMap { $0?.findings ?? [] }.filter { WayEnds(shortenedIn: $0) != nil })
 		for case let ends? in findings.lazy.map(WayEnds.init(shortenedIn:)) where declaredByFills.namedWays.count < SeamPlaceWays.mostSearchedClosedWays {
 			declaredByFills.namedWays.insert(ends)
@@ -211,55 +211,84 @@ enum FillFindingsFromFacts {
 	/// Where no root has findings the declarations the roots reach are walked once for all of them; a run that reports
 	/// findings walks each root's again, to tell whose they are. A root that reaches an erased instantiator that may not forward the
 	/// properties of the type it builds has no findings, as its own world finds none.
-	static func reportedInPlaceOfTrees(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> [Recorded?] {
-		let judgedRoots = rootsToJudge(of: roots, in: world, declaredTypeNames: declaredTypeNames)
+	static func reportedInPlaceOfTrees(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> [Recorded?] {
+		let reachingUnforwardedErasure = declarations(reaching: unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames), in: world)
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo()
-		// The roots are judged as one first, which reads what they share once: a fill some root makes is judged there, so where
-		// nothing is found no root has findings. Only a run that reports findings asks which root each is of.
-		func judgement(from starts: [DeclarationID], declaredByFills: inout DeclaredByFillsMemo) -> Recorded? {
-			judgementOfModule(from: starts, in: world, callerModule: callerModule, onlyFirstOfEachCase: false, routes: &routes, declaredByFills: &declaredByFills)
+		func judgement(from starts: [DeclarationID], extent: JudgementExtent, declaredByFills: inout DeclaredByFillsMemo) -> Recorded? {
+			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: extent, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
+			GenerationWork.record(judged.work, by: .readingFillTrees)
+			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}
-		guard let judgedAsOne = judgement(from: roots.filter(judgedRoots.contains), declaredByFills: &declaredByFills) else { return roots.map { _ in nil } }
-		// What is found for one root alone is that root's, so it is judged again only to name more ways whole.
-		var knownForOnlyRoot = judgedRoots.count == 1 ? judgedAsOne : nil
-		return recorded(ofEach: roots, waysNamedIn: &declaredByFills) { root, declaredByFills in
-			guard judgedRoots.contains(root) else { return nil }
-			defer { knownForOnlyRoot = nil }
-			return knownForOnlyRoot ?? judgement(from: [root], declaredByFills: &declaredByFills)
+		// Several roots are judged as one first, which reads what they share once: a fill some root makes is judged there, so
+		// where nothing is found no root has findings. Only a run that reports findings asks which root each is of.
+		let judgedRoots = roots.filter { !reachingUnforwardedErasure.contains($0) }
+		guard judgedRoots.count == 1 || judgement(from: judgedRoots, extent: .firstFinding, declaredByFills: &declaredByFills) != nil else { return roots.map { _ in nil } }
+		return recorded(ofEach: roots.map { [$0] }, waysNamedIn: &declaredByFills) { roots, declaredByFills in
+			reachingUnforwardedErasure.isDisjoint(with: roots) ? judgement(from: roots, extent: .everyFinding, declaredByFills: &declaredByFills) : nil
 		}
 	}
 
 	/// Which fills of `roots` are errors, judged as one, and one reason for each: of every case the first label with a finding
-	/// alone, where `reportedInPlaceOfTrees(ofRoots:in:callerModule:declaredTypeNames:)` finds every label of every root. It is
-	/// asked first, since most errors it finds go away with the places left `nil` for them (`PlacesLeftNil`), and an app can
-	/// hide as many labels from each fill as it has values.
-	static func refusedFills(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
-		let judgedRoots = rootsToJudge(of: roots, in: world, declaredTypeNames: declaredTypeNames)
+	/// alone, where `reportedInPlaceOfTrees(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` finds every
+	/// label of every root. It is asked first, since most errors it finds go away with the places left `nil` for them
+	/// (`PlacesLeftNil`), and an app can hide as many labels from each fill as it has values.
+	static func refusedFills(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
+		let reachingUnforwardedErasure = declarations(reaching: unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames), in: world)
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo()
-		return recorded(ofEach: Array(roots.prefix(1)), waysNamedIn: &declaredByFills) { _, declaredByFills in
-			judgementOfModule(from: roots.filter(judgedRoots.contains), in: world, callerModule: callerModule, onlyFirstOfEachCase: true, routes: &routes, declaredByFills: &declaredByFills)
+		return recorded(ofEach: [roots.filter { !reachingUnforwardedErasure.contains($0) }], waysNamedIn: &declaredByFills) { starts, declaredByFills in
+			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: .firstFindingOfEachCase, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
+			GenerationWork.record(judged.work, by: .readingFillTrees)
+			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}.compactMap(\.self).first
 	}
 
-	/// Those of `roots` that reach no erased instantiator that may not forward the properties of the type it builds.
-	private static func rootsToJudge(of roots: [DeclarationID], in world: ModuleFillJudgeWorld, declaredTypeNames: DeclaredTypeNames) -> Set<DeclarationID> {
-		// The declarations that reach such an instantiator, found once for the module by walking up from each.
-		var reachingUnforwardedErasure = Set<DeclarationID>()
-		var pending = unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames)
-		while let declaration = pending.popLast() {
-			guard reachingUnforwardedErasure.insert(declaration).inserted else { continue }
-			pending.append(contentsOf: world.parentDeclarations(of: declaration))
-		}
-		return Set(roots.filter { !reachingUnforwardedErasure.contains($0) })
+	/// Whether the fills of each of `roots` have a finding, in their order: which roots
+	/// `reportedInPlaceOfTrees(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` answers findings for. The
+	/// roots are judged as one, and one walk up from the calls with findings tells whose they are, so the work grows with
+	/// what the roots reach and never with the roots times what they share. No finding is merged with another, so a module
+	/// whose roots share fills with many findings takes no longer to ask.
+	static func haveFindings(roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> [Bool] {
+		let reachingUnforwardedErasure = declarations(reaching: unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames), in: world)
+		var routes: Routes?
+		var declaredByFills = DeclaredByFillsMemo()
+		guard case let .judged(judged) = judged(in: world, from: roots.filter { !reachingUnforwardedErasure.contains($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: .callsWithFindings, routes: &routes, declaredByFills: &declaredByFills) else { return roots.map { _ in false } }
+		GenerationWork.record(judged.work, by: .readingFillTrees)
+		let reachingFindings = declarations(reaching: judged.callsWithFindings, in: world)
+		return roots.map { !reachingUnforwardedErasure.contains($0) && reachingFindings.contains($0) }
 	}
 
-	/// What the module's world finds of the fills beneath `starts`, or `nil` where it finds nothing.
-	private static func judgementOfModule(from starts: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, onlyFirstOfEachCase: Bool, routes: inout Routes?, declaredByFills: inout DeclaredByFillsMemo) -> Recorded? {
-		guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: true, onlyFirstOfEachCase: onlyFirstOfEachCase, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
-		GenerationWork.record(judged.work, by: .readingFillTrees)
-		return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
+	/// The findings of the fills of all of `roots`, judged from the module's one world as one, and which of the roots have
+	/// none, by their positions: for a caller that reports the findings of every root as one error, and so asks of a root
+	/// only whether it has any. A root has the findings of each call it reaches, which one walk up from the calls with
+	/// findings tells for all of them, so the work grows with the declarations the roots reach and never with the roots times
+	/// those. As in `reportedInPlaceOfTrees(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`, a root that reaches an erased
+	/// instantiator that may not forward the properties of the type it builds has none.
+	static func reportedTogether(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> (recorded: Recorded?, positionsOfRootsWithoutFindings: [Int]) {
+		let reachingUnforwardedErasure = declarations(reaching: unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames), in: world)
+		var routes: Routes?
+		var declaredByFills = DeclaredByFillsMemo()
+		var callsWithFindings = [DeclarationID]()
+		let recorded = recorded(ofEach: [roots.filter { !reachingUnforwardedErasure.contains($0) }], waysNamedIn: &declaredByFills) { starts, declaredByFills in
+			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
+			GenerationWork.record(judged.work, by: .readingFillTrees)
+			callsWithFindings = judged.callsWithFindings
+			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
+		}.compactMap(\.self).first
+		let reachingFindings = declarations(reaching: callsWithFindings, in: world)
+		return (recorded, roots.indices.filter { reachingUnforwardedErasure.contains(roots[$0]) || !reachingFindings.contains(roots[$0]) })
+	}
+
+	/// The declarations of `world` from which one of `targets` is reached, those included, found by one walk up from them.
+	private static func declarations(reaching targets: [DeclarationID], in world: ModuleFillJudgeWorld) -> Set<DeclarationID> {
+		var reaching = Set<DeclarationID>()
+		var pending = targets
+		while let declaration = pending.popLast() {
+			guard reaching.insert(declaration).inserted else { continue }
+			pending.append(contentsOf: world.parentDeclarations(of: declaration))
+		}
+		return reaching
 	}
 
 	/// The erased instantiators of `world` but its fills that may not forward the properties of the type each builds,
@@ -308,7 +337,20 @@ enum FillFindingsFromFacts {
 		let inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]]
 	}
 
-	private static func judged(in world: some FillJudgeWorld, from starts: [DeclarationID], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool = false, routes: inout Routes?, declaredByFills: inout DeclaredByFillsMemo) -> Judgement {
+	/// What a judgement is asked for.
+	private enum JudgementExtent {
+		/// Every finding, merged as the tree's check merges a root's.
+		case everyFinding
+		/// Of every case the first label with a finding alone, merged alike.
+		case firstFindingOfEachCase
+		/// Whether there is a finding: the walk ends at the first.
+		case firstFinding
+		/// The calls whose fills have a finding (`Judgement.Judged.callsWithFindings`): each is left at its first, and no
+		/// finding is kept.
+		case callsWithFindings
+	}
+
+	private static func judged(in world: some FillJudgeWorld, from starts: [DeclarationID], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, extent: JudgementExtent = .everyFinding, routes: inout Routes?, declaredByFills: inout DeclaredByFillsMemo) -> Judgement {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var callsWithFindings = [DeclarationID]()
@@ -403,6 +445,10 @@ enum FillFindingsFromFacts {
 					}
 				}
 				let receivedLabels = labelsReceivedBySite
+				let onlyFirstOfEachCase = switch extent {
+				case .everyFinding: false
+				case .firstFindingOfEachCase, .firstFinding, .callsWithFindings: true
+				}
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, isPublicMockCall: isPublicMockCall, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] })
 				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, onlyFirstOfEachCase: onlyFirstOfEachCase, seamTreeReceives: &seamTreeReceives) {
 					// The judge finds no `placeInsideFillOfCaseOfBothRootEnums`, which only the findings of cases nested by type find.

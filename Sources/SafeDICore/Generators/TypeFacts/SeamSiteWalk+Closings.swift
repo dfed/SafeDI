@@ -22,7 +22,7 @@ extension SeamSiteWalk {
 	/// Whether a call inside a `@Sendable` function closes a loop on what a fill builds, the scope `key` of the variant
 	/// `callee`, so that its builder function is `@Sendable`.
 	mutating func isMadeSendableByClosingCall(_ callee: VariantID, building key: SeamRouteKey) -> Bool {
-		if world.isMadeSendableByClosingCall(callee) {
+		if tree.isMadeSendableByClosingCall(callee, in: world) {
 			// The world says it of the type wherever it is built. On this route the loop may lead through the library whose
 			// place is filled: that calls the library again, and its new levels hold what that round binds.
 			closings(of: key).insideSendableFunction.contains(world.cycle(of: world.declaration(of: callee)))

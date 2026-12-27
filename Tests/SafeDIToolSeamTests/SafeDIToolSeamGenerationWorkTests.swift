@@ -192,6 +192,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
 		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
+		// Finding what a type builds on every way to its places runs only where a type leads back to itself, which no seam
+		// shape here does: `SafeDIToolLibraryOwnTreeGrowthTests` counts it.
+		// The forms that ways to one place tell of a label are hashed only where there are more than nine, which no seam shape
+		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
+		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
+		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		// Finding where a route enters a group joined by twins runs only where twins of several components close one loop, which
 		// no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		// Finding the values that later rounds read runs only where a call enters again a fill that it stands beneath, which no
@@ -265,6 +271,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingMockValuesAnsweredApart,
 			.findingPlacesAskedForBefore,
 			.findingPlacesLeftNil,
+			.findingPlacesOfMockTypes,
 			.findingPlaceWays,
 			.findingPublicMockActorExtractionLocals,
 			.findingPublicMockExtractionLocalsOfAnotherBody,
@@ -390,6 +397,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
+			.settlingReadsOfMock,
 			.settlingLoopsOfLibraryTypes,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
@@ -554,7 +562,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `Outer` calls `Inner`, whose `Model` stands beneath N pages and beside them: only the first route holds `onRefresh`.
 		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
 		// again for each place made it grow by a factor. What is left of N², N(N - 1) / 2, is the size of the stored places: each
-		// holds the places its type builds before it, and each is read once ("Listed growth debt" in `generator-design.md`).
+		// holds the places its type builds before it, and each is read once (`Documentation/Design/growth-debt.md`).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))
@@ -673,8 +681,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			gathered.append(work[.gatheringHiddenValuesOfFills, default: 0])
 			kept.append(work[.keepingHiddenValuesOfPlaces, default: 0])
 		}
-		#expect(gathered == [128, 448, 1_664])
-		#expect(kept == [36, 68, 132])
+		// The library type's places are read twice, since a loop leads through what fills them: the second time each is told what
+		// the levels that the loop hands on leave out.
+		#expect(gathered == [2 * 128, 2 * 448, 2 * 1_664])
+		#expect(kept == [2 * 36, 2 * 68, 2 * 132])
 	}
 
 	@Test

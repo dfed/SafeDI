@@ -1711,11 +1711,9 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], places: Places = Places(levels: [], cases: []), caseIndexByHole: [Int] = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false) {
 		self.seamType = seamType
 		self.isOfModuleWithRequiredPlaceBeneathFulfillersLevel = isOfModuleWithRequiredPlaceBeneathFulfillersLevel
-		self.places = places
-		self.caseIndexByHole = caseIndexByHole
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1778,22 +1776,11 @@ public struct SeamSignature: Sendable {
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
 	public let holes: [Hole]
-	/// The seam's places by case: the levels of its tree and one case per property of an owner level and family
-	/// (`SeamPlaces.swift`). Held beside the per-site `holes` while their readers move to cases; nothing generated reads it yet.
-	public let places: Places
-	/// The case in `places` of each of `holes`, in its order, or `-1` for a place a call passes up, which is no case yet.
-	public let caseIndexByHole: [Int]
 	/// Whether the module that declares the seam has a library type with a required place beneath a fulfiller’s own level
 	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that calls the seam then
 	/// leaves no place `nil` where filling it is an error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither
 	/// the call shape nor the guard covers it.
 	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
-	/// The seam's places by case, in builder order (`CasePlace.casePlaces(of:)`): what a reader of the signature that
-	/// needs one record per case reads, never `holes` with `caseIndexByHole`. Derived on each read.
-	public var casePlaces: [CasePlace] {
-		CasePlace.casePlaces(of: holes)
-	}
-
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
 	/// more than one set.
 	struct SitesBefore {
@@ -2828,8 +2815,6 @@ extension SeamSignature: Codable {
 			builders: container.decode([Builder].self, forKey: .builders),
 			scopeEnums: container.decode([ScopeEnum].self, forKey: .scopeEnums),
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
-			places: container.decode(Places.self, forKey: .places),
-			caseIndexByHole: container.decode([Int].self, forKey: .caseIndexByHole),
 			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: container.decode(Bool.self, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
 		)
 	}
@@ -2844,8 +2829,6 @@ extension SeamSignature: Codable {
 		try container.encode(builders, forKey: .builders)
 		try container.encode(scopeEnums, forKey: .scopeEnums)
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
-		try container.encode(places, forKey: .places)
-		try container.encode(caseIndexByHole, forKey: .caseIndexByHole)
 		try container.encode(isOfModuleWithRequiredPlaceBeneathFulfillersLevel, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
 	}
 
@@ -2859,8 +2842,6 @@ extension SeamSignature: Codable {
 		case builders
 		case scopeEnums
 		case typesDeclaredEscaping
-		case places
-		case caseIndexByHole
 		case isOfModuleWithRequiredPlaceBeneathFulfillersLevel
 	}
 }

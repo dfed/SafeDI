@@ -95,11 +95,10 @@ extension DependencyTreeGenerator {
 			builtInstantiables: MockTreeNamesFromWorld.builtInstantiables(ofTree: tree, of: world),
 			context: publicMockContext,
 		)
-		let factsView = SeamFactsView(world: world, tree: world.tree(ofRoot: 0))
-		// Made once, for the root's node and its own sites' holes: a copy shares its tables, and the closings found for one are the other's too.
+		let factsView = SeamFactsView(world: world, tree: tree)
+		// Made once, for the root's node and its own sites' holes: a copy shares its tables, and the closings found for one are the other’s too.
 		var siteWalk = SeamSiteWalk(view: factsView)
-		// Solved once, for the root's node and the places its sites are read in.
-		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
+		let cycleParameters = places.cycleParameters
 		let factsRoot = SeamFactsNode.root(of: factsView, walk: &siteWalk, cycleParameters: cycleParameters)
 		let rootFields = rootLevel.parameters.map(\.property)
 		let assembledPlaces = SeamPlacesDrafts(world: world, tree: tree).assembledPlaces(
@@ -117,13 +116,13 @@ extension DependencyTreeGenerator {
 			cycleParameters: cycleParameters,
 		)
 		// Made once for the holes of the mock's own places and its builders, as a library's walk is.
-		let placesWalk = SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
-		let placesRoot = SeamFactsNode.root(of: factsView, walk: placesWalk, cycleParameters: cycleParameters)
+		var placesWalk = SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
+		let placesRoot = SeamFactsNode.root(of: factsView, walk: &placesWalk, cycleParameters: cycleParameters)
 		let builderFunctionNames = world.builderFunctionNames(of: tree)
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:of:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
-		var holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: &siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) })
-		SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes.holes)
+		var holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: &placesWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(tree, of: world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) })
+		SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			Self.shapedBuilders(

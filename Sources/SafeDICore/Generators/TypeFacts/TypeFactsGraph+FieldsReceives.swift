@@ -418,6 +418,73 @@ extension TypeFactsGraph {
 			requiredIncludingFillsRows = rowsIncludingFills.required
 			fillRows = (boundRows, hiddenFromCaller, rowsIncludingFills.onlyIfAvailable)
 		}
+		// What only the calls of other modules' public mocks receive, and what they pass, folded as `onlyIfAvailableRows`
+		// folds every receive only if available: the receives of the calls, and those of every other receiver, apart.
+		let publicMockCallRows: PublicMockCallReceiveRows?
+		if holdsPublicMockCall {
+			let passedByCalls = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			let passedByCallsAndTheirFills = if let fillRows {
+				ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					hiddenAtEdge: fillRows.hiddenFromCaller,
+				).rows
+			} else {
+				passedByCalls
+			}
+			let receivedOnlyIfAvailableByCalls = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			let handedOnInLoops = receivesOfCallsHandedOnInLoops(of: graph, received: receivedOnlyIfAvailableByCalls, hidden: onlyIfAvailableHidden, followsEdge: followsEdge)
+			publicMockCallRows = PublicMockCallReceiveRows(
+				receivedOnlyIfAvailableByCalls: receivedOnlyIfAvailableByCalls,
+				receivedOnlyIfAvailableByOthers: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						for property in ownOnlyIfAvailable[node] where !ownReceivedOnlyIfAvailableByCall[node].contains(property) {
+							insert(property)
+						}
+						handedOnInLoops[node]?.forEach(insert)
+					},
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+				required: requiredRows,
+				passedByCalls: passedByCalls,
+				// Of a type that one route builds inside a `@Sendable` function and another outside every one, only the first
+				// counts: each function that the type opens itself, with all that its calls pass, and no value it binds above.
+				// The calls inside fills count too: the mock's code would capture what it hands them there.
+				passedInsideSendableFunctions: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						for edge in graph.edgeIndices(from: node) where sendableFunctions.opensByEdge[edge].isSendable && !sendableFunctions.isCallEdge(edge, from: node, in: graph) {
+							for property in passedByCallsAndTheirFills.columns(inRow: Int(graph.edgeTargets[edge])) where !onlyIfAvailableHidden.contains(property, inRow: node) && fillRows?.hiddenFromCaller.contains(property, inRow: edge) != true {
+								insert(property)
+							}
+						}
+					},
+					hidden: onlyIfAvailableHidden,
+					hiddenAtEdge: fillRows?.hiddenFromCaller,
+				).rows,
+				handedOnInLoops: handedOnInLoops.isEmpty ? nil : ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in handedOnInLoops[node]?.forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+			)
+		} else {
+			publicMockCallRows = nil
+		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			// Most nodes read nothing only if available, and gather no set of what they require.
 			guard onlyIfAvailableUnwrappedIncludingRequired.wordCount(ofRow: node) > 0 else { return }
@@ -645,7 +712,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = fillCallersReadNothing ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, placesLeftNil: placesLeftNil, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, placesLeftNil: placesLeftNil, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

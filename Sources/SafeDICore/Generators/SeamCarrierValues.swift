@@ -49,7 +49,7 @@ struct SeamCarrierValues: Sendable {
 	/// The sequences cut into runs, in the order the enums first meet them, never by name: renaming a type reorders nothing.
 	private let sequences: [Sequence]
 	/// How a member takes the values of each case, by where they end.
-	private let usesByEnd: [End: [(fields: ArraySlice<SeamSignature.Hole.Field>, use: Use)]]
+	private let useByEnd: [End: Use]
 
 	/// The struct of what each library type is forwarded, by the library type.
 	private let runByForwardingLibrary: [TypeDescription: Run]
@@ -57,7 +57,7 @@ struct SeamCarrierValues: Sendable {
 	/// No level: a tree whose seam declares no carrier with values.
 	init() {
 		sequences = []
-		usesByEnd = [:]
+		useByEnd = [:]
 		runByForwardingLibrary = [:]
 	}
 
@@ -65,7 +65,7 @@ struct SeamCarrierValues: Sendable {
 	/// A level whose enums take their values positionally (`ScopeEnum.takesValuesPositionally`) takes no struct.
 	init(scopeEnums: [SeamSignature.ScopeEnum]) {
 		var sequences = [Sequence]()
-		var usesByEnd = [End: [(fields: ArraySlice<SeamSignature.Hole.Field>, use: Use)]]()
+		var useByEnd = [End: Use]()
 		var runByForwardingLibrary = [TypeDescription: Run]()
 		var takenNames = Set<String>()
 		func name(_ name: String) -> String {
@@ -78,8 +78,7 @@ struct SeamCarrierValues: Sendable {
 				Run(end: end, typeName: name("\(sequence.level.name)Values\(end)"), bindingName: name("\(sequence.level.name)_values\(end)"))
 			}
 			for run in sequence.runs {
-				let fields = sequence.longest[..<run.end]
-				usesByEnd[End(of: sequence.level, fields: fields), default: []].append((fields, Use(run: run, runs: sequence.runs, count: run.end)))
+				useByEnd[End(of: sequence.level, fields: sequence.longest[..<run.end])] = Use(run: run, runs: sequence.runs, count: run.end)
 			}
 			if let library = sequence.level.forwardingLibrary {
 				runByForwardingLibrary[library] = sequence.runs.last
@@ -87,7 +86,7 @@ struct SeamCarrierValues: Sendable {
 			sequences.append(sequence)
 		}
 		self.sequences = sequences
-		self.usesByEnd = usesByEnd
+		self.useByEnd = useByEnd
 		self.runByForwardingLibrary = runByForwardingLibrary
 	}
 
@@ -151,7 +150,7 @@ struct SeamCarrierValues: Sendable {
 		/// shorter.
 		func isBegun(by fields: [SeamSignature.Hole.Field]) -> Bool {
 			let last = min(fields.count, longest.count) - 1
-			return fields[last].property.label == longest[last].property.label && SeamCarrierValues.takeTheSame(fields[..<last], longest[..<last])
+			return fields[last].property.label == longest[last].property.label
 		}
 	}
 
@@ -260,8 +259,7 @@ struct SeamCarrierValues: Sendable {
 	func use(ofEnum enumType: TypeDescription, fields: [SeamSignature.Hole.Field]) -> Use? {
 		guard let carrier = ReservedName.seamCarrier(ofEnum: enumType) else { return nil }
 		return Self.level(ofEnum: enumType, isSendable: carrier.isSendable, fields: fields).map { level in
-			let uses = usesByEnd[End(of: level, fields: fields), default: []]
-			return (uses.count == 1 ? uses.first : uses.first { Self.takeTheSame(fields[...], $0.fields) })?.use ?? Use(run: nil, runs: [], count: fields.count)
+			useByEnd[End(of: level, fields: fields)] ?? Use(run: nil, runs: [], count: fields.count)
 		}
 	}
 
