@@ -37,8 +37,8 @@ extension ScopeGenerator {
 		/// `instantiables` says which of the types they are of are actors, a type it lacks counting as one that may be, and is
 		/// `nil` where no level is wrapped for an actor of another module.
 		init(scopeEnums: [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]?) {
-			self.scopeEnums = scopeEnums
 			self.instantiables = instantiables
+			enumsByHoleType = Dictionary(grouping: scopeEnums, by: \.key.holeType)
 			enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 			calledRootsTakingValue = Self.calledRootsTakingValue(amongEnumsOf: scopeEnums, filledBy: scopeEnums)
 			carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
@@ -103,7 +103,7 @@ extension ScopeGenerator {
 
 		/// The builder that the function of the level `key` takes, which returns `value` whatever a place of the level forwards.
 		mutating func builder(ofLevel key: SeamSignature.ScopeEnum.Key, returning value: String) -> String {
-			var forms = levelForms[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: scopeEnums.filter { $0.key.holeType == key.holeType })
+			var forms = levelForms[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsByHoleType[key.holeType] ?? [])
 			let takesValue = forms.form(ofLevel: key).forwardedValue != nil
 			levelForms[key.holeType] = forms
 			return "{ \(takesValue ? "_ in " : "")\(value) }"
@@ -116,7 +116,7 @@ extension ScopeGenerator {
 			let builtTypeName = ReservedName.builderStructGenericParameterName
 			let builderParameter = ReservedName.noScopeParameterName
 			let holeType = scopeEnum.key.holeType
-			var forms = levelForms[holeType] ?? LevelBuilderForms(enumsOfHoleType: scopeEnums.filter { $0.key.holeType == holeType })
+			var forms = levelForms[holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsByHoleType[holeType] ?? [])
 			let builderType = Self.builderType(ofLevel: scopeEnum.key, levelForms: &forms)
 			let levelType = ReservedName.levelType(ofEnum: scopeEnum.type, built: .simple(name: builtTypeName, generics: []))
 			let enumsByKey = enumsByKey
@@ -146,8 +146,8 @@ extension ScopeGenerator {
 			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.type ?? key.seamType)
 		}
 
-		private let scopeEnums: [SeamSignature.ScopeEnum]
-		private let instantiables: [TypeDescription: Instantiable]?
+		var instantiables: [TypeDescription: Instantiable]?
+		private let enumsByHoleType: [SeamSignature.HoleType: [SeamSignature.ScopeEnum]]
 		private let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		private let calledRootsTakingValue: Set<SeamSignature.ScopeEnum.Key>
 		private let carrierValuesBySeam: [TypeDescription: SeamCarrierValues]
