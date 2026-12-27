@@ -2911,7 +2911,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			public final class Kitchen: Instantiable {
 			    public init(
 			        pantry kitchenPantry: Pantry,
-			        stove: any Stove,
+			        stove: AnyStove,
 			        timer: Timer? = nil,
 			        storage: Pantry?,
 			        recipe: Recipe.Ingredient<String>,
@@ -2948,7 +2948,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			    }
 
 			    @Instantiated let pantry: Pantry
-			    @Instantiated(fulfilledByType: "GasStove", erasedToConcreteExistential: true) let stove: any Stove
+			    @Instantiated(fulfilledByType: "GasStove", erasedToConcreteExistential: true) let stove: AnyStove
 			    @Received(onlyIfAvailable: true) let timer: Timer?
 			    @Received(fulfilledByDependencyNamed: "pantry", ofType: Pantry.self, erasedToConcreteExistential: false, onlyIfAvailable: true) let storage: Pantry?
 			    @Forwarded let recipe: Recipe.Ingredient<String>
@@ -3000,9 +3000,14 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 			@Instantiable
 			public struct Clock: Instantiable {
-			    public init() {}
 			    #if FEATURE
+			    public init(alarm: Alarm) {
+			        self.alarm = alarm
+			    }
+
 			    @Received let alarm: Alarm
+			    #else
+			    public init() {}
 			    #endif
 			}
 
@@ -3017,7 +3022,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			@Instantiable
 			public struct Broken: Instantiable {
 			    public init() {}
-			    let value: = 1
+			    let value: = 1 // macro-check: rejected on purpose, so that the cache holds a file with a syntax error
 			}
 			""",
 			"Workshop.swift": """
@@ -3032,9 +3037,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			@Instantiable
 			struct Shed: Instantiable {
 			    public init() {}
-			    private static func mock() -> Shed {
-			        Shed()
-			    }
+			    private init(shelves: Int) {}
 			}
 
 			@Instantiable(conformsElsewhere: true)
