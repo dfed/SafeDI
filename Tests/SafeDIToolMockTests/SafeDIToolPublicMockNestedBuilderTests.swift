@@ -2322,6 +2322,101 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		}
 	}
 
+	/// `Hall`’s loop holds `Wing`’s, and `Wing`’s function takes the `filter` that `Hall`’s was called with: both the
+	/// `Room` that calls `Hall`’s function and the `Nook` that calls `Wing`’s provide the value that `Leaf` would lose.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorForTheTypeOfEachLoop_whenLoopInsideLoopHandsOnForwardedValueThatPublicMockItCallsOmits() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Top.swift"]):31:5: error: `Room` provides `filter: [3 of Int]`, but the `public` mock SafeDI generated for `Leaf` in module `Lib`, the narrowest one module `App` can call, does not take it: `Leaf.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `Leaf`, which the inline mock would hand `filter`. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Lib` or on a type that receives it is `internal` (`Leaf.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Leaf.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Lib"]!["Leaf.swift"]):9:5: note: `Leaf` receives `filter: [3 of Int]?` here.
+			\(fixtures["App"]!["Top.swift"]):53:5: error: `Nook` provides `filter: [3 of Int]`, but the `public` mock SafeDI generated for `Leaf` in module `Lib`, the narrowest one module `App` can call, does not take it: `Leaf.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `Leaf`, which the inline mock would hand `filter`. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Lib` or on a type that receives it is `internal` (`Leaf.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Leaf.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Lib"]!["Leaf.swift"]):9:5: note: `Leaf` receives `filter: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Lib", packageName: "lib", swiftFileContent: [
+						"""
+						import SafeDI
+
+						@Instantiable(generateMock: .public)
+						public final class Leaf: Instantiable {
+						    init(filter: [3 of Int]?) {
+						        self.filter = filter
+						    }
+
+						    @Received(onlyIfAvailable: true) let filter: [3 of Int]?
+						}
+						""",
+					]),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+						"""
+						import Lib
+						import SafeDI
+
+						@Instantiable(generateMock: true)
+						public final class Top: Instantiable {
+						    public init(hallBuilder: Instantiator<Hall>) {
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+
+						@Instantiable
+						public final class Hall: Instantiable {
+						    public init(roomBuilder: Instantiator<Room>, wingBuilder: Instantiator<Wing>) {
+						        self.roomBuilder = roomBuilder
+						        self.wingBuilder = wingBuilder
+						    }
+
+						    @Instantiated public let roomBuilder: Instantiator<Room>
+						    @Instantiated public let wingBuilder: Instantiator<Wing>
+						}
+
+						@Instantiable
+						public final class Room: Instantiable {
+						    public init(filter: [3 of Int], hallBuilder: Instantiator<Hall>) {
+						        self.filter = filter
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Forwarded public let filter: [3 of Int]
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+
+						@Instantiable
+						public final class Wing: Instantiable {
+						    public init(leaf: Leaf, nookBuilder: Instantiator<Nook>) {
+						        self.leaf = leaf
+						        self.nookBuilder = nookBuilder
+						    }
+
+						    @Instantiated public let leaf: Leaf
+						    @Instantiated public let nookBuilder: Instantiator<Nook>
+						}
+
+						@Instantiable
+						public final class Nook: Instantiable {
+						    public init(filter: [3 of Int], wingBuilder: Instantiator<Wing>) {
+						        self.filter = filter
+						        self.wingBuilder = wingBuilder
+						    }
+
+						    @Forwarded public let filter: [3 of Int]
+						    @Instantiated public let wingBuilder: Instantiator<Wing>
+						}
+						""",
+					], dependencies: ["Lib"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenFillCallsAPublicMockWhoseTierOmitsAValueTheCallerProvides() async {
