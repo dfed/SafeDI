@@ -1,0 +1,131 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// How the work on a library’s loop grows where many types of it have many kinds of place, and the loop comes back through what
+/// fills another library type’s place, so that each place asks what the way round hands on.
+struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = []
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// The kinds of place that one type declares have the same ways to them, so the walks round the loop are made once for them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksRoundTheLoopOnceForThePlacesOfAType_whenEachTypeOfTheLoopDeclaresPlacesOfManyKinds() async throws {
+		var steps = [[Int]]()
+		for kindCount in [2, 4, 8] {
+			try await steps.append(stepsRoundTheLoop(in: Self.loop(ofTypes: 4, kindsOfPlaceOfEach: kindCount)))
+		}
+		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way.
+		#expect(steps == [[4_454, 2_488], [9_914, 6_014], [26_498, 17_362]])
+	}
+
+	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
+	/// each type by itself, it took every step again for each of them, for every label that the loop binds.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksRoundTheLoopOnceForEachLabelItBinds_whenItsLastTypeDeclaresPlaces() async throws {
+		var steps = [[Int]]()
+		for typeCount in [4, 8, 16] {
+			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
+		}
+		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
+		#expect(steps == [[3_516, 1_904], [9_484, 4_768], [29_676, 14_720]])
+	}
+
+	// MARK: Apps
+
+	private static let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+
+	/// Each type of the loop declares places of its own kinds.
+	private static func loop(ofTypes typeCount: Int, kindsOfPlaceOfEach kindCount: Int) -> LibraryOwnTreeApp {
+		app(
+			kindCount: typeCount * kindCount,
+			rooms: (0..<typeCount).map { index in
+				type.type("Room\(index)", (0..<kindCount).map { window(index * kindCount + $0) } + [index < typeCount - 1 ? "@Instantiated let next: Room\(index + 1)" : porch])
+			},
+			declarationsOfPole: ["@Instantiated let room: Instantiator<Room0>"],
+		)
+	}
+
+	/// What fills `Porch`’s place opens each type of the loop, and the last one declares the places.
+	private static func loopOpenedAtEachType(ofTypes typeCount: Int, kindsOfPlace kindCount: Int) -> LibraryOwnTreeApp {
+		app(
+			kindCount: kindCount,
+			rooms: (0..<typeCount).map { index in
+				type.type("Room\(index)", index < typeCount - 1 ? ["@Instantiated let next: Instantiator<Room\(index + 1)>"] : (0..<kindCount).map(window) + [porch])
+			},
+			declarationsOfPole: (0..<typeCount).map { "@Instantiated let room\($0): Instantiator<Room\($0)>" },
+		)
+	}
+
+	private static let porch = "@Instantiated let porch: SendableInstantiator<Porch>"
+
+	private static func window(_ index: Int) -> String {
+		"@Instantiated(onlyIfAvailable: true) let window\(index): (any Window\(index))?"
+	}
+
+	private static func app(kindCount: Int, rooms: [String], declarationsOfPole: [String]) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "loop-of-many-places", text: """
+		// module: Porches package: shop
+		public protocol Post: Sendable {}
+		\(type.type("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]))
+		// module: Houses package: shop
+		import Porches
+		\((0..<kindCount).map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
+		\(rooms.joined(separator: "\n"))
+		\(type.type("Pole", conformance: "Post", fulfilling: "Post", declarationsOfPole))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let room: Instantiator<Room0>"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The steps of the walks round the loop: those that look what a level is made anew from, and those for later rounds’ values.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsRoundTheLoop(in app: LibraryOwnTreeApp) async throws -> [Int] {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return [GenerationWork.Step.findingValuesMadeAnew, .findingValuesOfLaterRounds].map { step in
+			work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+		}
+	}
+}

@@ -1632,13 +1632,18 @@ extension DependencyTreeGenerator {
 			reading.siteWalk = siteWalk
 		}
 		step { reading in
+			let holdsLoopThroughFill = reading.world.map { world in
+				reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true
+			} ?? false
+			if holdsLoopThroughFill {
+				reading.siteWalk?.sitesRead = .keepsFirstReading
+			}
 			try readHoles(of: &reading)
 			shapeBuilders(of: &reading)
 			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
 			// from the builders. The places are read once more, and only where there is such a loop.
-			if let world = reading.world, reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true {
+			if holdsLoopThroughFill {
 				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
-				reading.siteWalk?.sitesAskedFor = Set(reading.shapedBuilders.holes.map(\.site))
 				try readHoles(of: &reading)
 				shapeBuilders(of: &reading)
 			}

@@ -62,6 +62,45 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		}
 	}
 
+	/// `Door`, a library type of another module, leaves the window open, and `Passage` holds a `Door`. The level that `Porch`’s
+	/// `@Sendable` function makes for the next `Passage` leads to no such window. With every type’s properties in reverse, the
+	/// app builds and each `Door` has its window.
+	@Test
+	mutating func generate_throwsLeftNilOnCycleReentry_whenAnotherLibraryTypeOnTheLoopLeavesThePlaceOpen() async {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = LibraryOwnTreeApp(
+			name: "place-of-another-library-type",
+			text: """
+			// module: Porches package: shop
+			public protocol Post: Sendable {}
+			public protocol Window: Sendable {}
+			\(type.type("Lamp", []))
+			\(type.type("Door", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+			\(type.type("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]))
+			// module: Houses package: shop
+			import Porches
+			\(type.type("Passage", ["@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let door: Door", "@Instantiated let lamp: Lamp"]))
+			\(type.type("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let passage: Instantiator<Passage>"]))
+			\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Received let lamp: Lamp", "@Instantiated let passage: Instantiator<Passage>", "@Instantiated let hall: Instantiator<Hall>"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let hall: Instantiator<Hall>", "@Instantiated let lamp: Lamp", "@Instantiated let passage: Instantiator<Passage>"]))
+			// module: App package: shop
+			import Houses
+			import Porches
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `Door`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) everywhere: a cycle builds `Passage` again inside a `@Sendable` function, which cannot read it, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Porches` or a module it lists among its SafeDI dependencies."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Growth
 
 	/// The types that lose a label where a level is made anew are found once for each label, over the steps of the loop, not once
@@ -84,7 +123,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[820, 1_364, 2_452], [1_140, 1_844, 3_252], [1_972, 2_996, 5_044]])
+		#expect(steps == [[826, 1_362, 2_434], [1_154, 1_850, 3_242], [2_002, 3_018, 5_050]])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -96,10 +135,10 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_410, 3_162, 7_130])
+		#expect(steps == [1_208, 2_704, 6_128])
 	}
 
-	/// The levels of all `Hall`s are passed along by every `Cellar`, and each is followed through the loop on its own.
+	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLabelsLostInProportionToLevelsTimesSteps_whenLoopPassesSeveralLevelsAlong() async throws {
@@ -111,7 +150,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[686, 1_142, 2_054], [1_546, 2_530, 4_498], [4_730, 7_234, 12_242]])
+		#expect(steps == [[700, 1_148, 2_044], [1_556, 2_548, 4_532], [4_784, 7_376, 12_560]])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

@@ -293,8 +293,8 @@ public struct GenerationWork: Sendable {
 		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
 		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value. Where a loop makes a
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
-		/// place, and the steps of the loops once for each such label and kind of place, and for each type whose level some step
-		/// passes along without a case for it, and the steps beneath the loops once
+		/// place, and the steps of the loops once for each such label and kind of place, once more where some step passes a
+		/// level along without a case for it, and the steps beneath the loops once
 		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
@@ -716,6 +716,8 @@ public struct GenerationWork: Sendable {
 		/// the places that such a loop leaves `nil` (`SeamCycleReentryMemo.loopsWithoutLevel(along:frames:places:in:)`): the steps
 		/// of the loops once, and for each place on a loop with a `@Sendable` function the steps of each route to it. Where a round
 		/// makes a level anew, the steps of the loops once for each type that they come back to so.
+		/// And telling each route to a place of the loops on it: each of its scopes, with each label bound above the place where some
+		/// loop has a label left to tell of, and what a scope is handed back only where it holds a label that no scope above did.
 		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`), and
 		/// each step beneath a type that binds such a label too late, once for each such label (`typesHandedLevel(without:in:)`).
