@@ -432,18 +432,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		if compileVerificationIsEnabled {
 			let compilation = try #require(output.compilation)
 			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
-			// The diagnostic group that ends the message is spelled `[#no-usage]` by Swift 6.2 and `[#NoUsage]` by later
-			// compilers, so the comparison drops it.
-			#expect(compilation.modules.map { module in
-				module.generatedCodeWarnings.map { warning in
-					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
-					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
-				}
-			} == [
-				[],
-				[],
-				[],
-			])
+			#expect(compilation.modules.flatMap(\.generatedCodeWarnings) == [])
 		}
 
 		#expect(output.modules["App"]?.generatedFiles == [
