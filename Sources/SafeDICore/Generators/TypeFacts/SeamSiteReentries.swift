@@ -240,6 +240,7 @@ struct SeamCycleReentryMemo {
 	/// way can come to the place through others.
 	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
 		var levels = levelsOfSteps
+		let ownersByHoleType = Dictionary(grouping: holes.filter { $0.innerSeamType == nil }, by: \.holeType).mapValues { Set($0.map(\.ownerType)) }
 		var labelsOfEarlierRoundsByPlace = [SeamLevelsOfSteps.Place: SeamLoopsThroughFills.LabelsOfEarlierRounds]()
 		func labelsOfEarlierRounds(leadingTo place: SeamLevelsOfSteps.Place) -> SeamLoopsThroughFills.LabelsOfEarlierRounds {
 			if let known = labelsOfEarlierRoundsByPlace[place] {
@@ -247,7 +248,7 @@ struct SeamCycleReentryMemo {
 			} else {
 				let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
 				levels = levelsOfSteps
-				let labels = loopsHandingSendableLevel.labelsBoundPastLevelOfEarlierRound(leadingTo: place, root: root, levels: levelsOfSteps, in: world)
+				let labels = loopsHandingSendableLevel.labelsBoundPastLevelOfEarlierRound(leadingTo: place, of: ownersByHoleType[place.holeType, default: []], root: root, levels: levelsOfSteps, in: world)
 				labelsOfEarlierRoundsByPlace[place] = labels
 				return labels
 			}
