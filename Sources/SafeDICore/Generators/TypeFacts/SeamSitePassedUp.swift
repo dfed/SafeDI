@@ -252,6 +252,8 @@ extension SeamSiteWalk {
 			/// has no scope above it, and this is `nil`.
 			let callingType: TypeDescription?
 			let declarations: [SeamSignature.Hole.UncarriedDeclaration]
+			/// Whether the call is, or stands inside, a `@Sendable` function that the fill opens.
+			let isBehindSendableFunction: Bool
 		}
 		// In a library type whose N fills each build it again, the N³ or more routes to such calls lead through N paths: each
 		// path is read once, and hidden from each fill once, where a copy for each route grew with the routes times the fills.
@@ -267,6 +269,8 @@ extension SeamSiteWalk {
 			// The types on the path and the lists of their levels tell what it declares, and where a level was not assembled, the
 			// steps do.
 			var key = [Int(reentry.call), Int(bitPattern: hole.identity), hasScopeAbove ? Int(world.declaration(of: reentry.route[callStep - 1].callee)) : -1, pathRoute.count]
+			let isBehindSendableFunction = reentry.route[(fillPosition + 1)...].contains(where: \.opensSendableFunction)
+			key.append(isBehindSendableFunction ? 1 : 0)
 			if let levels {
 				key += pathRoute.map { Int(world.declaration(of: $0.level.variant)) }
 				key += levels.map { places.places.levels[$0].declarationList }
@@ -290,6 +294,7 @@ extension SeamSiteWalk {
 					calledSeam: world.graph.nodes[Int(reentry.call)].scope.instantiable.concreteInstantiable,
 					callingType: hasScopeAbove ? instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable : nil,
 					declarations: declarationsOnPath,
+					isBehindSendableFunction: isBehindSendableFunction,
 				))
 				return paths.count - 1
 			}
@@ -389,6 +394,9 @@ extension SeamSiteWalk {
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
 				for field in path.hole.fields where !field.isSeamParameter {
 					hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(path.hole), callProperty: path.callProperty, calledSeam: path.calledSeam))
+					if path.isBehindSendableFunction {
+						hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
+					}
 				}
 			}
 			return hidden
