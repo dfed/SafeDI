@@ -2796,14 +2796,14 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let leafMaker = SendableInstantiator<Leaf> {
 		                __safeDI_leafMaker(__safeDI_entered: __safeDI_leafMaker__places.passing(__safeDI_leafMaker__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middle, leafMaker) } else { Member(middle: middle, leafMaker: leafMaker) }
+		            return Member(middle: middle, leafMaker: leafMaker)
 		        }
 		        @Sendable nonisolated func __safeDI_leafMaker(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            let twig: Twig = __safeDI_twig(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.twig))
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(twig) } else { Leaf(twig: twig) }
+		            return Leaf(twig: twig)
 		        }
 		        @Sendable nonisolated func __safeDI_twig(__safeDI_entered: __safeDI_SendableEntered<Twig.SafeDIMockConfiguration>) -> Twig {
-		            if __safeDI_entered.isLeftOut { Twig() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp()) } else { Twig(stamp: __safeDI_entered.configuration.stamp()) }
+		            Twig()
 		        }
 		        let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.middle))
 		        func __safeDI_twig_(safeDIOverrides: Twig.SafeDIMockConfiguration) -> Twig {
@@ -2941,14 +2941,14 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let leafMaker = SendableInstantiator<Leaf> {
 		                __safeDI_leafMaker(__safeDI_entered: __safeDI_leafMaker__places.passing(__safeDI_leafMaker__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middle, leafMaker) } else { Member(middle: middle, leafMaker: leafMaker) }
+		            return Member(middle: middle, leafMaker: leafMaker)
 		        }
 		        @Sendable nonisolated func __safeDI_leafMaker(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            let __safeDI_twigMaker__overrides = __safeDI_entered.isLeftOut ? Twig.SafeDIMockConfiguration() : __safeDI_entered.configuration.twigMaker
 		            let twigMaker = SendableInstantiator<Twig> {
 		                __safeDI_twigMaker(__safeDI_entered: __safeDI_entered.passing(__safeDI_twigMaker__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(twigMaker) } else { Leaf(twigMaker: twigMaker) }
+		            return Leaf(twigMaker: twigMaker)
 		        }
 		        @Sendable nonisolated func __safeDI_twigMaker(__safeDI_entered: __safeDI_SendableEntered<Twig.SafeDIMockConfiguration>) -> Twig {
 		            if __safeDI_entered.isLeftOut { Twig() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.stamp()) } else { Twig(stamp: __safeDI_entered.configuration.stamp()) }
@@ -3560,21 +3560,21 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let wB = SendableInstantiator<Wrap> {
 		                __safeDI_wB(__safeDI_entered: __safeDI_wB__places.passing(__safeDI_wB__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(xB, w, wB) } else { Alpha(xB: xB, w: w, wB: wB) }
+		            return Alpha(xB: xB, w: w, wB: wB)
 		        }
 		        func __safeDI_w(__safeDI_entered: __safeDI_Entered<Wrap.SafeDIMockConfiguration>) -> Wrap {
 		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf))
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf) } else { Wrap(leaf: leaf) }
+		            return Wrap(leaf: leaf)
 		        }
 		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.value()) } else { Leaf(value: __safeDI_entered.configuration.value()) }
 		        }
 		        @Sendable nonisolated func __safeDI_wB(__safeDI_entered: __safeDI_SendableEntered<Wrap.SafeDIMockConfiguration>) -> Wrap {
 		            let leaf: Leaf = __safeDI_leaf_(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf))
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf) } else { Wrap(leaf: leaf) }
+		            return Wrap(leaf: leaf)
 		        }
 		        @Sendable nonisolated func __safeDI_leaf_(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.value()) } else { Leaf(value: __safeDI_entered.configuration.value()) }
+		            Leaf()
 		        }
 		        let xB = Instantiator<Xray> {
 		            __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.xB))
@@ -3703,24 +3703,24 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let wB = SendableInstantiator<Wrap> {
 		                __safeDI_wB(__safeDI_entered: __safeDI_wB__places.passing(__safeDI_wB__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(xB, w, wB) } else { Alpha(xB: xB, w: w, wB: wB) }
+		            return Alpha(xB: xB, w: w, wB: wB)
 		        }
 		        func __safeDI_w(__safeDI_entered: __safeDI_SendableEntered<Wrap.SafeDIMockConfiguration>) -> Wrap {
 		            let __safeDI_leafB__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafB
 		            let leafB = SendableInstantiator<Leaf> {
 		                __safeDI_leafB(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafB__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafB) } else { Wrap(leafB: leafB) }
+		            return Wrap(leafB: leafB)
 		        }
 		        @Sendable nonisolated func __safeDI_leafB(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.value()) } else { Leaf(value: __safeDI_entered.configuration.value()) }
+		            Leaf()
 		        }
 		        @Sendable nonisolated func __safeDI_wB(__safeDI_entered: __safeDI_SendableEntered<Wrap.SafeDIMockConfiguration>) -> Wrap {
 		            let __safeDI_leafB__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafB
 		            let leafB = SendableInstantiator<Leaf> {
 		                __safeDI_leafB(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafB__overrides))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafB) } else { Wrap(leafB: leafB) }
+		            return Wrap(leafB: leafB)
 		        }
 		        let xB = Instantiator<Xray> {
 		            __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.xB))
