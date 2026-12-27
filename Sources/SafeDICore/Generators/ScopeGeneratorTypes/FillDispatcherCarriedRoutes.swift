@@ -22,7 +22,6 @@ import Foundation
 import SwiftParser
 import SwiftSyntax
 
-
 extension ScopeGenerator.FillDispatcher {
 	/// The levels of the seams a called seam calls on the way to a filled place, one for each enum however many ways lead
 	/// through it. A way that enters such a level comes out at its places, to go on at the level of the type that fills
@@ -95,7 +94,8 @@ extension ScopeGenerator.FillDispatcher {
 			var changed = true
 			while changed {
 				changed = false
-				for level in GenerationWork.taking(levels, by: .findingFunctionsOfCarriedLevels) where !found.contains(level.key) {
+				for level in levels where !found.contains(level.key) {
+					GenerationWork.record(level.steps.count, by: .findingFunctionsOfCarriedLevels)
 					let isFound = if let keysThatLeadToPlaces {
 						keysThatLeadToPlaces.contains(level.key) && (level.key.isSendable || level.steps.contains { step in
 							step.levelKeys.allSatisfy(keysThatLeadToPlaces.contains) && step.levelKeys.contains(where: found.contains)
@@ -146,7 +146,8 @@ extension ScopeGenerator.FillDispatcher {
 			var changed = true
 			while changed {
 				changed = false
-				for (key, steps) in GenerationWork.taking(stepsOfLevels, by: .findingFunctionsOfCarriedLevels) {
+				for (key, steps) in stepsOfLevels {
+					GenerationWork.record(steps.count, by: .findingFunctionsOfCarriedLevels)
 					var handedThrough = HandedThrough()
 					for step in steps {
 						var handedByStep = step.carried.map { HandedThrough(ownForms: $0) } ?? HandedThrough(handsOnWhatItIsHanded: true)

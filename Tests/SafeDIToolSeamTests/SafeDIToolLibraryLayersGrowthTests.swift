@@ -203,7 +203,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let workOfLibraries = try await countedWork(of: Array(modules.dropLast()))[.findingFunctionsOfCarriedLevels, default: 0]
 			try await steps.append(countedWork(of: modules)[.findingFunctionsOfCarriedLevels, default: 0] - workOfLibraries)
 		}
-		#expect(steps == [0, 0, 0])
+		#expect(steps == [36, 68, 100])
 	}
 
 	/// `count` libraries and an app that builds the last one's screen. Each library's `Screen` holds the screen of the library
