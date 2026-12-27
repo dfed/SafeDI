@@ -4944,21 +4944,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				[
 					.comparingFormsOfSeamWays: [1_174, 4_516, 17_680],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
-					.listingPlacesInTrees: [238, 766, 2_686],
+					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringDeclaringMarks:
 				// As in `ring`.
 				[
 					.comparingFormsOfSeamWays: [1_249, 4_663, 17_971],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
-					.listingPlacesInTrees: [238, 766, 2_686],
+					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringForwardingClosures:
 				// As in `ring`.
 				[
 					.comparingFormsOfSeamWays: [1_311, 4_535, 16_743],
 					.findingValuesOfLaterRounds: [134, 558, 2_270],
-					.listingPlacesInTrees: [137, 401, 1_313],
+					.listingPlacesInTrees: [107, 347, 1_211],
 				]
 			case .ringEnteredAtEveryType:
 				// The mock's caller can leave the loop at each type for each way in, so as many ways as the types' square lead to the
@@ -4975,7 +4975,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingValuesOfLaterRounds: [1_156, 9_224, 73_744],
 					.foldingPromotionRecordFacts: [608, 1_784, 5_864],
 					.hashingFormsOfSeamWays: [657, 10_935, 101_907],
-					.listingPlacesInTrees: [1_368, 8_928, 63_360],
+					.listingPlacesInTrees: [1_212, 8_328, 61_008],
 					.orderingRowsOfTypeBodies: [126, 396, 1_368],
 					.readingPlacesOfEveryHoleType: [145, 577, 2_305],
 					.walkingTreeForBuilders: [1_312, 5_212, 20_788],
@@ -4992,7 +4992,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingSeamWays: [169, 625, 2_401],
 					.findingValuesOfLaterRounds: [300, 1_176, 4_656],
 					.foldingPromotionRecordFacts: [1_045, 3_217, 11_017],
-					.listingPlacesInTrees: [769, 2_977, 11_713],
+					.listingPlacesInTrees: [588, 2_328, 9_264],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],
 					.readingPlacesOfEveryHoleType: [170, 626, 2_402],
 					.walkingTreeForBuilders: [1_655, 6_179, 23_867],

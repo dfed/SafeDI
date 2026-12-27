@@ -84,7 +84,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[732, 1_260, 2_316], [940, 1_628, 3_004], [1_356, 2_364, 4_380]])
+		#expect(steps == [[888, 1_480, 2_664], [1_128, 1_880, 3_384], [1_608, 2_680, 4_824]])
 	}
 
 	/// Each `Cellar` passes `Hall`’s level along, which is followed once from the function that makes it to the last of them.

@@ -37,18 +37,27 @@ struct SeamPlaceTrees {
 	/// The scopes in the order the walk entered them, the root first.
 	var scopes = [Scope()]
 
-	/// The places in the tree of each scope, each once: the scope's own, then those of what it builds, the last edge first.
-	/// Scopes that build one another in a loop hold the same places, which they list by scope.
+	/// The places in the tree of each of `scopesAskedFor` and of the scopes in their trees, by scope, each once: the scope's own,
+	/// then those of what it builds, the last edge first. Scopes that build one another in a loop hold the same places, which
+	/// they list by scope. The list of any other scope is empty.
 	///
 	/// Each tree's list is joined from the lists of the scopes it builds, never by a walk through its tree. Trees with the same
 	/// places in one order share one list, which the ways to a place are compared by (`Hole.joining(telling:)`) without a look
 	/// at its places.
-	func placesByScope() -> [[SeamSignature.Hole.Site]] {
+	func placesByScope(of scopesAskedFor: [Int]) -> [[SeamSignature.Hole.Site]] {
+		var isInTreeAskedFor = [Bool](repeating: false, count: scopes.count)
+		var scopesToFollow = scopesAskedFor
+		while let scope = scopesToFollow.popLast() {
+			guard !isInTreeAskedFor[scope] else { continue }
+			isInTreeAskedFor[scope] = true
+			scopesToFollow += scopes[scope].children.map(\.scope)
+		}
 		var places = [SeamSignature.Hole.Site]()
 		var numberByPlace = [SeamSignature.Hole.Site: Int]()
 		// Each place is hashed once, then told apart by its number.
-		let ownNumbers = scopes.map { scope in
-			scope.own.map { place in
+		let ownNumbers = scopes.enumerated().map { index, scope -> [Int] in
+			guard isInTreeAskedFor[index] else { return [] }
+			return scope.own.map { place in
 				if let number = numberByPlace[place] {
 					return number
 				} else {
@@ -58,7 +67,7 @@ struct SeamPlaceTrees {
 				}
 			}
 		}
-		let loopByScope = ScopeGenerator.stronglyConnectedComponents(of: scopes.map { Set($0.children.map(\.scope)) })
+		let loopByScope = ScopeGenerator.stronglyConnectedComponents(of: scopes.enumerated().map { index, scope in isInTreeAskedFor[index] ? Set(scope.children.map(\.scope)) : [] })
 		var scopesByLoop = [[Int]](repeating: [], count: scopes.count)
 		for (scope, loop) in loopByScope.enumerated() {
 			scopesByLoop[loop].append(scope)
@@ -68,7 +77,7 @@ struct SeamPlaceTrees {
 		var listByParts = [Parts: Int]()
 		var listByLoop = [Int](repeating: 0, count: scopes.count)
 		// A loop comes after all that it builds.
-		for (loop, scopesOfLoop) in scopesByLoop.enumerated() {
+		for (loop, scopesOfLoop) in scopesByLoop.enumerated() where scopesOfLoop.allSatisfy({ isInTreeAskedFor[$0] }) {
 			let own = scopesOfLoop.flatMap { ownNumbers[$0] }
 			var foundLists = Set([0])
 			let listsBuilt = scopesOfLoop.flatMap { scope in
