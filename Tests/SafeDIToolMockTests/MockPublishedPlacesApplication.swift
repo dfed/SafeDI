@@ -675,6 +675,75 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// Booths open one another through a lazy desk and its lazy drawer, and the mocked type opens the loop at a booth and at a
+	/// desk. The program hands over levels that each tell the round they stand in.
+	static let publishedPlaceInLoopOfBoothsEnteredAtTwoTypes = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(place: String) { self.place = place }
+			    public let place: String
+			}
+
+			@Instantiable
+			public final class Booth: Instantiable, @unchecked Sendable {
+			    public init(badge: Badge, desk: SendableLazilyInstantiated<Desk>) {
+			        self.badge = badge
+			        self.desk = desk
+			    }
+			    @Instantiated public let badge: Badge
+			    @Instantiated public let desk: SendableLazilyInstantiated<Desk>
+			}
+
+			@Instantiable
+			public final class Desk: Instantiable, @unchecked Sendable {
+			    public init(drawer: SendableLazilyInstantiated<Drawer>) {
+			        self.drawer = drawer
+			    }
+			    @Instantiated public let drawer: SendableLazilyInstantiated<Drawer>
+			}
+
+			@Instantiable
+			public final class Drawer: Instantiable, @unchecked Sendable {
+			    public init(boothBuilder: Instantiator<Booth>) {
+			        self.boothBuilder = boothBuilder
+			    }
+			    @Instantiated public let boothBuilder: Instantiator<Booth>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Fair: Instantiable, @unchecked Sendable {
+			    public init(boothBuilder: Instantiator<Booth>, deskBuilder: Instantiator<Desk>) {
+			        self.boothBuilder = boothBuilder
+			        self.deskBuilder = deskBuilder
+			    }
+			    @Instantiated public let boothBuilder: Instantiator<Booth>
+			    @Instantiated public let deskBuilder: Instantiator<Desk>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		typealias Plain = Fair.SafeDIMockScope_Badge
+		typealias Safe = Fair.SafeDISendableMockScope_Badge
+		@Sendable func plainBooth(_ round: Int) -> Plain.Booth_Scope.__safeDI_Builder<Badge> { .init(badge: { _ in Badge(place: "round \(round)") }) }
+		@Sendable func plainDesk(_ round: Int) -> Plain.Desk_Scope.__safeDI_Builder<Badge> { .init(drawer: { _ in plainDrawer(round) }) }
+		@Sendable func plainDrawer(_ round: Int) -> Plain.Drawer_Scope.__safeDI_Builder<Badge> { .init(boothBuilder: { _ in plainBooth(round + 1) }) }
+		@Sendable func safeBooth(_ round: Int) -> Safe.Booth_Scope.__safeDI_Builder<Badge> { .init(desk: { _ in plainDesk(round) }, desk_Sendable: { _ in safeDesk(round) }) }
+		@Sendable func safeDesk(_ round: Int) -> Safe.Desk_Scope.__safeDI_Builder<Badge> { .init(drawer: { _ in plainDrawer(round) }, drawer_Sendable: { _ in safeDrawer(round) }) }
+		@Sendable func safeDrawer(_ round: Int) -> Safe.Drawer_Scope.__safeDI_Builder<Badge> { .init(boothBuilder_Sendable: { _ in safeBooth(round + 1) }) }
+		let fair = Fair.__safeDI_mock(badgeSendableBuilder: .init(\#(order.arranged("boothBuilder: { _ in plainBooth(1) }, boothBuilder_Sendable: { _ in safeBooth(1) }", "deskBuilder_Sendable: { _ in safeDesk(0) }"))))
+		func rounds(from first: Booth) -> String {
+		    var booth = first
+		    return (1 ... 4).map { _ in
+		        defer { booth = booth.desk.instance.drawer.instance.boothBuilder.instantiate() }
+		        return booth.badge.place
+		    }.joined(separator: ", ")
+		}
+		print("booths:", rounds(from: fair.boothBuilder.instantiate()))
+		print("desks:", rounds(from: fair.deskBuilder.instantiate().drawer.instance.boothBuilder.instantiate()))
+		"""# },
+	)
+
 	/// A mocked type builds itself again by a thread-safe builder, and through a child by plain ones. It and the child hold a
 	/// place each.
 	static let publishedPlaceInPlainAndThreadSafeWayAroundMockedType = Self(
