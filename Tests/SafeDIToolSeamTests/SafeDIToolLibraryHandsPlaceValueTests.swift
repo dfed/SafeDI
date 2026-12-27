@@ -22,7 +22,7 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: App.withFillThatLeadsBack + App.withLoopThroughBoard, [false, true])
+	@Test(arguments: App.withFillThatLeadsBack + App.withLoopThroughBoard + App.withLampOfDoor, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheValueOfItsRound_whenEveryWayToThePlaceHandsIt(app: App, reversed: Bool) async throws {
 		let ownTree = app.ownTree
@@ -227,6 +227,35 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 				],
 				filler: DeclaredType("RealMark", conformance: "Mark", [received]),
 				root: "@Instantiated let home: Home",
+			)
+		}
+
+		/// `Door`, which `Room` opens in a `@Sendable` function, makes a lamp and hands it to its place. `Passage` fills the place and
+		/// leads back to `Room`, whose window then holds the lamp of its own `Door`, and not the one of `House`.
+		static let withLampOfDoor = [
+			lampOfDoor(testDescription: "Door’s lamp, with a Room that Passage holds", passage: "Room", house: "Instantiator<Room>", houseMakesLamp: true, pane: "@Received let lamp: Lamp"),
+			lampOfDoor(testDescription: "Door’s lamp, with a Room that Passage opens", passage: "Instantiator<Room>", house: "Room", houseMakesLamp: true, pane: "@Received let lamp: Lamp"),
+			lampOfDoor(testDescription: "Door’s lamp alone, with a Room that Passage holds", passage: "Room", house: "Instantiator<Room>", houseMakesLamp: false, pane: "@Received(onlyIfAvailable: true) let lamp: Lamp?"),
+			lampOfDoor(testDescription: "Door’s lamp alone, with a Room that Passage opens", passage: "Instantiator<Room>", house: "Room", houseMakesLamp: false, pane: "@Received(onlyIfAvailable: true) let lamp: Lamp?"),
+		]
+
+		private static func lampOfDoor(testDescription: String, passage: String, house: String, houseMakesLamp: Bool, pane: String) -> App {
+			let lamp = "@Instantiated let lamp: Lamp"
+			return App(
+				testDescription: testDescription,
+				libraries: [
+					("Feature", ["Hall"], [
+						DeclaredType("Lamp", []),
+						DeclaredType("Door", isLibraryType: true, [lamp, "@Instantiated let hall: any Hall"]),
+					]),
+					("Middle", ["Window"], [
+						DeclaredType("Passage", conformance: "Hall", ["@Instantiated let room: \(passage)"]),
+						DeclaredType("Room", ["@Instantiated let door: SendableInstantiator<Door>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]),
+						DeclaredType("House", isLibraryType: true, (houseMakesLamp ? [lamp] : []) + ["@Instantiated let room: \(house)"]),
+					]),
+				],
+				filler: DeclaredType("Pane", conformance: "Window", [pane]),
+				root: "@Instantiated let house: House",
 			)
 		}
 
