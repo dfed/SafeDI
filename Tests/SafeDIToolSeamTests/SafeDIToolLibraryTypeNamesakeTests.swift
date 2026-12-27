@@ -222,6 +222,17 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// Generated code names protocols of the standard library, and an app's own type can be named `Swift`.
+	@Test(arguments: Namesake.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppsOwnTypeIsNamedSwift(namesake: Namesake, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithOpenPlace(namesake: namesake, named: $0) },
+			namesake: "Swift",
+			reversed: reversed,
+		)
+	}
+
 	/// Judges the app that `app` makes with the type of the name `namesake` against one module with that type called something else.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ app: (_ namesake: String) -> LibraryOwnTreeApp, namesake: String?, spellingRemovedInOneModule: String? = nil, reversed: Bool) async throws {

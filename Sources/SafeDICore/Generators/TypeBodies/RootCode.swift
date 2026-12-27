@@ -953,7 +953,7 @@ struct RootCode {
 		} else if body.isOfOpenPlaces {
 			// Without `SendableMetatype`, Swift 6.2 warns in each `@Sendable` function of an open place: "capture of non-Sendable
 			// type '__safeDI_Built.Type' in an isolated local function".
-			"<\(ReservedName.levelBuiltTypeName): Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>"
+			"<\(ReservedName.levelBuiltTypeName): ExpressibleByNilLiteral & SendableMetatype>"
 		} else {
 			""
 		}
