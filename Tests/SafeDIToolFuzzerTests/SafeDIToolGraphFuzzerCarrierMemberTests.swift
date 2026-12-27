@@ -63,21 +63,66 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 	}
 
 	@Test(arguments: [
-		"self.screenMember = screenMember",
-		"let kept = screenMember",
-		"let kept = { screenMember }",
-		"return screenMember",
+		"let builder = Instantiator<Screen> { screenMember(values) }",
+		"self.make = { screenMember(values) }",
+		"@Sendable func build() -> Screen { screenMember(values) }",
+		"self.kept = screenMember(values)",
+		"self.make = { [screenMember] in screenMember(values) }",
+		"let screen = try screenMember(values)",
+		"func other(screenMember: Screen) { build(screenMember) }",
+		"self.make = { let screenMember = 1; return build(screenMember) }",
 	])
-	func membersReadApart_reportsRead_whenMemberBoundWithLetIsStoredOrReturned(statement: String) {
-		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
-		        let screenMember = __safeDI_apiBuilder.screen
-		        \(statement)
-		"""), "Feed/Home+SafeDICarrier.swift": Self.carriers]
+	func membersReadApart_isEmpty_whenMemberBoundWithLetIsOnlyCalled(inStatement statement: String) {
+		#expect(Self.reads(in: "let screenMember = __safeDI_apiBuilder.screen\n\(statement)") == [])
+	}
 
-		let reported = statement.contains("{") ? "screenMember" : statement
-		#expect(GraphFuzzerCarrierMembers.membersReadApart(in: files) == [
-			"`Feed/Home+SafeDI.swift` line 4: `screenMember` is read apart from its carrier: \(reported)",
-		])
+	/// Each statement stores, returns or passes the member, or gives it a second name.
+	@Test(arguments: [
+		"self.kept = screenMember",
+		"return screenMember",
+		"build(screenMember)",
+		"self.kept = [screenMember]",
+		"self.kept = (screenMember, 1)",
+		"let other = screenMember",
+		"self.make = { [kept = screenMember] in kept(values) }",
+		"self.kept = { screenMember }",
+		"self.kept = flag ? screenMember : other",
+		"self.make = { let screenMember = 1; return screenMember }; build(screenMember)",
+	])
+	func membersReadApart_reportsReadOnce_whenMemberBoundWithLetIsUsedOtherwise(inStatement statement: String) {
+		#expect(Self.reads(in: "let screenMember = __safeDI_apiBuilder.screen\n\(statement)") == ["screenMember"])
+	}
+
+	@Test
+	func membersReadApart_reportsReadOfSecondFunctionOnly_whenTwoFunctionsBindMemberUnderOneName() {
+		#expect(Self.reads(in: """
+		func first() { let screenMember = __safeDI_apiBuilder.screen; build(screenMember(values)) }
+		func second() { let screenMember = __safeDI_apiBuilder.screen; build(screenMember) }
+		func third(screenMember: Screen) { build(screenMember) }
+		""") == ["screenMember"])
+	}
+
+	@Test
+	func membersReadApart_reportsRead_whenMemberIsBoundWithVar() {
+		#expect(Self.reads(in: "var screenMember = __safeDI_apiBuilder.screen") == ["__safeDI_apiBuilder.screen"])
+	}
+
+	@Test
+	func membersReadApart_reportsReadOfAnnotatedLet_whenItIsPassedAsArgument() {
+		#expect(Self.reads(in: "let screenMember: (Values) -> __safeDI_ApiCarrier_Screen<any Api> = __safeDI_apiBuilder.screen; build(screenMember)") == ["screenMember"])
+	}
+
+	/// The way to the member leads through a call, a second name of the carrier, or a function that makes the carrier.
+	@Test(arguments: [
+		("build(__safeDI_apiBuilder.screen(values).api)", "__safeDI_apiBuilder.screen(values).api"),
+		("let same = __safeDI_apiBuilder; build(same.screen)", "same.screen"),
+		("func round(up: @escaping (Bool) -> __safeDI_ApiCarrier<any Api>) { build(up(true).screen) }", "up(true).screen"),
+		("func round(up: Home.__safeDI_ApiCarrier<any Api>?) { build(up?.screen) }", "up?.screen"),
+		("let make = { (up: __safeDI_ApiCarrier<any Api>) in build(up.screen) }", "up.screen"),
+		("func round(up: __safeDI_ApiCarrier_Room<any Api>) { build(up.above.screen) }", "up.above.screen"),
+	])
+	func membersReadApart_reportsRead_whenWayToMemberIsLonger(body: String, read: String) {
+		#expect(Self.reads(in: body) == [read])
 	}
 
 	@Test
@@ -115,6 +160,12 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 		#expect(runs.carrierMemberReadApartFailure?.kind == .carrierMemberReadApart)
 	}
 
+	/// The expressions that the check reports in `body`, in source order.
+	private static func reads(in body: String) -> [String] {
+		GraphFuzzerCarrierMembers.membersReadApart(in: ["Feed/Home+SafeDI.swift": home(body: body), "Feed/Home+SafeDICarrier.swift": carriers])
+			.compactMap { $0.split(separator: "`").dropFirst(2).first.map(String.init) }
+	}
+
 	/// A seam's initializer only generated code calls, taking the carrier of `Api`, around `body`.
 	private static func home(body: String) -> String {
 		"""
@@ -126,7 +177,8 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 		"""
 	}
 
-	/// The carriers of `Home`'s hole type `Api`: the root's, whose member builds `Screen`'s level carrier, and that level's.
+	/// The carriers of `Home`'s hole type `Api`: the root's, whose member builds `Screen`'s level carrier, that level's, and one
+	/// that holds the root's.
 	private static let carriers = """
 	extension Home {
 	    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
@@ -135,6 +187,10 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 	        public init(screen: @escaping (__safeDI_Values1) -> __safeDI_ApiCarrier_Screen<__safeDI_Built>) {
 	            self.screen = screen
 	        }
+	    }
+
+	    nonisolated public final class __safeDI_ApiCarrier_Room<__safeDI_Built> {
+	        public let above: __safeDI_ApiCarrier<__safeDI_Built>
 	    }
 
 	    nonisolated public final class __safeDI_ApiCarrier_Screen<__safeDI_Built> {
