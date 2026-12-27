@@ -214,7 +214,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	mutating func generate_buildsWhatOneModuleBuilds_whenFillInSendableBuilderReadsLibrarysValueInstantiatedPlainly() async throws {
 		// 101071 is refused with its properties in reverse, as one module too.
 		let app = FrozenApp(seed: "101071", from: libraryOwnTreeFrozenBlockers)
-		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: .loopsOfBuildersFuzzerGraph, filesToDelete: &filesToDelete)
+		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: Self.limitsOfManyLoops, filesToDelete: &filesToDelete)
 	}
 
 	@Test

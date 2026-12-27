@@ -262,6 +262,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(walked == [240, 520, 1_272])
 	}
 
+	/// `Room` holds more and more builders of one library type, and each place of that type is filled by a type of its own. What
+	/// each of those carries is worked out by reading the labels that each call makes again: work that grows with the filling
+	/// types times the square of the labels, since each builder is a label that the calls of all others make again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLabelsOfEachCallOncePerFillingType_whenTypesAndLabelsMadeAgainGrow() async throws {
+		var walked = [Int]()
+		for (types, labels) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
+			try await walked.append(countedWork(of: Self.roomOfBuildersOfTypeWithPlaces(places: types, builders: labels))[.walkingTreeForBuilders, default: 0])
+		}
+		#expect(walked == [594, 1_122, 986, 2_634, 14_202])
+	}
+
 	/// One type fills the places of many library types whose calls make nothing again. What the type declares is read no more
 	/// often for more of those calls: twice the declarations add as much work with eight calls as with four.
 	@Test
@@ -515,6 +528,26 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				finalClass("Room", (0..<count).map { "@Instantiated let hall\($0)Builder: Instantiator<Hall\($0)>" }),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
 			].map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
+		]
+	}
+
+	/// A library type with `places` places, each filled by a type of its own that leaves a place to the app, and a `Room` with
+	/// `builders` builders of the library type, of which each filling type reads one.
+	private static func roomOfBuildersOfTypeWithPlaces(places: Int, builders: Int) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: (0..<places).map { placeProtocol("Wall\($0)") } + [
+				seamFixtureType(named: "Hall", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let wall\($0): any Wall\($0)" }),
+			]),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: ((0..<places).flatMap { place in
+				[
+					placeProtocol("Window\(place)"),
+					finalClass("Brick\(place)", ["@Received let hall\(place % builders)Builder: Instantiator<Hall>", "@Instantiated let window\(place): any Window\(place)"], conformances: ", Wall\(place)")
+						.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall\(place).self])"),
+				]
+			} + [
+				finalClass("Room", (0..<builders).map { "@Instantiated let hall\($0)Builder: Instantiator<Hall>" }),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
+			]).map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
 		]
 	}
 
