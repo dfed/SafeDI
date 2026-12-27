@@ -323,6 +323,28 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSwiftRefusesLedger(in: Self.appWhoseActorBuildsAnother(throughAnotherLibrary: app.throughAnotherLibrary, isRootOnMainActor: app.isRootOnMainActor), naming: "user", reversed: reversed)
 	}
 
+	/// The actor stands in a row that another library opens, whose member can’t say that it gives the actor’s level away.
+	/// SafeDI 2.4.6 gave the actor `nil` in place of the app’s badge. A `Sendable` builder of the row lets no badge read a ledger
+	/// that isn’t `Sendable`.
+	@Test(arguments: LabelOfRow.allCases, [(badge: BadgeOfRow.plain, isRowBuilderSendable: false), (.plain, true), (.sendableReader, false)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorItsBadge_whenActorStandsInRowThatAnotherLibraryOpens(label: LabelOfRow, app: (badge: BadgeOfRow, isRowBuilderSendable: Bool)) async throws {
+		for isRootOnMainActor in [false, true] {
+			for reversed in [false, true] {
+				try await expectSameValuesAsInOneModule(Self.appWhoseActorStandsInRow(label: label, isRowBuilderSendable: app.isRowBuilderSendable, badge: app.badge, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+			}
+		}
+	}
+
+	/// The badge reads the ledger that the app’s root keeps, so the app would share it with the actor.
+	@Test(arguments: LabelOfRow.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorInRowThatAnotherLibraryOpensWouldShareTheLedger(label: LabelOfRow, reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			try await expectSwiftRefusesLedger(in: Self.appWhoseActorStandsInRow(label: label, isRowBuilderSendable: false, badge: .reader, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
 	/// `size` pages, each with an actor of its own, whose place the app fills with a `Pin` that reads the app’s ledger, itself or
 	/// through a builder of the app’s root. What the check costs grows with the places it is written at, which are written once for each
 	/// language mode where a function of the actor’s level holds them.
@@ -368,6 +390,24 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		case inBuilder
 		/// `Pin` builds a note with a builder that the root makes from its ledger.
 		case throughSharedBuilder
+	}
+
+	// MARK: LabelOfRow
+
+	/// How the row of `appWhoseActorStandsInRow(label:isRowBuilderSendable:badge:isRootOnMainActor:)` holds the actor in its label.
+	enum LabelOfRow: String, CaseIterable {
+		case instance = "any Label"
+		case lazy = "LazilyInstantiated<any Label>"
+	}
+
+	// MARK: BadgeOfRow
+
+	/// What the app gives that actor, and whether it reads the ledger of the app’s root, which isn’t `Sendable`.
+	enum BadgeOfRow: String {
+		case plain
+		case reader
+		/// The badge says that it is `Sendable`, so its author answers for the ledger in it.
+		case sendableReader
 	}
 
 	// MARK: MakerOfUser
@@ -850,6 +890,96 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 			openedValues: "Root()",
+		)
+	}
+
+	/// Three libraries, of which the first opens a row of the second, `TitledRow`, whose label is the actor `BadgedLabel` of the
+	/// third. The third builds the first’s `List`, and leaves the place of the actor’s badge to the app.
+	private static func appWhoseActorStandsInRow(label: LabelOfRow, isRowBuilderSendable: Bool, badge: BadgeOfRow, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		let rowBuilder = "\(isRowBuilderSendable ? "Sendable" : "")ErasedInstantiator<Token, any Row>"
+		let badgeText = switch badge {
+		case .plain:
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+			public final class Badge: Instantiable, Badging {
+				public init() {}
+			}
+			"""
+		case .reader, .sendableReader:
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+			public final class Badge: Instantiable, Badging\(badge == .sendableReader ? ", @unchecked Sendable" : "") {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			"""
+		}
+		return LibraryOwnTreeApp(
+			name: "actor-in-a-row",
+			text: """
+			// module: Lists package: Shop
+			public protocol Row: Sendable {}
+			public final class Token: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class List: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(rowBuilder)) { self.rowBuilder = rowBuilder }
+				@Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: \(rowBuilder)
+			}
+			// module: Rows package: Shop
+			import Lists
+			public protocol Label: Sendable {}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Row).self])
+			public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+				public init(token: Token, label: \(label.rawValue)) { self.token = token; self.label = label }
+				@Forwarded public let token: Token
+				@Instantiated public let label: \(label.rawValue)
+			}
+			// module: Homes package: Shop
+			import Lists
+			import Rows
+			public protocol Badging {}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Label).self])
+			public actor BadgedLabel: Instantiable, Label {
+				public init(token: Token, badge: (any Badging)?) { self.token = token; self.badge = badge }
+				@Received public let token: Token
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badging)?
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+				public init(list: List) { self.list = list }
+				@Instantiated public let list: List
+			}
+			// module: App package: Shop
+			import Lists
+			import Rows
+			import Homes
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+			}
+			\(badgeText)
+			\(isRootOnMainActor ? """
+			@MainActor
+			@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor")
+			""" : "@Instantiable(isRoot: true)")
+			public final class Root: Instantiable {
+				public init(ledger: Ledger, home: Home) { self.ledger = ledger; self.home = home }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let home: Home
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				return [root as Any, (root.home.list.rowBuilder.instantiate(Token()) as! TitledRow).label as Any]
+			}()
+			""",
 		)
 	}
 

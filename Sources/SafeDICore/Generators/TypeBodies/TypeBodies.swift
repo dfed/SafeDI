@@ -1984,8 +1984,12 @@ struct TypeBodies: Sendable {
 	/// library asks its own caller for is beneath the `actor` too: the levels that the caller makes in the closure it hands
 	/// the level's function (`TypeBody.placeBuilder`).
 	///
-	/// Only an app that SafeDI 2.4.6 refused is checked (`ShapesOfLevels.isRefusedAlready(_:of:)`). An unsafe app that 2.4.6
-	/// built still builds, and item 141 of the list for 2.4.8 refuses it.
+	/// So is the level that a library puts in the place of another one, where an `actor` of the first fills that place
+	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`): nothing in the library’s own code checks it.
+	///
+	/// Of the first kind only an app that SafeDI 2.4.6 refused is checked (`ShapesOfLevels.isRefusedAlready(_:of:)`). An unsafe
+	/// app that 2.4.6 built still builds, and item 141 of the list for 2.4.8 refuses it. Of the second kind each app is: 2.4.6
+	/// gave its places a silent `nil`, so no object there shared anything.
 	///
 	/// It marks each level once, and then visits its calls and those of its callers for the same member.
 	private mutating func markLevelsBeneathActors() {
@@ -2556,9 +2560,11 @@ struct TypeBodies: Sendable {
 	/// (`TypeBody.Row.isReadUncheckedForActor`), and Swift takes the level for new, as with SafeDI 2.4.6.
 	///
 	/// A level may also be what fills a place of another library, where an actor of this one fills that place. That library’s
-	/// carrier returns whatever its caller put there, so its member can’t say that the level is `sending`, and a level read
-	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A level that
-	/// comes from a `Sendable` one can: what the app’s `@Sendable` functions capture is `Sendable`
+	/// carrier returns whatever its caller put there, so its member can’t say that the level is `sending`, and Swift can’t check
+	/// here what the level shares. The function takes a closure that reads the level then too, whose result isn’t `sending`,
+	/// and the library’s signature says so (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`): the app that makes the
+	/// level checks what its objects share (`markLevelsBeneathActors()`). A level that comes from a `Sendable` one is given away
+	/// as it is: what the app’s `@Sendable` functions capture is `Sendable`
 	/// (`rowsOfLevelsMadeInPlainCode(callers:countingStepsIn:)`). A place held in an instantiator is read where the instantiator
 	/// is called, as SafeDI 2.4.6 read it.
 	///
