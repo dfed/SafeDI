@@ -167,6 +167,7 @@ extension DependencyTreeGenerator {
 			let enclosingKeys: Set<String>
 		}
 		var hidingsByCall = [CallInsideFills: TypeFactsGraph.ReentryHidingsFold]()
+		var cycleParameters = TypeFactsGraph.ReentryCycleParameters()
 		// A fill of a call, by the key of the place it fills.
 		struct FillOfCall: Hashable {
 			let call: CallInsideFills
@@ -193,7 +194,7 @@ extension DependencyTreeGenerator {
 			for fillAround in placedSite.fillsAround {
 				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
 				var work = 0
-				let fold = hidingsByCall[callInsideFills] ?? factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: true, work: &work)
+				let fold = hidingsByCall[callInsideFills] ?? factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: true, cycleParameters: &cycleParameters, work: &work)
 				hidingsByCall[callInsideFills] = fold
 				// The fold answers a fill's tree that closes a cycle too, where the parameters of every place of a function count; and
 				// each fill fills a hole of its call's.
@@ -1831,6 +1832,9 @@ extension DependencyTreeGenerator {
 		// The hole says which module declares each seam: this run may know a seam only through a module that calls it.
 		let seamModule = hole.scopeSeamModule
 		let fields = hole.fields
+		// What the place leaves out and what its own case hands, by label, read once where some receive asks for it.
+		lazy var uncarriedDeclarationsByLabel = Dictionary(grouping: hole.uncarriedDeclarations, by: \.property.label)
+		lazy var caseValuesByLabel = Dictionary(grouping: hole.enumPlace?.values ?? [], by: \.property.label)
 		/// Checks a receive the fill resolves from the caller's scope: a call inside a fill of a place that carries the
 		/// label, which opens this fill's seam again, hands this fill the outer call's value, where inline the seam opened
 		/// again sits beneath that place and reads its field, so the fill would read `nil` or another value than inline's.
@@ -1898,17 +1902,17 @@ extension DependencyTreeGenerator {
 			// to the place that binds no value of the label, unless each value that the place leaves out is bound outside a
 			// `@Sendable` function: the case then takes what that function binds itself. A public mock's call
 			// keeps the error: SafeDI can't write the caller's mock of such a tree yet.
-			let uncarriedReasons = hole.uncarriedDeclarations.filter { $0.property.label == property.label }.map(\.reason)
-			let handsWhatSendableFunctionsBind = !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
-			let caseHandsLabel = !call.isPublicMockCall && hole.enumPlace?.values.contains { $0.property.label == property.label && (handsWhatSendableFunctionsBind || !$0.property.typeDescription.isOptional) } == true
+			let uncarriedDeclarationsOfLabel = uncarriedDeclarationsByLabel[property.label] ?? []
+			let handsWhatSendableFunctionsBind = !uncarriedDeclarationsOfLabel.isEmpty && uncarriedDeclarationsOfLabel.allSatisfy(\.reason.isBoundOutsideSendableFunction)
+			let caseHandsLabel = !call.isPublicMockCall && caseValuesByLabel[property.label, default: []].contains { handsWhatSendableFunctionsBind || !$0.property.typeDescription.isOptional }
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
 			// field is a level's above that fill, since a label the fill's hole carries or a scope beneath its root declares is
 			// never one. So it is tested before the field branch, as the visible build tests it, where the fill's hole carries no
 			// field of the label. A declaration that presents the place itself, as every seam that passes the place up presents it,
 			// is not one: the place's own fields are nearer than what that seam binds.
-			let calledCopyDeclarations = hole.uncarriedDeclarations.filter { declaration in
-				guard declaration.property.label == property.label, case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
+			let calledCopyDeclarations = uncarriedDeclarationsOfLabel.filter { declaration in
+				guard case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
 				return !place.isPresentation(of: hole)
 			}
 			// A value a cycle in the seam's tree hands the site's owner when it builds it again is wrong at every level but the
@@ -2005,7 +2009,7 @@ extension DependencyTreeGenerator {
 				// optional wrapper only if available, which generation leaves out (`fillSendableWrapperReads`), is the deferring seam's
 				// two forms below (`parameterReceivedInAnotherForm`), as one module reports it.
 				findings.append(.init(hole: hole, kind: .sendableWrapperReadBesidePlainMemo(reader: reader, memo: memo, instanceReader: instanceReader, routes: routes)))
-			} else if sameLabelFields.isEmpty, !caseHandsLabel, let declarations = hole.uncarriedDeclarations.first(where: { $0.property.label == property.label }).map({ [$0] })
+			} else if sameLabelFields.isEmpty, !caseHandsLabel, let declarations = uncarriedDeclarationsOfLabel.first.map({ [$0] })
 				// A call inside a fill that passes it to a seam passing the site up hands it that seam's copy of the hole,
 				// which does not carry what that seam binds on its path to the call presenting the site: each such call's.
 				?? hidden.calledCopyDeclarations[property.label]

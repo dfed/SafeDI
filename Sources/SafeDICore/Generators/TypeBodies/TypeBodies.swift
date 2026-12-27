@@ -603,7 +603,8 @@ struct TypeBodies: Sendable {
 		guard returned.keys.count > 1, returned.forwarded.isEmpty, let type = body.library, let library = libraries[type] else { return nil }
 		let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: true, describedType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable)
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
-		for start in 1..<returned.keys.count where member == nil {
+		// A member returns the type's own level alone, or in one level of the library whose place the type fills there.
+		for start in max(1, returned.keys.count - 2)..<returned.keys.count where member == nil {
 			GenerationWork.record(1, by: .findingMembersOfFillersLevels)
 			member = library.member(returning: TypeBody.Level(keys: Array(returned.keys[start...])), for: label, of: key)
 		}

@@ -534,7 +534,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	/// the chain and the rooms it leads back into grow together.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsWaysBackIntoLoopInWorkThatGrowsWithCallsTimesRooms_whenEachTypeOfChainOpensRoomOfItsOwn() async throws {
+	mutating func generate_findsWaysBackIntoLoopInWorkThatGrowsWithTheRooms_whenEachTypeOfChainOpensRoomOfItsOwn() async throws {
 		var workByRoomCount = [Int]()
 		for roomCount in [2, 3, 4] {
 			let indices = 0..<roomCount
@@ -563,8 +563,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 32n² + 8n − 4: each call reads the rooms found beneath the type it opens once.
-		#expect(workByRoomCount == [140, 308, 540])
+		// 48n − 12: the rooms found beneath each type are read once for the library, not once for each call.
+		#expect(workByRoomCount == [84, 132, 180])
 	}
 
 	/// The house holds a passage whose attic opens that passage’s own library again, and a chain of libraries whose passages each

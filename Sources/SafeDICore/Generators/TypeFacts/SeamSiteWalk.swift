@@ -898,6 +898,7 @@ struct SeamSiteWalk {
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
 				)
 				let labelsPassed = Set(reenteredHole.fields.map(\.property.label))
+				lazy var positionByLevel = route.lastPositionByLevel
 				for answer in answers.uncarried {
 					let label = places.places.label(of: answer)
 					guard answers.labelsBoundOutsideSendableFunction.contains(label), !labelsPassed.contains(label), outsideReenteredFills[fillEntered]?[label] == nil else { continue }
@@ -906,7 +907,7 @@ struct SeamSiteWalk {
 						SeamSignature.Places.SendableFunctionOpened(property: reenteredHole.property, function: .other)
 					}
 					outsideReenteredFills[fillEntered, default: [:]][label] = uncarried
-					if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
+					if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
 						buildableTreesOutsideReenteredFills.append((fillEntered, label, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
 					}
 				}
@@ -925,15 +926,16 @@ struct SeamSiteWalk {
 				}
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
-				let contents = route.flatMap { route in
+				let contents = route.flatMap { (route: SeamSignature.Places.Route) in
 					caseIndex.map { caseIndex in
 						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
+						lazy var positionByLevel: [Int: Int] = route.lastPositionByLevel
 						var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 						for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
 							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex, among: answers)
 							// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 							// scope of the answer's level declares it.
-							if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
+							if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
 								buildableTrees.append((uncarriedDeclarations.count, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
 							}
 							uncarriedDeclarations.append(uncarried)

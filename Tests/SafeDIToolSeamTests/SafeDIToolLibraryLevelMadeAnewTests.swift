@@ -60,6 +60,13 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: false)
 	}
 
+	/// The loops that the tests above run in one order, with every type’s properties in reverse. No known fault touched them.
+	@Test(arguments: Loop.readBetweenItsTypes + Loop.readingTypeThatFillsPlace)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenRoomDeclaresItsWindowAfterTheWayOn(loop: Loop) async throws {
+		try await compareWithOneModule(loop.app, reversed: true)
+	}
+
 	/// `Bolt` reads the lamp of the round too, and builds `Attic` in plain code where `Pole` builds it in a `@Sendable` function.
 	/// `Pane` was left without the lamp where `Room` declares its window before the way on and got it where the window comes
 	/// after, so `Room` declares it on either side here.
@@ -180,6 +187,25 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
 		#expect(steps == [412, 800, 1_576])
+	}
+
+	/// What the functions of every loop take is worked out once for the library, not once for each call of another library
+	/// type’s that a loop goes through.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_sizesTheLoopsInProportionToTheirNumber_whenEachGoesThroughLibraryTypeOfItsOwn() async throws {
+		var steps = [Int]()
+		for loopCount in [2, 4, 8] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Loop.separateLoops(count: loopCount).modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .sizingClosableCycles ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [48, 96, 192])
 	}
 
 	// MARK: Loop

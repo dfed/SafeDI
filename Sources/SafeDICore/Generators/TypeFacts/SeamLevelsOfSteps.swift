@@ -328,7 +328,8 @@ struct SeamLevelsOfSteps {
 	}
 
 	/// Whether a `Sendable` level of the type taking `step` has a case for it, so that the type finds the way on to the place in a
-	/// `@Sendable` function too, where it captures that level.
+	/// `@Sendable` function too, where it captures that level. For one kind of place a type has at most two levels, a `Sendable` one
+	/// and another, for each library type whose tree holds it.
 	func hasSendableLevel(for step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
 		levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: step.type), default: []].contains { level in
 			level.isSendable && levelsByCase[LevelCase(level: level, property: step.property)] != nil
