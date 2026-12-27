@@ -233,7 +233,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,
 			.findingDeclarationsHiddenByReenteringCalls,
-			.findingEntriesOfGroupsJoinedByTwins,
+			.findingEntriesOfJoinedGroups,
 			.findingEscapingTypeNames,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,

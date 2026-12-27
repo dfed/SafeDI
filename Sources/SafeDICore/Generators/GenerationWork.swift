@@ -638,10 +638,10 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
-		/// Finding where a route enters a group of cycles again that twins join from several components
-		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per call to a component above it.
-		/// Nothing where twins join no group.
-		case findingEntriesOfGroupsJoinedByTwins
+		/// Finding where a route enters a group of cycles again that twins, or two groups' shared
+		/// identities, join from several components (`TypeFactsGraph.entriesOfGroupsJoinedFromSeveralComponents(cycleGroups:)`):
+		/// each such declaration, once per call to a component above it. Nothing where no group is joined.
+		case findingEntriesOfJoinedGroups
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are

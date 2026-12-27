@@ -192,12 +192,12 @@ extension TypeFactsGraph {
 		if !parametersByPlace.isEmpty {
 			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
 			// the order the walk meets them; each place of a variant is visited once.
-			var visitedPlaces = Set<[Int32]>()
+			var visitedPlaces = Set<[[Int32]]>()
 			var variantsToVisit = (0..<rootCount).reversed().map { (variant: rootVariant($0), path: [DeclarationID]()) }
 			while let (variant, path) = variantsToVisit.popLast() {
 				let declaration = declaration(of: variant)
 				let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
-				guard visitedPlaces.insert([Int32(variant)] + place.componentMembersAbove).inserted else { continue }
+				guard visitedPlaces.insert([[Int32(variant)], place.componentMembersAbove, membersClosedOnBeneath(declaration, in: path, of: solved.groupsClosedOnBeneath)]).inserted else { continue }
 				if let parameters = parametersByPlace[place], let receivers = receiversByPlace[place] {
 					var variantParameters = parametersByVariant[variant, default: []]
 					for parameter in parameters where !variantParameters.contains(where: { $0.parameter.property.label == parameter.property.label }) {

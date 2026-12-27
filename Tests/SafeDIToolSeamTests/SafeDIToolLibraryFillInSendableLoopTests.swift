@@ -491,7 +491,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 			workByLayerCount.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
-			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
+			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfJoinedGroups }.reduce(0) { $0 + $1.elementCount })
 		}
 
 		#expect(workByLayerCount == [378, 498, 618, 738])
@@ -560,7 +560,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
+			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfJoinedGroups }.reduce(0) { $0 + $1.elementCount })
 		}
 
 		// 32n² + 8n − 4: each call reads the rooms found beneath the type it opens once.
