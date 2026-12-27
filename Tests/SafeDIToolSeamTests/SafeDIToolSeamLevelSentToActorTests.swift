@@ -546,12 +546,13 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 
 	/// The app gives no `Badge` to the actor `Sheet`, which a class inside a fill of `Page` holds. The library’s initializer
 	/// makes every place empty with one builder that returns `nil`, handed from level to level down to the actor’s, whose member
-	/// returns `sending`. A library that builds `Page` writes the same without knowing which members of it do.
-	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>", "SendableInstantiator<Sheet>"], [false, true])
+	/// returns `sending`. A library that builds `Page` writes the same without knowing which members of it do, and one that
+	/// lists only the libraries it imports, as a Bazel target does, doesn’t know either that `Sheet` is an actor.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>", "SendableInstantiator<Sheet>"], LibrariesAroundPage.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceOfActorEmpty_whenSwift6CompilesLibraryWhoseFillHoldsTheActor(sheet: String, throughFurtherLibrary: Bool) async throws {
+	mutating func generate_leavesPlaceOfActorEmpty_whenSwift6CompilesLibraryWhoseFillHoldsTheActor(sheet: String, librariesAroundPage: LibrariesAroundPage) async throws {
 		for reversed in [false, true] {
-			try await expectSameValuesAsInOneModule(Self.appThatGivesNoBadgeToActorInsideFill(sheet: sheet, throughFurtherLibrary: throughFurtherLibrary), reversed: reversed)
+			try await expectSameValuesAsInOneModule(Self.appThatGivesNoBadgeToActorInsideFill(sheet: sheet, librariesAroundPage: librariesAroundPage), reversed: reversed)
 		}
 	}
 
@@ -1015,7 +1016,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	private mutating func expectSameValuesAsInOneModule(_ app: LibraryOwnTreeApp, oneModuleOf appInOneModule: LibraryOwnTreeApp? = nil, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: (appInOneModule ?? app).oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: (appInOneModule ?? app).oneModule(reversed: reversed), probe: app.probe, modulesBeneath: app.dependsOnlyOnImports ? { $0 } : nil, filesToDelete: &files)
 	}
 
 	/// The function that builds the actor takes a closure whose result is `sending`, and the caller reads the level inside it,
@@ -2897,10 +2898,19 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		)
 	}
 
+	/// The libraries between the app and the `Page` of `appThatGivesNoBadgeToActorInsideFill(sheet:librariesAroundPage:)`.
+	enum LibrariesAroundPage: CaseIterable {
+		case none
+		/// `Streets`, which is given every library before it.
+		case one
+		/// `Streets` and `Cities`, each given only what it imports, so `Cities` knows the actor’s library only as one beneath.
+		case twoThatListWhatTheyImport
+	}
+
 	/// Two libraries that each leave a place open, a third whose class `Tab` fills the place of the second, `Row`, and holds the
 	/// actor `Sheet`, a library type whose place nobody fills, and an app that builds the `Page` of the third, itself or
-	/// through a further library.
-	private static func appThatGivesNoBadgeToActorInsideFill(sheet: String, throughFurtherLibrary: Bool) -> LibraryOwnTreeApp {
+	/// through `librariesAroundPage`.
+	private static func appThatGivesNoBadgeToActorInsideFill(sheet: String, librariesAroundPage: LibrariesAroundPage) -> LibraryOwnTreeApp {
 		let street = """
 		// module: Streets package: Shop
 		import Social
@@ -2911,7 +2921,21 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 
 		"""
-		let held = throughFurtherLibrary ? (label: "street", type: "Street", module: "Streets") : (label: "page", type: "Page", module: "Social")
+		let city = """
+		// module: Cities package: Shop
+		import Streets
+		@Instantiable(generateDependencyTree: true)
+		public final class City: Instantiable, @unchecked Sendable {
+			public init(street: Street) { self.street = street }
+			@Instantiated public let street: Street
+		}
+
+		"""
+		let (librariesAround, held) = switch librariesAroundPage {
+		case .none: ("", (label: "page", type: "Page", module: "Social"))
+		case .one: (street, (label: "street", type: "Street", module: "Streets"))
+		case .twoThatListWhatTheyImport: (street + city, (label: "city", type: "City", module: "Cities"))
+		}
 		return LibraryOwnTreeApp(
 			name: "no-badge-for-actor-inside-fill",
 			text: """
@@ -2955,7 +2979,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				public init(list: List) { self.list = list }
 				@Instantiated public let list: List
 			}
-			\(throughFurtherLibrary ? street : "")// module: App package: Shop
+			\(librariesAround)// module: App package: Shop
 			import \(held.module)
 			@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
@@ -2969,6 +2993,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: "Root().\(held.label)",
 			swiftLanguageMode: "6",
+			dependsOnlyOnImports: librariesAroundPage == .twoThatListWhatTheyImport,
 		)
 	}
 

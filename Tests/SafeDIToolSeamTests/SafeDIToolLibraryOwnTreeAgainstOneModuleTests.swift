@@ -392,10 +392,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	/// Expects `probe`, or `splitProbe` in `modules`, to build the same values in `modules` as in `oneModule`, and to keep no
 	/// more of them alive. An app whose loops of builders branch passes `limits` that end its probe. One that is known to keep
-	/// more alive passes what repairs it as `keepsMoreAliveUntil`, and fails once it no longer does.
+	/// more alive passes what repairs it as `keepsMoreAliveUntil`, and fails once it no longer does. `modulesBeneath` is what
+	/// `executeSafeDIToolMultiModuleTest` takes, for modules that list only what they import.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, keepsMoreAliveUntil: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), filesToDelete: inout [URL]) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, keepsMoreAliveUntil: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: modulesBeneath, filesToDelete: &filesToDelete)
 		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
 		guard compileVerificationIsEnabled else { return }
 		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -465,6 +466,10 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// The `-swift-version` both sides compile in.
 	var swiftLanguageMode = "6"
 
+	/// Whether each module depends only on the modules it imports, as a Bazel target lists its direct `deps`, and not on every
+	/// module before it.
+	var dependsOnlyOnImports = false
+
 	/// The expression both sides evaluate.
 	var probe: String {
 		openedValues ?? "\(root)()"
@@ -490,7 +495,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				name: section.name,
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
-				dependencies: sections.prefix(index).map(\.name),
+				dependencies: sections.prefix(index).map(\.name).filter { !dependsOnlyOnImports || section.source.contains("import \($0)\n") },
 				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 			)
 		}
