@@ -37,16 +37,20 @@ extension SeamSignature.Places {
 		public private(set) var labelsOfFillFieldsHiding = Set<String>()
 		/// The nearest declaration of each label, by its position on the route and its index among its level's declarations.
 		public private(set) var nearest = [String: (position: Int, declaration: Int)]()
+		/// The position on the route of the nearest declaration of each label that is no cycle parameter of a later round's
+		/// function. The call that builds the later round hands such a parameter what is bound above it.
+		public private(set) var positionBoundAt = [String: Int]()
 		/// The positions on the route whose level opens a `@Sendable` function, in route order.
 		public private(set) var openingPositions = [Int]()
 
 		/// - Parameter cycleParameterLabelsAtPosition: Where a variant's levels list the cycle parameters its function takes at
 		///   any of its places, the labels the function takes at each position's place, in the order it takes them: a cycle
 		///   parameter the place does not take is no declaration of the route. `nil` where each level's list is its place's.
+		/// - Parameter positionsOfLaterRounds: The positions whose level the route builds above already.
 		/// - Parameter fillEntriesOpenedByClosingCalls: The positions of the fills' entry levels whose fill builds its type in a
 		///   `@Sendable` function on this route alone, which the level itself doesn't say, each with the labels that
 		///   the calls of its loop hand that function, which the builders of its places are handed on.
-		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
+		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
 			// The order the labels are bound in: a label bound again moves to its later place.
 			var labelsInBindingOrder = [String]()
@@ -61,6 +65,9 @@ extension SeamSignature.Places {
 				for index in indices {
 					let declaration = declarations[index]
 					let label = declaration.field.property.label
+					if !declaration.isCycleParameter || !positionsOfLaterRounds.contains(position) {
+						positionBoundAt[label] = position
+					}
 					if nearest.updateValue((position, index), forKey: label) != nil {
 						labelsInBindingOrder.removeAll { $0 == label }
 					}

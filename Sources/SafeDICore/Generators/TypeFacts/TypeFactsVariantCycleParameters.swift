@@ -63,20 +63,37 @@ struct TypeFactsVariantCycleParameters {
 	/// `nil` entry and at a place whose function takes none. One pass along the route. `world` is the world whose cycle fold
 	/// this is.
 	func parameterLabelsAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[String]] {
+		parametersAtEachPlace(along: route, in: world).map(\.labels)
+	}
+
+	/// The labels a function takes as cycle parameters at a place of a route, in the order it takes them.
+	struct ParametersAtPlace {
+		var labels = [String]()
+		/// Whether the route builds the declaration above already, so that the place is a later round's.
+		var isOfLaterRound = false
+	}
+
+	/// `parameterLabelsAtEachPlace(along:in:)`, with whether each place is a later round's.
+	func parametersAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [ParametersAtPlace] {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		return route.map { declaration in
-			guard let declaration else { return [] }
+			guard let declaration else { return ParametersAtPlace() }
+			var isOfLaterRound = false
 			let group = cycleGroups[Int(declaration)]
 			// A later round of a loop builds a declaration that the route builds above already. Its call closes the cycle on that
 			// function, so its place is the one above, and the route goes on from there.
 			if group >= 0, let earlier = membersAboveByGroup[group]?.firstIndex(of: declaration) {
 				membersAboveByGroup[group]?.removeSubrange(earlier...)
+				isOfLaterRound = true
 			}
 			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
 			if group >= 0 {
 				membersAboveByGroup[group, default: []].append(declaration)
 			}
-			return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+			return ParametersAtPlace(
+				labels: parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label),
+				isOfLaterRound: isOfLaterRound,
+			)
 		}
 	}
 
