@@ -694,6 +694,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_listsWhatALoopDeclaresOncePerScope_whenCallsInsideItGrow() async throws {
+		// The innermost of four screens, each opened again by the next, makes N calls of `Deep`, whose place `App` fills. Each of
+		// the N calls is told what is declared between it and the screens above that open again, which is the N calls themselves
+		// and a few builders. The calls share one list for each screen; a list of its own for each call made it grow with N².
+		var listed = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await listed.append(Self.work(in: .collectingDeclarationsOfACycle, ofModules: Self.screensOpenedAgain(screenCount: 4, callCount: count), under: .moduleInfo))
+		}
+		#expect(listed == [30, 54, 102, 198])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
 		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
 		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label: one look-up for
@@ -887,6 +900,21 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			seamFixtureType(named: "Outer", isSeam: true, declarations: (0..<pageCount).map { "@Instantiated public let page\($0): Page\($0)" }),
 		]
 		return modulesFillingPlacesOfOuter(core: core, session: session, placeCount: placeCount)
+	}
+
+	/// A seam `Outer` that opens the first of `screenCount` screens, each of which opens the next and the one before again. The last
+	/// one builds `callCount` types `Deep`, whose place `App` fills.
+	private static func screensOpenedAgain(screenCount: Int, callCount: Int) -> [ModuleFixture] {
+		let screens = (0..<screenCount).map { index in
+			let opened = [index - 1, index + 1].filter { (0..<screenCount).contains($0) }
+			return seamFixtureType(named: "Screen\(index)", declarations: opened.map { "@Instantiated public let screen\($0)Builder: Instantiator<Screen\($0)>" }
+				+ (index == screenCount - 1 ? (0..<callCount).map { "@Instantiated public let deep\($0): Deep" } : []))
+		}
+		return modulesFillingPlacesOfOuter(
+			core: ["public protocol Gadget0 {}", seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let gadget0: any Gadget0"])],
+			session: screens + [seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let screen0Builder: Instantiator<Screen0>"])],
+			placeCount: 1,
+		)
 	}
 
 	/// The modules `Core`, `Session`, which declares a seam `Outer`, and `App`, whose root builds `Outer` and fills the places

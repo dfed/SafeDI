@@ -38,6 +38,9 @@ struct SeamCycleReentryMemo {
 
 	fileprivate var declarationsByScope = [SeamCycleReentryScope: [SeamCycleReentryDeclarationOnPath]]()
 	fileprivate var callsByGroup = [Int32: SeamCycleGroupCalls]()
+	/// For each scope, what a place in a call beneath it is told (`SeamAssembledPlaces.declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`).
+	/// Every call on a route through the scope holds this one list, not a copy of its own.
+	fileprivate var declarationsBetween = [SeamCycleReentryScope: [SeamCycleReentryBetween]]()
 	/// The loops that come back through what fills another library type's place, around which a `Sendable` level is handed on.
 	private var loopsHandingSendableLevel = SeamLoopsThroughFills(.sendableLevel)
 	/// The same for a level that isn't `Sendable`.
@@ -741,6 +744,19 @@ extension SeamAssembledPlaces {
 	/// a scope between, which a cycle nested inside passes, is reported as the declaration that cycle's closing call passes
 	/// it.
 	private func declarationsBetween(closedOn scope: SeamCycleReentryScope, closedOnProperty: Property, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryBetween] {
+		if let known = memo.declarationsBetween[scope] {
+			return known
+		} else {
+			let found = findDeclarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
+			memo.declarationsBetween[scope] = found
+			GenerationWork.record(found.count, by: .collectingDeclarationsOfACycle)
+			return found
+		}
+	}
+
+	/// `declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`, found anew. `closedOnProperty` is the property that the
+	/// scope's own declaration builds.
+	private func findDeclarationsBetween(closedOn scope: SeamCycleReentryScope, closedOnProperty: Property, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryBetween] {
 		let instantiable = drafts.world.graph.nodes[Int(scope.declaration)].scope.instantiable
 		var ownLabels: Set<String> = [closedOnProperty.label]
 		for dependency in instantiable.dependencies where Self.isBoundByItsScope(dependency) {
