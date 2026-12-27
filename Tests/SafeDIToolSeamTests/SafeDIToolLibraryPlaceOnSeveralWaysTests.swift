@@ -238,23 +238,17 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(ring.app, reversed: reversed)
 	}
 
-	/// `Shelf` makes a title before it builds `Drawer`, and `Drawer` makes its own after the builder that calls `Board` again. The
-	/// call has only the older title to hand on, where one module gives `Drawer`’s.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsUnfulfillable_whenTheCallHasOnlyAnOlderTitleThanItsOwnTypes(shelfCallsToo: Bool) async {
+	/// `Shelf` makes a title before it builds `Drawer`, and `Drawer` declares its own after the builder that calls `Board` again.
+	/// That call hands `Drawer`’s title on, so `Drawer` makes it first.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheTitleOfTheCallingType_whenItDeclaresTheTitleAfterTheCall(shelfCallsToo: Bool, reversed: Bool) async throws {
 		let call = shelfCallsToo ? ["@Instantiated public let boardBuilder: Instantiator<Board>"] : []
-		let modules = Self.titleMadeTwice(
+		let app = Self.titleMadeTwice(
 			shelf: ["@Instantiated public let title: Title"] + call + ["@Instantiated public let drawer: Drawer"],
 			drawer: ["@Instantiated public let boardBuilder: Instantiator<Board>", "@Instantiated public let title: Title"],
-		).modules(reversed: false)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `RealMark` receives `title: Title?`, which `Drawer` declares between the builder for `Stand`’s `cover: any Cover` (`cover` of `coverBuilder`) and the call by which `Drawer` instantiates `Board` again (`boardBuilder`), but that call passes the builder on as module `Home` fills it, which cannot hand it `Drawer`’s values. Declare `@Received(onlyIfAvailable: true) let title: Title?` on `Board`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Row` in module `Core` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Home"]!["Home.swift"]):\(shelfCallsToo ? 13 : 12):2: note: `Drawer` declares `title: Title` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		)
+		try await compareWithOneModule(app, reversed: reversed)
 	}
 
 	/// The other way about: `Shelf`’s title comes after `Drawer`, and `Drawer` makes its own before the call, which hands it on.
