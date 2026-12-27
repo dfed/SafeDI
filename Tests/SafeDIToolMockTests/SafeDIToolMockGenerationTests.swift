@@ -15155,7 +15155,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { A(bBuilder: bBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.label) } else { A(bBuilder: bBuilder, label: __safeDI_entered.configuration.label) }
+		            return A(bBuilder: bBuilder)
 		        }
 		        let bBuilder = Instantiator<B> {
 		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder))
@@ -15374,7 +15374,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { A.customMock(bBuilder: bBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.label) } else { A.customMock(bBuilder: bBuilder, label: __safeDI_entered.configuration.label) }
+		            return A.customMock(bBuilder: bBuilder)
 		        }
 		        let bBuilder = Instantiator<B> {
 		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder))
@@ -15522,7 +15522,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let bBuilder = SendableInstantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_bBuilder__overrides))
 		            }
-		            return if __safeDI_entered.isLeftOut { A(bBuilder: bBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.label()) } else { A(bBuilder: bBuilder, label: __safeDI_entered.configuration.label()) }
+		            return A(bBuilder: bBuilder)
 		        }
 		        let __safeDI_bBuilder__overrides = safeDIOverrides.bBuilder
 		        let bBuilder = SendableInstantiator<B> {
