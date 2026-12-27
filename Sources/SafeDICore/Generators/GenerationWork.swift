@@ -735,7 +735,9 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`). In a module of mocks with a type that instantiates only if available what
 		/// nothing builds, each item, forwarded value and handed field of a body once, to find the labels that anything gives
-		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
+		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`). Where a mock’s `Sendable` builder makes a type that reads the
+		/// builder’s own label only if available, what every call hands a few times, to find which such types get the mock’s
+		/// override (`TypeBodies.answersWithoutValue()`), with one more step for each 64 mocks that have such a builder.
 		case answeringReadsFromAbove
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all

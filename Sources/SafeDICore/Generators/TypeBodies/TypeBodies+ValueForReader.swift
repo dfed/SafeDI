@@ -241,7 +241,8 @@ extension TypeBodies {
 	/// another form, as in 2.4.6: SafeDI doesn’t know whether that value is `Sendable`, and a `@Sendable` function that
 	/// captures one that isn’t doesn’t compile. An override reaches this type all the same where another `@Sendable` function
 	/// of the mock captures it (`valuesCaptured(by:)`), since it has to be `Sendable` anyway, and where 2.4.6 hands it over
-	/// (`overridesHandedLikeTypesBuiltAlike(_:handingsByRow:)`).
+	/// (`overridesHandedLikeTypesBuiltAlike(_:handingsByRow:)`), unless only a loop that hides the label leads to its readers
+	/// (`overridesKeptFromLoops(_:handingsByRow:)`).
 	///
 	/// What a type itself needs hides the label from all it builds. What only a type beneath it needs hides it from the type
 	/// alone, not from another type beneath: a row that such a type reads through is one of `rowsReadBeneath`, by body, and
@@ -254,6 +255,7 @@ extension TypeBodies {
 		var rowsLeftOutForType = [RowOfBody]()
 		var answers = [(body: Int, call: Int, row: Int, isForAllBeneath: Bool)]()
 		var overridesOfOwnBuilder = [OverrideOfOwnBuilder]()
+		var overridesHiddenByMockedTypeAlone = [OverrideOfOwnBuilder]()
 		let optionalRowsByBody = bodies.map(optionalRows(of:))
 		let rowsCapturedByBuilders = rowsCapturedByBuilders()
 		for index in bodies.indices {
@@ -300,15 +302,17 @@ extension TypeBodies {
 					case .field, .handed, .level, .nothing, .notBoundYet:
 						false
 					}
-					let isHiddenInSendableFunction = origin?.isNearerThanReadsOfType == false
+					let isHandedByOwnBuilder = origin?.isNearerThanReadsOfType == false
 						&& bodies[Int(called.body)].isSendable
 						&& body.items[Int(called.spot)].property.label == read.property.label
 						&& !read.property.propertyType.isSendable
-						&& optionalRow.isHiddenByAnyType
+					let isHiddenInSendableFunction = isHandedByOwnBuilder && optionalRow.isHiddenByAnyType
 					if isHiddenByType || isHiddenInSendableFunction && origin != .overrideOfOnlyIfAvailable {
 						answers.append((index, call, row, true))
 					} else if isHiddenInSendableFunction {
-						overridesOfOwnBuilder.append(OverrideOfOwnBuilder(body: index, call: call, row: row, isHiddenFromCalledType: isHiddenByCalledBody && isHiddenBeneath))
+						overridesOfOwnBuilder.append(OverrideOfOwnBuilder(body: index, call: call, row: row, isHiddenFromCalledType: isHiddenByCalledBody && isHiddenBeneath, isHiddenByMockedType: Self.isHidden(read, by: neededByType)))
+					} else if isHandedByOwnBuilder, origin == .overrideOfOnlyIfAvailable, Self.isHidden(read, by: neededByType) {
+						overridesHiddenByMockedTypeAlone.append(OverrideOfOwnBuilder(body: index, call: call, row: row, isHiddenFromCalledType: false, isHiddenByMockedType: true))
 					} else if isHiddenByCalledBody, isHiddenBeneath {
 						answers.append((index, call, row, false))
 						rowsLeftOutForType.append(RowOfBody(body: Int(called.body), row: row))
@@ -318,12 +322,23 @@ extension TypeBodies {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		if !overridesHiddenByMockedTypeAlone.isEmpty {
+			let handingsByRow = handingsByRow(besides: overridesOfOwnBuilder + overridesHiddenByMockedTypeAlone, leftOut: answers)
+			let valuesCaptured = valuesCaptured(by: handingsByRow)
+			let overridesKeptFromLoops = overridesKeptFromLoops(overridesHiddenByMockedTypeAlone, handingsByRow: handingsByRow)
+			for (position, handed) in overridesHiddenByMockedTypeAlone.enumerated() where overridesKeptFromLoops.contains(position) {
+				if !valuesCaptured[handed.body, default: []].contains(bodies[handed.body].calls[handed.call].answers[handed.row]) {
+					answers.append((handed.body, handed.call, handed.row, true))
+				}
+			}
+		}
 		let handingsByRow = overridesOfOwnBuilder.isEmpty ? [:] : handingsByRow(besides: overridesOfOwnBuilder, leftOut: answers)
 		let valuesCaptured = overridesOfOwnBuilder.isEmpty ? [:] : valuesCaptured(by: handingsByRow)
 		let overridesHandedLikeTypesBuiltAlike = overridesHandedLikeTypesBuiltAlike(overridesOfOwnBuilder, handingsByRow: handingsByRow)
+		let overridesKeptFromLoops = overridesKeptFromLoops(overridesOfOwnBuilder, handingsByRow: handingsByRow)
 		for (position, handed) in overridesOfOwnBuilder.enumerated() {
 			let called = bodies[handed.body].calls[handed.call]
-			if !valuesCaptured[handed.body, default: []].contains(called.answers[handed.row]), !overridesHandedLikeTypesBuiltAlike.contains(position) {
+			if !valuesCaptured[handed.body, default: []].contains(called.answers[handed.row]), !overridesHandedLikeTypesBuiltAlike.contains(position) || overridesKeptFromLoops.contains(position) {
 				answers.append((handed.body, handed.call, handed.row, true))
 			} else if handed.isHiddenFromCalledType {
 				answers.append((handed.body, handed.call, handed.row, false))
@@ -342,6 +357,8 @@ extension TypeBodies {
 		let row: Int
 		/// Whether the called type gets no such override for itself, whichever builder makes it.
 		let isHiddenFromCalledType: Bool
+		/// Whether the mocked type itself needs the label in another form.
+		let isHiddenByMockedType: Bool
 	}
 
 	/// By row: what the calls of its body answer it with, without `overrides` and what `leftOut` holds. The work grows with what
@@ -490,6 +507,124 @@ extension TypeBodies {
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		return positions
+	}
+
+	/// The positions of those `overrides` whose readers the builder of their label reaches only on a loop that a type the
+	/// mocked type instantiates enters too, where the mocked type itself needs the label in another form. That form hides the
+	/// label from the loop, as in an app, and 2.4.6 writes the loop’s functions once, for the calls that enter it: what a type
+	/// on the loop builds as a property that a call from outside the loop builds too gets nothing else.
+	///
+	/// The work grows with the bodies’ calls and what they hand, with one more step per 64 mocks that hand such an override.
+	private func overridesKeptFromLoops(_ overrides: [OverrideOfOwnBuilder], handingsByRow: [RowOfBody: [HandingOfRow]]) -> PositionSet {
+		let empty = PositionSet(count: overrides.count)
+		var positions = empty
+		var overridesOfRoots = [PositionSet](repeating: empty, count: bodies.count)
+		for (position, override) in overrides.enumerated() where override.isHiddenByMockedType {
+			positions.insert(position)
+			overridesOfRoots[override.body].insert(position)
+		}
+		guard !positions.isEmpty else { return empty }
+
+		var indexByType = [ObjectIdentifier: Int]()
+		for body in bodies where indexByType[ObjectIdentifier(body.scope.identity)] == nil {
+			indexByType[ObjectIdentifier(body.scope.identity)] = indexByType.count
+		}
+		let typeByBody = bodies.map { indexByType[ObjectIdentifier($0.scope.identity), default: 0] }
+		var callers = [Set<Int>](repeating: [], count: bodies.count)
+		var typesBuilt = [Set<Int>](repeating: [], count: indexByType.count)
+		for (index, body) in bodies.enumerated() {
+			for call in body.calls {
+				callers[Int(call.body)].insert(index)
+				typesBuilt[typeByBody[index]].insert(typeByBody[Int(call.body)])
+			}
+		}
+		let loopByType = ScopeGenerator.stronglyConnectedComponents(of: typesBuilt)
+		let overridesAbove = PositionSet.unions(of: overridesOfRoots, reachedBy: callers, startingWith: empty)
+		func isOnOneLoop(_ caller: Int, _ called: Int) -> Bool {
+			loopByType[typeByBody[caller]] == loopByType[typeByBody[called]]
+		}
+
+		var builtOnLoop = Set<BuiltType>()
+		for (index, body) in bodies.enumerated() {
+			for call in body.calls where isOnOneLoop(index, Int(call.body)) {
+				builtOnLoop.insert(builtType(by: call, of: body))
+			}
+		}
+		// What a type builds that the mock builds as another property than the loop does stands outside the loop as well.
+		var overridesOfTypesBuiltApart = [PositionSet](repeating: empty, count: indexByType.count)
+		var overridesEntering = [BuiltType: PositionSet]()
+		for (index, body) in bodies.enumerated() {
+			for call in body.calls where !isOnOneLoop(index, Int(call.body)) {
+				let built = builtType(by: call, of: body)
+				overridesEntering[built, default: empty].formUnion(overridesAbove[index])
+				if !builtOnLoop.contains(built) {
+					overridesOfTypesBuiltApart[typeByBody[Int(call.body)]].formUnion(overridesAbove[index])
+				}
+			}
+		}
+		for (index, body) in bodies.enumerated() {
+			for call in body.calls where isOnOneLoop(index, Int(call.body)) {
+				overridesEntering[builtType(by: call, of: body), default: empty].formUnion(overridesOfTypesBuiltApart[typeByBody[index]])
+			}
+		}
+
+		var rowsHanded = [RowOfBody: [(row: RowOfBody, handing: HandingOfRow)]]()
+		var steps = 4 * bodies.reduce(0) { $0 + $1.calls.count }
+		for (index, body) in bodies.enumerated() {
+			for row in body.rows.indices.lazy.map({ RowOfBody(body: index, row: $0) }) {
+				for handing in handingsByRow[row, default: []] {
+					steps += 1
+					if case let .row(above) = handing.answer {
+						rowsHanded[RowOfBody(body: handing.caller, row: Int(above)), default: []].append((row, handing))
+					}
+				}
+			}
+		}
+		let rowsRead = Set(bodies.enumerated().flatMap { index, body in
+			body.reads.compactMap { read in
+				if case let .row(row) = read.answer {
+					RowOfBody(body: index, row: Int(row))
+				} else {
+					nil
+				}
+			}
+		})
+		var overridesRead = empty
+		var overridesByRow = [LoopRow: PositionSet]()
+		var pending = [(row: LoopRow, overrides: PositionSet)]()
+		func hand(_ overrides: PositionSet, to row: LoopRow, isForTypesBeneath: Bool) {
+			if !isForTypesBeneath, rowsRead.contains(row.row) {
+				overridesRead.formUnion(overrides)
+			}
+			let added = overrides.subtracting(overridesByRow[row, default: empty])
+			if !added.isEmpty {
+				overridesByRow[row, default: empty].formUnion(added)
+				pending.append((row, added))
+			}
+		}
+		for (position, override) in overrides.enumerated() where override.isHiddenByMockedType {
+			let body = bodies[override.body]
+			let call = body.calls[override.call]
+			let row = LoopRow(row: RowOfBody(body: Int(call.body), row: override.row), isBuiltOnLoop: builtOnLoop.contains(builtType(by: call, of: body)))
+			hand(PositionSet(count: overrides.count, containing: position), to: row, isForTypesBeneath: override.isHiddenFromCalledType)
+		}
+		while let (above, overrides) = pending.popLast() {
+			for (row, handing) in rowsHanded[above.row, default: []] {
+				steps += overrides.words.count
+				let built = BuiltType(type: ObjectIdentifier(bodies[row.body].scope.identity), property: handing.property)
+				let staysOnLoop = above.isBuiltOnLoop && isOnOneLoop(handing.caller, row.body)
+				let handed = staysOnLoop ? overrides.subtracting(overridesEntering[built, default: empty]) : overrides
+				hand(handed, to: LoopRow(row: row, isBuiltOnLoop: builtOnLoop.contains(built)), isForTypesBeneath: handing.isForTypesBeneath)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return positions.subtracting(overridesRead)
+	}
+
+	/// A row of a body that is built as a property that its loop builds, or as one that only calls from outside the loop do.
+	private struct LoopRow: Hashable {
+		let row: RowOfBody
+		let isBuiltOnLoop: Bool
 	}
 
 	/// A type, built as one property.
