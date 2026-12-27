@@ -1539,13 +1539,13 @@ extension DependencyTreeGenerator {
 		var scopeEnums = scopeEnums
 		GenerationWork.record(2 * scopeEnums.reduce(0) { $0 + $1.cases.count }, by: .declaringLevelsOfHoleTypes)
 		var keysOfLevelsHoldingLibraryTypes = Set<SeamSignature.ScopeEnum.Key>()
-		var typesHoldingLibraryTypes = Set<TypeDescription>()
+		var declarationsHoldingLibraryTypes = Set<SeamSignature.ScopeEnum.LevelDeclaration>()
 		for scopeEnum in scopeEnums {
 			for enumCase in scopeEnum.cases {
 				guard case .inner = enumCase.kind else { continue }
 				keysOfLevelsHoldingLibraryTypes.insert(scopeEnum.key)
-				if !scopeEnum.key.isSendable, let type = scopeEnum.key.describedType {
-					typesHoldingLibraryTypes.insert(type)
+				if !scopeEnum.key.isSendable, scopeEnum.key.describedType != nil {
+					declarationsHoldingLibraryTypes.insert(scopeEnum.key.declaration)
 				}
 			}
 		}
@@ -1555,7 +1555,7 @@ extension DependencyTreeGenerator {
 				switch scopeEnums[enumIndex].cases[caseIndex].kind {
 				case let .nested(enumKey, _, isIndirect):
 					guard isIndirect else { continue }
-					(actorsLevel, holdsLibraryType) = (enumKey, keysOfLevelsHoldingLibraryTypes.contains(enumKey) || enumKey.describedType.map(typesHoldingLibraryTypes.contains) == true)
+					(actorsLevel, holdsLibraryType) = (enumKey, keysOfLevelsHoldingLibraryTypes.contains(enumKey) || declarationsHoldingLibraryTypes.contains(enumKey.declaration))
 				case let .inner(enumKey, _, isIndirect):
 					guard isIndirect else { continue }
 					(actorsLevel, holdsLibraryType) = (enumKey, false)
