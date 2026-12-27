@@ -168,6 +168,15 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage, passageOpensPorch: false, paneReadsLamp: false).app, reversed: false)
 	}
 
+	/// `Cabin` is opened by `Deck`, and again inside what fills the place of `Bridge`, where `Helm` makes a mark before it. The
+	/// app’s `Radio` reads the mark only if available: the second one gets `Helm`’s, and the first gets `House`’s or none.
+	/// `Helm` has to declare the mark first: nothing in its own module reads it, so its code builds the two in the order declared.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachWayItsMark_whenOnlyTheWayThroughAFillMakesOneAndTheAppsFillReadsIt(houseMakesMark: Bool) async throws {
+		try await compareWithOneModule(Self.markOfOneWay(houseMakesMark: houseMakesMark), reversed: false)
+	}
+
 	/// `House` builds a `Room` itself and through a builder. The loop that comes back to `Attic` makes the lamp anew in both, and
 	/// `Attic` has no level of its own for it, which only the way through the `Room` that `House` holds can tell the place of.
 	@Test(arguments: [false, true])
@@ -379,6 +388,29 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", []))
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	private static func markOfOneWay(houseMakesMark: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "mark-of-one-way", text: """
+		// module: Ships package: Port
+		public protocol Wheel: AnyObject, Sendable {}
+		public protocol Desk: AnyObject, Sendable {}
+		\(type("Mark", "", []))
+		\(type("Bridge", "generateDependencyTree: true", ["@Instantiated public let wheel: any Wheel"]))
+		\(type("Cabin", "generateDependencyTree: true", ["@Instantiated public let desk: any Desk"]))
+		\(type("Deck", "generateDependencyTree: true", ["@Instantiated public let bridge: Bridge", "@Instantiated public let cabin: Cabin"]))
+		// module: Houses package: Port
+		import Ships
+		public protocol Radio: AnyObject, Sendable {}
+		\(type("Helm", "fulfillingAdditionalTypes: [Wheel.self]", conformance: "Wheel", ["@Instantiated public let mark: Mark", "@Instantiated public let cabin: Cabin"]))
+		\(type("Table", "fulfillingAdditionalTypes: [Desk.self]", conformance: "Desk", ["@Instantiated public let radio: any Radio"]))
+		\(type("House", "generateDependencyTree: true", (houseMakesMark ? ["@Instantiated public let mark: Mark"] : []) + ["@Instantiated public let deck: Deck"]))
+		// module: App package: Port
+		import Houses
+		import Ships
+		\(type("ShipRadio", "fulfillingAdditionalTypes: [Radio.self]", conformance: "Radio", ["@Received(onlyIfAvailable: true) public let mark: Mark?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	/// The app of a `House` and a `Passage` that each declare what they hold in the order given.
 	struct LampOfEachHall {
