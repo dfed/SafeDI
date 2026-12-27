@@ -41,6 +41,8 @@ import Foundation
 /// - Whether a sheet builds the page again, and the app's `Pin` too, which receives the builder: drawn.
 /// - Whether `Sheet` holds a `Tray`, a class with a place in a `LazilyInstantiated`, which the app’s `Quill` fills: drawn, with or
 ///   without a value that `Sheet` builds before it and `Quill` reads.
+/// - Whether `Sheet` builds a `Diary`, which isn't `Sendable`, beside a `Folder`, a class whose place the app's `Card` fills, and
+///   `Card` reads the diary: drawn. Nobody but the sheet has it, also where the sheet builds the next one or the page again.
 /// - Whether the app's root is on the main actor: drawn.
 /// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
@@ -143,6 +145,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let tray: Tray?
 		/// Whether the app's root is on the main actor, also where no sheet builds the page again.
 		let isRootOnMainActor: Bool
+		/// Whether `Sheet` builds a `Diary` that the app's `Card` reads.
+		let buildsDiary: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -182,6 +186,7 @@ enum GraphFuzzerLibraryActorDraw {
 			declaresPlainInitializers: random.percentChance(50),
 			tray: random.percentChance(50) ? random.element(of: Tray.allCases) : nil,
 			isRootOnMainActor: loopThroughPage == .fromMainActor || loopThroughPage == nil && random.percentChance(50),
+			buildsDiary: random.percentChance(50),
 		)
 	}
 
@@ -203,10 +208,10 @@ enum GraphFuzzerLibraryActorDraw {
 		let prefix = draw.typePrefix
 		func declaration(_ declared: String, macro: String = "@Instantiable", isActor: Bool = false, isReversed: Bool = false, members: [(attribute: String, label: String, type: String)]) -> String {
 			let members = isReversed ? members.reversed() : members
-			// The probes read the instances of an actor without waiting for it, but not what isn’t `Sendable`: its builder, and the
-			// badge that holds a ledger.
+			// The probes read the instances of an actor without waiting for it, but not what isn’t `Sendable`: its builder, its diary,
+			// and the badge that holds a ledger.
 			func modifier(of type: String) -> String {
-				isActor && !type.contains("Instantiator<") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
+				isActor && !type.contains("Instantiator<") && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
 			}
 			return """
 			\(macro)
@@ -250,6 +255,9 @@ enum GraphFuzzerLibraryActorDraw {
 		if let tray = draw.tray {
 			sheetMembers += (tray == .besideMat ? [("@Instantiated", "mat", "\(prefix)Mat")] : []) + [("@Instantiated", "tray", "\(prefix)Tray")]
 		}
+		if draw.buildsDiary {
+			sheetMembers += [("@Instantiated", "diary", "\(prefix)Diary"), ("@Instantiated", "folder", "\(prefix)Folder")]
+		}
 		sheetMembers += again + pageAgain.map { ("@Instantiated", $0.label, $0.type) }
 		// The probes read the instances of an actor without waiting for it, so `Tray` promises to be `Sendable`.
 		let tray = draw.tray == nil ? "" : """
@@ -262,6 +270,20 @@ enum GraphFuzzerLibraryActorDraw {
 
 
 		""" + declaration("\(prefix)Tray: Instantiable, @unchecked Sendable", members: [(attribute: "@Instantiated", label: "ink", type: "LazilyInstantiated<any \(prefix)Ink>")]) + "\n"
+		let folder = !draw.buildsDiary ? "" : """
+		public protocol \(prefix)Slip {}
+
+		@Instantiable
+		public final class \(prefix)Diary: Instantiable {
+		    public init() {}
+		    public var lines = 0
+		}
+
+
+		""" + declaration("\(prefix)Folder: Instantiable, @unchecked Sendable", members: [
+			(attribute: "@Received", label: "diary", type: "\(prefix)Diary"),
+			(attribute: "@Instantiated", label: "slip", type: "any \(prefix)Slip"),
+		]) + "\n"
 		let social = """
 		import Frames
 		import SafeDI
@@ -275,7 +297,7 @@ enum GraphFuzzerLibraryActorDraw {
 		}
 
 
-		""" + tray + declaration(
+		""" + tray + folder + declaration(
 			"\(prefix)Page: Instantiable",
 			macro: libraryMacro,
 			isReversed: draw.isReversed[1],
@@ -319,13 +341,18 @@ enum GraphFuzzerLibraryActorDraw {
 					+ [(attribute: "@Instantiated", label: "bottle", type: "\(prefix)Bottle")],
 			) + "\n"
 		} ?? ""
+		let card = !draw.buildsDiary ? "" : declaration(
+			"\(prefix)Card: Instantiable, \(prefix)Slip",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Slip).self])",
+			members: [(attribute: "@Received", label: "diary", type: "\(prefix)Diary")],
+		) + "\n"
 		let app = """
 		import Frames
 		import SafeDI
 		import Social
 
 
-		""" + (ledger ?? "") + quill + declaration(
+		""" + (ledger ?? "") + quill + card + declaration(
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
@@ -411,8 +438,22 @@ enum GraphFuzzerLibraryActorDraw {
 					expected: Array(repeating: true, count: tray == .besideMat ? 3 : 2).description,
 				)]
 			} ?? []
-			guard draw.again != nil, draw.forwardsNote else { return [values] + trayValues }
-			return [values] + trayValues + [
+			let diaryValues = !draw.buildsDiary ? [] : [GraphFuzzerTemplateDraw.ProbePath(
+				name: "\(way.name).diary",
+				expression: """
+				{ () -> String in
+				    let folders = (0..<2).map { _ in
+				        let note = \(prefix)Note()
+				        let page = \(prefix)Root().pageBuilder.instantiate(\(prefix)User())
+				        return (note, \(way.expression).folder)
+				    }.map(\\.1)
+				    return (folders.map { ($0.slip as! \(prefix)Card).diary === $0.diary } + [folders[0].diary !== folders[1].diary]).description
+				}()
+				""",
+				expected: Array(repeating: true, count: 3).description,
+			)]
+			guard draw.again != nil, draw.forwardsNote else { return [values] + trayValues + diaryValues }
+			return [values] + trayValues + diaryValues + [
 				GraphFuzzerTemplateDraw.ProbePath(
 					name: "\(way.name).noteOfKeptBuilder",
 					expression: """

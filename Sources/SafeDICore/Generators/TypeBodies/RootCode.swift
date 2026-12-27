@@ -62,11 +62,11 @@ struct RootCode {
 			}
 		}
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
-		sharesObjectsWithActors = reads.functions.contains { function in
-			let body = module.bodies[function.body]
-			return body.isBeneathActor && body.items.indices.contains { !Self.rowsShared(at: $0, of: body, in: module, reads).isEmpty }
+		sharesObjectsWithActors = reads.functions.indices.contains { function in
+			let body = module.bodies[reads.functions[function].body]
+			return body.isBeneathActor && body.items.indices.contains { !Self.rowsShared(at: $0, of: function, in: module, reads).isEmpty }
 		} || reads.buildersSharedWithActors.contains { builder in
-			!Self.rowsShared(at: builder.item, of: module.bodies[reads.functions[builder.function].body], in: module, reads).isEmpty
+			!Self.rowsShared(at: builder.item, of: builder.function, in: module, reads).isEmpty
 		}
 		givesLevelsToActors = reads.functions.contains { function in
 			let body = module.bodies[function.body]
@@ -888,7 +888,7 @@ struct RootCode {
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: body) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
+			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
 		)
 	}
 
@@ -898,14 +898,15 @@ struct RootCode {
 		return ReservedName.seamCarrier(ofEnum: carrier.type) == nil || !carrier.cases[spot].isLetChildOfCarrier(inSendableEnum: key.isSendable)
 	}
 
-	/// Names each object that `body`, a level's function, gives to an actor and that reads a value of the code around it, and
+	/// Names each object that `function`, a level's, gives to an actor and that reads a value of the code around it, and
 	/// says what Swift asks of that value: its error on the line after names the value and not the actor.
-	private func commentsOnObjectsShared(by body: TypeBody) -> [String] {
+	private func commentsOnObjectsShared(by function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
 		guard body.isBeneathActor, case let .level(key) = body.kind else { return [] }
 		let actor = body.isLevelOfActor ? "The actor `\((key.describedType ?? key.seamType).asSource)`" : "An actor"
 		var seen = Set<String>()
 		return body.items.indices.compactMap { spot in
-			guard case let .built(built, _, _) = body.items[spot].kind, !Self.rowsShared(at: spot, of: body, in: module, reads).isEmpty else { return nil }
+			guard case let .built(built, _, _) = body.items[spot].kind, !Self.rowsShared(at: spot, of: function, in: module, reads).isEmpty else { return nil }
 			let object = module.bodies[Int(built)].scope.instantiable.concreteInstantiable.asSource
 			guard seen.insert(object).inserted else { return nil }
 			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `\(object)` instantiate its own."
@@ -967,10 +968,12 @@ struct RootCode {
 		}
 	}
 
-	/// The rows of what the item at `spot` of `body` is built by that hold a value of the code around it, which may keep the
-	/// value too: one that the code binds, or takes itself. A builder that isn’t `Sendable` is asked where it is made
+	/// The rows of what the item at `spot` of `function` is built by that hold a value of the code around it, which may keep the
+	/// value too: one that the code binds, or takes itself, unless only the actor has it
+	/// (`RootReads.mayBeKeptOutsideActor(row:of:)`). A builder that isn’t `Sendable` is asked where it is made
 	/// (`RootReads.buildersSharedWithActors`).
-	private static func rowsShared(at spot: Int, of body: TypeBody, in module: TypeBodies, _ reads: RootReads) -> [Int] {
+	private static func rowsShared(at spot: Int, of function: Int, in module: TypeBodies, _ reads: RootReads) -> [Int] {
+		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(built, call, _) = body.items[spot].kind else { return [] }
 		switch module.bodies[Int(built)].kind {
 		case .level, .placeBuilder:
@@ -981,7 +984,8 @@ struct RootCode {
 		}
 		return zip(body.calls[Int(call)].answers, module.bodies[Int(built)].rows).enumerated().compactMap { index, row -> Int? in
 			switch row.0 {
-			case .item, .made, .forwarded, .row, .handed: reads.isPlainBuilder(row.1) ? nil : index
+			case .item, .made, .forwarded, .handed: reads.isPlainBuilder(row.1) ? nil : index
+			case let .row(taken): reads.isPlainBuilder(row.1) || !reads.mayBeKeptOutsideActor(row: taken, of: function) ? nil : index
 			case .field, .level, .nothing, .notBoundYet: nil
 			}
 		}
@@ -999,7 +1003,7 @@ struct RootCode {
 		guard withActor, case let .built(_, index, _) = body.items[spot].kind else { return erased(object) }
 		let call = body.calls[Int(index)]
 		var seen = Set<String>()
-		let read = Self.rowsShared(at: spot, of: body, in: module, reads).compactMap { row in
+		let read = Self.rowsShared(at: spot, of: function, in: module, reads).compactMap { row in
 			let source = source(of: call.answers[row], given: call.forms[row], in: function)
 			return source.exists && seen.insert(source.expression).inserted ? source.expression : nil
 		}
@@ -1239,7 +1243,7 @@ struct RootCode {
 			}
 			let forwardedArguments = (TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded) + arguments).joined(separator: ", ")
 			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
-			if reads.buildersSharedWithActors.contains(RootReads.LoopMember(function: function, item: spot)), !Self.rowsShared(at: spot, of: body, in: module, reads).isEmpty {
+			if reads.buildersSharedWithActors.contains(RootReads.LoopMember(function: function, item: spot)), !Self.rowsShared(at: spot, of: function, in: module, reads).isEmpty {
 				let made = shared(.call(function: functionNames[called], arguments: forwardedArguments), erasedTo: isErased ? property.typeDescription.unwrapped.asInstantiatedType : nil, withActor: true, at: spot, in: function)
 				return ScopeGenerator.wrapperClosure(of: wrapper, calling: made, onOneLine: false)
 			} else {

@@ -286,6 +286,35 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsClassWithLazyPlace(isRootOnMainActor: isRootOnMainActor), reversed: reversed)
 	}
 
+	/// `Page` holds a builder of itself, so the functions of its levels stand beside one another and take the user as a parameter.
+	/// Nobody but the actor has that user.
+	@Test(arguments: [MakerOfUser.actor, .classOfActor], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheUserOfTheActor_whenActorThatOpensItselfMakesTheUser(maker: MakerOfUser, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appThatOpensPageAgain(maker: maker), reversed: reversed)
+	}
+
+	/// The same functions take a user that the class `Page` keeps beside its actor `Sheet`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorThatOpensPageAgainIsGivenTheUserOfThePage(reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appThatOpensPageAgain(maker: .classAroundActor), naming: "user", reversed: reversed)
+	}
+
+	/// The library that gives the user knows nothing of the actor, which another library’s `Desk` holds: the app’s `Pin` fills the
+	/// actor’s place, or that of a `Tag` with which the first library fills it.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorOfAnotherLibraryThatOpensItselfWouldShareTheUserOfThePage(fillsPlaceWithTag: Bool, reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseDeskHoldsActorThatOpensItself(isUserSendable: false, fillsPlaceWithTag: fillsPlaceWithTag), naming: "user", reversed: reversed)
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheUserOfThePage_whenActorOfAnotherLibraryOpensItselfAndUserIsSendable(fillsPlaceWithTag: Bool, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseDeskHoldsActorThatOpensItself(isUserSendable: true, fillsPlaceWithTag: fillsPlaceWithTag), reversed: reversed)
+	}
+
 	/// `size` pages, each with an actor of its own, whose place the app fills with a `Pin` that reads the app’s ledger, itself or
 	/// through a builder of the app’s root. What the check costs grows with the places it is written at, which are written once for each
 	/// language mode where a function of the actor’s level holds them.
@@ -331,6 +360,18 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		case inBuilder
 		/// `Pin` builds a note with a builder that the root makes from its ledger.
 		case throughSharedBuilder
+	}
+
+	// MARK: MakerOfUser
+
+	/// Who makes the user that the app’s `Pin` reads, where `Page` opens itself.
+	enum MakerOfUser: String {
+		/// The actor `Page`.
+		case actor
+		/// The class `Sheet` that the actor `Page` holds.
+		case classOfActor
+		/// The class `Page`, which keeps it beside its actor `Sheet`.
+		case classAroundActor
 	}
 
 	// MARK: MainActorType
@@ -557,6 +598,123 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			public final class Root: Instantiable {
 				public init(page: SendableInstantiator<Page>) { self.page = page }
 				@Instantiated public let page: SendableInstantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().page.instantiate(User())",
+		)
+	}
+
+	/// `Page` holds a `Sheet`, whose place the app’s `Pin` fills, and one of the two opens the next page.
+	private static func appThatOpensPageAgain(maker: MakerOfUser) -> LibraryOwnTreeApp {
+		let isPageActor = maker != .classAroundActor
+		return LibraryOwnTreeApp(
+			name: "page-that-opens-itself-user-made-by-\(maker.rawValue)",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			@Instantiable
+			public final class User: Instantiable {
+				public init() {}
+				public var count = 0
+			}
+			@Instantiable
+			public \(isPageActor ? "final class" : "actor") Sheet: Instantiable {
+				public init(\(maker == .classOfActor ? "user: User, " : "")badge: any Badge\(isPageActor ? "" : ", next: Instantiator<Page>")) {
+					\(maker == .classOfActor ? "self.user = user" : "")
+					self.badge = badge
+					\(isPageActor ? "" : "self.next = next")
+				}
+				\(maker == .classOfActor ? "@Instantiated public let user: User" : "")
+				@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+				\(isPageActor ? "" : "@Instantiated public let next: Instantiator<Page>")
+			}
+			@Instantiable(generateDependencyTree: true)
+			public \(isPageActor ? "actor" : "final class") Page: Instantiable {
+				public init(\(maker == .classOfActor ? "" : "user: User, ")sheet: Sheet\(isPageActor ? ", next: Instantiator<Page>" : "")) {
+					\(maker == .classOfActor ? "" : "self.user = user")
+					self.sheet = sheet
+					\(isPageActor ? "self.next = next" : "")
+				}
+				\(maker == .classOfActor ? "" : "@Instantiated public let user: User")
+				@Instantiated public let sheet: Sheet
+				\(isPageActor ? "@Instantiated public let next: Instantiator<Page>" : "")
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// `Page` keeps a user beside the `Desk` of another library, whose actor `Sheet` holds a builder of itself.
+	private static func appWhoseDeskHoldsActorThatOpensItself(isUserSendable: Bool, fillsPlaceWithTag: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "desk-with-actor-that-opens-itself",
+			text: """
+			// module: Desks package: Shop
+			public protocol Mark {}
+			@Instantiable
+			public final class User: Instantiable\(isUserSendable ? ", @unchecked Sendable" : "") {
+				public init() {}
+				public var count = 0
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(mark: any Mark, next: Instantiator<Sheet>) { self.mark = mark; self.next = next }
+				@Instantiated(fulfilledByType: "\(fillsPlaceWithTag ? "Tag" : "Pin")") public let mark: any Mark
+				@Instantiated public let next: Instantiator<Sheet>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Desk: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			// module: Pages package: Shop
+			import Desks
+			public protocol Badge {}
+			\(fillsPlaceWithTag ? """
+			@Instantiable(fulfillingAdditionalTypes: [(any Mark).self])
+			public final class Tag: Instantiable, Mark {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+			}
+			""" : "")
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(user: User, desk: Desk) { self.user = user; self.desk = desk }
+				@Forwarded public let user: User
+				@Instantiated public let desk: Desk
+			}
+			// module: App package: Shop
+			import Desks
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any \(fillsPlaceWithTag ? "Badge" : "Mark")).self])
+			public final class Pin: Instantiable, \(fillsPlaceWithTag ? "Badge" : "Mark") {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(page: Instantiator<Page>) { self.page = page }
+				@Instantiated public let page: Instantiator<Page>
 			}
 			""",
 			openAsWrittenUntil: nil,
