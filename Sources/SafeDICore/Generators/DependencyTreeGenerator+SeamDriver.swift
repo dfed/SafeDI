@@ -1187,25 +1187,53 @@ extension DependencyTreeGenerator {
 	/// be what makes another fill of the loop an error, and what it asked for can go on asking for itself round the loop. So
 	/// the component is never settled while places come and go. It is settled as if every fill were made, which finds each
 	/// place whose fill can be an error, and then with those places `nil` from the first pass on, which finds the fills that are
-	/// errors whatever the others ask for. With those `nil` the first step finds fewer, until both agree. A place that is still
-	/// in doubt then stays `nil`, as SafeDI 2.4.6 left it: its fill is an error only while another one in doubt is made. Each
-	/// step only adds parameters, so what it finds depends on no order.
+	/// errors whatever the others ask for. `FillsRefusedInTurn` works out what follows from these for the rest, and settling
+	/// checks it. Where it isn’t right, the first step is repeated with the places `nil` that are errors in any case and finds
+	/// fewer, until both agree. A place that is still in doubt then stays `nil`, as SafeDI 2.4.6 left it: its fill is an error only
+	/// while another one in doubt is made. Each step only adds parameters, so what it finds depends on no order.
 	private static func settleLoop(_ input: SeamComponentInput, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
 		func settle(makingRefusedFills: Bool, startingFrom settledBefore: SettledSeamComponent? = nil, leavingNil placesLeftNil: [PlaceOfCallLeftNil] = []) throws -> SettledSeamComponent {
 			try Self.settle(together: [input], isLoop: true, makingRefusedFills: makingRefusedFills, startingFrom: settledBefore, leavingNil: placesLeftNil, context: context, baseFrozenScopeMap: baseFrozenScopeMap)[0]
 		}
-		var settled = try settle(makingRefusedFills: true)
-		var placesInDoubt = settled.placesFoundNil
-		while !placesInDoubt.isEmpty {
-			settled = try settle(makingRefusedFills: false, leavingNil: placesInDoubt)
-			let confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
-			guard confirmed.changedInitializers else { return confirmed }
-			let refusedPlaces = confirmed.placesFoundNil
-			let placesFound = refusedPlaces + (try settle(makingRefusedFills: true, leavingNil: refusedPlaces)).placesFoundNil
-			guard placesFound.count < placesInDoubt.count else { return settled }
-			placesInDoubt = placesFound
+		func placesInDoubt(leavingNil refusedPlaces: [PlaceOfCallLeftNil]) throws -> [PlaceOfCallLeftNil] {
+			refusedPlaces + (try settle(makingRefusedFills: true, leavingNil: refusedPlaces)).placesFoundNil
 		}
-		return settled
+		let settledWithEveryFill = try settle(makingRefusedFills: true)
+		var places = settledWithEveryFill.placesFoundNil
+		guard !places.isEmpty else { return settledWithEveryFill }
+		var settled = try settle(makingRefusedFills: false, leavingNil: places)
+		var confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
+		if confirmed.changedInitializers {
+			let placesLeft = FillsRefusedInTurn(
+				placesInDoubt: places,
+				refusedPlaces: confirmed.placesFoundNil,
+				seamRoots: input.knownSeamRoots.merging(settledWithEveryFill.seamRoots) { _, settled in settled },
+				loopTypes: input.plan.seams,
+				instantiables: context.instantiables,
+				fulfillingType: { Self.fulfillingInstantiable(of: $0, in: context.instantiables)?.concreteInstantiable },
+			).placesThatStayNil
+			if placesLeft.count < places.count {
+				let settledInTurn = try settle(makingRefusedFills: false, leavingNil: placesLeft)
+				let confirmedInTurn = try settle(makingRefusedFills: false, startingFrom: settledInTurn)
+				guard confirmedInTurn.changedInitializers else { return confirmedInTurn }
+				guard try !Self.arePlacesTheSame(placesInDoubt(leavingNil: confirmedInTurn.placesFoundNil), placesLeft) else { return settledInTurn }
+			}
+		}
+		while confirmed.changedInitializers {
+			let placesFound = try placesInDoubt(leavingNil: confirmed.placesFoundNil)
+			guard placesFound.count < places.count else { return settled }
+			places = placesFound
+			settled = try settle(makingRefusedFills: false, leavingNil: places)
+			confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
+		}
+		return confirmed
+	}
+
+	private static func arePlacesTheSame(_ first: [PlaceOfCallLeftNil], _ second: [PlaceOfCallLeftNil]) -> Bool {
+		func fillCaseKeysByCalledType(_ places: [PlaceOfCallLeftNil]) -> [TypeDescription: Set<String>] {
+			Dictionary(grouping: places, by: \.calledType).mapValues { Set($0.map(\.fillCaseKey)) }
+		}
+		return fillCaseKeysByCalledType(first) == fillCaseKeysByCalledType(second)
 	}
 
 	/// A component as the passes of its group settle it.
@@ -1317,7 +1345,7 @@ extension DependencyTreeGenerator {
 				[componentsOfPass.flatMap { index in components[index].plan.seams.map { (component: index, seam: $0) } }]
 			}
 			placesLeftNilByLastPass = []
-			var casesLeftNilByLastPass = [TypeDescription: Set<String>]()
+			var positionsInLastPass = [TypeDescription: [String: Int]]()
 			for seamsRead in seamsReadTogether {
 				let (readings, placesLeftNilByPass) = Self.seamReadings(
 					of: seamsRead,
@@ -1357,8 +1385,15 @@ extension DependencyTreeGenerator {
 						passErrors[index, default: [:]][seamType] = .sourceLocated(error)
 					}
 				}
-				for place in placesLeftNilByPass where reasonsLeftNil[place.calledType]?[place.fillCaseKey] == nil && casesLeftNilByLastPass[place.calledType, default: []].insert(place.fillCaseKey).inserted {
-					placesLeftNilByLastPass.append(place)
+				for place in placesLeftNilByPass where reasonsLeftNil[place.calledType]?[place.fillCaseKey] == nil {
+					if let position = positionsInLastPass[place.calledType]?[place.fillCaseKey] {
+						// One fill serves every call’s place of a case, and reads each label that one of them doesn’t hand it.
+						let labelsOfOtherCalls = placesLeftNilByLastPass[position].labelsNotHanded
+						placesLeftNilByLastPass[position].labelsNotHanded = place.labelsNotHanded.flatMap { labelsOfOtherCalls?.union($0) }
+					} else {
+						positionsInLastPass[place.calledType, default: [:]][place.fillCaseKey] = placesLeftNilByLastPass.count
+						placesLeftNilByLastPass.append(place)
+					}
 				}
 				if isLoop {
 					GenerationWork.record(readings.count, by: .settlingLoopsOfLibraryTypes)

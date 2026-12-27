@@ -4291,10 +4291,17 @@ struct FillsOfCall {
 		return fillEdges.filter { sites.canStayNil($0.hole) }.map(\.edge)
 	}
 
-	/// The places filled at `edges`, whose targets `builtType` names.
-	func placesLeftNil(atEdges edges: Set<Int>, builtType: (_ edge: Int) -> TypeDescription) -> [PlaceOfCallLeftNil] {
-		fillEdges.filter { edges.contains(Int($0.edge)) }.map {
-			PlaceOfCallLeftNil(calledType: scope.instantiable.concreteInstantiable, fillCaseKey: $0.hole.fillCaseKey, fulfillingType: builtType(Int($0.edge)))
+	/// The places filled at `edges`, whose targets `builtType` names. `labelsNotHanded` finds which of the labels that the fill
+	/// of a hole isn’t handed its tree reads (`PlaceOfCallLeftNil.labelsNotHanded`).
+	func placesLeftNil(atEdges edges: Set<Int>, builtType: (_ edge: Int) -> TypeDescription, labelsNotHanded: (_ edge: Int32, _ hole: SeamSignature.Hole, _ labels: Set<String>) -> Set<String>?) -> [PlaceOfCallLeftNil] {
+		let labelsNotHandedToFillBySite = scope.labelsNotHandedToFillBySite
+		return fillEdges.filter { edges.contains(Int($0.edge)) }.map { edge, hole in
+			PlaceOfCallLeftNil(
+				calledType: scope.instantiable.concreteInstantiable,
+				fillCaseKey: hole.fillCaseKey,
+				fulfillingType: builtType(Int(edge)),
+				labelsNotHanded: labelsNotHanded(edge, hole, labelsNotHandedToFillBySite[hole.site] ?? []),
+			)
 		}
 	}
 
