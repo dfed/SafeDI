@@ -245,6 +245,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCapturesOfRoot,
 			.findingLazyWrapperPassed,
 			.findingLoopsEnteredWithSendableWay,
+			.findingFunctionsWithoutOverrides,
 			.findingLoopsOfMock,
 			.findingBuildsOnEveryWayToPlaces,
 			.findingPlacesSendableBuildersFill,

@@ -788,6 +788,9 @@ public struct GenerationWork: Sendable {
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
 		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
 		case findingLoopsOfMock
+		/// Finding the functions of one mock that no override arrives at
+		/// (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`): each function the mock writes and each call in it.
+		case findingFunctionsWithoutOverrides
 		/// Finding the places that a public mock's `Sendable` builder fills where a test hands in no plain one
 		/// (`PublicMockPlan.sendableBuildersSteppingIn(among:indent:)`): each member of the mock's levels once for the loops the
 		/// levels are in, each member of a type's two levels once more, where it has both, and each member of a level that a

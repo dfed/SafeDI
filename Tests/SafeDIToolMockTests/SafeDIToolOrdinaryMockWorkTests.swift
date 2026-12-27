@@ -141,6 +141,31 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(cost.text.bytes <= releasedBytes)
 	}
 
+	/// Each type of the ring opens the next through a builder, and each but the last has a mock. An override reaches the types a
+	/// mock builds up to the ring's end, and no type that is built again beneath the end, so only the functions before it ask
+	/// whether a test replaces their type. Published SafeDI 2.4.6 asks twice more over the same file: where the mock of `Link0`
+	/// comes round to `Link0` again, which its own call hands no override.
+	@Test(arguments: [(8, 37), (16, 137), (32, 529)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksForOverridesOnlyWhereOneArrives_whenTypesOfRingOfBuildersAreMocked(length: Int, questions: Int) async throws {
+		let ring = (0..<length).map { link in
+			Self.type(
+				"Link\(link)",
+				["@Instantiated next\(link)Builder: Instantiator<Link\((link + 1) % length)>"]
+					+ (link == 0 ? ["@Instantiated plainReader: PlainReader", "@Instantiated lazyReader: LazyReader"] : [])
+					+ (link + 1 == length ? ["@Instantiated tag: LazilyInstantiated<Tag>"] : []),
+				hasMock: link + 1 < length,
+			)
+		}
+		let read = [
+			Self.type("Tag", []),
+			Self.type("PlainReader", ["@Received tag: Tag"]),
+			Self.type("LazyReader", ["@Received(onlyIfAvailable:true) tag: LazilyInstantiated<Tag>?"]),
+		]
+		let cost = try await cost(ofFiles: ["Ring.swift": Self.file(ring + read)])
+		#expect(cost.overrideQuestions == questions)
+	}
+
 	/// Each mocked type of the chain builds the next, a value only if available, which nothing provides, and a type in a
 	/// thread-safe builder. `Peek` reads the value of each, and `Vault`’s. Whether a mock’s types get the value from the mock
 	/// here and from one another there is found for all the mocks at once, although each reaches every type further down the
@@ -938,6 +963,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		let text: Text
 		/// The lines that aren’t empty.
 		let lineCount: Int
+		/// The lines that ask whether a test replaced a type.
+		let overrideQuestions: Int
 	}
 
 	private var filesToDelete: [URL]
@@ -1025,6 +1052,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				localFunctions: lines.count { $0.contains("func __safeDI_") && !$0.contains("static func __safeDI_") },
 			),
 			lineCount: lines.count,
+			overrideQuestions: lines.count { $0.contains("if let safeDIBuilder") },
 		)
 	}
 
