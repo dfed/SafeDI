@@ -166,6 +166,24 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		#expect(steps == [384, 512, 768])
 	}
 
+	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsTheWayToTheTypeReadInProportionToItsTypes_whenLoopIsLong() async throws {
+		var steps = [Int]()
+		for cellarCount in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Loop.leadingToTypeRead(cellarCount: cellarCount).app.modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [316, 412, 604])
+	}
+
 	// MARK: Loop
 
 	/// `Pole` fills the place of `Porch`, `Bolt` the one of `Gate`, both library types of another module. The app’s `Pane` fills
@@ -350,6 +368,23 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("Bolt", []),
 					("House", hallBuilders),
 				] + halls + cellars,
+			)
+		}
+
+		/// `Pole` opens `Attic` again, and `Room`, which `House` opens, leads to it through every `Cellar`.
+		static func leadingToTypeRead(cellarCount: Int) -> Loop {
+			let cellars = (0..<cellarCount).map { index in
+				("Cellar\(index)", [index + 1 < cellarCount ? "@Instantiated let next: Instantiator<Cellar\(index + 1)>" : "@Instantiated let next: Instantiator<Attic>"])
+			}
+			return Loop(
+				testDescription: "\(cellarCount) cellars between Room and Attic",
+				types: [
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let next: Instantiator<Cellar0>"]),
+					("Attic", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				] + cellars,
 			)
 		}
 
