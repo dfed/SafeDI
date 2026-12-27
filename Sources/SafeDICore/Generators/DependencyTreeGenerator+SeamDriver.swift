@@ -1947,6 +1947,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// `seams`, those of one component, each after the seams that its tree calls, but for the calls that close a loop.
+	/// It grows with the component’s library types and the calls between them: each type is met once, and its calls are read once.
 	private static func calledFirst(_ seams: [Instantiable], calling calledSeams: (TypeDescription) -> [TypeDescription]) -> [Instantiable] {
 		guard seams.count > 1 else { return seams }
 		let seamsByType = Dictionary(seams.map { ($0.concreteInstantiable, $0) }, uniquingKeysWith: { first, _ in first })
