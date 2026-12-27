@@ -389,13 +389,67 @@ extension SeamSignature.Hole {
 			.contains { $0 == property || $0 == property.asUnwrappedProperty }
 	}
 
+	/// What the hole's own lists and its fill hold of one label, each in its list's order.
+	struct ValuesOfLabel {
+		fileprivate(set) var fields = [Field]()
+		/// The fields that the place's own case takes (`enumPlace`).
+		fileprivate(set) var fieldsOfOwnCase = [Field]()
+		fileprivate(set) var uncarriedDeclarations = [UncarriedDeclaration]()
+		fileprivate(set) var declarationsReboundByCycles = [CycleReentryDeclaration]()
+		fileprivate(set) var reenteringCallDeclarations = [ReenteringCallDeclaration]()
+		fileprivate(set) var reenteringPlaceFields = [ReenteringPlaceField]()
+		fileprivate(set) var declarationsHiddenByFields = [DeclarationHiddenByField]()
+		/// The fields that the place's fill binds from what it is handed.
+		fileprivate(set) var fieldsBoundByFill = [Field]()
+	}
+
+	/// What the hole's own lists and its fill hold of each label.
+	struct ValuesByLabel {
+		fileprivate var valuesByLabel = [String: ValuesOfLabel]()
+
+		subscript(label: String) -> ValuesOfLabel {
+			valuesByLabel[label] ?? ValuesOfLabel()
+		}
+	}
+
+	/// What the hole's own lists and `fieldsBoundByFill`, those of its fill, hold of each label. Each list is gone through once,
+	/// so a reader that asks for many labels keeps the answer.
+	func valuesByLabel(fieldsBoundByFill: [Field]) -> ValuesByLabel {
+		var byLabel = ValuesByLabel()
+		for field in fields {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fields.append(field)
+		}
+		for field in enumPlace?.values ?? [] {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fieldsOfOwnCase.append(field)
+		}
+		for declaration in uncarriedDeclarations {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].uncarriedDeclarations.append(declaration)
+		}
+		for declaration in declarationsReboundByCycles {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].declarationsReboundByCycles.append(declaration)
+		}
+		for declaration in reenteringCallDeclarations {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].reenteringCallDeclarations.append(declaration)
+		}
+		for field in reenteringPlaceFields {
+			byLabel.valuesByLabel[field.carried.field.property.label, default: .init()].reenteringPlaceFields.append(field)
+		}
+		for declaration in declarationsHiddenByFields {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].declarationsHiddenByFields.append(declaration)
+		}
+		for field in fieldsBoundByFill {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fieldsBoundByFill.append(field)
+		}
+		return byLabel
+	}
+
 	/// The declaration of the wrapper `property` that a field of its label, a parameter of a seam whose struct carries it, hides
 	/// on the place's path, with that field, where `property` is a `LazilyInstantiated` or `SendableLazilyInstantiated` the
 	/// declaration provides: the nearest such declaration a fill's field hides (`declarationsHiddenByFields`), or the nearest a
 	/// passing-up seam binds above its call that presents the place itself, which the place's own field of a parameter of its
 	/// seam hides.
-	func declarationHiddenByField(providing property: Property) -> (declaration: DeclarationHiddenByField, field: Field)? {
-		declarationHiddenByField(providing: property, fields: fields, hidden: declarationsHiddenByFields, uncarried: uncarriedDeclarations)
+	func declarationHiddenByField(providing property: Property, among values: ValuesOfLabel) -> (declaration: DeclarationHiddenByField, field: Field)? {
+		declarationHiddenByField(providing: property, fields: values.fields, hidden: values.declarationsHiddenByFields, uncarried: values.uncarriedDeclarations)
 	}
 
 	private func declarationHiddenByField(providing property: Property, fields: [Field], hidden declarationsHiddenByFields: [DeclarationHiddenByField], uncarried uncarriedDeclarations: [UncarriedDeclaration]) -> (declaration: DeclarationHiddenByField, field: Field)? {
