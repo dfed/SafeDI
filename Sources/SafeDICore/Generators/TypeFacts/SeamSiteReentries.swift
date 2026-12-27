@@ -151,10 +151,10 @@ struct SeamCycleReentryMemo {
 
 	/// For each frame of a route with `frameCount` frames, the labels whose nearest declaration for the site stands at the frame or
 	/// beneath it, and the site’s own.
-	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, answers: SeamSignature.Places.RouteAnswers, siteLabel: String?) -> [NumberedLabels] {
-		GenerationWork.record(answers.positionBoundAt.count + frameCount, by: .findingValuesMadeAnew)
+	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, positionsBoundAt: [String: Int], siteLabel: String?) -> [NumberedLabels] {
+		GenerationWork.record(positionsBoundAt.count + frameCount, by: .findingValuesMadeAnew)
 		var labels = [NumberedLabels](repeating: NumberedLabels(), count: frameCount)
-		for (label, position) in answers.positionBoundAt {
+		for (label, position) in positionsBoundAt {
 			labels[min(position, frameCount - 1)].insert(labelNumbers.number(of: label))
 		}
 		if let siteLabel {
@@ -571,12 +571,20 @@ extension SeamAssembledPlaces {
 		var labelsOfReentries = Set<String>()
 		/// The numbers of `labelsOfReentries`.
 		var numberedLabelsTold = NumberedLabels()
+		var knownPositionsBoundAt: [String: Int]?
+		/// Where the route binds each label (`SeamSignature.Places.RouteAnswers.positionsBoundAt(in:)`), read for the first loop
+		/// that asks.
+		func positionsBoundAt() -> [String: Int] {
+			let positions = knownPositionsBoundAt ?? answers.positionsBoundAt(in: places)
+			knownPositionsBoundAt = positions
+			return positions
+		}
 		/// Whether the site is told of what a loop that comes back to the route's `frame` binds under `label`.
 		func isTold(_ label: String, atFrame frame: Int) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			!labelsOfReentries.contains(label)
 				&& label != siteLabel
-				&& (answers.positionBoundAt[label] ?? -1) < frame
+				&& (positionsBoundAt()[label] ?? -1) < frame
 				&& (walk.route[frame - 1].declaringDeclaration >= 0 || answers.labelsBoundOutsideSendableFunction.contains(label))
 		}
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
@@ -627,7 +635,7 @@ extension SeamAssembledPlaces {
 			var labelsBoundBeneathFrames = [NumberedLabels]()
 			func mayTell(of loop: SeamLoopsThroughFills.Loop) -> Bool {
 				if labelsBoundBeneathFrames.isEmpty {
-					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, answers: answers, siteLabel: siteLabel)
+					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, positionsBoundAt: positionsBoundAt(), siteLabel: siteLabel)
 				}
 				var settled = labelsBoundBeneathFrames[loop.frame]
 				settled.formUnion(numberedLabelsTold)

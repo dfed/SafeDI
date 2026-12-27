@@ -525,8 +525,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [378, 498, 618, 738])
-		#expect(entriesByLayerCount == [120, 168, 216, 264])
+		#expect(workByLayerCount == [252, 332, 412, 492])
+		#expect(entriesByLayerCount == [80, 112, 144, 176])
 	}
 
 	/// The lamp opens a loop of types that each open the next, a room and a chain of types that ends at the house, so every type of
@@ -557,8 +557,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLength.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 6n² + 60n + 132: each type of the chain once per type of the loop above it, never once per way through them.
-		#expect(workByLength == [276, 468, 996])
+		// 4n² + 40n + 88: each type of the chain once per type of the loop above it, never once per way through them.
+		#expect(workByLength == [184, 312, 664])
 	}
 
 	/// The lamp holds a chain of types that each open a house of their own, whose room the lamp lights and the shop opens too, so
@@ -594,8 +594,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 32n² + 8n − 4: each call reads the rooms found beneath the type it opens once.
-		#expect(workByRoomCount == [140, 308, 540])
+		// 16n² + 12n − 4: each call reads the rooms found beneath the type it opens once.
+		#expect(workByRoomCount == [84, 176, 300])
 	}
 
 	/// The house holds a passage whose attic opens that passage’s own library again, and a chain of libraries whose passages each

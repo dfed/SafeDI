@@ -6289,9 +6289,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// Each layer adds the same work, 86, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
+		// Each layer adds the same work, 98, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
 		// and 3,926 at 3 to 6 layers.
-		#expect(work == [316, 402, 488, 574, 1_090, 2_122])
+		#expect(work == [356, 454, 552, 650, 1_238, 2_414])
 	}
 
 	private static let feedWhoseFillClosesACycleBesideAFilledCall = """
