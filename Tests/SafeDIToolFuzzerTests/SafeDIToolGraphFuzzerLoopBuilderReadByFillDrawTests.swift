@@ -54,12 +54,15 @@ struct SafeDIToolGraphFuzzerLoopBuilderReadByFillDrawTests {
 			#expect(draws.contains { $0.loaderRead == read }, "loader \(read)")
 			#expect(draws.contains { $0.detectorRead == read }, "second fill \(read)")
 		}
+		#expect(draws.contains { $0.detectorRead != nil && $0.editorHoldsDetecting && $0.editorRead == nil }, "second fill alone")
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.loaderIsBuiltByInstantiator == isDrawn }, "instantiator \(isDrawn)")
 			#expect(draws.contains { $0.editorHoldsDetecting == isDrawn }, "second place on `Editor` \(isDrawn)")
 			// The shape of the fault: the fill is the one reader, only if available, with the label declared above or not.
 			#expect(draws.contains { $0.fillRead == .onlyIfAvailable && $0.editorRead == nil && $0.loaderRead == nil && $0.mixerDeclaresBuilder == isDrawn }, "declared above \(isDrawn)")
 		}
+		// The seeds that draw the fault itself: nothing but the fill reads the builder.
+		#expect(draws.filter { $0.fillRead == .onlyIfAvailable && $0.editorRead == nil && $0.loaderRead == nil && $0.detectorRead == nil && !$0.mixerDeclaresBuilder }.map(\.seed) == [2, 5, 19, 22])
 	}
 
 	/// Judges the values of every app of the floor, in both property orders, in one batch of the comparator.
