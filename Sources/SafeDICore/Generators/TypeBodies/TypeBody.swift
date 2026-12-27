@@ -926,13 +926,16 @@ struct TypeBody: Sendable {
 		///
 		/// Every level of one enum fills the same places, whichever way leads to it. The members of a level of the `Sendable`
 		/// family are `@Sendable`, so none can read the plain level `ownKey`.
+		///
+		/// A carrier is never made: only a way through what fills a called library's place can lack a level, and no carrier has one
+		/// (`leadsThroughFill` in `SeamBuilderFamilies.swift`).
 		func level(_ key: SeamSignature.ScopeEnum.Key, madeFrom ownKey: SeamSignature.ScopeEnum.Key, leadingOn ways: inout LevelWays) -> MadeLevel? {
 			var keys = [key]
 			var parts = [MadeLevel.Part]()
 			defer { GenerationWork.record(parts.count, by: .answeringReadsFromAbove) }
 			while parts.count < keys.count {
 				let key = keys[parts.count]
-				guard keys.count <= enumsByKey.count, ownKey.isSendable || !key.isSendable, let scopeEnum = enumsByKey[key] else { return nil }
+				guard keys.count <= enumsByKey.count, ownKey.isSendable || !key.isSendable, let scopeEnum = enumsByKey[key], ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil else { return nil }
 				var members = [MadeLevel.Member]()
 				for enumCase in scopeEnum.cases {
 					guard case let .nested(heldKey, _, _) = enumCase.kind else { return nil }

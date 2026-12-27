@@ -2219,16 +2219,6 @@ struct TypeBodies: Sendable {
 				if use == nil, bodies[index].isRoot, level.isReturnedByClosure, level.keys.count == 1, let library = bodies[index].library.flatMap({ libraries[$0] }) {
 					// The library's own plain member returns the level too, which the closure can't capture.
 					use = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: true, sendableFirst: true, in: library)
-					if use == nil {
-						// The way can lead through what fills a place of a library that the type calls. Without it, the level is made anew,
-						// and lacks the values that the loop makes on that way.
-						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
-						let ways = waysThroughFillsByLevel[ownKey] ?? library.waysThroughFills(from: ownKey)
-						waysThroughFillsByLevel[ownKey] = ways
-						use = ways.way(to: level, in: library).map { way in
-							TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), way: way, spot: made.spot)
-						}
-					}
 					use?.isMadeInClosure = true
 				}
 				if use == nil, !bodies[index].isRoot, item.property.propertyType.isSendable || level.isReturnedByClosure, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let typeOfLibrary = bodies[index].library, let library = libraries[typeOfLibrary] {
