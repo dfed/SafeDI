@@ -1,3 +1,0 @@
-SafeDIToolDependencyTreeGenerationTests
-SafeDIToolReadsFromAboveValueTests
-SafeDIToolScopeTableTests
