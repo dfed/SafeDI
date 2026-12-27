@@ -27,8 +27,8 @@
 ///
 /// - no type beneath the mock receives that override, only declarations ask for it (`TypeBodies.overridesReceived(fromRoot:)`);
 /// - no type beneath the mock evaluates a value in the function that builds it: one that nothing in the module builds and
-///   `mock()` takes as a `@Sendable` autoclosure, as where a `@Sendable` function builds the type that instantiates it, or the
-///   default of an initializer’s parameter spelled `@autoclosure @Sendable`;
+///   this mock takes as a `@Sendable` closure, as where a `@Sendable` function of it builds the type that instantiates the
+///   value, whatever other mocks take, or the default of an initializer’s parameter spelled `@autoclosure @Sendable`;
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
@@ -53,7 +53,7 @@
 /// Made once per module, in one that has such a value: no mock looks at the types beneath it. The work grows with the
 /// module’s bodies and their calls, with one more step for each of them per 64 mocks (`RootsHandingValues`).
 struct MockUnprovidedValues: Sendable {
-	init(of module: TypeBodies, sendableConfigurationTypeNames: Set<String>) {
+	init(of module: TypeBodies, closuresOfPlainValuesByRoot: [Int: Set<Property>], sendableConfigurationTypeNames: Set<String>) {
 		// Only a `@Sendable` function, and a call that one makes again, is asked what it is handed.
 		guard module.bodies.contains(where: { $0.isSendable && $0.declaresUnprovidedValue }) || module.bodies.contains(where: { $0.calls.contains(where: \.isRepeatedInSendableFunction) }) else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.reduce($1.calls.count) { $0 + $1.answers.count } }, by: .findingHomesOfMockTypes)
@@ -66,7 +66,7 @@ struct MockUnprovidedValues: Sendable {
 			module.bodies[root].offersOverridesOfOnlyIfAvailable && !(buildsActor[root] && buildsSendableField[root]) && !valuesAnsweredApart.rootsReachingBothAnswers.contains(root)
 		}
 		guard !roots.isEmpty else { return }
-		rootsHandingValues = RootsHandingValues(among: roots, in: module, callers: callers.map(Set.init), valuesAnsweredApart: valuesAnsweredApart).roots
+		rootsHandingValues = RootsHandingValues(among: roots, in: module, callers: callers.map(Set.init), closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, valuesAnsweredApart: valuesAnsweredApart).roots
 	}
 
 	/// Whether the type that `body` builds reads a value only if available under another name than the one it is declared as. A
