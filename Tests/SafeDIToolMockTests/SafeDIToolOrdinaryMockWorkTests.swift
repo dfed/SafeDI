@@ -478,13 +478,19 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		for readsOnlyIfAvailable in [false, true] {
 			var stepsByLinkCount = [Int]()
 			for linkCount in [10, 20] {
-				let types = (0..<linkCount).flatMap { link in
-					[
-						Self.type("Value\(link)", []),
-						Self.type("Link\(link)", [
-							"@Received\(readsOnlyIfAvailable && link + 1 == linkCount ? "(onlyIfAvailable:true)" : "") value\(link): Value\(link)\(readsOnlyIfAvailable && link + 1 == linkCount ? "?" : "")",
-						] + (link + 1 < linkCount ? ["@Instantiated next: Link\(link + 1)"] : []), hasMock: link == 0),
+				var types = [String]()
+				for link in 0..<linkCount {
+					let isLast = link + 1 == linkCount
+					var properties = [
+						readsOnlyIfAvailable && isLast
+							? "@Received(onlyIfAvailable:true) value\(link): Value\(link)?"
+							: "@Received value\(link): Value\(link)",
 					]
+					if !isLast {
+						properties.append("@Instantiated next: Link\(link + 1)")
+					}
+					types.append(Self.type("Value\(link)", []))
+					types.append(Self.type("Link\(link)", properties, hasMock: link == 0))
 				}
 				try await stepsByLinkCount.append(cost(ofFiles: ["Links.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 			}
