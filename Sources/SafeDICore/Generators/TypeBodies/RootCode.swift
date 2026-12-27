@@ -62,7 +62,7 @@ struct RootCode {
 			}
 		}
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
-		takersNames = reads.typesHandingValuesToActors.filter { $1.count > 1 }.keys.sorted().reduce(into: [:]) { names, value in
+		takersNames = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
 			names[value] = allocator.claim(InventedName(.takers, of: value.label))
 		}
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
@@ -104,7 +104,8 @@ struct RootCode {
 	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
 	/// where the root has none.
 	private let giverName: String
-	/// The name of the types of the children that take a value beside an actor, by the value, where there are several.
+	/// The name of the types of the children that take a value beside an actor, by the value, where there are several or one is
+	/// erased: a type then, or a constant that holds the metatype.
 	private let takersNames: [Property: String]
 	/// The name the closures of each level's function take their cases' values under, by function
 	/// (`valuesNames(of:in:amongRowsNamed:)`).
@@ -538,14 +539,30 @@ struct RootCode {
 	/// Swift picks the first where the child is `Sendable`, for then the actor takes nothing of the builder, and else the second,
 	/// which takes only a builder the caller gives away. Swift 6.2.3 reports a builder that holds a value the caller keeps
 	/// where it is handed over: “sending value of non-Sendable type 'Instantiator<Service>' risks causing data races”.
+	///
+	/// An actor that takes a child inside a type that erases it takes nothing of the builder where either type is `Sendable`. Two
+	/// more functions of the same name, of which Swift picks one as well, tell which of the two types decides.
 	private func linesGivingValuesToChildrenOfActors() -> [String] {
 		guard !giverName.isEmpty else { return [] }
+		let takersOfErased = Set(reads.typesHandingValuesToActors.lazy.filter { $1.contains { $0.eraser != nil } }.map(\.key))
 		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: true)
 		return [
 			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }",
 			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }",
-		] + takersNames.sorted { $0.key < $1.key }.map { value, name in
-			"typealias \(name) = (\((reads.typesHandingValuesToActors[value] ?? []).map(\.asSource).joined(separator: ", ")))"
+		] + (takersOfErased.isEmpty ? [] : [
+			"\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Eraser).Type { (Others, Eraser).self }",
+			"\(prefix)func \(giverName)<Others, Child, Eraser>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Child).Type { (Others, Child).self }",
+		]) + takersNames.sorted { $0.key < $1.key }.map { value, name in
+			let takers = reads.typesHandingValuesToActors[value] ?? []
+			let plainTakers = takers.lazy.filter { $0.eraser == nil }.map(\.type.asSource).joined(separator: ", ")
+			if takersOfErased.contains(value) {
+				let all = takers.reduce(plainTakers.isEmpty ? "Void.self" : "(\(plainTakers)).self") { others, taker in
+					taker.eraser.map { "\(giverName)(to: \(others), and: \(taker.type.asSource).self, in: \($0.asSource).self)" } ?? others
+				}
+				return "let \(name) = \(all)"
+			} else {
+				return "typealias \(name) = (\(plainTakers))"
+			}
 		}
 	}
 
@@ -588,6 +605,13 @@ struct RootCode {
 		}
 	}
 
+	/// The metatype of the types that the actors beneath take with `value`, as the function that gives it away is told them.
+	private func typesTaking(_ value: Property) -> String {
+		let takers = reads.typesHandingValuesToActors[value] ?? []
+		let name = takersNames[value] ?? takers.first?.type.asSource ?? ""
+		return takers.contains { $0.eraser != nil } ? name : "\(name).self"
+	}
+
 	/// The function that makes the value of the row `row`, as the row's function calls it or hands it on: the function that
 	/// makes a member of a loop around it, or its parameter.
 	private func maker(ofRow row: Int) -> String {
@@ -603,7 +627,7 @@ struct RootCode {
 			if taken.isGivenToActor {
 				"{ \(maker)() }"
 			} else if taken.isGivenToChildOfActor {
-				"{ \(giverName)(\(maker)(), to: \(takersNames[value] ?? reads.typesHandingValuesToActors[value]?.first?.asSource ?? "").self) }"
+				"{ \(giverName)(\(maker)(), to: \(typesTaking(value))) }"
 			} else {
 				maker
 			}
