@@ -235,16 +235,18 @@ enum FillFindingsFromFacts {
 	/// (`PlacesLeftNil`), and an app can hide as many labels from each fill as it has values.
 	///
 	/// Where `readsFillsMadeAgain` is `false`, a fill is judged without what the fills that calls inside it make again receive of
-	/// the values its place leaves out (`FillTrees.reads(_:addingLeftOutReadsBeneath:filling:declaredByFills:in:work:)`).
-	static func refusedFills(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, readsFillsMadeAgain: Bool, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
+	/// the values its place leaves out (`FillTrees.reads(_:addingLeftOutReadsBeneath:filling:declaredByFills:in:work:)`), and
+	/// `readsFillsMadeAgain` of the answer says whether any fill had such a value, without which both answers are the same.
+	static func refusedFills(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, readsFillsMadeAgain: Bool, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> (recorded: Recorded?, readsFillsMadeAgain: Bool) {
 		let reachingUnforwardedErasure = declarations(reaching: unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames), in: world)
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo(readsFillsMadeAgain: readsFillsMadeAgain)
-		return recorded(ofEach: [roots.filter { !reachingUnforwardedErasure.contains($0) }], waysNamedIn: &declaredByFills) { starts, declaredByFills in
+		let recorded = recorded(ofEach: [roots.filter { !reachingUnforwardedErasure.contains($0) }], waysNamedIn: &declaredByFills) { starts, declaredByFills in
 			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: .firstFindingOfEachCase, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
 			GenerationWork.record(judged.work, by: .readingFillTrees)
 			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}.compactMap(\.self).first
+		return (recorded, declaredByFills.hasReadFillsMadeAgain)
 	}
 
 	/// Whether the fills of each of `roots` have a finding, in their order: which roots
@@ -774,6 +776,8 @@ enum FillFindingsFromFacts {
 
 		/// Whether a fill is judged for what the fills that calls inside it make again receive of the values its place leaves out.
 		let readsFillsMadeAgain: Bool
+		/// Whether some fill was judged for such a value.
+		var hasReadFillsMadeAgain = false
 
 		private var callFillsByCall = [DeclarationID: ScopeGeneratorUnderConstruction.CallFills]()
 		private var declaredByCall = [DeclarationID: [DeclarationID: Set<Property>]]()
@@ -1091,7 +1095,8 @@ enum FillFindingsFromFacts {
 			in world: some FillJudgeWorld,
 			work: inout Int,
 		) -> DependencyTreeGenerator.FillTreeReads {
-			guard world.makesFillsAtEveryCall, declaredByFills.readsFillsMadeAgain else { return reads }
+			// A fill whose tree holds no call that passes fills makes none of them again.
+			guard world.makesFillsAtEveryCall, declaredByFills.readsFillsMadeAgain, openTreeByFill[fill]?.callsPassingFills.isEmpty == false else { return reads }
 			// A field of an optional value gives nothing to a type that requires the value, whatever their label.
 			let propertiesOfFields = Set(hole.fields.map(\.property))
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
@@ -1106,6 +1111,7 @@ enum FillFindingsFromFacts {
 			let labelsHanded = Self.labelsHandedByLevels(ofCallTaking: calledBuilders, onWayTo: hole, among: Set(propertiesLeftOut.map(\.label)))
 			propertiesLeftOut = propertiesLeftOut.filter { !labelsHanded.contains($0.label) && !Self.levelsHand($0, beneathTypesLeavingItOutOf: hole, ofCallTaking: calledBuilders) }
 			guard !propertiesLeftOut.isEmpty else { return reads }
+			declaredByFills.hasReadFillsMadeAgain = true
 			let widenedTree = WidenedTree(number: reads.number, properties: propertiesLeftOut)
 			if let made = readsByWidenedTree[widenedTree] {
 				return made
