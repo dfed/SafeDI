@@ -23,18 +23,21 @@ import SwiftSyntax
 
 /// The `carrier.member` check (rule 3 of the seam contract, as a carrier states it): each closure of a seam's carrier
 /// captures only its carrier's carried set, so generated code stores or passes a carrier, never one of its closure members
-/// apart from it. A member read and not called – bound with `let`, passed as an argument, or returned – would let what
-/// holds it outlive the carrier's own lifetime rules, so every read of a closure member of a value whose type is a
-/// carrier must be the callee of a call. A member that is itself a carrier (a level that binds nothing) is a carrier, and
-/// may be stored.
+/// apart from it. A member read and not called – passed as an argument, stored or returned – would let what holds it outlive
+/// the carrier's own lifetime rules, so every read of a closure member of a value whose type is a carrier must be the callee
+/// of a call, or the value of a `let` that is itself only called. A closure that captures such a `let` holds less than one
+/// that captures the carrier, whose other members would live as long as it does. A member that is itself a carrier (a level
+/// that binds nothing) is a carrier, and may be stored.
 ///
 /// The type of a value is read from the generated text alone: a parameter, or a `let` with a type annotation, whose type
-/// spells a carrier, and a `let` bound to a call of a carrier's member that returns a carrier, or to a member that is one.
+/// spells a carrier, and a `let` bound to another carrier, to a call of a carrier's member that returns one, or to a member
+/// that is one, however long the way through such members and calls is. A name counts only in the function, closure or block
+/// that binds it.
 /// A carrier class is one any file of the graph declares (`final class __safeDI_…Carrier…<__safeDI_Built>`).
 enum GraphFuzzerCarrierMembers {
-	/// Each read of a closure member of a carrier in `generatedFiles` that is not the callee of a call, as
-	/// `` `<file>` line <n>: `<base>.<member>` is read apart from its carrier: <statement> ``, in file name order and then
-	/// in source order.
+	/// Each read of a closure member of a carrier in `generatedFiles` that is not the callee of a call, or that is of a `let`
+	/// bound to such a member, as `` `<file>` line <n>: `<read>` is read apart from its carrier: <statement> ``, in file name
+	/// order and then in source order.
 	static func membersReadApart(in generatedFiles: [String: String]) -> [String] {
 		let members = carrierMembers(in: generatedFiles)
 		guard !members.isEmpty else { return [] }
@@ -130,34 +133,88 @@ enum GraphFuzzerCarrierMembers {
 			GraphFuzzerScopeDeclarations.isCarrierName(node.name.text) ? .skipChildren : .visitChildren
 		}
 
+		override func visit(_: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+			openScope()
+		}
+
+		override func visitPost(_: FunctionDeclSyntax) {
+			closeScope()
+		}
+
+		override func visit(_: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+			openScope()
+		}
+
+		override func visitPost(_: InitializerDeclSyntax) {
+			closeScope()
+		}
+
+		override func visit(_: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+			openScope()
+		}
+
+		override func visitPost(_: ClosureExprSyntax) {
+			closeScope()
+		}
+
+		override func visit(_: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
+			openScope()
+		}
+
+		override func visitPost(_: CodeBlockSyntax) {
+			closeScope()
+		}
+
 		override func visit(_ node: FunctionParameterSyntax) -> SyntaxVisitorContinueKind {
-			if let carrier = firstCarrier(in: node.type.trimmedDescription) {
-				carrierByName[(node.secondName ?? node.firstName).text] = carrier
-			}
+			bind((node.secondName ?? node.firstName).text, toValueOf: node.type)
+			return .visitChildren
+		}
+
+		override func visit(_ node: ClosureParameterSyntax) -> SyntaxVisitorContinueKind {
+			bind((node.secondName ?? node.firstName).text, toValueOf: node.type)
 			return .visitChildren
 		}
 
 		override func visit(_ node: ClosureShorthandParameterSyntax) -> SyntaxVisitorContinueKind {
-			carrierByName[node.name.text] = nil
+			bind(node.name.text, toValueOf: nil)
 			return .visitChildren
+		}
+
+		override func visitPost(_ node: ClosureCaptureSyntax) {
+			guard let value = node.initializer?.value else { return }
+			bind(node.name.text, toValueOf: nil)
+			names.carriers[node.name.text] = carrier(of: value)
 		}
 
 		override func visitPost(_ node: PatternBindingSyntax) {
 			guard let name = node.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { return }
-			if let annotation = node.typeAnnotation {
-				carrierByName[name] = firstCarrier(in: annotation.type.trimmedDescription)
-			} else if let value = node.initializer?.value {
-				carrierByName[name] = carrier(of: value)
+			let member = node.initializer.flatMap { closureMember(of: $0.value) }
+			if let annotation = node.typeAnnotation, member == nil {
+				bind(name, toValueOf: annotation.type)
+			} else {
+				bind(name, toValueOf: nil)
+				names.carriers[name] = node.initializer.flatMap { carrier(of: $0.value) }
 			}
+			names.members[name] = member
 		}
 
 		override func visitPost(_ node: MemberAccessExprSyntax) {
-			guard let base = node.base?.as(DeclReferenceExprSyntax.self),
-			      let carrier = carrierByName[base.baseName.text],
-			      let member = members[carrier]?[node.declName.baseName.text.replacingOccurrences(of: "`", with: "")],
-			      member.isClosure
-			else { return }
+			guard closureMember(of: ExprSyntax(node)) != nil else { return }
 			judgedReadCount += 1
+			guard !isBoundByLet(node) else { return }
+			judge(node)
+		}
+
+		override func visitPost(_ node: DeclReferenceExprSyntax) {
+			guard names.members[node.baseName.text] != nil else { return }
+			if let access = node.parent?.as(MemberAccessExprSyntax.self), access.declName.id == node.id {
+				return
+			}
+			judge(node)
+		}
+
+		/// Reports `node`, which reads a closure member of a carrier, unless it is the callee of a call.
+		private func judge(_ node: some ExprSyntaxProtocol) {
 			if let call = node.parent?.as(FunctionCallExprSyntax.self), call.calledExpression.id == node.id {
 				return
 			}
@@ -165,22 +222,77 @@ enum GraphFuzzerCarrierMembers {
 			findings.append("`\(fileName)` line \(converter.location(for: node.positionAfterSkippingLeadingTrivia).line): `\(node.trimmedDescription)` is read apart from its carrier: \(statement.trimmedDescription)")
 		}
 
-		/// The carrier `expression` evaluates to: a call of a carrier's member that returns one, or a member that is one.
+		/// Whether `node` is the whole value of a `let`, whose own reads are judged in its place.
+		private func isBoundByLet(_ node: MemberAccessExprSyntax) -> Bool {
+			guard let binding = node.parent?.as(InitializerClauseSyntax.self)?.parent?.as(PatternBindingSyntax.self),
+			      binding.pattern.is(IdentifierPatternSyntax.self),
+			      let variable = binding.parent?.parent?.as(VariableDeclSyntax.self)
+			else { return false }
+			return variable.bindingSpecifier.tokenKind == .keyword(.let)
+		}
+
+		/// The closure member of a carrier that `expression` reads, if it reads one and doesn't call it.
+		private func closureMember(of expression: ExprSyntax) -> Member? {
+			guard let member = expression.as(MemberAccessExprSyntax.self).flatMap(carrierMember(of:)), member.isClosure else { return nil }
+			return member
+		}
+
+		/// The member that `memberAccess` reads, if the value before the dot is a carrier.
+		private func carrierMember(of memberAccess: MemberAccessExprSyntax) -> Member? {
+			guard let carrier = memberAccess.base.flatMap(carrier(of:)) else { return nil }
+			return members[carrier]?[memberAccess.declName.baseName.text.replacingOccurrences(of: "`", with: "")]
+		}
+
+		/// The carrier `expression` evaluates to: a name of one, a member that is one, or a call of a carrier's member that
+		/// returns one.
 		private func carrier(of expression: ExprSyntax) -> String? {
-			let memberAccess = expression.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self) ?? expression.as(MemberAccessExprSyntax.self)
-			guard let memberAccess,
-			      let base = memberAccess.base?.as(DeclReferenceExprSyntax.self),
-			      let baseCarrier = carrierByName[base.baseName.text],
-			      let member = members[baseCarrier]?[memberAccess.declName.baseName.text]
-			else { return nil }
-			return member.isClosure == expression.is(FunctionCallExprSyntax.self) ? member.carrier : nil
+			if let reference = expression.as(DeclReferenceExprSyntax.self) {
+				return names.carriers[reference.baseName.text]
+			} else if let optionalChaining = expression.as(OptionalChainingExprSyntax.self) {
+				return carrier(of: optionalChaining.expression)
+			} else if let memberAccess = expression.as(MemberAccessExprSyntax.self) {
+				return carrierMember(of: memberAccess).flatMap { $0.isClosure ? nil : $0.carrier }
+			} else if let callee = expression.as(FunctionCallExprSyntax.self)?.calledExpression {
+				guard let name = callee.as(DeclReferenceExprSyntax.self)?.baseName.text else { return closureMember(of: callee)?.carrier }
+				return names.members[name]?.carrier ?? names.carriersReturned[name]
+			} else {
+				return nil
+			}
+		}
+
+		private func bind(_ name: String, toValueOf type: TypeSyntax?) {
+			let isFunction = type.map { ($0.as(AttributedTypeSyntax.self)?.baseType ?? $0).is(FunctionTypeSyntax.self) } ?? false
+			let carrier = type.flatMap { firstCarrier(in: $0.trimmedDescription) }
+			names.carriers[name] = isFunction ? nil : carrier
+			names.carriersReturned[name] = isFunction ? carrier : nil
+			names.members[name] = nil
+		}
+
+		private func openScope() -> SyntaxVisitorContinueKind {
+			namesAround.append(names)
+			return .visitChildren
+		}
+
+		private func closeScope() {
+			names = namesAround.removeLast()
+		}
+
+		/// What the names in reach stand for.
+		private struct Names {
+			/// The carrier that each name was last bound to.
+			var carriers = [String: String]()
+			/// The carrier that calling each name returns, for a parameter whose type is a function.
+			var carriersReturned = [String: String]()
+			/// The closure member of a carrier that each name was last bound to.
+			var members = [String: Member]()
 		}
 
 		private let fileName: String
 		private let converter: SourceLocationConverter
 		private let members: [String: [String: Member]]
-		/// The carrier each name was last bound to, in source order: generated code names each binding apart.
-		private var carrierByName = [String: String]()
+		private var names = Names()
+		/// The names in reach outside each open function, closure and block, the innermost last.
+		private var namesAround = [Names]()
 	}
 }
 

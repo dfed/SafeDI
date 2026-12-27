@@ -416,6 +416,8 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 	mutating func generate_growsWithThePlaces_whenFillClosesLoopBesideLibrariesThatLeadBackToTheirCaller() async throws {
 		var steps = [Int]()
 		var joined = [Int]()
+		var listed = [Int]()
+		var fieldsOfEveryWay = [Int]()
 		for places in [3, 4, 5, 6] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -423,16 +425,23 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
+			fieldsOfEveryWay.append(work.recorded.filter { $0.step == .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
+			listed.append(work.recorded.filter { $0.step == .listingPlacesInTrees }.reduce(0) { $0 + $1.elementCount })
 		}
 		// Of these, 28, 70, 126 and 196 look up the struct of each case that hands on values, `7 * (n * n - n - 2)`. They came with
 		// the structs that libraries share by the values they are handed. They grow with the square of the places on each library
 		// type, so in line with the app’s places. So do the steps that list the types and the places beneath each library type and
 		// that order siblings.
-		#expect(steps == [4_916, 7_323, 10_375, 14_099])
+		#expect(steps == [5_250, 7_807, 11_051, 15_012])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
+		// Each scope that a scope builds and each place that a list of the places in a tree is joined from, counted by itself for
+		// the same reason.
+		#expect(listed == [30, 46, 66, 90])
+		// Each field that the ways to a place carry, once for each of its three readers, for the same reason.
+		#expect(fieldsOfEveryWay == [36, 90, 180, 315])
 	}
 
 	@Test

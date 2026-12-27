@@ -811,6 +811,7 @@ private struct LevelsRecordReader {
 			scopeTypeName: level.typeName,
 			enumPlace: SeamSignature.Hole.EnumPlace(
 				nestedByTypeIn: level.typeName,
+				levelKey: level.key,
 				rootEnumTypeName: level.rootTypeName,
 				caseName: member.name,
 				valuesTypeName: member.values?.typeName,

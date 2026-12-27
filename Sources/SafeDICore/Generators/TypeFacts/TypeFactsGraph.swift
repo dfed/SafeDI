@@ -1015,7 +1015,7 @@ struct TypeFactsGraph: Sendable {
 			inlinePlaceBuilderAnswersByBinder: inlinePlaceBuilderAnswersByBinder,
 			forMockGeneration: forMockGeneration,
 		)
-		let joined = Self.joinedFacts(of: variants, hasRoot: hasRoot, graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
+		let joined = Self.joinedFacts(of: variants, forMockGeneration: forMockGeneration, graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
 		let outcomes = Self.outcomes(of: variants, hasRoot: hasRoot, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil || (!forMockGeneration && hasRoot), rootTakesMockValues: forMockGeneration, sourcePin: mockRootPins.flatMap { pins in
 			Self.sourcePin(by: pins, variants: variants, graph: graph, edgeIsFill: edgeFacts.map(\.isFill), readTable: readTable, labels: inputs.ids.labelValues, properties: inputs.ids.propertyValues, onlyIfAvailableReceivesByLabel: inputs.onlyIfAvailableReceivesByLabel, readRows: readRows)
 		})
@@ -1044,7 +1044,7 @@ struct TypeFactsGraph: Sendable {
 	/// The facts joined over every call into a variant, which only the last of them decides: the twin groups and,
 	/// over them, the `@Sendable` marks,
 	/// the marks of the closing calls, and the set each node makes again.
-	private static func joinedFacts(of variants: TypeFactsVariants, hasRoot _: Bool, graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
+	private static func joinedFacts(of variants: TypeFactsVariants, forMockGeneration: Bool, graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
 		let edgeOpens = edgeFacts.map(\.opens)
 		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: readRow)
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
@@ -1053,7 +1053,25 @@ struct TypeFactsGraph: Sendable {
 		// every edge opens no `@Sendable` function marks nothing, and neither does one with no variant.
 		let mayMark = variants.count > 0 && !graph.rootsShareNodes && edgeOpens.contains { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }
 		let closingCalls = !mayMark ? nil : ClosingCalls(of: variants, in: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCalls.map { closingCallSendableMarks(of: $0, rootVariants: variants.rootVariants.map(Int.init), entersLoopWithSendableWay: callsEnteringLoops(of: $0)) } ?? ([Bool](repeating: false, count: variants.count), false)
+		let rootVariants = variants.rootVariants.map(Int.init)
+		var variantIsMadeSendableByClosingCall = [Bool](repeating: false, count: variants.count)
+		var dropsClosingOfVariantMetAgain = false
+		if let closingCalls {
+			let entersLoopWithSendableWay = callsEnteringLoops(of: closingCalls)
+			(variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: closingCalls, rootVariants: rootVariants, entersLoopWithSendableWay: entersLoopWithSendableWay)
+			if !forMockGeneration {
+				let isBuiltInEachRound = variantsBuiltInEachRound(among: variantIsMadeSendableByClosingCall, of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
+				if isBuiltInEachRound.contains(true) {
+					// A variant that a closing of the whole tree marks too stays marked. The entries of loops are not marked before
+					// this walk: a library's type has a body for `@Sendable` functions beside its plain one, so the way into a loop
+					// alone says nothing of the function that a closing call reaches.
+					let marksOfWholeTree = closingCallSendableMarks(of: closingCalls.withoutFills, rootVariants: rootVariants, entersLoopWithSendableWay: [Bool](repeating: false, count: entersLoopWithSendableWay.count)).marks
+					for variant in 0..<variants.count where isBuiltInEachRound[variant] && !marksOfWholeTree[variant] {
+						variantIsMadeSendableByClosingCall[variant] = false
+					}
+				}
+			}
+		}
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -3146,6 +3164,13 @@ struct TypeFactsGraph: Sendable {
 			Int(callOffsets[variant])..<Int(callOffsets[variant + 1])
 		}
 
+		/// The same calls with no closing starting again beneath a fill.
+		var withoutFills: Self {
+			var calls = self
+			calls.isFill = [Bool](repeating: false, count: variantCount)
+			return calls
+		}
+
 		/// By call, whether it opens a `@Sendable` function of its own.
 		let opensSendableFunction: [Bool]
 		let identityByVariant: [CycleID]
@@ -3153,7 +3178,7 @@ struct TypeFactsGraph: Sendable {
 		/// By variant, the tree of the world it is in, whose trees share no declaration.
 		let treeByVariant: [Int32]
 		/// By variant, whether its node is a fill.
-		let isFill: [Bool]
+		private(set) var isFill: [Bool]
 		/// The variants one function serves, each group's together.
 		let oneFunctionGroups: [[Int]]
 		/// By call, the variant it calls, each variant's calls together.

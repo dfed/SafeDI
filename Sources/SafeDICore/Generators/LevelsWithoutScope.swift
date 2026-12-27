@@ -98,11 +98,19 @@ extension ScopeGenerator {
 			Self.call(ofLevel: key, in: enumsByKey, handing: builder)
 		}
 
+		/// Finds the forms of the builders of every level of `key`’s hole type, where no level of it has asked for them. A copy of
+		/// these levels made afterwards holds them.
+		mutating func readForms(ofLevel key: SeamSignature.ScopeEnum.Key) {
+			guard levelForms[key.holeType] == nil else { return }
+			var forms = LevelBuilderForms(enumsOfHoleType: enumsByHoleType[key.holeType] ?? [])
+			forms.readLevels(asking: key)
+			levelForms[key.holeType] = forms
+		}
+
 		/// The builder that the function of the level `key` takes, which returns `value` whatever a place of the level forwards.
 		mutating func builder(ofLevel key: SeamSignature.ScopeEnum.Key, returning value: String) -> String {
-			var forms = levelForms[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsByHoleType[key.holeType] ?? [])
-			let takesValue = forms.form(ofLevel: key).forwardedValue != nil
-			levelForms[key.holeType] = forms
+			readForms(ofLevel: key)
+			let takesValue = levelForms[key.holeType]?.form(ofLevel: key).forwardedValue != nil
 			return "{ \(takesValue ? "_ in " : "")\(value) }"
 		}
 
@@ -113,7 +121,8 @@ extension ScopeGenerator {
 			let builtTypeName = ReservedName.builderStructGenericParameterName
 			let builderParameter = ReservedName.noScopeParameterName
 			let holeType = scopeEnum.key.holeType
-			var forms = levelForms[holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsByHoleType[holeType] ?? [])
+			readForms(ofLevel: scopeEnum.key)
+			var forms = levelForms[holeType] ?? LevelBuilderForms(enumsOfHoleType: [])
 			let builderType = Self.builderType(ofLevel: scopeEnum.key, levelForms: &forms)
 			let levelType = ReservedName.levelType(ofEnum: scopeEnum.type, built: .simple(name: builtTypeName, generics: []))
 			let enumsByKey = enumsByKey
@@ -127,7 +136,6 @@ extension ScopeGenerator {
 				building: { key, builder in Self.call(ofLevel: key, in: enumsByKey, handing: builder) },
 				buildingCalledRoot: { innerKey, takesValue, fillLevel in Self.call(ofLevel: innerKey, in: enumsByKey, handing: "{ \(takesValue ? "_ in " : "")\(fillLevel) }") },
 			)
-			levelForms[holeType] = forms
 			return """
 			\(indent)@Sendable nonisolated func \(Self.functionName(ofLevel: scopeEnum.key, in: enumsByKey))<\(builtTypeName)>(_ \(builderParameter): @escaping \(builderType.asSource)) -> \(levelType.asSource) {
 			\(indent)\(standardIndent).init(\(arguments.joined(separator: ", ")))

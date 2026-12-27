@@ -150,10 +150,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// Each page of `Garage` builds `Car` of another library, so each way to the place `Car`’s fill leaves open passes
-	/// other pages’ builders.
+	/// other pages’ builders: the comparisons grow with the square of the calls.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_comparesEachValueOncePerCallAndPass_whenManyTypesCallOneLibraryTypeWithAnOpenPlace() async throws {
+	mutating func generate_comparesValuesInProportionToTheSquareOfTheCalls_whenManyTypesCallOneLibraryTypeWithAnOpenPlace() async throws {
 		var work = [Int]()
 		for calls in [10, 20, 40] {
 			try await work.append(countedWork(of: Self.libraryCallingAnotherFromManyTypes(calls))[.comparingFormsOfSeamWays, default: 0])
@@ -180,16 +180,16 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
-	/// through each other. The trees of one room on all those ways hold the same places, so they share a list: N rooms have
-	/// N lists of N places for their N² ways.
+	/// through each other. The trees of one room on all those ways hold the same places, so they share a list, which is
+	/// joined from the lists beneath with no walk through a tree: N rooms cost as much as their N² ways.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_listsPlacesOnceForAllTreesThatHoldTheSame_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
+	mutating func generate_listsPlacesInProportionToTheWays_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
 		var work = [Int]()
 		for rooms in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
-		#expect(work == [322, 1_026, 3_586])
+		#expect(work == [850, 2_978, 11_074])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
@@ -374,7 +374,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
 	/// names all places, so merging its findings reads each place once per look for errors, not again for every place after it. The
-	/// driver looks twice where an error stays.
+	/// driver looks three times where an error stays: for errors, for the fills whose places it may leave `nil`, and for the text.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -390,7 +390,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [60, 120, 240])
+		#expect(placesRead == [90, 180, 360])
 	}
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
@@ -509,7 +509,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .findingReadsOfValuesPlacesLeaveOut, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])

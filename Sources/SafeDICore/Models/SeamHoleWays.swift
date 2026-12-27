@@ -288,8 +288,9 @@ extension SeamSignature.Hole {
 	}
 
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.
+	/// It makes the list anew each time, so a reader that asks more than one thing of it keeps it.
 	var fieldsOfEveryWay: [Field] {
-		fields + factsOfOtherWays.flatMap(\.fields) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
+		GenerationWork.taking(fields + factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
 	}
 
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.

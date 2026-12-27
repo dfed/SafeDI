@@ -76,7 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
-			"listingPlacesInTrees": 6, // each root lists those places for the values that its caller could pass
+			"listingPlacesInTrees": 6, // each root lists the places in its trees
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -107,7 +107,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
-			"listingPlacesInTrees": 6, // each root lists those places for the values that its caller could pass
+			"listingPlacesInTrees": 6, // each root lists the places in its trees
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
@@ -291,8 +291,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
 		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
+		.readingTypesOfLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.findingFillsThatReadForwardedValues: Unit(of: .world, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
+		.findingVariantsBuiltInEachRound: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -300,6 +302,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
 		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingDeclarationsOnTheWayToCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFulfillersOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingPlaceWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -315,6 +319,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.gatheringHiddenValuesOfFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.makingDeclarationsHiddenFromFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingFieldsOfEveryWay: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingPlacesInTrees: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -348,6 +353,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.readingFillTrees: Unit(of: .tree, asserting: .noInteraction),
+		.findingReadsOfValuesPlacesLeaveOut: Unit(of: .tree, asserting: .noInteraction),
 		.mergingFillFindings: Unit(of: .tree, asserting: .noInteraction),
 		.findingFunctionsOfCarriedLevels: Unit(of: .tree, asserting: .noInteraction),
 		.printingFillFindingsToOrder: Unit(of: .tree, asserting: .noInteraction),

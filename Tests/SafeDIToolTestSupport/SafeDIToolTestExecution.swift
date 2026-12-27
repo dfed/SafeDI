@@ -392,8 +392,9 @@ func executeSafeDIToolTest(
 			#expect(generatedFiles.keys.sorted() == plannedOutputFilePaths.map { ($0 as NSString).lastPathComponent }.sorted())
 		}
 		if let generatedFiles {
-			// A seam's carrier hands its members out only as calls: generated code never reads a closure member of a carrier
-			// apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16).
+			// A seam's carrier hands its members out only as calls: generated code never passes or stores a closure member of a
+			// carrier apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16). A
+			// member bound with `let` is only called, by a closure that then holds less than the carrier.
 			// The check parses the code, whose nesting may overflow the small stack a test generates on.
 			let membersReadApart = await onWideStack { GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles) }
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)

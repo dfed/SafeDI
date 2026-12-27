@@ -55,7 +55,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
 		// with the layers squared.
 		// The pass that finds the scopes met on several routes follows each scope the walk made once, so it grows as they do.
-		// So does the listing of the places beneath each of those scopes.
+		// Each type’s list holds the places of every layer beneath it, which grow with the layers.
 		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays, .listingPlacesInTrees])
 		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] <= $0[.findingSeamWays, default: 0] })
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
@@ -215,7 +215,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces, .listingLabelsOutOfReach])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces, .findingReadsOfValuesPlacesLeaveOut, .listingLabelsOutOfReach])
 		// `Home` calls each room, on a path that declares all the rooms, and the fill of each room’s place can be handed none of
 		// them, places times places, as in 2.4.6.
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
@@ -250,9 +250,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.readingFillTrees, default: 0] > 0 })
 		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
 		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
-		// Each type of that tree lists the places beneath it, so a place is listed once for each type above it.
-		let stepsAlongThePath: Set<GenerationWork.Step> = [.findingCallPathLevels, .listingPlacesInTrees]
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { !stepsAlongThePath.contains($0) } == [])
+		// So does the list of the places in each type’s tree.
+		#expect(work.map { $0[.listingPlacesInTrees] } == [220, 476, 1_020])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels && $0 != .listingPlacesInTrees } == [])
 	}
 
 	/// Each `Room` holds a builder of one library type that its function makes again, and one type fills that library type’s
@@ -280,6 +280,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await walked.append(countedWork(of: Self.roomOfBuilders(count: count))[.walkingTreeForBuilders, default: 0])
 		}
 		#expect(walked == [240, 520, 1_272])
+	}
+
+	/// `Room` holds more and more builders of one library type, and each place of that type is filled by a type of its own. What
+	/// each of those carries is worked out by reading the labels that each call makes again: work that grows with the filling
+	/// types times the square of the labels, since each builder is a label that the calls of all others make again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLabelsOfEachCallOncePerFillingType_whenTypesAndLabelsMadeAgainGrow() async throws {
+		var walked = [Int]()
+		for (types, labels) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
+			try await walked.append(countedWork(of: Self.roomOfBuildersOfTypeWithPlaces(places: types, builders: labels))[.walkingTreeForBuilders, default: 0])
+		}
+		#expect(walked == [594, 1_122, 986, 2_634, 14_202])
 	}
 
 	/// One type fills the places of many library types whose calls make nothing again. What the type declares is read no more
@@ -332,6 +345,21 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		let stepsOfBodies: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .settlingReadsOfRoot, .orderingRowsOfTypeBodies]
 		#expect(work.allSatisfy { counts in stepsOfBodies.allSatisfy { counts[$0, default: 0] > 0 } })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
+	}
+
+	/// A library type that builds each type of a loop itself, so that every type is met from every other one with other types of the
+	/// loop above it: twice as many types make four times as many ways. What the calls beneath a way close the loop on is read
+	/// once for each type above another, never again by each way above it, which grew with the cube of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatLoopHandsOnInProportionToItsWays_whenLibraryEntersTheLoopAtEveryType() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for size in [8, 16, 32] {
+			try await work.append(countedWork(of: [Self.loopEnteredAtEveryType(size: size)]))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [128, 512, 2_048])
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [274, 2_112, 8_320])
+		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [128, 512, 2_048])
 	}
 
 	/// Each type of a loop, which goes through a fill of another library’s place, declares a place beside a builder of the next
@@ -568,6 +596,26 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		]
 	}
 
+	/// A library type with `places` places, each filled by a type of its own that leaves a place to the app, and a `Room` with
+	/// `builders` builders of the library type, of which each filling type reads one.
+	private static func roomOfBuildersOfTypeWithPlaces(places: Int, builders: Int) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: (0..<places).map { placeProtocol("Wall\($0)") } + [
+				seamFixtureType(named: "Hall", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let wall\($0): any Wall\($0)" }),
+			]),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: ((0..<places).flatMap { place in
+				[
+					placeProtocol("Window\(place)"),
+					finalClass("Brick\(place)", ["@Received let hall\(place % builders)Builder: Instantiator<Hall>", "@Instantiated let window\(place): any Window\(place)"], conformances: ", Wall\(place)")
+						.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall\(place).self])"),
+				]
+			} + [
+				finalClass("Room", (0..<builders).map { "@Instantiated let hall\($0)Builder: Instantiator<Hall>" }),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
+			]).map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
+		]
+	}
+
 	/// A library type over `count` layers of four screens, each holding a place, and a builder of one screen of the next layer
 	/// or, in every second layer, of two.
 	private static func libraryOfLayers(_ count: Int) -> ModuleFixture {
@@ -763,6 +811,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			finalClass("Door", ["@Instantiated let room0Builder: Instantiator<Room0>"]),
 		] + (0..<size).map { index in
 			finalClass("Room\(index)", ["@Instantiated let door: Door", "@Instantiated let badge: any Badge"] + (index + 1 < size ? ["@Instantiated let room\(index + 1)Builder: Instantiator<Room\(index + 1)>"] : []))
+		})
+	}
+
+	/// `House`, a library type that holds a builder of each of `size` rooms, each of which holds one of the next; the last
+	/// declares a place.
+	private static func loopEnteredAtEveryType(size: Int) -> ModuleFixture {
+		func builder(_ index: Int) -> String {
+			"@Instantiated let room\(index)Builder: Instantiator<Room\(index)>"
+		}
+		return module([
+			placeProtocol("Window"),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<size).map(builder)),
+		] + (0..<size).map { index in
+			finalClass("Room\(index)", [builder((index + 1) % size)] + (index == size - 1 ? ["@Instantiated let window: any Window"] : []))
 		})
 	}
 

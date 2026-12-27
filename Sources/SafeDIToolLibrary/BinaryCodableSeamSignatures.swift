@@ -1061,6 +1061,7 @@ extension SeamSignature.Hole.EnumPlace: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("enumTypeName", \.enumTypeName),
+				BinaryLayoutField("levelKey", \.levelKey),
 				BinaryLayoutField("rootEnumTypeName", \.rootEnumTypeName),
 				BinaryLayoutField("caseName", \.caseName),
 				BinaryLayoutField("valuesTypeName", \.valuesTypeName),
@@ -1076,6 +1077,7 @@ extension SeamSignature.Hole.EnumPlace: BinarySchemaMember {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			nestedByTypeIn: reader.read(),
+			levelKey: reader.read(),
 			rootEnumTypeName: reader.read() as String?,
 			caseName: reader.read(),
 			valuesTypeName: reader.read() as String?,
@@ -1088,6 +1090,7 @@ extension SeamSignature.Hole.EnumPlace: BinarySchemaMember {
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(enumTypeName)
+		writer.write(levelKey)
 		writer.write(rootEnumTypeName)
 		writer.write(caseName)
 		writer.write(valuesTypeName)

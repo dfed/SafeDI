@@ -51,6 +51,8 @@
 ///   `SafeDIToolLibraryLoopThroughAnotherLibraryTests` tests.
 /// - A window that a `Sendable` door leads to and the app fills: `SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests` tests
 ///   it on each such seed (`fillingWindowBehindSendableDoor`), refused or with every window (`losesLampBehindSendableDoor`).
+/// - A loop that `House` opens directly and through another type: the same tests judge it on each seed that can hold it
+///   (`openingLoopOnTwoWays`), as its later rounds stand behind two doors.
 /// - A required window that a `Sendable` door leads to, or one in a `Passage` there: SafeDI refuses it, which
 ///   `SafeDIToolLibraryLoopBehindSendableBuilderTests` tests.
 /// - Spellings of the value’s type: the libraries hand it on under the label and the type that they declare themselves.
@@ -96,7 +98,10 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let rootMakesLamp: Bool
 		fileprivate(set) var paneReadsLamp: Bool
 		/// Whether a `Passage` holds a window too.
-		let passageHoldsWindow: Bool
+		fileprivate(set) var passageHoldsWindow: Bool
+		/// Whether `House` opens the loop at a `Room` both directly and through a `Hatch`, and the way round builds a `Room` through
+		/// an `Instantiator`, with a `Sendable` door in each `Passage` beside it.
+		fileprivate(set) var opensOnTwoWays = false
 		/// Whether a `Room` holds a second window.
 		let roomHoldsSkylight: Bool
 		let isReversed: Bool
@@ -124,6 +129,18 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			guard doorIsSendable else { return nil }
 			var draw = self
 			draw.paneFillsWindow = true
+			return draw
+		}
+
+		/// The draw with a `House` that opens the loop on two ways, and with a window in each `Passage` that is built only if
+		/// available. Each way needs a level that isn’t `Sendable`; without one the window of its first round is `nil`. The pane
+		/// reads no lamp. `nil` where the drawn door is `Sendable` or the loop begins at a `Passage`.
+		var openingLoopOnTwoWays: Draw? {
+			guard !doorIsSendable, !beginsAtPassage else { return nil }
+			var draw = self
+			draw.opensOnTwoWays = true
+			draw.passageHoldsWindow = true
+			draw.paneReadsLamp = false
 			return draw
 		}
 
@@ -201,11 +218,18 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		}
 		let door = instantiated("door", "\(draw.doorIsSendable ? "Sendable" : "")Instantiator<\(prefix)Door>")
 		let room = instantiated("room", "\(prefix)Room")
+		let roomOfRound = draw.opensOnTwoWays ? instantiated("room", "Instantiator<\(prefix)Room>") : room
 		func declaration(of type: String, macro: String = "@Instantiable", conformances: String = "", members: [Member] = []) -> String {
 			Self.declaration(of: prefix + type, macro: macro, conformances: conformances, members: draw.isReversed ? members.reversed() : members)
 		}
 		func nextCellar(after index: Int) -> Member {
-			index == draw.cellars ? room : instantiated("cellar\(index)", "\(prefix)Cellar\(index)")
+			index == draw.cellars ? roomOfRound : instantiated("cellar\(index)", "\(prefix)Cellar\(index)")
+		}
+		// The `Sendable` door leads to no required window (`SafeDIToolLibraryLoopBehindSendableBuilderTests`).
+		let windowsOfPassage = if draw.opensOnTwoWays {
+			[Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "window", type: "(\(anyWindow))?")]
+		} else {
+			draw.passageHoldsWindow ? [window("window")] : []
 		}
 		let feature = [
 			"import SafeDI\n",
@@ -220,10 +244,10 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let middle = [
 			"import Feature\nimport SafeDI\n",
 			"public protocol \(prefix)Window: Sendable {}\n",
-			declaration(of: "Passage", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Hall).self])", conformances: ", \(prefix)Hall", members: lamps(madeBy: .passage) + (draw.passageHoldsWindow ? [window("window")] : []) + [nextCellar(after: 0)]),
+			declaration(of: "Passage", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Hall).self])", conformances: ", \(prefix)Hall", members: lamps(madeBy: .passage) + windowsOfPassage + [nextCellar(after: 0)] + (draw.opensOnTwoWays ? [instantiated("sendableDoor", "SendableInstantiator<\(prefix)Door>")] : [])),
 			declaration(of: "Room", members: lamps(madeBy: .room) + [door, window("window")] + (draw.roomHoldsSkylight ? [window("skylight")] : [])),
-			declaration(of: "House", macro: "@Instantiable(generateDependencyTree: true)", members: (draw.rootMakesLamp ? [] : [lamp]) + [draw.beginsAtPassage ? instantiated("passage", "\(prefix)Passage") : room]),
-		] + (0..<draw.cellars).map { index in
+			declaration(of: "House", macro: "@Instantiable(generateDependencyTree: true)", members: (draw.rootMakesLamp ? [] : [lamp]) + [draw.beginsAtPassage ? instantiated("passage", "\(prefix)Passage") : room] + (draw.opensOnTwoWays ? [instantiated("hatch", "\(prefix)Hatch")] : [])),
+		] + (draw.opensOnTwoWays ? [declaration(of: "Hatch", members: [room])] : []) + (0..<draw.cellars).map { index in
 			declaration(of: "Cellar\(index)", members: (index == 0 ? lamps(madeBy: .cellar) : []) + [nextCellar(after: index + 1)])
 		}
 		let app = [
@@ -250,7 +274,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 	/// stands beneath, or, where it receives none, whether the window is there.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
-		let roomOfPassage = "passage!" + (0..<draw.cellars).map { ".cellar\($0)" }.joined() + ".room"
+		let roomOfPassage = "passage!" + (0..<draw.cellars).map { ".cellar\($0)" }.joined() + (draw.opensOnTwoWays ? ".room.instantiate()" : ".room")
 		let lampAboveLoop = draw.rootMakesLamp ? "root.lamp" : "root.house.lamp"
 		let lampOfRound = switch draw.makerOfLamp {
 		case .nobody: lampAboveLoop
@@ -270,20 +294,25 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		case .lazy: ".instance"
 		case .instantiator: ".instantiate()"
 		}
-		let firstRoom = "var passage: \(prefix)Passage? = \(draw.beginsAtPassage ? "root.house.passage" : "nil"); var room = \(draw.beginsAtPassage ? roomOfPassage : "root.house.room")"
+		let waysIn = [(name: "", passage: draw.beginsAtPassage ? "root.house.passage" : "nil", room: draw.beginsAtPassage ? roomOfPassage : "root.house.room")]
+			+ (draw.opensOnTwoWays ? [(name: " through the hatch", passage: "nil", room: "root.house.hatch.room")] : [])
 		let nextRoom = "\(draw.makerOfLamp == .door ? "let forwarded = \(prefix)Lamp(); " : "")passage = (\(openedDoor).hall as! \(prefix)Passage); room = \(roomOfPassage); lamp = \(lampOfRound)"
 		let readLamp = draw.paneReadsLamp ? "window.lamp === lamp ? \"its own lamp\" : \"another lamp\"" : "[window].isEmpty || lamp !== lamp ? \"no window\" : \"a window\""
 		let windows = [("room", "window")] + (draw.roomHoldsSkylight ? [("room", "skylight")] : []) + (draw.passageHoldsWindow ? [("passage", "window")] : [])
-		return ["first", "second", "third", "fourth"].enumerated().flatMap { roundsBefore, round in
-			windows
-				.filter { holder, _ in holder == "room" || draw.beginsAtPassage || roundsBefore > 0 }
-				.map { holder, label in
-					GraphFuzzerTemplateDraw.ProbePath(
-						name: "\(round) \(holder)’s \(label)",
-						expression: "{ (root: \(prefix)Root) -> String in \(firstRoom); var lamp = \(lampOfFirstRound); for _ in 0..<\(roundsBefore) { \(nextRoom) }; _ = passage; guard let window = Optional(\(holder)\(holder == "passage" ? "!" : "").\(label)\(openedWindow)) as? \(prefix)Pane else { return \"no window\" }; return \(readLamp) }(\(prefix)Root())",
-						expected: draw.paneFillsWindow ? (draw.paneReadsLamp ? "its own lamp" : "a window") : "no window",
-					)
-				}
+		return waysIn.flatMap { wayIn in
+			["first", "second", "third", "fourth"].enumerated().flatMap { roundsBefore, round in
+				windows
+					.filter { holder, _ in holder == "room" || draw.beginsAtPassage || roundsBefore > 0 }
+					.map { holder, label in
+						// The window of a `Passage` is a value where the loop is opened on two ways.
+						let window = holder == "passage" ? "passage!.\(label)\(draw.opensOnTwoWays ? "" : openedWindow)" : "room.\(label)\(openedWindow)"
+						return GraphFuzzerTemplateDraw.ProbePath(
+							name: "\(round) \(holder)’s \(label)\(wayIn.name)",
+							expression: "{ (root: \(prefix)Root) -> String in var passage: \(prefix)Passage? = \(wayIn.passage); var room = \(wayIn.room); var lamp = \(lampOfFirstRound); for _ in 0..<\(roundsBefore) { \(nextRoom) }; _ = passage; guard let window = Optional(\(window)) as? \(prefix)Pane else { return \"no window\" }; return \(readLamp) }(\(prefix)Root())",
+							expected: draw.paneFillsWindow ? (draw.paneReadsLamp ? "its own lamp" : "a window") : "no window",
+						)
+					}
+			}
 		}
 	}
 

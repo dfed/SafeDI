@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: (App.all + App.withLevelOnEachStep + [App.makerBuiltForTwoProperties, App.twoLoopsOfWhichOneMakesAnotherValue]).flatMap { [$0, $0.whosePaneRequiresTheLamp] }, [false, true])
+	@Test(arguments: (App.all + App.withLevelOnEachStep + App.whoseBuilderIsHandedTheLamp + [App.makerBuiltForTwoProperties, App.twoLoopsOfWhichOneMakesAnotherValue, App.loopBesideOneThatLeadsToNoPlace, App.separateLoops(2)]).flatMap { [$0, $0.whosePaneRequiresTheLamp] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheValueOfItsRound_whenPlaceOnLoopHandsWhatTheLoopMakesAnew(app: App, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
@@ -94,6 +94,54 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		}
 	}
 
+	/// `Room` forwards a value declared as an optional, which each round’s place then holds as declared. That says nothing about a
+	/// value that only some of the ways to a place bind.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAppsTypeTheForwardedValueOfItsRound_whenTheValueIsDeclaredAsAnOptional(reversed: Bool) async throws {
+		func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: String...) -> String {
+			App.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, declarations)
+		}
+		let app = LibraryOwnTreeApp(
+			name: "loop-forwards-optional-value",
+			text: """
+			// module: Houses package: shop
+			public protocol Window: Sendable {}
+			public final class Note: Sendable {
+				public init() {}
+			}
+			\(type("House", isLibraryType: true, "@Instantiated let roomBuilder: SendableInstantiator<Room>"))
+			\(type("Room", "@Forwarded let note: Note?", "@Instantiated let hall: LazilyInstantiated<Hall>", "@Instantiated let den: LazilyInstantiated<Den>"))
+			\(type("Hall", "@Instantiated let roomBuilder: SendableInstantiator<Room>", "@Received let note: Note?", "@Instantiated let window: any Window"))
+			\(type("Den", "@Instantiated let roomBuilder: SendableInstantiator<Room>"))
+			// module: App package: shop
+			import Houses
+			\(type("Pane", conformance: "Window", "@Received(onlyIfAvailable: true) let note: Note?"))
+			\(type("Root", isRoot: true, "@Instantiated let house: House"))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{ () -> [Bool] in
+				func open(_ builder: SendableInstantiator<Room>, note: Note?) -> (room: Room, isHandedNote: Bool) {
+					let room = builder.instantiate(note)
+					return (room, (room.hall.instance.window as! Pane).note === note)
+				}
+				let first = open(Root().house.roomBuilder, note: Note())
+				let second = open(first.room.hall.instance.roomBuilder, note: Note())
+				let without = open(second.room.den.instance.roomBuilder, note: nil)
+				let last = open(without.room.hall.instance.roomBuilder, note: Note())
+				return [first, second, without, last].map(\\.isHandedNote)
+			}()
+			""",
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func compareWithOneModule(_ app: App, reversed: Bool, openUntil: String? = nil) async throws {
 		let ownTree = LibraryOwnTreeApp(name: "loop-place-hands-label", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
@@ -105,7 +153,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				modules: ownTree.modules(reversed: reversed),
 				oneModule: ownTree.oneModule(reversed: reversed),
 				probe: ownTree.probe,
-				keepsMoreAliveUntil: app.keepsMoreAliveUntil,
 				limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 				filesToDelete: &files,
 			)
@@ -121,7 +168,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loop(ofHalls: halls)))
 		}
-		#expect(steps == [244, 364, 604])
+		#expect(steps == [260, 380, 620])
 	}
 
 	/// The library writes each type of the loop a level for each kind of place that the type leads to, and the way round is
@@ -134,7 +181,19 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for (halls, kindsOfPlace) in [(4, 1), (4, 2), (4, 4), (4, 8), (8, 1), (8, 2), (8, 4), (8, 8)] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loop(ofHalls: halls, kindsOfPlace: kindsOfPlace)))
 		}
-		#expect(steps == [244, 348, 568, 1_056, 364, 516, 832, 1_512])
+		#expect(steps == [260, 380, 632, 1_184, 380, 548, 896, 1_640])
+	}
+
+	/// Each loop leads to a kind of place of its own, for which only that loop is read: 149 steps. Beside them each place reads what
+	/// `House` binds, which the library’s signature lists for each of its places: three steps for each loop there.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeAnewInProportionToLoops_whenEachLeadsToAKindOfPlaceOfItsOwn() async throws {
+		var steps = [Int]()
+		for loops in [4, 8, 16] {
+			try await steps.append(stepsOfValuesMadeAnew(in: .separateLoops(loops)))
+		}
+		#expect(steps == [662, 1_402, 3_170])
 	}
 
 	/// `House` enters the loop at both ends, and `Passage` holds no `Lamp`. What each way into the loop passes is found by
@@ -146,12 +205,11 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopEnteredAtTwoTypes(ofHalls: halls)))
 		}
-		#expect(steps == [710, 1_170, 2_090])
+		#expect(steps == [705, 1_165, 2_085])
 	}
 
 	/// Each type of the loop hands on a level without the values that it makes later. Only for a value that `House` makes too
-	/// is it looked up how far the older one gets round the loop and beneath it, once per type. That look is repeated for each
-	/// such value, and here the number of those values stays the same.
+	/// is it looked up how far the older one gets round the loop and beneath it, once per type.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesMadeLateInProportionToTypes_whenEachTypeMakesItsValuesAfterTheNextType() async {
@@ -159,7 +217,54 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
-		#expect(steps == [615, 975, 1_695])
+		#expect(steps == [600, 940, 1_620])
+	}
+
+	/// `House` makes more and more of the values that the loop makes late, for which the older ones are looked up. All of them
+	/// are followed round the loop together, so each adds what it takes to bind it, whatever the number of types.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateOncePerType_whenTypesAndValuesGrow() async {
+		var steps = [Int]()
+		for halls in [8, 16, 32] {
+			for values in [1, 4, 8] {
+				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values)))
+			}
+		}
+		#expect(steps == [955, 1_000, 1_060, 1_635, 1_680, 1_740, 2_995, 3_040, 3_100])
+	}
+
+	/// `Passage` leads to more and more types beneath the loop, whose levels lack the late values too. Each of them adds the same,
+	/// however many of those values `House` makes.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateOncePerType_whenTypesBeneathTheLoopAndValuesGrow() async {
+		var steps = [Int]()
+		for nooks in [8, 16, 32] {
+			for values in [1, 8] {
+				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: 8, ofWhichHouseMakes: values, leadingTo: nooks)))
+			}
+		}
+		#expect(steps == [1_380, 1_485, 1_780, 1_885, 2_580, 2_685])
+	}
+
+	/// `Passage` has more and more kinds of place, `House` makes more and more of the late values, and more and more types are on
+	/// the loop. The older values are followed round the loop once for each kind of place, all together: the work grows with the
+	/// kinds of place times the sum of the loop's types and the late values, and a type and a value never multiply each other.
+	/// `growth-debt.md` lists it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateOncePerKindOfPlace_whenKindsOfPlaceAndValuesGrow() async {
+		var steps = [Int]()
+		for halls in [4, 8] {
+			for (kindsOfPlace, values) in [(2, 2), (4, 2), (2, 4), (4, 4), (8, 8)] {
+				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values, kindsOfPlace: kindsOfPlace)))
+			}
+		}
+		#expect(steps == [
+			970, 1_680, 1_010, 1_740, 3_560,
+			1_490, 2_560, 1_530, 2_620, 5_120,
+		])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -202,15 +307,11 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		var porchStandsBesideHouse = false
 		/// Places beside `window`, each of a protocol of its own that a type of the app fulfills.
 		var addedPlaces = 0
-		/// Why a builder on the loop keeps a `Lamp` alive that it doesn’t in one module, and until when.
-		var keepsMoreAliveUntil: String?
-
-		/// The builder that leads round holds the level that it opens the next one of, and with it the `Lamp` of the place there.
-		static let builderHoldsLevelOfItsRound = "A kept builder holds the level of its round, until it takes the member that opens the next one alone (left to the release)."
 
 		static let window = "@Instantiated let window: any Window"
 		static let windowOnlyIfAvailable = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
 		static let lamp = "@Instantiated let lamp: Lamp"
+		static let lampOnlyIfAvailable = "@Received(onlyIfAvailable: true) let lamp: Lamp?"
 
 		static let all = [
 			App(
@@ -279,7 +380,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", window]),
 					("House", nil, ["@Instantiated let passage: Passage", lamp, "@Instantiated let room: Room"]),
 				],
-				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "the same with a type beside the loop that reads the value",
@@ -289,7 +389,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", window]),
 					("House", nil, ["@Instantiated let passage: Passage", lamp, "@Instantiated let room: Room"]),
 				],
-				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "a loop entered at the two types between which the place’s owner stands",
@@ -299,7 +398,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Room", nil, ["@Instantiated let hall: Hall"]),
 					("House", nil, [lamp, "@Instantiated let passage: Passage", "@Instantiated let room: Room"]),
 				],
-				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "two ways into the loop, of which one leads through another library’s place",
@@ -317,6 +415,29 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Hall", nil, [lamp, "@Instantiated let passage: Passage"]),
 					("Pole", "Post", [windowOnlyIfAvailable, "@Instantiated let passage: Passage"]),
 					("House", nil, [lamp, "@Instantiated let hall: Hall", "@Instantiated let porch: Instantiator<Porch>"]),
+				],
+			),
+		]
+
+		/// Loops in which a type builds the builder that leads round, and what makes the next level is handed a `Lamp` that the type
+		/// is handed itself. A builder that the app keeps holds no other `Lamp`.
+		static let whoseBuilderIsHandedTheLamp = [
+			App(
+				testDescription: "the builder’s type takes the value itself, and builds nothing after the builder",
+				types: [
+					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", lampOnlyIfAvailable]),
+					("Room", nil, [lamp, "@Instantiated let passage: Passage", window]),
+					("House", nil, ["@Instantiated let passage: Instantiator<Passage>", "@Instantiated let room: Room"]),
+				],
+			),
+			App(
+				testDescription: "the builder’s type builds a type first whose level is handed the value too",
+				types: [
+					("Hall", nil, ["@Instantiated let door: Door", lampOnlyIfAvailable]),
+					("Door", nil, [window, "@Instantiated let passage: Instantiator<Passage>", lamp]),
+					("Passage", nil, ["@Instantiated let hall: Hall", "@Instantiated let room: Room"]),
+					("Room", nil, ["@Instantiated let hall: Instantiator<Hall>", "@Instantiated let door: Door"]),
+					("House", nil, ["@Instantiated let passage: Passage", "@Instantiated let hall: Hall"]),
 				],
 			),
 		]
@@ -380,16 +501,51 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			)
 		}
 
-		/// `RefusedApp.hallBuiltBeforeTheLamp` with `halls` types in place of `Hall`, each of which makes a `Bulb` of its own after
-		/// the next type.
-		static func loopMakingValuesLate(ofHalls halls: Int) -> App {
+		/// The types of the second loop make a `Lamp` in each round too, and nothing there leads to a place.
+		static let loopBesideOneThatLeadsToNoPlace = App(
+			testDescription: "a loop beside another that makes the value too and leads to no place",
+			types: [
+				("Hall", nil, [lamp, "@Instantiated let passage: Passage"]),
+				("Passage", nil, [window, "@Instantiated let room: Instantiator<Room>"]),
+				("Room", nil, ["@Instantiated let hall: Hall", "@Instantiated let passage: Passage"]),
+				("Barn", nil, ["@Instantiated let field: Field", lamp]),
+				("Field", nil, ["@Instantiated let barn: Instantiator<Barn>"]),
+				("House", nil, ["@Instantiated let room: Room", "@Instantiated let barn: Barn", "@Instantiated let field: Field", lamp]),
+			],
+		)
+
+		/// `count` loops that share no type, each as `loop(ofHalls:)` with one type that makes a `Lamp` and a kind of place of its own.
+		static func separateLoops(_ count: Int) -> App {
 			App(
+				testDescription: "\(count) loops that each lead to a kind of place of their own",
+				types: (0..<count).flatMap { number -> [(name: String, conformance: String?, declarations: [String])] in
+					[
+						("Passage\(number)", nil, [number == 0 ? window : "@Instantiated let window\(number): any Window\(number)", "@Instantiated let room: Instantiator<Room\(number)>"]),
+						("Room\(number)", nil, ["@Instantiated let hall: Hall\(number)", "@Instantiated let passage: Passage\(number)"]),
+						("Hall\(number)", nil, [lamp, "@Instantiated let passage: Passage\(number)"]),
+					]
+				} + [("House", nil, (0..<count).map { "@Instantiated let room\($0): Room\($0)" } + [lamp])],
+				addedPlaces: count - 1,
+			)
+		}
+
+		/// `RefusedApp.hallBuiltBeforeTheLamp` with `halls` types in place of `Hall`, each of which makes a `Bulb` of its own after
+		/// the next type. `House` makes the first `valuesOfHouse` of those too. `Passage` leads to
+		/// `nooks` types that never lead back, of which the last has a place too. `Passage` owns a place of each kind.
+		static func loopMakingValuesLate(ofHalls halls: Int, ofWhichHouseMakes valuesOfHouse: Int = 0, leadingTo nooks: Int = 0, kindsOfPlace: Int = 1) -> App {
+			let valuesMadeToo = (0..<valuesOfHouse).map { "@Instantiated let bulb\($0): Lamp" }
+			let loop: [(name: String, conformance: String?, declarations: [String])] = (0..<halls).map { ("Hall\($0)", nil, [$0 == halls - 1 ? "@Instantiated let passage: Passage" : "@Instantiated let hall: Hall\($0 + 1)", "@Instantiated let bulb\($0): Lamp"]) }
+			let beneathTheLoop: [(name: String, conformance: String?, declarations: [String])] = (0..<nooks).map { ("Nook\($0)", nil, [$0 == nooks - 1 ? windowOnlyIfAvailable : "@Instantiated let nook: Nook\($0 + 1)"]) }
+			let otherPlaces: [String] = (1..<kindsOfPlace).map { "@Instantiated let window\($0): any Window\($0)" }
+			let firstNook: [String] = nooks == 0 ? [] : ["@Instantiated let nook: Nook0"]
+			return App(
 				testDescription: "a way round of \(halls) types that make values after the next type",
 				types: [
-					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", windowOnlyIfAvailable]),
+					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", windowOnlyIfAvailable] + otherPlaces + firstNook),
 					("Room", nil, ["@Instantiated let hall: Hall0", lamp]),
-					("House", nil, ["@Instantiated let hall: Instantiator<Hall0>", lamp]),
-				] + (0..<halls).map { ("Hall\($0)", nil, [$0 == halls - 1 ? "@Instantiated let passage: Passage" : "@Instantiated let hall: Hall\($0 + 1)", "@Instantiated let bulb\($0): Lamp"]) },
+					("House", nil, ["@Instantiated let hall: Instantiator<Hall0>", lamp] + valuesMadeToo),
+				] + loop + beneathTheLoop,
+				addedPlaces: kindsOfPlace - 1,
 			)
 		}
 
@@ -441,7 +597,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		\(type("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]))
 		"""
 
-		private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: [String]) -> String {
+		fileprivate static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: [String]) -> String {
 			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, fulfilling: conformance, declarations)
 		}
 	}
@@ -492,7 +648,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				testDescription: "a place beneath the loop, which is entered at two types",
 				heldByPassage: "@Instantiated let nook: Nook",
 				owner: ("Nook", nil, [App.window]),
-				keepsMoreAliveUntil: App.builderHoldsLevelOfItsRound,
 			),
 			placeBeneathTheLoop(
 				testDescription: "the same on what fills another library’s place beneath the loop",
@@ -504,7 +659,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		/// `owner` stands beneath `Passage` and never leads back to the loop. `House` enters the loop at `Hall` and `Passage`, so
 		/// each type on it has a level of its own. As written `Room` builds `Hall` before the `Lamp`, so the level that it hands on
 		/// lacks the `Lamp`, and with the properties in reverse it holds it.
-		private static func placeBeneathTheLoop(testDescription: String, heldByPassage: String, owner: (name: String, conformance: String?, declarations: [String]), keepsMoreAliveUntil: String? = nil) -> RefusedApp {
+		private static func placeBeneathTheLoop(testDescription: String, heldByPassage: String, owner: (name: String, conformance: String?, declarations: [String])) -> RefusedApp {
 			RefusedApp(
 				app: App(
 					testDescription: testDescription,
@@ -515,7 +670,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 						owner,
 						("House", nil, ["@Instantiated let hall: Instantiator<Hall>", "@Instantiated let passage: Passage", App.lamp]),
 					],
-					keepsMoreAliveUntil: keepsMoreAliveUntil,
 				),
 				place: "`\(owner.name)`’s `window: any Window` (`window` of `windowBuilder`)",
 				typeWithLamp: "Room",

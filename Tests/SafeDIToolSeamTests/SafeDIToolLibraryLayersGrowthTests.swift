@@ -167,7 +167,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [libraryOfScreens(screens) { [($0 + 1) % screens, ($0 + 2) % screens] }]))
 		}
 		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 544, 938, 1_444])
-		// What the loop hands each fill on a way grows with the screens.
+		// What the loop hands each fill on a way grows as its calls do.
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [40, 74, 106, 140])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
 	}
@@ -237,12 +237,15 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
-		// Every screen’s builder is in reach of every place too, and the app compares, joins and binds what is in reach of each.
+		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each,
+		// and reads which of it each place leaves out.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.findingPlaceWays: [70, 240, 880],
 			.comparingLibraryLevels: [25, 75, 250],
 			.bindingTypeBodies: [124, 314, 919],
 			.joiningFieldsOfACase: [10, 45, 190],
+			.listingFieldsOfEveryWay: [30, 135, 570],
+			.findingReadsOfValuesPlacesLeaveOut: [45, 110, 315],
 		])
 	}
 
@@ -383,12 +386,12 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
 		switch self {
 		case .underTwoLibraryTypes:
-			// Each type’s places are listed again in the list of each type above it.
+			// Each type’s list of places holds those of every layer beneath it.
 			[.comparingFormsOfSeamWays, .listingPlacesInTrees]
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 
