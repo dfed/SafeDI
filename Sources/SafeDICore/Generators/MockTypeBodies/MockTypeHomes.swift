@@ -201,7 +201,10 @@ struct MockTypeHomes: Sendable {
 		for (declaration, component) in componentByDeclaration.enumerated() {
 			declarationsByComponent[component].append(Int32(declaration))
 		}
-		let positions = Dictionary(uniqueKeysWithValues: sharedChildren.sorted().enumerated().map { ($1, $0) })
+		var positions = [Int32: Int](minimumCapacity: sharedChildren.count)
+		for (position, child) in sharedChildren.sorted().enumerated() {
+			positions[child] = position
+		}
 		var childrenInCommon = SetsHeldOnce()
 		var commonByComponent = [Int?](repeating: nil, count: table.declarationCount)
 		func note(_ common: Int, of component: Int) {
