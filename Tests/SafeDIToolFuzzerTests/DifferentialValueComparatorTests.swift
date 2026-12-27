@@ -3105,6 +3105,32 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_compilesNoTwoGraphsTogether_whenTheirGeneratedCodeDeclaresOneTypeOfTheModules() async throws {
+		let graphs = ["First", "Second"].map { name in
+			let graph = Self.batchGraph(named: name, featureSharesInstance: name == "First")
+			func declaringModuleType(_ path: DifferentialValuePath) -> DifferentialValuePath {
+				DifferentialValuePath(modules: path.modules.map { module in
+					var module = module
+					module.generatedFiles["Module.swift"] = "nonisolated struct __safeDI_Configured {}\n"
+					return module
+				})
+			}
+			return DifferentialValueGraph(name: graph.name, feature: declaringModuleType(graph.feature), knownRight: declaringModuleType(graph.knownRight), probes: graph.probes)
+		}
+
+		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: graphs, memo: nil, filesToDelete: &filesToDelete))
+
+		// One probe executable for each path of each graph. Had the graphs been compiled together first, the two paths of
+		// that batch would have added two.
+		#expect(filesToDelete.count == 4)
+		#expect(try comparisons.map { try $0.result.get().differences } == [
+			[],
+			[DifferentialValueDifference(probe: "SecondRoot()", path: ["<1> SecondRoot", "e"], feature: "e: nil", knownRight: "e: <2> SecondA (seen, first at <1> SecondRoot > a)")],
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_comparesEachPairInOnePath_whenGraphsHoldProbePairs() async throws {
 		let graphs = [
 			Self.pairedGraph(named: "PairedFirst", featureSharesInstance: true),

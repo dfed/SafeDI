@@ -328,6 +328,26 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 		}
 	}
 
+	// MARK: Tests – Stopping the compiler
+
+	/// Both ways the compiler runs: as the driver's own process, and as a process the driver starts to link.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [["-emit-object", "-whole-module-optimization"], []])
+	func runSwiftCompiler_throwsAnErrorThatNamesWhatWasCompiled_whenTheCompilerUsesItsCPUTime(arguments: [String]) async throws {
+		// Enough closures to check for several seconds.
+		let source = directory.appendingPathComponent("Slow.swift")
+		try (0..<20_000).map { "func slow\($0)(_ values: [Int]) -> [String] { values.map { $0 + \($0) }.filter { $0 > \($0) }.map { String($0) }.sorted() }" }
+			.joined(separator: "\n").write(to: source, atomically: true, encoding: .utf8)
+
+		let error = try await #require(throws: SwiftCompilerTimeLimitError.self) {
+			try await runSwiftCompiler(
+				arguments: swiftCompilerCommand.arguments + arguments + ["-module-name", "Slow", "-o", directory.appendingPathComponent("Slow").path, source.path],
+				compiling: "module `Slow`",
+				cpuTimeLimitInSeconds: 1,
+			)
+		}
+		#expect(error.description.hasPrefix("The Swift compiler used 1 seconds of CPU time on module `Slow` without finishing, and was stopped."))
+	}
+
 	// MARK: Private
 
 	private let directory: URL

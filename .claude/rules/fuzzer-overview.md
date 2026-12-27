@@ -21,7 +21,7 @@ paths:
   - eight from the four tests that hand the base corpus's value oracle a generated mock edited to build a second instance, to pass `nil`, to ignore an override, or to apply one to one of two receivers;
   - two that compile runtime and describer once, shared with the comparator's tests (generation tests’ are apart).
 
-  These add their own on top of the fifty; a draw’s floor takes one compile per module and one value batch:
+  These add their own on top of the fifty; a draw’s floor takes one value batch and one compile per module, or several where graphs declare one type (`GraphFuzzerCompileBatches`):
 
   - the test that hands the seam corpus's value oracle a cycle's fill edited to read another level (`valueFailures_reportsOtherValues_whenFillReadsAnotherLevelOfACycleThanItsVisibleBuild`, two three-module paths);
   - the public mock corpus's smoke batch (`publicMockSmokeSeeds`: a compile per module role and a value comparison per module layout), and its compile and value self-tests;
@@ -30,7 +30,7 @@ paths:
   - the template draw's (`GraphFuzzerTemplateOracle.outcomes(of:)`: its floor's 100 seeds in one compile per module and one value batch (“as one batch” below), and its firing checks' compiles, and its tests of the cells it does not draw, a batch each; a draw copied from it adds its own entry here);
   - the "root builders sharing one loop function" draw's, built from the template (`GraphFuzzerSharedLoopFunctionOracle`: its floor's 50 seeds as one batch, its three re-finding seeds in another, and its firing checks' compiles);
   - the call beneath a `Sendable` self-loop draw's (`GraphFuzzerCallBeneathSendableSelfLoopOracle`: its floor's 40 seeds and its ten re-finding seeds, each as one batch, and its firing checks' compiles);
-  - the lazy receive on a cycle, `Sendable` loop public call, root loop member and nil mock arguments draws' (`GraphFuzzerLazyReceiveOnCycleOracle`, `…SendableLoopPublicCallOracle`, `…RootLoopMemberOracle`, `…NilMockArgumentsOracle`: each floor's 100 or 60 seeds, both integrations, in one compile per module and value batch, its re-finding batches, firing checks' compiles, fix graph against 2.4.5 and, in the first, 12 seeds of its last roll, 75 beneath a seam and 4 that don’t compile, alone);
+  - the lazy receive on a cycle, `Sendable` loop public call, root loop member and nil mock arguments draws' (`GraphFuzzerLazyReceiveOnCycleOracle`, `…SendableLoopPublicCallOracle`, `…RootLoopMemberOracle`, `…NilMockArgumentsOracle`: each floor's 100 or 60 seeds, both integrations, and a value batch, its re-finding batches, firing checks' compiles, fix graph against 2.4.5 and, in the first, 12 seeds of its last roll, 75 beneath a seam and 4 that don’t compile, alone);
   - the several forms in a loop draw’s: its 40 seeds in one compile and one value batch, and five firing checks;
   - the label after a cycle member and mutual loop mates draws' (`SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests`; `GraphFuzzerMutualLoopMatesOracle`, both integrations: each floor's 60 seeds as one batch, its re-finding seeds, five and ten, a no-probe batch, three firing checks' compiles, and its fix graph against 2.4.5);
   - the `mockOnly` fake draw's (`SafeDIToolGraphFuzzerMockOnlyFakeDrawTests`: its floor's 120 seeds as one batch, 35 s, and two small batches);

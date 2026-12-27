@@ -652,9 +652,8 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 /// as Bazel does (`.moduleInfo`); the shared compile check (`verifyModulesCompile`) compiles each module with its
 /// generated code, with `-package-name`, `ExistentialAny` enabled and the verifier's warning filter, so that generated
 /// code that does not compile, or draws a warning its fixture does not, fails the graph; and the shared value comparator
-/// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled in one batch, each a pair of
-/// the probe and the `String` the draw says it reads, so that a batch costs one compile of each module and one link. A graph
-/// whose generated code declares a type once for its module (`declaresTypeOfItsModule`) compiles and compares alone.
+/// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled, each a pair of
+/// the probe and the `String` the draw says it reads, in one program for all graphs that can share one.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerLazyReceiveOnCycleOracle {
 	/// How a graph fared: accepted and judged sound, accepted and not judged, or the first way it failed.
@@ -728,50 +727,39 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 		guard compileVerificationIsEnabled else {
 			return outcomes.map { $0 ?? .valuesNotJudged }
 		}
-		// One compile of each module for every graph of one layout; a graph's files carry its index (`g<index>_`). A graph
-		// whose generated code declares a type once for the module, such as `__safeDI_Place`, compiles on its own, since two of
-		// them would declare it twice.
+		let findings = try await GraphFuzzerGraphCompilation.findings(in: accepted.map { .init(name: graphs[$0.index].name, modules: $0.modules.map(\.valueModule)) })
 		var compiled = [(index: Int, modules: [GeneratedModule])]()
-		for batch in Dictionary(grouping: accepted, by: { graph in
-			graph.modules.map(\.layout) + (declaresTypeOfItsModule(graph.modules) ? ["\(graph.index)"] : [])
-		}).values.sorted(by: { $0[0].index < $1[0].index }) {
-			for (index, outcome) in try await compileOutcomes(of: batch) {
-				if let outcome {
-					outcomes[index] = outcome
-				} else if let graph = batch.first(where: { $0.index == index }) {
-					compiled.append(graph)
-				}
+		for (graph, finding) in zip(accepted, findings) {
+			switch finding {
+			case .compiles:
+				compiled.append(graph)
+			case .notCompiled:
+				outcomes[graph.index] = .valuesNotJudged
+			case let .generatedCodeDoesNotCompile(moduleName, errorLine):
+				outcomes[graph.index] = .generatedCodeDoesNotCompile(causeLine: "\(moduleName): " + causeLine(of: errorLine))
+			case let .generatedCodeDrawsWarning(moduleName, warningLine):
+				outcomes[graph.index] = .generatedCodeDrawsWarning(causeLine: "\(moduleName): " + causeLine(of: warningLine))
 			}
 		}
-		compiled.sort { $0.index < $1.index }
 		// A graph with no probe compiled, and nothing compares what it builds.
 		for graph in compiled where graphs[graph.index].probePaths.isEmpty {
 			outcomes[graph.index] = .noProbes
 		}
 		compiled.removeAll { graphs[$0.index].probePaths.isEmpty }
+		let valueGraphs = compiled.map { graph in
+			DifferentialValueGraph(
+				name: graphs[graph.index].name,
+				path: DifferentialValuePath(modules: graph.modules.map(\.valueModule)),
+				probePairs: graphs[graph.index].probePaths.map { DifferentialValueProbePair(name: $0.name, featureExpression: $0.expression, knownRightExpression: "\"\($0.expected)\"") },
+			)
+		}
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
-		// One comparison for the graphs that compile together, and one for each other graph.
-		for batch in [compiled.filter { !declaresTypeOfItsModule($0.modules) }] + compiled.filter({ declaresTypeOfItsModule($0.modules) }).map({ [$0] }) where !batch.isEmpty {
-			let valueGraphs = batch.map { graph in
-				DifferentialValueGraph(
-					name: graphs[graph.index].name,
-					path: DifferentialValuePath(modules: graph.modules.map { $0.valueModule(prefix: "") }),
-					probePairs: graphs[graph.index].probePaths.map { DifferentialValueProbePair(name: $0.name, featureExpression: $0.expression, knownRightExpression: "\"\($0.expected)\"") },
-				)
-			}
-			let comparisons = try await DifferentialValueOracle.compare(graphs: valueGraphs, filesToDelete: &filesToDelete) ?? []
-			for (graph, comparison) in zip(batch, comparisons) {
-				outcomes[graph.index] = try outcome(of: comparison.result, probePaths: graphs[graph.index].probePaths)
-			}
+		let comparisons = try await DifferentialValueOracle.compare(graphs: valueGraphs, filesToDelete: &filesToDelete) ?? []
+		for (graph, comparison) in zip(compiled, comparisons) {
+			outcomes[graph.index] = try outcome(of: comparison.result, probePaths: graphs[graph.index].probePaths)
 		}
 		return outcomes.map { $0 ?? .valuesNotJudged }
-	}
-
-	/// Whether the code generated for `modules` declares a type once for its module, which a graph compiled beside this one may
-	/// declare too.
-	private static func declaresTypeOfItsModule(_ modules: [GeneratedModule]) -> Bool {
-		GraphFuzzerOracle.declaresTypeOfItsModuleAtFileScope(modules.flatMap(\.generatedFiles.values))
 	}
 
 	/// One module of an accepted graph: its fixture's files and the code generated for it, both by file name.
@@ -782,19 +770,14 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 		let fixtureFiles: [String: String]
 		let generatedFiles: [String: String]
 
-		/// What a batch of graphs must share to compile together: each module's name, package and dependencies.
-		var layout: String {
-			"\(name) \(packageName) \(dependencies.joined(separator: ","))"
-		}
-
-		/// The module for the value comparator, its files' names starting with `prefix`.
-		func valueModule(prefix: String) -> DifferentialValueModule {
+		/// The module as the compile check and the value comparator take it.
+		var valueModule: DifferentialValueModule {
 			DifferentialValueModule(
 				name: name,
 				packageName: packageName,
 				dependencyModuleNames: dependencies,
-				fixtureFiles: Dictionary(fixtureFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
-				generatedFiles: Dictionary(generatedFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
+				fixtureFiles: fixtureFiles,
+				generatedFiles: generatedFiles,
 			)
 		}
 	}
@@ -819,7 +802,7 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 		defer { deleting(filesToDelete) }
 		let output: MultiModuleTestOutput
 		do {
-			// The batched compile check below compiles the generated code as the tool's own would, and the edit of the checks
+			// The compile check below compiles the generated code as the tool's own would, and the edit of the checks
 			// that it can fail applies before it.
 			output = try await executeSafeDIToolMultiModuleTest(modules: graph.modules, integration: graph.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		} catch let error as SafeDIToolMultiModuleTestError {
@@ -841,71 +824,6 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 		})
 	}
 
-	/// Compiles `batch`, graphs of one layout, with the shared compile check (`verifyModulesCompile`): each module of every
-	/// graph in one compile, with `-package-name`, `ExistentialAny` and the verifier's warning filter. A warning is its
-	/// graph's by the prefix of its file's name. When the batch does not compile, each graph is compiled alone, so that a
-	/// failure is its own graph's.
-	/// - Returns: Each graph's outcome by its index: `nil` for one that compiled without a warning in its generated code.
-	private static func compileOutcomes(of batch: [(index: Int, modules: [GeneratedModule])]) async throws -> [(Int, Outcome?)] {
-		var filesToDelete = [URL]()
-		defer { deleting(filesToDelete) }
-		let directory = TestTemporaryDirectory.root.appendingPathComponent("lazy-receive-draw-\(UUID().uuidString)")
-		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-		filesToDelete.append(directory)
-		var sources = [ModuleCompileSources]()
-		for (moduleIndex, module) in batch[0].modules.enumerated() {
-			var inputFiles = [URL]()
-			var generatedFiles = [String: String]()
-			for graph in batch {
-				let prefixed = graph.modules[moduleIndex].valueModule(prefix: "g\(graph.index)_")
-				for (fileName, content) in prefixed.fixtureFiles.sorted(by: { $0.key < $1.key }) {
-					let file = directory.appendingPathComponent(module.name).appendingPathComponent(fileName)
-					try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-					try content.write(to: file, atomically: true, encoding: .utf8)
-					inputFiles.append(file)
-				}
-				generatedFiles.merge(prefixed.generatedFiles) { first, _ in first }
-			}
-			sources.append(ModuleCompileSources(
-				moduleName: module.name,
-				packageName: module.packageName,
-				dependencyModuleNames: module.dependencies,
-				inputSwiftFiles: inputFiles,
-				generatedFiles: generatedFiles,
-				activeCompilationConditions: [],
-				mockConditionalCompilation: nil,
-			))
-		}
-		guard let compilation = try await verifyModulesCompile(sources, recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else {
-			return batch.map { ($0.index, .valuesNotJudged) }
-		}
-		guard let failure = compilation.failure else {
-			return batch.map { graph in
-				let prefix = "g\(graph.index)_"
-				let warnings = compilation.modules.lazy.compactMap { module in
-					module.generatedCodeWarnings.first(where: { $0.contains("/" + prefix) || $0.hasPrefix(prefix) }).map { "\(module.moduleName): " + causeLine(of: $0) }
-				}
-				if let warning = warnings.first {
-					return (graph.index, .generatedCodeDrawsWarning(causeLine: warning))
-				} else {
-					return (graph.index, nil)
-				}
-			}
-		}
-		guard batch.count > 1 else {
-			// Fixture source that does not compile on its own is the draw's error, not the generator's.
-			guard case let .inputsFailedOnTheirOwn(result) = failure.failure else {
-				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
-			}
-			throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
-		}
-		var outcomes = [(Int, Outcome?)]()
-		for graph in batch {
-			try await outcomes += compileOutcomes(of: [graph])
-		}
-		return outcomes
-	}
-
 	/// The outcome of one graph's comparison, whose pairs are `probePaths`' probes beside what the draw says each reads.
 	private static func outcome(of result: Result<DifferentialValueComparison, DifferentialValueOracleError>, probePaths: [GraphFuzzerLazyReceiveOnCycleDraw.ProbePath]) throws -> Outcome {
 		switch result {
@@ -916,9 +834,9 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 		case let .failure(error):
 			switch error.stage {
 			case let .compilingModule(moduleName):
-				return .generatedCodeDoesNotCompile(causeLine: "\(moduleName): " + causeLine(of: firstErrorLine(of: error.description)))
+				return .generatedCodeDoesNotCompile(causeLine: "\(moduleName): " + causeLine(of: GraphFuzzerGraphCompilation.firstErrorLine(of: error.description)))
 			case .compilingProbes, .runningProbes:
-				return .probesDoNotRun(causeLine: causeLine(of: firstErrorLine(of: error.description)))
+				return .probesDoNotRun(causeLine: causeLine(of: GraphFuzzerGraphCompilation.firstErrorLine(of: error.description)))
 			case .locatingBuildArtifacts, .compilingRuntime:
 				throw error
 			}
@@ -931,12 +849,6 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 			.replacingOccurrences(of: #"\S*/([^/\s]+\.swift)"#, with: "$1", options: .regularExpression)
 			// The batched compile's names of one graph's files (`g<index>_`).
 			.replacingOccurrences(of: #"(^|[\s_/])g[0-9]+_"#, with: "$1", options: .regularExpression)
-	}
-
-	/// The first line of `output` that reports an error, or its first line where none does.
-	private static func firstErrorLine(of output: String) -> String {
-		let lines = output.components(separatedBy: "\n")
-		return lines.first { $0.contains("error:") } ?? lines.first { !$0.isEmpty } ?? ""
 	}
 
 	private static func deleting(_ files: [URL]) {

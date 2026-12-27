@@ -695,6 +695,8 @@ func stageCompileSources(
 ///     to pass none.
 ///   - memoryLimitInMegabytes: The virtual memory the compiler may use on Linux, set with `ulimit -v` in a shell that
 ///     then runs it, or `nil` for no limit. macOS does not enforce `ulimit -v`, so there the compile has no limit.
+///   - cpuTimeLimitInSeconds: The CPU time each process of the compiler may use (`runSwiftCompiler`).
+/// - Throws: `SwiftCompilerTimeLimitError` when the compiler used the CPU time it may.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func compileSwift(
 	sources: [URL],
@@ -712,6 +714,7 @@ func compileSwift(
 	upcomingFeatures: [String] = [],
 	defaultIsolation: String? = nil,
 	memoryLimitInMegabytes: Int? = nil,
+	cpuTimeLimitInSeconds: Int = swiftCompilerCPUTimeLimitInSeconds,
 ) async throws -> SwiftCompileResult {
 	var arguments = swiftCompilerCommand.arguments
 	arguments.append(contentsOf: [
@@ -751,16 +754,64 @@ func compileSwift(
 	}
 	arguments.append(contentsOf: Set(activeCompilationConditions).subtracting(["DEBUG"]).sorted().map { "-D\($0)" })
 	arguments.append(contentsOf: sources.map(\.path))
+	return try await runSwiftCompiler(
+		arguments: arguments,
+		compiling: "module `\(moduleName)` (\(sources.count) files, the first \(sources.first?.lastPathComponent ?? "none"))",
+		cpuTimeLimitInSeconds: cpuTimeLimitInSeconds,
+		memoryLimitInMegabytes: memoryLimitInMegabytes,
+	)
+}
+
+/// The CPU time one process of the compiler may use, by default: far more than the minute or so the longest compile
+/// seen in the draws' suites uses. A compiler that uses more is not going to finish in a time a CI job has: Swift 6.4.4 spent over ten minutes
+/// on the errors of one module that declared the same types 50 times, and took the whole job with it.
+let swiftCompilerCPUTimeLimitInSeconds = 600
+
+/// The error `runSwiftCompiler` throws when the compiler used the CPU time it may.
+struct SwiftCompilerTimeLimitError: Error, CustomStringConvertible {
+	/// What was compiled.
+	let subject: String
+	let cpuTimeLimitInSeconds: Int
+
+	var description: String {
+		"The Swift compiler used \(cpuTimeLimitInSeconds) seconds of CPU time on \(subject) without finishing, and was stopped. The code may be fine and the compiler slow on it, or on its errors: compile less in one call, or find what it hangs on."
+	}
+}
+
+/// Runs the Swift compiler with `arguments` (`runProcess`), and stops each process of it that uses more than
+/// `cpuTimeLimitInSeconds` of CPU time, so that a compiler that never finishes fails its own test rather than its job.
+///
+/// The limit is on CPU time, not on time passed, so that a machine busy with other work fails no compile. A compiler that
+/// waits without computing is not stopped.
+///
+/// A shell sets the limits, which the compiler and every process it starts inherit, and then becomes the compiler. The
+/// system ends a process past its limit with `SIGXCPU`, which leaves no core file here.
+/// - Parameters:
+///   - subject: What is compiled, for the error of a compile past its limit.
+///   - memoryLimitInMegabytes: The virtual memory each process may use on Linux (`ulimit -v`), or `nil` for no limit.
+///     macOS does not enforce `ulimit -v`, so there it has no limit.
+/// - Throws: `SwiftCompilerTimeLimitError` when the compiler was stopped.
+func runSwiftCompiler(
+	arguments: [String],
+	compiling subject: String,
+	cpuTimeLimitInSeconds: Int = swiftCompilerCPUTimeLimitInSeconds,
+	memoryLimitInMegabytes: Int? = nil,
+) async throws -> SwiftCompileResult {
+	var limits = ["ulimit -c 0", "ulimit -S -t \(cpuTimeLimitInSeconds)"]
 	#if os(Linux)
 		if let memoryLimitInMegabytes {
-			// The shell sets the limit, which the compiler and every process it starts inherit, and then becomes the compiler.
-			return try await runProcess(
-				URL(fileURLWithPath: "/bin/sh"),
-				arguments: ["-c", "ulimit -v \(memoryLimitInMegabytes * 1_024) && exec \"$@\"", "sh", swiftCompilerCommand.executable.path] + arguments,
-			)
+			limits.append("ulimit -v \(memoryLimitInMegabytes * 1_024)")
 		}
 	#endif
-	return try await runProcess(swiftCompilerCommand.executable, arguments: arguments)
+	let result = try await runProcess(
+		URL(fileURLWithPath: "/bin/sh"),
+		arguments: ["-c", (limits + ["exec \"$@\""]).joined(separator: " && "), "sh", swiftCompilerCommand.executable.path] + arguments,
+	)
+	// The driver becomes the compiler's one process, or reports the signal that ended a process it started.
+	guard result.terminatingSignal != SIGXCPU, result.exitCode == 0 || !result.stderr.contains("due to signal \(SIGXCPU) ") else {
+		throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
+	}
+	return result
 }
 
 /// Runs `executableURL` with `arguments` to completion and returns its exit status and everything it wrote.
