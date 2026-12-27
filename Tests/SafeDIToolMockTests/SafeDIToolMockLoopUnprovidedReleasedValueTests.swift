@@ -113,6 +113,141 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The label also names the `Sendable` builder of `Card`, which `Shelf` needs and which makes the first `Card` on the loop.
+	/// A function that hands the override round the loop would capture a `Lamp` that isn’t `Sendable`, so no `Reader` on it gets
+	/// one, as from published SafeDI 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToMockedTypesReaderOnly_whenSendableBuilderOfSameLabelMakesTypeOnLoop(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "shelf", "Shelf"),
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received", "lamp", "SendableInstantiator<Card>"),
+					("@Instantiated", "card", "Card"),
+				]),
+				FixtureType("Card", properties: [
+					("@Instantiated", "desk", "Desk"),
+				]),
+				FixtureType("Desk", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "screenBuilder", "SendableInstantiator<Screen>"),
+				]),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			isLampSendable: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let desks = [screen.shelf.card.desk, screen.shelf.lamp.instantiate().desk, screen.shelf.card.desk.screenBuilder.instantiate().shelf.card.desk]
+			print(([screen.reader] + desks.map(\\.reader)).map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil", "nil", "nil"]"#,
+		)
+	}
+
+	/// The label also names the `Sendable` builder of `Card`, which `Desk` needs. Only `Screen`’s own `Reader` gets a `Lamp` that
+	/// isn’t `Sendable`, since that builder’s function would capture it for a type beneath the mocked one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToMockedTypesReaderOnly_whenSendableBuilderOfSameLabelMakesTypeThatReopensMockedType(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "cardBuilder", "Instantiator<Card>"),
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Card", properties: [
+					("@Instantiated", "desk", "SendableLazilyInstantiated<Desk>"),
+				]),
+				FixtureType("Desk", properties: [
+					("@Instantiated", "screenBuilder", "SendableInstantiator<Screen>"),
+					("@Instantiated", "reader", "Reader"),
+					("@Received", "lamp", "SendableInstantiator<Card>"),
+				]),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			isLampSendable: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let desk = screen.cardBuilder.instantiate().desk.instance
+			print([screen.reader, desk.reader, desk.screenBuilder.instantiate().reader].map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil", "nil"]"#,
+		)
+	}
+
+	/// The label also names the `Sendable` builder of the mocked `Screen`, which `Lobby` needs. The `Screen` that it makes gets no
+	/// `Lamp` that isn’t `Sendable`, although `Hall` and the mocked `Screen` make their `Reader` as the same property.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToMockedTypesReaderOnly_whenSendableBuilderOfSameLabelMakesMockedType(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "lobby", "Lobby"),
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Lobby", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					("@Received", "lamp", "SendableInstantiator<Screen>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "lobbyBuilder", "SendableInstantiator<Lobby>"),
+				]),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			isLampSendable: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = screen.lobby.hallBuilder.instantiate()
+			print([screen.reader, hall.reader, hall.lobbyBuilder.instantiate().lamp.instantiate().reader, screen.lobby.lamp.instantiate().reader].map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil", "nil", "nil"]"#,
+		)
+	}
+
+	/// The label also names the `Sendable` builder of `Card`, which `Desk` needs. `Card` and `Tag` make their `Reader` as the same
+	/// property, but every `Tag` stands beneath a `Card`, so the `Card` that this builder makes gets no `Lamp` that isn’t `Sendable`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFirstTypeOnly_whenTypeBuiltAlikeStandsBeneathTypeOfSendableBuilderOfSameLabel(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "cardBuilder", "Instantiator<Card>"),
+				]),
+				FixtureType("Card", properties: [
+					("@Instantiated", "deskBuilder", "Instantiator<Desk>"),
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Desk", properties: [
+					("@Instantiated", "tagBuilder", "SendableInstantiator<Tag>"),
+					("@Received", "lamp", "SendableInstantiator<Card>"),
+				]),
+				FixtureType("Tag", properties: [
+					("@Instantiated", "reader", "Reader"),
+				]),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			isLampSendable: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let card = screen.cardBuilder.instantiate()
+			let desk = card.deskBuilder.instantiate()
+			print([card.reader, desk.tagBuilder.instantiate().reader, desk.lamp.instantiate().reader].map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil", "nil"]"#,
+		)
+	}
+
 	/// `Screen` builds `Door` as `door`, as `Hall` does in a thread-safe wrapper, and in a builder of another label: `Hall` is one
 	/// function’s for both. Where `Alarm` asks for another type under the label, the mock holds the label in two forms.
 	@Test(arguments: [false, true], [false, true])
@@ -793,6 +928,61 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 
 	"""
 
+	/// The label also names the `Sendable` builder of `Card`, and `Hall`, which another one makes, builds the same `Reader`. No
+	/// `Reader` gets a `Lamp` that isn’t `Sendable` where only the mocked type hides the label from `Hall`, where a type beneath
+	/// `Hall` builds the `Reader`, or where a `Sendable` builder stands inside the function that makes `Hall`.
+	@Test(arguments: OtherOwner.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToNoReader_whenSendableFunctionBesideBuilderOfSameLabelHoldsReader(hall: OtherOwner, reversesProperties: Bool) async throws {
+		let needsLamp = ("@Received", "lamp", "SendableInstantiator<Card>")
+		let reader = ("@Instantiated", "reader", "Reader")
+		let propertiesOfHall = switch hall {
+		case .withoutTheBuilder: [reader]
+		case .withReaderBeneath: [("@Instantiated", "shelf", "Shelf"), needsLamp]
+		case .withSendableBuilder: [reader, ("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>"), needsLamp]
+		}
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					hall == .withoutTheBuilder ? needsLamp : ("@Instantiated", "deskBuilder", "Instantiator<Desk>"),
+				]),
+				FixtureType("Card", properties: [
+					("@Instantiated", "desk", "Desk"),
+					reader,
+				]),
+				FixtureType("Desk", properties: [
+					needsLamp,
+				]),
+				FixtureType("Hall", properties: propertiesOfHall),
+				FixtureType("Shelf", properties: hall == .withReaderBeneath ? [reader] : []),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			isLampSendable: false,
+			isLampRead: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let card = screen\(hall == .withoutTheBuilder ? "" : ".deskBuilder.instantiate()").lamp.instantiate()
+			let hall = screen.hallBuilder.instantiate()
+			print([card.reader, card.desk.lamp.instantiate().reader, hall\(hall == .withReaderBeneath ? ".shelf" : "").reader].map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["nil", "nil", "nil"]"#,
+		)
+	}
+
+	/// What `Hall` holds in `mock_handsOverrideToNoReader_whenSendableFunctionBesideBuilderOfSameLabelHoldsReader`.
+	enum OtherOwner: CaseIterable {
+		case withoutTheBuilder
+		case withReaderBeneath
+		case withSendableBuilder
+	}
+
+	/// Reads `lamp` only if available.
+	private static let reader = FixtureType("Reader", properties: [
+		("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+	])
+
 	private static let renamingPeek = FixtureType("Peek", properties: [
 		("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true)", "seen", "Lamp?"),
 	])
@@ -828,9 +1018,11 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 	}
 
 	/// Generates the code of `types`, whose first one is mocked, and of `declarations`, compiles it with a `main.swift` that hands
-	/// `mock()` `arguments`, sets `override` in `screen`, if any, and goes on with `program`, runs it, and expects it to print `expected`.
+	/// `mock()` `arguments`, sets `override` in `screen`, if any, and goes on with `program`, runs it, and expects it to print `expected`. Where no type reads the
+	/// `Lamp` (`isLampRead`), the compiler warns of the unused override, as in published SafeDI 2.4.6’s code, so the code is
+	/// compiled with the program alone, which accepts a warning.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], besides declarations: String = "", passing arguments: String = "", overriding override: String? = "lamp", isLampSendable: Bool = true, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], besides declarations: String = "", passing arguments: String = "", overriding override: String? = "lamp", isLampSendable: Bool = true, isLampRead: Bool = true, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let fixtureFiles = ["Types.swift": """
 		import SafeDI
 		public final class Lamp\(isLampSendable ? ": Sendable" : "") {
@@ -840,7 +1032,7 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		public final class Siren: Sendable {}
 
 		""" + declarations + types.enumerated().map { $1.source(isMocked: $0 == 0, reversesProperties: reversesProperties) }.joined()]
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: !isLampRead)
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation)),
 			running: """
