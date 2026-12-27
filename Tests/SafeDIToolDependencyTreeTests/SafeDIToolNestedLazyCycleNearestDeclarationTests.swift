@@ -780,14 +780,14 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 			            let wBuilder = Instantiator<W> {
 			                __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.wBuilder))
 			            }
-			            return U(pBuilder: pBuilder, wBuilder: wBuilder)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pBuilder, wBuilder) } else { U(pBuilder: pBuilder, wBuilder: wBuilder) }
 			        }
 			        func __safeDI_pBuilder(__safeDI_entered: __safeDI_Entered<P.SafeDIMockConfiguration>) -> P {
-			            let l = L()
+			            let l = if let safeDIBuilder = __safeDI_entered.configuration.l { safeDIBuilder() } else { L() }
 			            let uBuilder = Instantiator<U> {
 			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.uBuilder))
 			            }
-			            return P(l: l, uBuilder: uBuilder)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(l, uBuilder) } else { P(l: l, uBuilder: uBuilder) }
 			        }
 			        func __safeDI_vBuilder(l: L, safeDIBuilder: ((L) -> V)?) -> V {
 			            if let safeDIBuilder { safeDIBuilder(l) } else { V(l: l) }

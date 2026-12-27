@@ -434,8 +434,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	}
 
 	/// Beside its way back the lamp opens layers that each build both types of the next, and the last builds both of the first
-	/// again. No place lies beneath them, so the search for loops closed beneath the lamp enters none of them. The tool itself takes
-	/// 14 steps, two of them for the library, and a test’s run looks at each module a second time.
+	/// again. No place lies beneath them, so the search for loops closed beneath the lamp enters none of them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsClosingsBeneathFillWithoutEnteringLayers_whenTheLayersLeadToNoPlace() async throws {
@@ -458,7 +457,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [28, 28, 28])
+		#expect(workByLayerCount == [20, 20, 20])
 	}
 
 	/// The lamp leads back through layers that each build both types of the next, and the last opens a room through a second

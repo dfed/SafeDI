@@ -579,7 +579,7 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		            let menuBuilder = Instantiator<Menu> {
 		                __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.menuBuilder))
 		            }
-		            return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder, editorBuilder) } else { Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder) }
 		        }
 		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIBuilder: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
 		            let editorBuilderAlias: Instantiator<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias

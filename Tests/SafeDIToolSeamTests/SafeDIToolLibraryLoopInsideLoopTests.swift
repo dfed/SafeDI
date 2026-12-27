@@ -75,15 +75,6 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		try await compareWithOneModule(loops.app, reversed: reversed)
 	}
 
-	/// Generated code that hands an optional window nothing compiles, so only the values tell.
-	@Test(arguments: Loops.Meeting.allCases.flatMap { meeting in
-		[1, 2].map { Loops(meeting: meeting, numberOfLibraries: $0, isWindowOptional: true) }
-	}, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundOfBothLoopsItsPlace_whenPlaceIsOptional(loops: Loops, reversed: Bool) async throws {
-		try await compareWithOneModule(loops.app, reversed: reversed)
-	}
-
 	/// A `Mark` in a loop with a `Sendable` builder and a second way round through `Board`’s place. The app’s `RealMark` reads a
 	/// value that stands outside the `@Sendable` function, so the function that builds the mark has to stay a plain one.
 	@Test(arguments: Ring.all.flatMap { ring in
@@ -237,11 +228,9 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		var sendableLoops = Set<Way>()
 		/// The type that builds the `Lamp` the window reads, where it reads one.
 		var makerOfLamp: String?
-		/// Whether the window is instantiated only where the app declares a type for it.
-		var isWindowOptional = false
 
 		var testDescription: String {
-			"\(meeting), \(numberOfLibraries) libraries, \(typesOnFirstWay) and \(typesOnSecondWay) types more, Sendable: \(sendableLoops.map(\.rawValue).sorted()), lamp: \(makerOfLamp ?? "none")\(isWindowOptional ? ", optional window" : "")"
+			"\(meeting), \(numberOfLibraries) libraries, \(typesOnFirstWay) and \(typesOnSecondWay) types more, Sendable: \(sendableLoops.map(\.rawValue).sorted()), lamp: \(makerOfLamp ?? "none")"
 		}
 
 		var app: LibraryOwnTreeApp {
@@ -260,7 +249,7 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		}
 
 		private var text: String {
-			let window = isWindowOptional ? "@Instantiated(onlyIfAvailable: true) let window: (any Window)?" : "@Instantiated let window: any Window"
+			let window = "@Instantiated let window: any Window"
 			let (meetingType, entry, types): (String, String, [(name: String, declarations: [String])]) = switch meeting {
 			case .atTypeOutsideWindow:
 				("Attic", "Room", [

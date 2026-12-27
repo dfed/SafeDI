@@ -769,7 +769,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        func __safeDI_a(session: Session, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        let b: B = __safeDI_b(session: session, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 			        return A(b: b)
@@ -1205,7 +1205,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 			        return A(b: b)
@@ -1670,13 +1670,13 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.cBuilder))
 			            }
-			            return B(cBuilder: cBuilder)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cBuilder) } else { B(cBuilder: cBuilder) }
 			        }
 			        let cBuilder = Instantiator<C> {
 			            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cBuilder))
@@ -1898,7 +1898,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 			        return A(b: b)
@@ -2314,7 +2314,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        @Sendable nonisolated func __safeDI_b_(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
 			            let __safeDI_cBuilder__overrides = __safeDI_entered.configuration.cBuilder
@@ -2551,7 +2551,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        @Sendable nonisolated func __safeDI_b_(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
 			            let __safeDI_cBuilder__overrides = __safeDI_entered.configuration.cBuilder
@@ -2789,8 +2789,8 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            let x = X()
-			            return A(b: b, x: x)
+			            let x = if let safeDIBuilder = __safeDI_entered.configuration.x { safeDIBuilder() } else { X() }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b, x) } else { A(b: b, x: x) }
 			        }
 			        @Sendable nonisolated func __safeDI_b_(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
 			            let __safeDI_cBuilder__overrides = __safeDI_entered.configuration.cBuilder
@@ -2909,7 +2909,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_a(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        @Sendable nonisolated func __safeDI_b_(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
 			            let cBuilder = Instantiator<C> {
@@ -3697,11 +3697,11 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			            let settingsBuilder = Instantiator<Settings> {
 			                __safeDI_settingsBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.settingsBuilder))
 			            }
-			            return LoggedInFlow(settingsBuilder: settingsBuilder)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(settingsBuilder) } else { LoggedInFlow(settingsBuilder: settingsBuilder) }
 			        }
 			        func __safeDI_settingsBuilder(__safeDI_entered: __safeDI_Entered<Settings.SafeDIMockConfiguration>) -> Settings {
 			            let flow: Flow = __safeDI_flow(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.flow))
-			            return Settings(flow: flow)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(flow) } else { Settings(flow: flow) }
 			        }
 			        let flow: Flow = __safeDI_flow(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.flow))
 			        return Settings(flow: flow)
@@ -4423,7 +4423,7 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			        }
 			        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 			            let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.b))
-			            return A(b: b)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
 			        let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.b))
 			        return A(b: b)

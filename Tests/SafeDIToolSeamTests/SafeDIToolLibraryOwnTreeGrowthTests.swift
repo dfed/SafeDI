@@ -55,8 +55,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
 		// with the layers squared.
 		// The pass that finds the scopes met on several routes follows each scope the walk made once, so it grows as they do.
-		// So does the listing of the places beneath each of those scopes.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays, .listingPlacesInTrees])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays])
 		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] <= $0[.findingSeamWays, default: 0] })
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
@@ -250,9 +249,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.readingFillTrees, default: 0] > 0 })
 		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
 		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
-		// Each type of that tree lists the places beneath it, so a place is listed once for each type above it.
-		let stepsAlongThePath: Set<GenerationWork.Step> = [.findingCallPathLevels, .listingPlacesInTrees]
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { !stepsAlongThePath.contains($0) } == [])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])
 	}
 
 	/// Each `Room` holds a builder of one library type that its function makes again, and one type fills that library type’s

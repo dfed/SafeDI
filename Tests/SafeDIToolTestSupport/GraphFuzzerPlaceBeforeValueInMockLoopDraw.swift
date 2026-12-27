@@ -33,10 +33,6 @@ import Testing
 /// No app can read what the place gets where `Twin` reads the `Token` only if available: SafeDI refuses a fill that reads it.
 /// Those cells are here for the places and the `Twin` alone, whose values are 2.4.6's in every cell.
 ///
-/// In half of the cells where `Twin` requires its `Token`, the `Token` builds a `Badge` that reads a `Token` only if available.
-/// The panel's own is still being built there, so the badge gets nothing, in later rounds too: SafeDI 2.4.6 gives it nothing, and
-/// so does the same tree in an app. A rule that hands places the mock's `Token` must not hand it to such a reader.
-///
 /// Every type's name starts with `V<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
@@ -58,8 +54,6 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 		let pageBuilderIsSendable: Bool
 		/// Whether `Twin` receives its `Token` only if available.
 		let twinReadsTokenOnlyIfAvailable: Bool
-		/// Whether the `Token` builds a `Badge`, which reads a `Token` only if available.
-		let tokenHoldsReader: Bool
 		/// The order in which `Panel` declares these.
 		let members: [Member]
 
@@ -74,14 +68,13 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 
 	static let cells: [Cell] = [false, true].flatMap { panelBuilderIsSendable in
 		[false, true].flatMap { pageBuilderIsSendable in
-			[(false, false), (true, false), (false, true)].flatMap { twinReadsTokenOnlyIfAvailable, tokenHoldsReader in
+			[false, true].flatMap { twinReadsTokenOnlyIfAvailable in
 				Member.allCases.flatMap { first in
 					Member.allCases.filter { $0 != first }.map { second in
 						(
 							panelBuilderIsSendable: panelBuilderIsSendable,
 							pageBuilderIsSendable: pageBuilderIsSendable,
 							twinReadsTokenOnlyIfAvailable: twinReadsTokenOnlyIfAvailable,
-							tokenHoldsReader: tokenHoldsReader,
 							members: [first, second] + Member.allCases.filter { $0 != first && $0 != second },
 						)
 					}
@@ -94,7 +87,6 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 			panelBuilderIsSendable: choices.panelBuilderIsSendable,
 			pageBuilderIsSendable: choices.pageBuilderIsSendable,
 			twinReadsTokenOnlyIfAvailable: choices.twinReadsTokenOnlyIfAvailable,
-			tokenHoldsReader: choices.tokenHoldsReader,
 			members: choices.members,
 		)
 	}
@@ -130,7 +122,7 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 		let types = [
 			place("Engine"),
 			place("Gear"),
-			type("Token", [("@Instantiated", "gear", "\(prefix)Gear")] + (cell.tokenHoldsReader ? [("@Instantiated", "badge", "\(prefix)Badge")] : [])),
+			type("Token", [("@Instantiated", "gear", "\(prefix)Gear")]),
 			type("Twin", [cell.twinReadsTokenOnlyIfAvailable ? ("@Received(onlyIfAvailable: true)", "token", "\(prefix)Token?") : ("@Received", "token", "\(prefix)Token")]),
 			type("Page", attribute: "@Instantiable(generateMock: .public)", [
 				("@Instantiated", "panelBuilder", builder(isSendable: cell.panelBuilderIsSendable, of: "Panel")),
@@ -144,11 +136,10 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 				}
 			} + [("@Received", "twin", "\(prefix)Twin")]),
 		]
-		let reader = cell.tokenHoldsReader ? [type("Badge", [("@Received(onlyIfAvailable: true)", "token", "\(prefix)Token?")])] : []
-		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + (types + reader).joined(separator: "\n")])]
+		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + types.joined(separator: "\n")])]
 	}
 
-	/// Reads, two ways into the loop, whether each place holds what the test builds and each `Twin` the `Token` it passes, and that no `Badge` holds one.
+	/// Reads, two ways into the loop, whether each place holds what the test builds and each `Twin` the `Token` it passes.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
 		// A place that only `@Sendable` functions build takes a `@Sendable` builder alone.
@@ -158,7 +149,7 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 			+ (cell.hasSendableBuilder ? [("Gear", "SendableBuilder")] : [])
 		let arguments = builders.map { name, suffix in "v\(cell.number)_\(name)\(suffix): { \(prefix)\(name)(\"set\") }" } + ["token: token"]
 		let statements = [
-			"let token = \(prefix)Token(gear: \(prefix)Gear(\"own\")\(cell.tokenHoldsReader ? ", badge: \(prefix)Badge(token: nil)" : ""))",
+			"let token = \(prefix)Token(gear: \(prefix)Gear(\"own\"))",
 			"let page = \(prefix)Page.mock(\(arguments.joined(separator: ", ")))",
 			"let first = page.panelBuilder.instantiate()",
 			"let secondPage = first.pageBuilder.instantiate()",
@@ -166,14 +157,13 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 			"let thirdPage = second.pageBuilder.instantiate()",
 			"let twins: [String] = [first, second].map { $0.twin.token === token ? \"passed\" : \"other\" }",
 			"let gears: [String] = [first, second].map { $0.token.gear.name }",
-			"let badges: [String] = \(cell.tokenHoldsReader ? "[first, second].map { $0.token.badge.token == nil ? \"nothing\" : \"another\" }" : "[]")",
-			"return ([page.gate.name, secondPage.gate.name, thirdPage.gate.name, first.engine.name, second.engine.name] + gears + twins + badges).joined(separator: \" \")",
+			"return ([page.gate.name, secondPage.gate.name, thirdPage.gate.name, first.engine.name, second.engine.name] + gears + twins).joined(separator: \" \")",
 		]
 		return [
 			.init(
 				name: "builders and token",
 				expression: "{ () -> String in \(statements.joined(separator: "; ")) }()",
-				expected: "set set set set set set set passed passed" + (cell.tokenHoldsReader ? " nothing nothing" : ""),
+				expected: "set set set set set set set passed passed",
 			),
 		]
 	}

@@ -297,21 +297,6 @@ struct SeamSiteWalk {
 	/// The visit of the scope at the end of `route`, where the walk goes down only the routes of `ways`.
 	private(set) var visit = 0
 
-	/// The cycle identities of the declarations that a route of `graph` can build again beneath themselves, also where a fill
-	/// leads back to them, which a scope's key doesn't say (`SeamRouteKey.cyclesAbove`).
-	func cyclesBuiltAgain(in graph: SeamRouteGraph) -> Set<CycleID> {
-		var cyclesBuiltAgain = Set<CycleID>()
-		for scope in graph.scopes {
-			let cycle = world.cycle(of: world.declaration(of: scope.key.variant))
-			guard let bit = reach.bitByCycle[cycle], !cyclesBuiltAgain.contains(cycle) else { continue }
-			GenerationWork.record(scope.children.count, by: .findingScopesOnSeveralRoutes)
-			if scope.children.contains(where: { reach.contains(bit, beneath: $0.key.variant) }) {
-				cyclesBuiltAgain.insert(cycle)
-			}
-		}
-		return cyclesBuiltAgain
-	}
-
 	/// The scopes the walk enters, each once, as its first route builds it.
 	private mutating func routeGraph() -> SeamRouteGraph {
 		struct Entered {
@@ -1041,8 +1026,12 @@ struct SeamSiteWalk {
 		// the ways to a place are compared by (`Hole.joining(telling:)`) without a look at its places.
 		var placesByNumber = [SeamSignature.Hole.Site]()
 		var numberByPlace = [SeamSignature.Hole.Site: Int]()
-		let placeNumbersByNode = placeNodes.map { node in
-			node.own.map { place in
+		var placeNumbersByNode = [[Int]?](repeating: nil, count: placeNodes.count)
+		func placeNumbers(ofNode node: Int) -> [Int] {
+			if let known = placeNumbersByNode[node] {
+				return known
+			}
+			let numbers = placeNodes[node].own.map { place in
 				if let number = numberByPlace[place] {
 					return number
 				} else {
@@ -1051,6 +1040,8 @@ struct SeamSiteWalk {
 					return placesByNumber.count - 1
 				}
 			}
+			placeNumbersByNode[node] = numbers
+			return numbers
 		}
 		var placesByNumbers = [[Int]: [SeamSignature.Hole.Site]]()
 		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
@@ -1059,13 +1050,12 @@ struct SeamSiteWalk {
 				return known
 			}
 			var foundNumbers = [Int]()
-			var isFound = [Bool](repeating: false, count: placesByNumber.count)
+			var foundOnce = Set<Int>()
 			var visitedNodes = Set<Int>()
 			var nodesToVisit = nodeByChild[child].map { [$0] } ?? []
 			while let visited = nodesToVisit.popLast() {
 				guard visitedNodes.insert(visited).inserted else { continue }
-				for number in placeNumbersByNode[visited] where !isFound[number] {
-					isFound[number] = true
+				for number in placeNumbers(ofNode: visited) where foundOnce.insert(number).inserted {
 					foundNumbers.append(number)
 				}
 				nodesToVisit += placeNodes[visited].children.sorted { $0.edge < $1.edge }.map(\.node)
