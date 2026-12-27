@@ -1653,7 +1653,7 @@ extension DependencyTreeGenerator {
 		step { reading in
 			try readHolesAndShapeBuilders(of: &reading)
 			let requiredPlaces = reading.shapedBuilders.requiredPlacesWithoutSendableLevel(of: reading.seam.concreteInstantiable)
-			if let world = reading.world, world.tree.fills.count > 0, !requiredPlaces.isEmpty {
+			if let world = reading.world, !world.tree.fills.isEmpty, !requiredPlaces.isEmpty {
 				requiredPlacesByTree[world.treeNumber] = requiredPlaces
 			} else {
 				finishBuilders(of: &reading)
