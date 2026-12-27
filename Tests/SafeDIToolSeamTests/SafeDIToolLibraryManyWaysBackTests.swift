@@ -107,7 +107,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			case .oneTypePerLayer: [78, 94, 110]
 			case .twoTypesPerLayer: [5_488, 16_516, 37_240]
 			case .valuesOfTheirOwn: [6_010, 24_992, 65_374]
-			case .loopsInsideTheWayBack: [0, 0, 0]
+			case .loopsInsideTheWayBack: [6_756, 19_140, 43_226]
 			}
 		}
 
