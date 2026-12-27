@@ -150,10 +150,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// Each page of `Garage` builds `Car` of another library, so each way to the place `Car`’s fill leaves open passes
-	/// other pages’ builders.
+	/// other pages’ builders: the comparisons grow with the square of the calls.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_comparesEachValueOncePerCallAndPass_whenManyTypesCallOneLibraryTypeWithAnOpenPlace() async throws {
+	mutating func generate_comparesValuesInProportionToTheSquareOfTheCalls_whenManyTypesCallOneLibraryTypeWithAnOpenPlace() async throws {
 		var work = [Int]()
 		for calls in [10, 20, 40] {
 			try await work.append(countedWork(of: Self.libraryCallingAnotherFromManyTypes(calls))[.comparingFormsOfSeamWays, default: 0])
@@ -180,16 +180,16 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
-	/// through each other. The trees of one room on all those ways hold the same places, so they share a list: N rooms have
-	/// N lists of N places for their N² ways.
+	/// through each other. The trees of one room on all those ways hold the same places, so they share a list, which is
+	/// joined from the lists beneath with no walk through a tree: N rooms cost as much as their N² ways.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_listsPlacesOnceForAllTreesThatHoldTheSame_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
+	mutating func generate_listsPlacesInProportionToTheWays_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
 		var work = [Int]()
 		for rooms in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
-		#expect(work == [322, 1_026, 3_586])
+		#expect(work == [1_012, 3_556, 13_252])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,

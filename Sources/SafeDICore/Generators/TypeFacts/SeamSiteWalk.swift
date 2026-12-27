@@ -687,18 +687,14 @@ struct SeamSiteWalk {
 		// The places in the tree of each child of a scope on a route (`UncarriedDeclaration.placesInTree`), as the tree's walk
 		// lists them (`SeamBuilderParameters.places(inTreeOf:building:declaredAt:seamType:)`): a scope's own place or the
 		// places its call passes up, then its children's, the last edge first. The walk enters the scopes in build order, so
-		// each scope it enters, and each place, is kept as a node with its children by edge, and a child's list is read off
-		// its nodes only when a declaration asks for it.
+		// each scope it enters, and each place, is kept as a node with its children by edge, and the lists are read off
+		// the nodes only when a declaration asks for one.
 		struct ChildOfScope: Hashable {
 			/// The node of the scope, by the order the walk enters it, the root 0.
 			let scope: Int
 			let property: Property
 		}
-		struct PlaceNode {
-			var own = [SeamSignature.Hole.Site]()
-			var children = [(edge: Int32, node: Int)]()
-		}
-		var placeNodes = [PlaceNode()]
+		var placeTrees = SeamPlaceTrees()
 		var nodeByChild = TableByKey<ChildOfScope, Int>()
 		var scopesOnRoute = [0]
 		// The positions, among the levels of the route (`SeamAssembledPlaces.levels(of:)`), of the fills' entry levels whose fill
@@ -721,7 +717,7 @@ struct SeamSiteWalk {
 		/// Links the node of the scope the walk is at to `node`, the scope `step` builds.
 		func addChild(_ node: Int, builtBy step: SeamSiteWalkStep) {
 			let parent = scopesOnRoute[scopesOnRoute.count - 1]
-			placeNodes[parent].children.append((step.level.edge, node))
+			placeTrees.scopes[parent].children.append((edge: step.level.edge, scope: node))
 			guard step.kind == .property, let property = walk.sitePathSegment(of: step).first else { return }
 			nodeByChild.setValue(node, for: ChildOfScope(scope: parent, property: property))
 			// A public mock's root declares what it promotes as the non-optional value it builds
@@ -842,7 +838,7 @@ struct SeamSiteWalk {
 				for argument in world.graph.nodes[Int(call)].scope.holeArguments {
 					switch argument {
 					case let .passUp(hole):
-						placeNodes[scopesOnRoute[scopesOnRoute.count - 1]].own.append(hole.site)
+						placeTrees.scopes[scopesOnRoute[scopesOnRoute.count - 1]].own.append(hole.site)
 					case .fill:
 						break
 					}
@@ -968,11 +964,11 @@ struct SeamSiteWalk {
 					}
 				}
 				let owner = scopesOnRoute[scopesOnRoute.count - 1]
-				placeNodes[owner].children.append((hole.level.edge, placeNodes.count))
+				placeTrees.scopes[owner].children.append((edge: hole.level.edge, scope: placeTrees.scopes.count))
 				if let property = sitePath.last {
-					nodeByChild.setValue(placeNodes.count, for: ChildOfScope(scope: owner, property: property))
+					nodeByChild.setValue(placeTrees.scopes.count, for: ChildOfScope(scope: owner, property: property))
 				}
-				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
+				placeTrees.scopes.append(SeamPlaceTrees.Scope(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
 				let namesPlace = if let firstSite, let ways = walk.ways, namingPathByFirstPath[sitePath] == nil {
 					ways.goesRoundNoLoop(onVisit: walk.visit) && !ways.goesRoundNoLoop(onVisit: visitBySite[firstSite])
 				} else {
@@ -988,17 +984,17 @@ struct SeamSiteWalk {
 				sites.append((placed, contents, fillContextsOfOwner))
 			case .enter:
 				if let step = walk.route.last {
-					addChild(placeNodes.count, builtBy: step)
+					addChild(placeTrees.scopes.count, builtBy: step)
 					levelCountOnRoute += step.levelCount
 					if walk.isAtFillOpenedByClosingCall() {
 						fillEntriesOpened[levelCountOnRoute - 1] = labelsHandedInCycle[world.cycle(of: world.declaration(of: step.callee)), default: []]
 					}
 				}
 				if walk.ways != nil {
-					nodeByVisit[walk.visit] = placeNodes.count
+					nodeByVisit[walk.visit] = placeTrees.scopes.count
 				}
-				scopesOnRoute.append(placeNodes.count)
-				placeNodes.append(PlaceNode())
+				scopesOnRoute.append(placeTrees.scopes.count)
+				placeTrees.scopes.append(SeamPlaceTrees.Scope())
 			case let .visitedBefore(step, firstVisit):
 				if let node = nodeByVisit[firstVisit] {
 					addChild(node, builtBy: step)
@@ -1014,61 +1010,16 @@ struct SeamSiteWalk {
 			}
 		}
 		if !namingPathByFirstPath.isEmpty {
-			for node in placeNodes.indices {
-				placeNodes[node].own = placeNodes[node].own.map { site in
+			for node in placeTrees.scopes.indices {
+				placeTrees.scopes[node].own = placeTrees.scopes[node].own.map { site in
 					SeamSignature.Hole.Site(seamType: site.seamType, path: site.seamType == seamType ? namingPathByFirstPath[site.path] ?? site.path : site.path)
 				}
 			}
 		}
 		givenWalk.isClosedOnInSendableFunctionByKey = walk.isClosedOnInSendableFunctionByKey
-		// A library type opened again beneath each of its openings has as many trees as pairs of them, most with the same
-		// places. So each place is hashed once, then found by its number, and trees with the same places share one list, which
-		// the ways to a place are compared by (`Hole.joining(telling:)`) without a look at its places.
-		var placesByNumber = [SeamSignature.Hole.Site]()
-		var numberByPlace = [SeamSignature.Hole.Site: Int]()
-		var placeNumbersByNode = [[Int]?](repeating: nil, count: placeNodes.count)
-		func placeNumbers(ofNode node: Int) -> [Int] {
-			if let known = placeNumbersByNode[node] {
-				return known
-			}
-			let numbers = placeNodes[node].own.map { place in
-				if let number = numberByPlace[place] {
-					return number
-				} else {
-					numberByPlace[place] = placesByNumber.count
-					placesByNumber.append(place)
-					return placesByNumber.count - 1
-				}
-			}
-			placeNumbersByNode[node] = numbers
-			return numbers
-		}
-		var placesByNumbers = [[Int]: [SeamSignature.Hole.Site]]()
-		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
+		lazy var placesByNode = placeTrees.placesByScope()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
-			if let known = placesInTreeByChild[child] {
-				return known
-			}
-			var foundNumbers = [Int]()
-			var foundOnce = Set<Int>()
-			var visitedNodes = Set<Int>()
-			var nodesToVisit = nodeByChild[child].map { [$0] } ?? []
-			while let visited = nodesToVisit.popLast() {
-				guard visitedNodes.insert(visited).inserted else { continue }
-				for number in placeNumbers(ofNode: visited) where foundOnce.insert(number).inserted {
-					foundNumbers.append(number)
-				}
-				nodesToVisit += placeNodes[visited].children.sorted { $0.edge < $1.edge }.map(\.node)
-			}
-			let found: [SeamSignature.Hole.Site]
-			if let shared = placesByNumbers[foundNumbers] {
-				found = shared
-			} else {
-				found = GenerationWork.taking(foundNumbers, by: .listingPlacesInTrees).map { placesByNumber[$0] }
-				placesByNumbers[foundNumbers] = found
-			}
-			placesInTreeByChild.setValue(found, for: child)
-			return found
+			nodeByChild[child].map { placesByNode[$0] } ?? []
 		}
 		// `DependencyTreeGenerator.UnreadableInsideFills`: of each fill around a place, outermost first, the declarations the
 		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
