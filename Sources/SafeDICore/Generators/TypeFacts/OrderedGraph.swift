@@ -183,7 +183,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 
 	/// Whether each edge is a fill a call above every route to the edge's source already takes beneath one of its fills: a
 	/// call inside a fill that re-enters an enclosing call's levels passes that call's fill by name and never builds it
-	/// again (`EnclosingFilledCalls`), so the edge closes no cycle of the tree and the components leave it out. Empty
+	/// again, so the edge closes no cycle of the tree and the components leave it out. Empty
 	/// where no edge is one (`leaveReenteredFillsOutOfComponents(edgeFillKeys:)`).
 	private(set) var isReenteredFill = [Bool]()
 	/// The components: the walk's, or, where some edge is a re-entered fill, those numbered again without the re-entered
@@ -323,7 +323,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	///   - edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
 	///     (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
 	///   - keysTakenBeneathFillsByCall: For a call that declares again, in its own place, the levels of an enclosing call
-	///     of another call's type that a call inside its fills re-enters (`NodeRecords.callsReenteredBeneath`), the keys of
+	///     of another call's type that a call inside its fills re-enters, the keys of
 	///     that enclosing call's fills, which its fills take beside their own.
 	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32], keysTakenBeneathFillsByCall: [Int: [Int32]] = [:]) {
 		// Key IDs are dense (an interner's), so each key's facts are an array's elements, never a hashed table's.

@@ -51,7 +51,7 @@ import SwiftSyntax
 ///   the places entered, so no node’s place in the tree shows there: the one read of a dropped field is the field of the
 ///   handed configuration a function hands on as it enters a child’s place (`__safeDI_entered.configuration.<label>`,
 ///   handed to `__safeDI_entered.entering`), where the outcome that lacks the field hands a new configuration of the
-///   field’s type (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`), and it reads as that. Where the other
+///   field’s type, and it reads as that. Where the other
 ///   outcome's mock may leave a place out, that call enters the place left out (`__safeDI_entered.leavingOut.entering`),
 ///   whether or not this outcome's mock leaves any out, since which edge the configurations leave out follows type names
 ///   (`Rendering.leavesPlacesOut(_:)`); the outcome with the field hands it only where the places are not left out, or
@@ -1091,8 +1091,8 @@ private struct Rendering {
 	/// a leaf child with it, as a public mock's function does, no configuration that could set an
 	/// override reaches that function once each dropped field reads as a new configuration, a dropped field does
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
-	/// configuration reaches that function's node, so its function builds the node with no override to read
-	/// (`MockEnteredSlots.hasConfigurationByDeclaration`); here every configuration it is handed is a new one, whose
+	/// configuration reaches that function's node, so its function builds the node with no override to read;
+	/// here every configuration it is handed is a new one, whose
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
 	/// This goes, with the rest of a dropped field's forgiveness, once `computeCycleEdges` no longer follows names.
 	private func elseStatementsOfOverrideNoConfigurationReaches(_ expression: IfExprSyntax) -> CodeBlockItemListSyntax? {
@@ -1616,7 +1616,7 @@ private struct Rendering {
 		var resolved = [(construction: String?, path: [String], owner: String)]()
 		for (index, function) in scope.enclosingBuilderFunctions.enumerated() {
 			// A function that builds again what an enclosing function builds, as the same type built the same way, is a
-			// lap of a cycle, which reads no field of its own even where its owner has one (`MockLowering.cycleNodeKey`).
+			// lap of a cycle, which reads no field of its own even where its owner has one.
 			let isLap = function.construction != nil && scope.enclosingBuilderFunctions[..<index].contains { $0.returnType == function.returnType && $0.construction == function.construction }
 			if !isLap, let (path, owner) = current, let label = labelBuilt(byFunctionNamed: function.name, amongFieldsOf: owner), let field = fields[owner]?[label] {
 				current = (path + [label], field.type)

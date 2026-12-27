@@ -2120,7 +2120,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		// `T4` renames `T2`'s `SendableLazilyInstantiated` `leaf` and builds itself through a `SendableInstantiator`; `T2` is
 		// built both inside `Root`'s `@Sendable` builder and beneath `T1`. The mock's rename reads `leaf` as the mock's path
 		// key binds it, so the class whose parameter it reads takes the wrapper its calls hold: a mock that compiled stays
-		// generated. This typing is the mock's alone (`TypeKeyLayout.computeParameterTypes()`), and the test pins that the mock
+		// generated. This typing is the mock's alone, and the test pins that the mock
 		// compiles with it, not that it has to differ from production.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [

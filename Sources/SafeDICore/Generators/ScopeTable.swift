@@ -106,9 +106,6 @@ final class ScopeRecord: Sendable {
 	/// `propertiesToGenerate`. Interned once, when the record is made, so that a world reads the type an alias or a hole
 	/// builds by its ID and hashes no value for it.
 	let instantiatedTypeIDs: [TypeID]
-	/// The aliases of `propertiesToGenerate` that receive a label under that same label (`fulfilledByDependencyNamed:` its
-	/// own label), which declare nothing new. Found once, when the record is made, for every world that reads the record.
-	let receivesOfOwnLabel: Set<Property>
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
@@ -147,12 +144,6 @@ final class ScopeRecord: Sendable {
 	let sortedDeclaredPropertyForms: [(property: Property, forms: Set<Property>)]
 	/// See `Scope.declaredLazilyInstantiatedInstanceProperties`.
 	let declaredLazilyInstantiatedInstanceProperties: Set<Property>
-	/// Whether the scope calls another tree: a seam's call, a public mock's call, or a hole argument. Folded over a mock
-	/// root's records, it is `MockRootTreeChecks.holdsCall`, read without a walk of the root's scopes.
-	let holdsCall: Bool
-	/// Whether the scope's type has a dependency, or the scope a child, of a `Sendable` wrapper type. Folded over a mock
-	/// root's records, it is the walk's `holdsSendableWrapper` in `MockRootTreeChecks`.
-	let holdsSendableWrapper: Bool
 	/// The names every function that builds this scope spells `@escaping`: those of its type's own function
 	/// (`EscapingTypeNames`), those the signature of the seam or public mock it calls declares, and those of the function of
 	/// each type that fills one of the call's holes, since the call's level functions and dispatchers hand each fill the
@@ -189,16 +180,6 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	/// The aliases among `propertiesToGenerate` that receive a label under that same label.
-	private static func receivesOfOwnLabel(among propertiesToGenerate: [PropertyToGenerate]) -> Set<Property> {
-		GenerationWork.record(propertiesToGenerate.count + 1, by: .findingReceivesOfOwnLabel)
-		var receivesOfOwnLabel = Set<Property>()
-		for case let .aliased(property, fulfillingProperty, _, _, _) in propertiesToGenerate where fulfillingProperty.label == property.label {
-			receivesOfOwnLabel.insert(property)
-		}
-		return receivesOfOwnLabel
-	}
-
 	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:typesDeclaredEscaping:interning:)`
 	/// makes it from the mock root's `Scope`: a mock root calls no other tree and is built, so
 	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
@@ -213,7 +194,6 @@ final class ScopeRecord: Sendable {
 		publicMockCall = nil
 		self.propertiesToGenerate = propertiesToGenerate
 		self.instantiatedTypeIDs = instantiatedTypeIDs
-		receivesOfOwnLabel = Self.receivesOfOwnLabel(among: propertiesToGenerate)
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
@@ -267,9 +247,6 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		self.createdBindings = createdBindings
-		holdsCall = false
-		holdsSendableWrapper = instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
-			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
 	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument], typesDeclaredEscaping: Set<TypeDescription>, interning intern: (Property) -> PropertyID) {
@@ -282,7 +259,6 @@ final class ScopeRecord: Sendable {
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
 		self.instantiatedTypeIDs = instantiatedTypeIDs
-		receivesOfOwnLabel = Self.receivesOfOwnLabel(among: propertiesToGenerate)
 		self.holeArguments = holeArguments
 		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
 		// the inner seams' readers nor the called seam's place query.
@@ -338,9 +314,6 @@ final class ScopeRecord: Sendable {
 		sortedDeclaredPropertyForms = scope.sortedDeclaredPropertyForms
 		declaredLazilyInstantiatedInstanceProperties = scope.declaredLazilyInstantiatedInstanceProperties
 		createdBindings = scope.createdBindings
-		holdsCall = scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty
-		holdsSendableWrapper = scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
-			|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 }
 

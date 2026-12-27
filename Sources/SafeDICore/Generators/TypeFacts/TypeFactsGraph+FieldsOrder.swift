@@ -26,7 +26,7 @@ extension TypeFactsGraph {
 		let carrierEdges: [Int: SiblingOrder.Start]
 		let positions: [Int32]
 		/// Each edge's position in the inline order: its parent's build order without a child that holds a place starting
-		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
+		/// after its siblings, which orders a mock's overrides and its
 		/// configurations' fields. The build order where no sibling holds a place.
 		let inlinePositions: [Int32]
 		/// The nodes whose build order isn't their inline order: a child that holds a place starts after a sibling it would
@@ -35,7 +35,6 @@ extension TypeFactsGraph {
 		let loops: [Int32]
 		let madeAgainByEdge: [[LoopTarget]]
 		let hasLoop: Bool
-		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 	}
 
 	/// Where a world’s holes are places, and the order each scope builds its children in, with the loops of builders among
@@ -45,7 +44,7 @@ extension TypeFactsGraph {
 		edgeIsFill: [Bool],
 		carrierEdges knownCarrierEdges: [Int: SiblingOrder.Start]? = nil,
 		forMockGeneration: Bool,
-		seeds: [Seed]?,
+		hasRoot: Bool,
 		readsEveryRoot: Bool = false,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
@@ -64,7 +63,7 @@ extension TypeFactsGraph {
 		// The shared graph holds no place, and may hold no node. A module's declarations are read by the bodies of apps and
 		// of libraries, so a hole is no place there and the library's bodies ask for an order of their own
 		// (`TypeFactsModuleDeclarations.children(of:startingAfterSiblings:)`).
-		let holesArePlaces = if !readsEveryRoot, seeds == nil, let rootInstantiable = nodes.first?.scope.instantiable {
+		let holesArePlaces = if !readsEveryRoot, hasRoot, let rootInstantiable = nodes.first?.scope.instantiable {
 			rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
 		} else {
 			false
@@ -105,7 +104,6 @@ extension TypeFactsGraph {
 		// again per parent, each variant from the edge that made it.
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
-		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
 		// A test's observer, read once for the world.
 		let observer = TypeFactsBuildOrderObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
@@ -116,7 +114,7 @@ extension TypeFactsGraph {
 				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives.ofChildren(of: 0) : siblingOrderReceives.ofChildren(of: index), facts: propertyFactsOfNodes, waits: waitsByType[TypeInTree(tree: nodes[index].key.tree, type: builtTypes[index])] ?? [:])
-			if let observer, !forMockGeneration, seeds == nil {
+			if let observer, !forMockGeneration, hasRoot {
 				observer(TypeFactsBuildOrderObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
 					order: labels(of: childEdges, in: order, of: graph),
@@ -136,9 +134,6 @@ extension TypeFactsGraph {
 			// A loop is named by its first member's position, which a member ordered before it does not know yet.
 			for (child, edge) in childEdges.enumerated() where order.loopByChild[child] >= 0 {
 				loops[edge] = positions[childEdges[order.loopByChild[child]]]
-			}
-			if index == 0 {
-				rootLoopMembersReadOutsideTheirLoop = order.readOutsideTheirLoop.map { DeclarationID(graph.edgeTargets[childEdges[$0]]) }.sorted()
 			}
 			// Each member a child rebinds is a call of that member's node, sorted by property as the rebindings are. A rename
 			// has no body and is no node a call reaches: a rebound rename is a call of the member it renames, the sibling
@@ -195,7 +190,7 @@ extension TypeFactsGraph {
 		for edge in inlinePositions.indices where inlinePositions[edge] < 0 {
 			inlinePositions[edge] = positions[edge]
 		}
-		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop)
 	}
 
 	/// For each type of a library's tree that a place or a way to one stands in and that several declarations build, the

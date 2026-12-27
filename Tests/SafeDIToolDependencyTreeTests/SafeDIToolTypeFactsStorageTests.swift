@@ -639,10 +639,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
-			// A per-root map that no fold reads.
-			"mockRootNames",
-			// The module's store of call parts, which no fold reads.
-			"publicMockCallParts",
 			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
 			"moduleColumns",
 			// The runs of rows of what each node is and how it builds its edges: the world's own, and the module's it reads,

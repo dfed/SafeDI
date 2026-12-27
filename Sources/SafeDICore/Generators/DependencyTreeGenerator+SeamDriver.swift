@@ -1561,7 +1561,7 @@ extension DependencyTreeGenerator {
 			let roots = undecided.enumerated().map { tree, index in
 				TypeFactsDeclaration(scope: readings[index].constructionScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false).inTree(Int32(tree))
 			}
-			let world = TypeFactsGraph(roots: roots, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(roots: roots, forMockGeneration: false, hasRoot: true, recordFacts: &recordFacts)
 			placesLeftNilByWorld = world.placesLeftNil
 			let readsFromAbove = ReadsOfSubtrees(of: world)
 			for (tree, index) in undecided.enumerated() {

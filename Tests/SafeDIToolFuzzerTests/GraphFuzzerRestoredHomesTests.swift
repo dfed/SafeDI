@@ -119,7 +119,7 @@ struct GraphFuzzerRestoredHomesTests {
 		#endif
 		"""
 
-		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": mock + "\n\n" + home], claimsByType: [:]) == ["Root.swift": """
+		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": mock + "\n\n" + home]) == ["Root.swift": """
 		#if DEBUG
 		extension Root {
 		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {

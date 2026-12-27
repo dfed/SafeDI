@@ -3567,13 +3567,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 	}
 
-	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_doesNotWorkOutLoopReentries_whenMocksAreWrittenFromTypeBodies(step: GenerationWork.Step) async throws {
-		// A mock written from its types’ bodies holds no re-entries, so its module never works them out.
-		#expect(try await steps(of: step, generating: [Self.ring(of: 10)]) == 0)
-	}
-
 	/// 12, 24 and 48 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -4959,7 +4952,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingSeamReentrySteps: [312, 1_200, 4_704],
 					.findingSeamRouteChildren: [600, 2_352, 9_312],
 					.findingSeamWays: [144, 576, 2_304],
-					.foldingPromotionRecordFacts: [608, 1_784, 5_864],
+					.foldingPromotionRecordFacts: [582, 1_734, 5_766],
 					.hashingFormsOfSeamWays: [657, 10_935, 101_907],
 					.orderingRowsOfTypeBodies: [126, 396, 1_368],
 					.readingPlacesOfEveryHoleType: [145, 577, 2_305],
@@ -4975,7 +4968,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingSeamReentrySteps: [1_068, 4_152, 16_368],
 					.findingSeamRouteChildren: [962, 3_650, 14_210],
 					.findingSeamWays: [169, 625, 2_401],
-					.foldingPromotionRecordFacts: [1_045, 3_217, 11_017],
+					.foldingPromotionRecordFacts: [1_017, 3_165, 10_917],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],
 					.readingPlacesOfEveryHoleType: [170, 626, 2_402],
 					.walkingTreeForBuilders: [1_655, 6_179, 23_867],
@@ -5095,12 +5088,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			seamFixtureType(named: "Root\(index)", declarations: ["@Instantiated public let t0: Instantiator<T0>", "@Instantiated public let t1: Instantiator<T1>"])
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
 		}
-	}
-
-	/// The steps `generate` counts under `step` over `sources`.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func steps(of step: GenerationWork.Step, generating sources: [String]) async throws -> Int {
-		try await stepsByKind(generating: sources)[step, default: 0]
 	}
 
 	/// The steps of each kind `generate` counts over `sources`.

@@ -94,7 +94,7 @@ enum GraphFuzzerInventedNameDraw {
 
 	/// The labels of a mock's graph: names a mock's code invents.
 	static let inventedMockNames = [
-		"entered", "entering", "leavingOut", "isLeftOut", "passing", "noScope", "handedToChildrenByPlacingBody", "mockBuilder",
+		"entered", "entering", "leavingOut", "isLeftOut", "passing", "noScope", "mockBuilder",
 		"values", "handed", "level",
 	]
 

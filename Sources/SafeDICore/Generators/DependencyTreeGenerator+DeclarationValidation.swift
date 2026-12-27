@@ -21,7 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Validates that no `@Sendable` builder function would capture an `Instantiator`, `ErasedInstantiator`, or
 	/// `LazilyInstantiated` declared outside it, none of which is `Sendable`: reports `captures`, each root's folded from its
-	/// world (`WorldCaptureFold`), as one error.
+	/// world, as one error.
 	///
 	/// Each root reports each receive once, with the shortest chain its fold meets and the first in declaration order among
 	/// the shortest, whichever wrappers and capturing functions its other chains go through, since its paths grow with

@@ -22,8 +22,7 @@
 /// fold over nodes asks nothing it did not declare. A new feature that reads the context above a place adds a channel,
 /// which the compiler then makes every switch over channels handle.
 ///
-/// A read of a label is hidden by a node that binds the label: what is above that node cannot answer it. A read of no
-/// label is hidden only where its answer is fixed, as an edge that opens a `@Sendable` function fixes the family.
+/// A read of a label is hidden by a node that binds the label: what is above that node cannot answer it.
 enum ReadChannel: UInt8, Sendable {
 	/// The nearest declaration of a label: its form, whether it is still being built, and whether it is read as the
 	/// instance of a lazy wrapper.
@@ -37,21 +36,8 @@ enum ReadChannel: UInt8, Sendable {
 	case optionalValue
 	/// What a renamed receive is bound from where its alias is declared, and whether that sibling is still being built.
 	case alias
-	/// Whether a member of a loop of builders, or one of two twins, is made again where the place is built: a value the
-	/// place's function or its call makes again rather than finds above.
-	case madeAgain
-	/// What a mock root binds or pins for a label: whether a receive only if available is passed `nil` there. Today
-	/// `NearestDeclarations.resolvingPassesNil(to:receivedBy:on:)`.
+	/// What a mock root binds or pins for a label: whether a receive only if available is passed `nil` there.
 	case mock
-	/// A seam's payload or enum member of a label bound above the place.
-	case carrier
-	/// A field of the case a fill fills, or what the fill stack holds of a label.
-	case fill
-	/// Whether a `@Sendable` function encloses the place.
-	case family
-	/// Where a mock's place reads its override: its parent's configuration, the nearest configuration of its type above,
-	/// or none, and whether the override closure must be `@Sendable`.
-	case override
 	/// Whether the builder `mock()` takes of a hole type is what a place of that type reads: bound at the edges of a public
 	/// mock of another module built inline whose module cannot see the type the place instantiates, and declared without an
 	/// answer by one that can. Its label is the hole type's, spelled so that no property can be labeled it
@@ -59,24 +45,13 @@ enum ReadChannel: UInt8, Sendable {
 	/// above them reads it.
 	case inlinePlaceBuilder
 
-	/// Whether a read of the channel asks about a label.
-	var asksAboutLabel: Bool {
-		switch self {
-		case .value, .optional, .optionalValue, .alias, .madeAgain, .mock, .carrier, .fill, .inlinePlaceBuilder:
-			true
-		case .family, .override:
-			false
-		}
-	}
-
 	/// Whether an answer to a read of the channel is a value a body is handed, which the outcomes fold decides is `nil`,
-	/// captured or a parameter. The others key the variant instead: the family, a carrier bound above, what a mock root
-	/// pins.
+	/// captured or a parameter. The others key the variant instead: what a mock root pins or takes for a place.
 	var carriesValue: Bool {
 		switch self {
-		case .value, .optional, .optionalValue, .alias, .madeAgain, .override, .fill:
+		case .value, .optional, .optionalValue, .alias:
 			true
-		case .family, .carrier, .mock, .inlinePlaceBuilder:
+		case .mock, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -87,7 +62,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue:
 			true
-		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override, .inlinePlaceBuilder:
+		case .alias, .mock, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -103,26 +78,15 @@ enum ReadChannel: UInt8, Sendable {
 			"optionalValue"
 		case .alias:
 			"alias"
-		case .madeAgain:
-			"madeAgain"
 		case .mock:
 			"mock"
-		case .carrier:
-			"carrier"
-		case .fill:
-			"fill"
-		case .family:
-			"family"
-		case .override:
-			"override"
 		case .inlinePlaceBuilder:
 			"inlinePlaceBuilder"
 		}
 	}
 }
 
-/// A read a node declares: its channel and, for a channel that asks about one, the world's ID of the label it asks
-/// about, and the form a production world's receive only if available asks for it in. The channel and two 32-bit values,
+/// A read a node declares: its channel, the world's ID of the label it asks about, and the form a production world's receive only if available asks for it in. The channel and two 32-bit values,
 /// twelve bytes, so a fold compares and hashes reads without touching a label's text.
 struct Read: Hashable, Sendable {
 	/// A read of a channel that asks about `label`.
@@ -132,15 +96,8 @@ struct Read: Hashable, Sendable {
 		self.form = form
 	}
 
-	/// A read of a channel that asks about no label.
-	init(_ channel: ReadChannel) {
-		self.channel = channel
-		label = -1
-		form = -1
-	}
-
 	let channel: ReadChannel
-	/// The world's ID of the label, or -1 for a channel that asks about none.
+	/// The world's ID of the label.
 	let label: Int32
 	/// The world's ID of the unwrapped property a production world's receive only if available reads the label as, or -1
 	/// for any other read. Two such receives of one label in two forms, the value and its lazy wrapper, are two reads, each
@@ -150,9 +107,8 @@ struct Read: Hashable, Sendable {
 	/// mocks and production, stated at `TypeFactsGraph.AnswerTable.binding(at:of:)` too.
 	let form: Int32
 
-	/// The read as text: the channel's name, and the label it asks about where it asks about one, spelled from the world's
-	/// labels.
+	/// The read as text: the channel's name and the label it asks about, spelled from the world's labels.
 	func description(labels: some RandomAccessCollection<String>) -> String {
-		channel.asksAboutLabel ? "\(channel.name)(\(labels[labels.index(labels.startIndex, offsetBy: Int(label))]))" : channel.name
+		"\(channel.name)(\(labels[labels.index(labels.startIndex, offsetBy: Int(label))]))"
 	}
 }

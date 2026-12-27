@@ -62,7 +62,7 @@ import Testing
 ///   whose code does not compile there; a row of its own.
 /// - Lazy wrappers of a mate: a lazily instantiated loop of builders is a dependency cycle the tool rejects.
 /// - A public mock of the pair, a seam call and an entry call: a public mock promotes the mates, which the fix leaves on
-///   the line's layout (`isPromotedByPublicMock`, the hand test
+///   the line's layout (the hand test
 ///   `mock_makesPromotedMateAgainAtMembersTop_whenPublicMockPromotesTheMateTheMemberLacks`); the pair holds no seam or
 ///   hole, so no seam call or fill exists in it.
 /// - `T4`'s own mock where it receives `t8Builder` only if available: refused (`notLaidOut`) on the line with the fix and
@@ -70,7 +70,7 @@ import Testing
 /// - Nested cycles: `loopBeside` puts a second loop beneath the mock root; a cycle nested inside the pair's own loop is
 ///   a ring, the first cell above.
 /// - Spellings of the mate's type (a typealias, a nested or generic type, `any P`, another module's): the rule finds a
-///   member's mate by its declaration and label (`undeclaredMateLabel(of:makingAgain:)`, NodeRecords.swift), never by
+///   member's mate by its declaration and label, never by
 ///   how its type is spelled, so a spelling changes no choice the fix makes.
 /// - An only-if-available owner (`@Instantiated(onlyIfAvailable: true) let t8Builder: Instantiator<T8>?` on `T3`),
 ///   received by `T4` only if available or, as a required receive of that optional declaration, required: in both the

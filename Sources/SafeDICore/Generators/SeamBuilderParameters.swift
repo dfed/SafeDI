@@ -115,7 +115,7 @@ extension DependencyTreeGenerator {
 	/// What the calls present adds to the holes of the places they pass up and of the own sites they present back
 	/// (`presentations(of:…)`), as in the tree's walk. A public mock's own sites are read here too, for a plan another
 	/// module computes, with its root level in place of `parameters`
-	/// (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`), for a tree that holds no call,
+	/// (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`), for a tree that holds no call,
 	/// no fill and no cycle.
 	/// - Parameters:
 	///   - builderFunctionNames: The builder functions the seam's tree declares, a hole site's included, read from its facts
@@ -1413,8 +1413,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 // MARK: - What a fill cannot do
 
 extension DependencyTreeGenerator {
-	/// What a root's fills are judged from: the findings its world answers
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
+	/// What a root's fills are judged from: the findings its world answers.
 	enum FillFindingsSource {
 		case facts(FillFindingsFromFacts.Recorded)
 	}
@@ -1475,9 +1474,7 @@ extension DependencyTreeGenerator {
 				let filledPlaces = finding.filledPlaces
 				GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 				filledPlacesByCloser[closer, default: []].append(contentsOf: filledPlaces)
-				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
-					return
-				} else {
+				if leastFindingByCloser[closer]?.precedesInSourceOrder(finding) != true {
 					leastFindingByCloser[closer] = finding
 				}
 			} else {
@@ -1515,7 +1512,9 @@ extension DependencyTreeGenerator {
 	struct CaseJudgementEntry {
 		let hole: SeamSignature.Hole
 		let fill: JudgedFill
-		let hidden: FillReentryHidings
+		/// The declarations that the copies of the fill's place, which the calls inside the call's fills take, do not carry,
+		/// by label.
+		let declarationsCalledCopiesLeaveOut: [String: [SeamSignature.Hole.UncarriedDeclaration]]
 	}
 
 	/// What the judge of a call's fills reads of one fill beside the place it fills: what the fill binds and what its tree
@@ -1638,7 +1637,7 @@ extension DependencyTreeGenerator {
 					numbersByTree[reads.number] = receivesNumbers
 				}
 				GenerationWork.record(reads.receivesOfLabels.count, by: .readingFillTrees)
-				findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: reads, reads: reads.closers, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+				findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: reads, reads: reads.closers, call: call, declarationsCalledCopiesLeaveOut: entry.declarationsCalledCopiesLeaveOut, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
 				for (labelReceives, receivesNumber) in zip(reads.receivesOfLabels, receivesNumbers) {
 					let key = LabelJudgementKey(of: entry, label: labelReceives.label, receivesNumber: receivesNumber)
 					if let known = representatives[key] {
@@ -1654,7 +1653,7 @@ extension DependencyTreeGenerator {
 			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] })
 			guard onlyFirstOfEachCase else {
 				for (entry, tree, reads) in judgedLabels {
-					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, declarationsCalledCopiesLeaveOut: entry.declarationsCalledCopiesLeaveOut, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
 				}
 				continue
 			}
@@ -1669,7 +1668,7 @@ extension DependencyTreeGenerator {
 				if let firstSpanWithFinding, firstSpanWithFinding.ends(before: span) {
 					break
 				}
-				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
+				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, declarationsCalledCopiesLeaveOut: entry.declarationsCalledCopiesLeaveOut, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
 				let findingsInFill = findingsOfLabel.filter(\.standsInFill)
 				if !findingsInFill.isEmpty {
 					findings += findingsInFill
@@ -1738,8 +1737,7 @@ extension DependencyTreeGenerator {
 			declarationsHiddenByFields = hole.declarationsHiddenByFields.filter { $0.property.label == label }.map {
 				DeclarationHiddenByField(property: $0.property, declaringType: $0.declaringType, declarationLocation: $0.declarationLocation, calledSeam: $0.calledSeam, receivingSeam: $0.receivingSeam)
 			}
-			calledCopyDeclarations = entry.hidden.calledCopyDeclarations[label]
-			fieldsOfReenteringPlaces = entry.hidden.fieldsOfReenteringPlaces[label]
+			calledCopyDeclarations = entry.declarationsCalledCopiesLeaveOut[label]
 			// What the place's own fill binds in the field's place, which its generator, not the hole, says.
 			memoOrigins = entry.fill.memoOriginsByLabel[label]
 			boundFields = entry.fill.boundFields.filter { $0.property.label == label }
@@ -1754,7 +1752,6 @@ extension DependencyTreeGenerator {
 		let reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField]
 		let declarationsHiddenByFields: [DeclarationHiddenByField]
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]?
-		let fieldsOfReenteringPlaces: [SeamSignature.Hole.FieldOfReenteringPlace]?
 		let memoOrigins: [SeamSignature.Hole.Field.SeamParameterOrigin]?
 		let boundFields: [SeamSignature.Hole.Field]
 		/// The number of the label's receives among those of the case's trees (`receives(of:)`), one for all that are equal.
@@ -1808,7 +1805,8 @@ extension DependencyTreeGenerator {
 	///   - fill: The fill's generator, whose fields say which memos it binds.
 	///   - call: The seam call that declares this fill, whose fills decide whether a type above the seam can
 	///     build a declaration whose tree holds the places they fill.
-	///   - hidden: What the calls inside the fills of the seam call that declares this fill hide from it.
+	///   - declarationsCalledCopiesLeaveOut: The declarations that the copies of this fill's place, which the calls inside
+	///     the fills of that seam call take, do not carry, by label (`FillReentryHidings.calledCopyDeclarations`).
 	///   - compilesGeneratedMocks: Whether the build compiles the generated mocks, where a finding about a mock's code alone
 	///     is reported.
 	///   - seamTreeReceives: The receives of each label and seam the fills walked so far gave, which this fill's walk adds to.
@@ -1818,7 +1816,7 @@ extension DependencyTreeGenerator {
 		tree: FillTreeReads,
 		reads: [FillTreeReads.Read],
 		call: JudgedCall,
-		hidden: FillReentryHidings,
+		declarationsCalledCopiesLeaveOut: [String: [SeamSignature.Hole.UncarriedDeclaration]],
 		requirement: AccessRequirement,
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
@@ -1829,14 +1827,6 @@ extension DependencyTreeGenerator {
 		// The hole says which module declares each seam: this run may know a seam only through a module that calls it.
 		let seamModule = hole.scopeSeamModule
 		let fields = hole.fields
-		/// Checks a receive the fill resolves from the caller's scope: a call inside a fill of a place that carries the
-		/// label, which opens this fill's seam again, hands this fill the outer call's value, where inline the seam opened
-		/// again sits beneath that place and reads its field, so the fill would read `nil` or another value than inline's.
-		func checkReadFromCallersScope(of property: Property, by reader: DependencyTreeGeneratorError.FillFinding.Reader, onlyIfAvailable: Bool) {
-			let carried = (hidden.fieldsOfReenteringPlaces[property.label] ?? []).filter { $0.field.provides(property) }
-			guard !carried.isEmpty else { return }
-			findings.append(.init(hole: hole, kind: .fieldOfReenteringPlace(reader: reader, isOnlyIfAvailable: onlyIfAvailable, carried: carried, reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole), fillingModule: callerModule, seamModule: seamModule)))
-		}
 		/// Whether the fill binds a memo of the label of `property`, a `LazilyInstantiated` or `SendableLazilyInstantiated` it
 		/// receives, of the wrapper's own kind, which the tree reads where it reads that wrapper. The fill binds the memo where
 		/// its tree reads the memo's instance; a tree that reads only the wrapper reads the caller's scope. The seam whose fill
@@ -1938,7 +1928,7 @@ extension DependencyTreeGenerator {
 				}
 			} else if case let reenteringPlaceFields = hole.reenteringPlaceFields.filter({ $0.carried.field.provides(property) }), !reenteringPlaceFields.isEmpty {
 				// The same for a field of a place whose fill builds that seam again, which the visible build reports where the fill
-				// reads the label from the caller's scope (`checkReadFromCallersScope`): tested after the declarations on the path,
+				// reads the label from the caller's scope: tested after the declarations on the path,
 				// as the visible build tests those first, and before the field branch, since a field bound above the seam call does
 				// not lift it either. One finding per fill of a place built again.
 				var groups = [(first: SeamSignature.Hole.ReenteringPlaceField, carried: [SeamSignature.Hole.FieldOfReenteringPlace])]()
@@ -1979,9 +1969,6 @@ extension DependencyTreeGenerator {
 					for origin in memoOrigins {
 						reportTwoForms(of: property.label, by: origin, field: memoField)
 					}
-				} else if field.isDeferredParameter {
-					// A field bound from a deferred parameter is read from the caller's scope (`fillUnderConstruction`).
-					checkReadFromCallersScope(of: property, by: reader, onlyIfAvailable: onlyIfAvailable)
 				}
 			} else if !onlyIfAvailable, let field = sameLabelFields.first(where: { $0.holdsOnlyOptionally(property) }) {
 				findings.append(.init(hole: hole, kind: .fieldHeldOnlyOptionally(reader: reader, field: field, seamModule: seamModule)))
@@ -2006,7 +1993,7 @@ extension DependencyTreeGenerator {
 			} else if sameLabelFields.isEmpty, !caseHandsLabel, let declarations = hole.uncarriedDeclarations.first(where: { $0.property.label == property.label }).map({ [$0] })
 				// A call inside a fill that passes it to a seam passing the site up hands it that seam's copy of the hole,
 				// which does not carry what that seam binds on its path to the call presenting the site: each such call's.
-				?? hidden.calledCopyDeclarations[property.label]
+				?? declarationsCalledCopiesLeaveOut[property.label]
 			{
 				for declaration in declarations.map({ $0.resolvingBuildabilityAboveSeam(fillsOfCall: call.labelsReceivedByFillJudgingPlace) }) {
 					switch declaration.reason {
@@ -2050,8 +2037,6 @@ extension DependencyTreeGenerator {
 				// public mock's root level binds (`isBoundByPublicMockRoot`), and a fill that carries one on or is handed it as a
 				// memo drops its origin, and the mock builds the called types inline, handing the reader inline's value.
 				reportTwoForms(of: property.label, by: origin, field: field)
-			} else if sameLabelFields.isEmpty {
-				checkReadFromCallersScope(of: property, by: reader, onlyIfAvailable: onlyIfAvailable)
 			}
 			// A field of the label with another type that no parameter binds is the inline hidden-label error, which validation
 			// reported. A public mock's root level binds a receive again where its declaration does not provide the form, so a
@@ -2064,7 +2049,7 @@ extension DependencyTreeGenerator {
 				checkReceive(of: receive.property, by: receive.readerType, declaredAt: receive.declarationLocation, onlyIfAvailable: receive.onlyIfAvailable, passingCall: receive.passingCall)
 			case let .closer(closer):
 				// Where the declaration lies on the path is read from the place judged, whose own fill another place's can stand
-				// for (`ScopeGenerator.FillStoodFor`): the two reach the declaration at depths of their own.
+				// for: the two reach the declaration at depths of their own.
 				// One that stands above the place on another way alone lies at no depth of the hole's own (`Hole.declarationsOnOtherWays`).
 				let declarationsBeneath = hole.fillPathDeclarationsBeneath(closer.closedOnDeclaration)
 				if declarationsBeneath != nil || hole.declarationsOnOtherWays.contains(closer.closedOnDeclaration) {

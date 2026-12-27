@@ -686,7 +686,7 @@ struct SeamLoopsThroughFills {
 					continue
 				}
 				let node = world.graph.nodes[Int(target)]
-				guard node.key.leaf == .none, !world.isReenteredFill(from: declaration, edgeIndex: index) else { continue }
+				guard node.key.leaf == .none, !world.graph.isReentered(edgeOffset + index) else { continue }
 				// The scope's fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
 				let hole = node.key.isFill ? world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil
 				let beneath = part(of: target, filling: hole)

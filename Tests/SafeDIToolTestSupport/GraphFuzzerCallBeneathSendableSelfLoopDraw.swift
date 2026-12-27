@@ -54,7 +54,7 @@ import Testing
 ///   the root or from a type between: likewise a separate cause the line and this fix fail alike (queue rows r141f-r09,
 ///   r141f-r24 and r141f-r14). A received `LapBadge` is no call, so the places this fix clears are not its.
 /// - `LapBadge` built under two parents (the root and `LapPanel`, or two mocks): the fix decides for each call declaration
-///   alone (`NodeRecords+MockEnteredSlots.swift`, the public mock call filter), so a second parent adds a second call of the
+///   alone, so a second parent adds a second call of the
 ///   drawn kind and no new decision; the root's own call outside the loop is what the root probes read.
 /// - `LapBadge` spelled otherwise than its plain name: a generic type cannot declare a public mock (the macro's
 ///   `publicMockOnGenericType`, `FixableInstantiableError.swift`); a typealias names no `@Instantiable` type, so the property

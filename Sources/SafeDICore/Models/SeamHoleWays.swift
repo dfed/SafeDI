@@ -43,12 +43,6 @@ extension SeamSignature.Hole {
 			self.init(label: label, fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])
 		}
 
-		/// The facts of `label` where `field` alone is handed under it, or nothing where there is none.
-		init(label: String, field: Field?) {
-			self.init(label: label)
-			fields = field.map { [$0] } ?? []
-		}
-
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]

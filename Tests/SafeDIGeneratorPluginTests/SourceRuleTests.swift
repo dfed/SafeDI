@@ -70,11 +70,6 @@ struct SourceRuleTests {
 	}
 
 	@Test
-	func typeKeyFilesAndPlaceRecords_nameNoFeature() throws {
-		#expect(try findings(of: [.engineFeatureName]) == [])
-	}
-
-	@Test
 	func typeFactsFolds_nameNoModelOfTheSource() throws {
 		#expect(try findings(of: [.typeFactsFoldModelName]) == [])
 	}
@@ -94,37 +89,6 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsNoTypeFactsFoldModelName_whenAWordOnlyContainsAModelsNameOrAnotherFileNamesIt() {
 		#expect(findings(in: "let properties = 1 // a String", at: "Sources/SafeDICore/Generators/TypeFacts/TypeFactsOutcomes.swift") == [])
 		#expect(findings(in: "let label: String", at: "Sources/SafeDICore/Generators/TypeFacts/Read.swift") == [])
-	}
-
-	@Test(arguments: [
-		("let mockDefaults = 1", "mockDefaults", "mock"),
-		("_ = record.seamRoot", "seamRoot", "seam"),
-		("struct SafeDIOverrides {}", "SafeDIOverrides", "overrides"),
-		("func read(configuration: Int) {}", "configuration", "configuration"),
-		("_ = HoleFill.self", "HoleFill", "hole"),
-		("_ = \"a fill\"", "a fill", "fill"),
-	])
-	func sourceRuleCheck_findsEngineFeatureName_whenATypeKeyFileNamesAFeature(source: String, name: String, word: String) {
-		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Emission/TypeKeyBody+Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Emission/TypeKeyBody+Fixture.swift:1: engineFeatureName: the type key and its records name no feature, and `\(name)` names `\(word)`: record the fact in general terms on the place, and read that",
-		])
-	}
-
-	@Test
-	func sourceRuleCheck_findsNoEngineFeatureName_whenAWordOnlyContainsAFeaturesLettersOrAnotherFileNamesIt() {
-		#expect(findings(in: """
-		// A comment may say what a mock or a seam records.
-		let fulfillingProperty = 1
-		override func visit() {}
-		""", at: "Sources/SafeDICore/Generators/Emission/TypeKeyBody.swift") == [])
-		#expect(findings(in: "let mockDefaults = seamRoot", at: "Sources/SafeDICore/Generators/Emission/ArgumentSource.swift") == [])
-	}
-
-	@Test
-	func sourceRuleCheck_findsEngineFeatureName_whenPlaceRecordNamesAFeature() {
-		#expect(findings(in: "let isHole = true", at: "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift") == [
-			"Sources/SafeDICore/Generators/Emission/PlaceRecord.swift:1: engineFeatureName: the type key and its records name no feature, and `isHole` names `hole`: record the fact in general terms on the place, and read that",
-		])
 	}
 
 	@Test
@@ -254,7 +218,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsNoTypeFactsRootedInitializer_whenTheSetBuildsOrACommentNamesOrAFileIsPending() {
 		let source = "let walk = TypeFactsWalk(root: scope)"
 		#expect(findings(in: source, at: SourceRuleCheck.typeFactsModuleSetPath) == [])
-		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/MockRootTreeFacts.swift") == [])
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift") == [])
 		#expect(findings(in: "// TypeFactsWalk(root: scope)\n\t// freezing(rootScope:)", at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
 		#expect(findings(in: source, at: "Tests/Fixture.swift") == [])
 	}
@@ -460,7 +424,7 @@ struct SourceRuleTests {
 		#expect(findings(in: """
 		func plan() async throws {
 		    let records = try await GenerationWork.$observer.withValue(nil) { try await make() }
-		    let roots = try await isOn ? RootScopeInfo.$keepsRootScopes.withValue(true) { try await make() } : nil
+		    let roots = try await isOn ? GenerationWork.$observer.withValue(nil) { try await make() } : nil
 		    let names = GenerationWork.$observer.withValueInItsOwnFrame(nil) { make() }
 		}
 		@inline(never)
@@ -546,7 +510,7 @@ struct SourceRuleTests {
 	@Test
 	func generatorActor_assignsNoStoredPropertyInAnAsyncFunction() throws {
 		let files = try Self.checkedFiles.get().map(\.file)
-		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "MockWorldsHandedOut"])
+		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator"])
 		#expect(ActorStateRuleCheck.findings(in: files) == [])
 	}
 
@@ -1097,7 +1061,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
 		])
 	}
 

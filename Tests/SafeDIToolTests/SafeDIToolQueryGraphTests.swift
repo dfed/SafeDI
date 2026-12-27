@@ -4534,7 +4534,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 		// `SendableInstantiator<Page>` builds `Page` again inside a `@Sendable` function: the world shares a variant between
 		// paths whose cycles close apart (`TypeFactsWorld.dropsClosingOfVariantMetAgain`). Nothing fulfills
 		// `pageBuilderAlias`, so the root is not laid out from its records, and the fold of its captures closes cycles per
-		// path (`PathClosings`), asking of each callee on the cycle whether a closing call beneath it makes its function
+		// path, asking of each callee on the cycle whether a closing call beneath it makes its function
 		// `@Sendable`. The export holds the unfulfilled receive and its error, and no capture.
 		let moduleDirectory = try temporaryDirectory().appendingPathComponent("App")
 		_ = try createSwiftFixtureFiles(atFilePaths: [

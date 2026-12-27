@@ -1067,8 +1067,7 @@ def shape_only_if_available_cycles_in_seam(cycles):
 def shape_public_mock_calls_beneath_sendable_self_loop(calls):
     """Module `Feature`: `calls` public mocks `Badge0`…. Module `App`: `Panel`, a public mock that builds itself again
     through a `SendableInstantiator` and builds each badge through an `Instantiator`, so each badge's call is built inside
-    the loop's `@Sendable` function and at the root. Reaches the pass that clears the places of a quiet subtree built inside
-    a `@Sendable` function and outside every one (`MockEnteredSlots`), which a public mock runs for each call."""
+    the loop's `@Sendable` function and at the root."""
     feature = "import SafeDI\n\n"
     for call in range(calls):
         feature += declaration("@Instantiable(generateMock: .public)", f"Badge{call}", [], conformances="Instantiable, @unchecked Sendable")
@@ -1608,9 +1607,7 @@ def shape_screens_opening_screen_above_over_twin_cycle(layers, width=2):
     """One module: `shape_screens_opening_screen_above`'s layers of screens over a cycle whose member is declared twice,
     lazily and by value. Each last-layer screen instantiates `TwinFirst`, which instantiates `model` as a
     `LazilyInstantiated<Model>`; `Model` holds an `Instantiator<TwinSecond>`, and `TwinSecond` instantiates `model` by
-    value. The two declarations of `model` partition the cycle's variants apart, so node records refuse the root
-    (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
-    (`bodyBuildsNoPlace`): the tree is built again whole, with a place per path through the links up."""
+    value, so the two declarations of `model` partition the cycle's variants apart."""
     source = "import SafeDI\n\n"
     source += declaration("@Instantiable", "TwinFirst", [("@Instantiated", "model", "LazilyInstantiated<Model>")])
     source += declaration("@Instantiable", "TwinSecond", [("@Instantiated", "model", "Model")])
@@ -2031,8 +2028,7 @@ ONE_ARENA_SHAPES = frozenset(SHAPES)
 # The tool alone, on the smallest graph, peaks at about 33 MB. K (36.6 MB and 67.4 MB, 1.84) and W (52.4 MB and
 # 94.9 MB, 1.74 to 1.82 in five runs) stay under the default limit without room to spare.
 GROWTH_ROWS = {
-    # Calls of other modules' public mocks beneath a public mock that builds itself again through a SendableInstantiator:
-    # the quiet-subtree pass of MockEnteredSlots runs for each call.
+    # Calls of other modules' public mocks beneath a public mock that builds itself again through a SendableInstantiator.
     "PSL-public-mock-calls-beneath-sendable-self-loop": (lambda calls: shape_public_mock_calls_beneath_sendable_self_loop(calls), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     # PD: P over a deeper library, each screen opening two of the next layer, so that 1,023 and 4,095 paths lead to the 60
@@ -2105,14 +2101,10 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
-    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value: node records refuse the root
-    # (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
-    # (`bodyBuildsNoPlace`), so the tree is built again whole, with a place per path through the links up. It is the
-    # 2.4.5 release's debt, the growth sweep's twin draws (seed 155): from four layers to six, the 2.4.5 release grows
-    # 7.01 times in time and 1.69 in peak memory, and a tool with the cycles lane's fold fix 0.145 s and 1.021 s (7.06;
-    # 9.64 in another run, whose four layers took 0.114 s), 48.4 MB and 79.7 MB (1.65), on a four-core Linux machine.
-    # The limit is that tool's with room; laying the type key's body out where it builds no place deletes it.
-    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {"time": 13.0}),
+    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value. SafeDI 2.4.6 built the root's
+    # tree whole, with a place per path through the links up, and grew 7 times in time from four layers to six; each
+    # screen's code is written once now.
+    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {}),
     # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
     # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
     # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six

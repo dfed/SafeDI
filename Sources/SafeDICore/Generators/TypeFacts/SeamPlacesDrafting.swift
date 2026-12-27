@@ -24,11 +24,8 @@
 
 /// A level: the body of one variant before one of its edges.
 struct SeamPlacesLevelID: Hashable, Sendable {
-	/// The edge of the seam root's variant before which its parameters are bound and nothing else is.
-	static let seamRootTop: Int32 = -1
-
 	let variant: VariantID
-	/// The edge's index in `edgeFacts(from: declaration(of: variant))`, or `seamRootTop`.
+	/// The edge's index in `edgeFacts(from: declaration(of: variant))`, or -1 for the root's.
 	let edge: Int32
 }
 
