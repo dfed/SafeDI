@@ -211,6 +211,17 @@ struct TypeBody: Sendable {
 		/// function of it (`valuesOfFunction`).
 		var memberOfFillersLevel: LevelStep?
 
+		/// The members that the use reads, of the level the body is handed and of what it makes of that.
+		var membersRead: [LevelStep] {
+			let membersOfMadeLevel = (made?.parts ?? []).flatMap(\.members).flatMap { member in
+				switch member {
+				case let .read(way): way
+				case .made: [LevelStep]()
+				}
+			}
+			return way + membersOfMadeLevel + [member, memberOfFillersLevel].compactMap(\.self)
+		}
+
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
