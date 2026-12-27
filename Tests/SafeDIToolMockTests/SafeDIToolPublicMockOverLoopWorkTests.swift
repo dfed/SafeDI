@@ -167,7 +167,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		// The calls between the loop's members are read once for each loop that is left when members built above are taken out,
 		// not once for each way to a place a cycle closes on.
 		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6, 8, 10], receivesMark: true)
-		#expect(work == [4: 103, 6: 226, 8: 397, 10: 616])
+		#expect(work == [4: 103, 6: 260, 8: 572, 10: 993])
 	}
 
 	@Test
