@@ -2768,9 +2768,9 @@ extension DependencyTreeGenerator {
 
 /// The test hooks of seam signature computation: test only.
 public enum SeamSignatureObservation {
-	/// Called, when set, for each seam whose first signature pass settled it without the pass that confirms it
-	///, after running that pass anyway as every second pass runs:
-	/// the two must find the same signature. The tool generates from the first pass's either way.
+	/// Called, when set, for each seam whose first signature pass settled it without the pass that confirms it,
+	/// after running that pass anyway as every second pass runs: the two must find the same signature. The tool generates
+	/// from the first pass's either way.
 	@TaskLocal public static var confirmsSkippedPasses: TaskLocalFunction<@Sendable (SkippedConfirmingPass) -> Void>?
 	/// When set, how many tasks settle one level of a module's seam components, however few types they reach, or write a
 	/// module's roots, at once, in place of the processor count, so that a test runs them on one task or on several whatever machine runs it.
