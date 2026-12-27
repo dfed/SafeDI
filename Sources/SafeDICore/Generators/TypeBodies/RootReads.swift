@@ -266,6 +266,10 @@ struct RootReads {
 	/// The rows whose functions hand on what makes their value, by the row that takes it, each by its index in `rows`.
 	private var rowsHandingMakersOn = [Int: [Int]]()
 
+	/// The rows that some call hands a function declared for the value, by their index in `rows`: only there does the generated
+	/// code say to whom the value is given (`RootCode.maker(of:givenTo:of:in:)`).
+	private var rowsHandedDeclaredMakers = Set<Int>()
+
 	/// Answers the rows again, reading what a library hands its places of its own parameters as what the root's calls of the
 	/// library hand it. A parameter only if available that every call hands `nil` is `nil` at each place too, so no function
 	/// takes it or captures it. Asked only where a `@Sendable` function would capture a wrapper that is not `Sendable`.
@@ -735,13 +739,21 @@ struct RootReads {
 			rowsTakingMakers.append((function, row))
 			for (caller, call) in callers[function] {
 				rowSteps += 1
-				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)], rows[index(ofRow: above, in: caller)].exists {
-					if rows[index(ofRow: above, in: caller)].madeMember == nil {
-						rowsHandingMakersOn[taken, default: []].append(index(ofRow: above, in: caller))
-						toVisit.append((caller, above))
-					} else {
-						rows[index(ofRow: above, in: caller)].handsMakerOn = true
+				switch bodies[functions[caller].body].calls[call].answers[Int(row)] {
+				case let .row(above):
+					if rows[index(ofRow: above, in: caller)].exists {
+						if rows[index(ofRow: above, in: caller)].madeMember == nil {
+							rowsHandingMakersOn[taken, default: []].append(index(ofRow: above, in: caller))
+							toVisit.append((caller, above))
+						} else {
+							rows[index(ofRow: above, in: caller)].handsMakerOn = true
+							rowsHandedDeclaredMakers.insert(taken)
+						}
 					}
+				case .item, .made:
+					rowsHandedDeclaredMakers.insert(taken)
+				case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
+					break
 				}
 			}
 		}
@@ -786,6 +798,25 @@ struct RootReads {
 			}
 		}
 		mark(\.isGivenToChildOfActor, onMakersReaching: takenByChildren)
+		leaveOutTypesNoCallNames()
+	}
+
+	/// Leaves out the types that take a value where one of them is erased and no call says to whom it gives the value, as where
+	/// each that hands it on gives it to an `actor` as well. The generated code names erased types by a constant, and Swift warns
+	/// of one that nothing reads: “initialization of immutable value '__safeDI_takersOf_serviceBuilder' was never used”.
+	private mutating func leaveOutTypesNoCallNames() {
+		guard typesHandingValuesToActors.values.contains(where: { $0.contains { $0.eraser != nil } }) else { return }
+		var valuesNamed = Set<Property>()
+		for (function, row) in rowsTakingMakers {
+			let taken = index(ofRow: row, in: function)
+			if rows[taken].isGivenToChildOfActor, !rows[taken].isGivenToActor, rowsHandedDeclaredMakers.contains(taken) {
+				valuesNamed.insert(values[Int(bodies[functions[function].body].rows[Int(row)].value)].property)
+			}
+		}
+		rowSteps += rowsTakingMakers.count
+		typesHandingValuesToActors = typesHandingValuesToActors.filter { value, types in
+			valuesNamed.contains(value) || !types.contains { $0.eraser != nil }
+		}
 	}
 
 	/// Marks the rows `taken`, and each that hands on what makes its value to one marked.

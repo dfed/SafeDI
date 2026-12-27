@@ -584,13 +584,13 @@ struct SeamSiteWalk {
 
 		/// The way to the place in a round that enters one of the fills around it again in a `@Sendable` function, where the
 		/// place reads a label this way's fields hold and `declarationsOutside` says is bound outside that function
-		/// (`declarationsOutside(outsideReenteredFills:)`); `nil` where it reads none but `labelsRefused`. `firstSite` is the
-		/// index of the place's first site.
-		func inLaterRound(declarationsOutside: [String: SeamSignature.Hole.UncarriedDeclaration], labelsRefused: Set<String>, firstSite: Int) -> PlacedSite? {
-			guard let contents, !declarationsOutside.isEmpty else { return nil }
+		/// (`declarationsOutside(outsideReenteredFills:)`), or one that `declarationsOutsideLevelsMadeAnew` names, which this way
+		/// binds; `nil` where there is none but `labelsRefused`. `firstSite` is the index of the place's first site.
+		func inLaterRound(declarationsOutside: [String: SeamSignature.Hole.UncarriedDeclaration], declarationsOutsideLevelsMadeAnew: [String: SeamSignature.Hole.UncarriedDeclaration], labelsRefused: Set<String>, firstSite: Int) -> PlacedSite? {
+			guard let contents, !declarationsOutside.isEmpty || !declarationsOutsideLevelsMadeAnew.isEmpty else { return nil }
 			let outside = GenerationWork.taking(contents.fields, by: .findingValuesOfLaterRounds).compactMap { field in
-				labelsRefused.contains(field.property.label) ? nil : declarationsOutside[field.property.label]
-			}
+				labelsRefused.contains(field.property.label) || declarationsOutsideLevelsMadeAnew[field.property.label] != nil ? nil : declarationsOutside[field.property.label]
+			} + GenerationWork.taking(declarationsOutsideLevelsMadeAnew, by: .findingValuesOfLaterRounds).filter { !labelsRefused.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
 			guard !outside.isEmpty else { return nil }
 			return PlacedSite(
 				site: site,
@@ -791,6 +791,11 @@ struct SeamSiteWalk {
 		}
 		// The fills around each visited scope that holds a place, read once for all places the scope holds.
 		var fillContextsByScope = [Int: [FillContext]]()
+		/// By the position of a site in `sites`, what is bound outside the `@Sendable` function in which a loop makes the level anew
+		/// that leads to the site (`SeamAssembledPlaces.loopsMakingLevelsAnew(on:to:memo:)`), by label.
+		var outsideLevelsMadeAnew = [Int: [String: SeamSignature.Hole.UncarriedDeclaration]]()
+		/// Of those a type above the seam could build, the child of a scope whose tree each is built in.
+		var buildableTreesOutsideLevelsMadeAnew = [(site: Int, label: String, child: ChildOfScope)]()
 		/// Each level's declarations bound on the path to a call, ordered for the scope's variant, by level and variant: a cycle's
 		/// calls present places at many routes through the same levels, which the walk would otherwise order again at each.
 		struct LevelOfVariant: Hashable {
@@ -942,6 +947,25 @@ struct SeamSiteWalk {
 				if !buildableTrees.isEmpty {
 					buildableTreesBySite[sites.count] = buildableTrees
 				}
+				for (route, loop) in route.map({ route in places.loopsMakingLevelsAnew(on: walk.route, to: hole, memo: &reentryMemo).map { (route, $0) } }) ?? [] {
+					// A frame of the route is a level of it: a fill's two are its call's and its entry's.
+					let routeToLoop = SeamSignature.Places.Route(levels: Array(route.levels.prefix(loop.frame)))
+					let labelsBoundInLoop = Set(GenerationWork.taking(route.levels.dropFirst(loop.frame), by: .findingValuesOfLaterRounds).flatMap { level in
+						places.places.declarationsBeforeAnyNextProperty(ofLevel: level).lazy.map(\.field.property.label)
+					})
+					let answers = SeamSignature.Places.RouteAnswers(route: routeToLoop, siteOpensSendableFunction: true, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition.map { Array($0.prefix(loop.frame)) })
+					for answer in GenerationWork.taking(answers.uncarried, by: .findingValuesOfLaterRounds) {
+						let label = places.places.label(of: answer)
+						guard answers.labelsBoundOutsideSendableFunction.contains(label), !labelsBoundInLoop.contains(label), reentryMemo.levelsMadeAnewLose(label, before: loop.type, leadingTo: loop.holeType) else { continue }
+						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer) { _ in
+							SeamSignature.Places.SendableFunctionOpened(property: loop.property, function: .other)
+						}
+						outsideLevelsMadeAnew[sites.count, default: [:]][label] = uncarried
+						if graphDeclaration.buildability != nil, let position = routeToLoop.levels.lastIndex(of: level) {
+							buildableTreesOutsideLevelsMadeAnew.append((sites.count, label, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
+						}
+					}
+				}
 				let owner = scopesOnRoute[scopesOnRoute.count - 1]
 				placeNodes[owner].children.append((hole.level.edge, placeNodes.count))
 				if let property = sitePath.last {
@@ -1046,6 +1070,9 @@ struct SeamSiteWalk {
 		for (fill, label, child) in buildableTreesOutsideReenteredFills {
 			outsideReenteredFills[fill]?[label]?.placesInTree = placesInTree(of: child)
 		}
+		for (site, label, child) in buildableTreesOutsideLevelsMadeAnew {
+			outsideLevelsMadeAnew[site]?[label]?.placesInTree = placesInTree(of: child)
+		}
 		let placedSites = sites.enumerated().map { index, entry in
 			let (placed, contents, fillContexts) = entry
 			let path = namingPathByFirstPath[placed.path] ?? placed.path
@@ -1082,7 +1109,7 @@ struct SeamSiteWalk {
 				labelsToldAnew: placed.labelsToldAnew,
 			)
 		}
-		guard !outsideReenteredFills.isEmpty else { return placedSites }
+		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty else { return placedSites }
 		// A read that another way to a place refuses already needs no second error.
 		var labelsRefusedBySite = [Int: Set<String>]()
 		for (index, placed) in placedSites.enumerated() {
@@ -1094,7 +1121,7 @@ struct SeamSiteWalk {
 			let firstSite = placed.firstSite ?? index
 			let declarationsOutside = declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? placed.declarationsOutside(outsideReenteredFills: outsideReenteredFills)
 			declarationsOutsideByOwnerVisit[placed.ownerVisit] = declarationsOutside
-			return placed.inLaterRound(declarationsOutside: declarationsOutside, labelsRefused: labelsRefusedBySite[firstSite, default: []], firstSite: firstSite)
+			return placed.inLaterRound(declarationsOutside: declarationsOutside, declarationsOutsideLevelsMadeAnew: outsideLevelsMadeAnew[index] ?? [:], labelsRefused: labelsRefusedBySite[firstSite, default: []], firstSite: firstSite)
 		}
 	}
 

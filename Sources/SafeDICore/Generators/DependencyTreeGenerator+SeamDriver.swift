@@ -1001,7 +1001,13 @@ extension DependencyTreeGenerator {
 					GenerationWork.record(fulfillers.count, by: .findingFulfillersOfPlaces)
 					return fulfillers.contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 				}
-				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills, placesLeftNil: placesLeftNil.isEmpty ? [] : plan.reachedSeamTypes.flatMap { placesLeftNil[$0] ?? [] }.filter { plan.reachableTypeDescriptions.contains($0.fulfillingType) })
+				// The component can spell what fills a place as any type it fulfills. Looked for by its own name alone, a place was
+				// missing here and came back from whichever other component the same task settled with it (`settle(together:)`), so
+				// what the initializer asks for followed the number of tasks.
+				let placesReachedLeftNil = placesLeftNil.isEmpty ? [] : plan.reachedSeamTypes.flatMap { placesLeftNil[$0] ?? [] }.filter { place in
+					instantiables[place.fulfillingType].map { !plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) } == true
+				}
+				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills, placesLeftNil: placesReachedLeftNil)
 			}
 			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share, where the
 			// components have enough to go through for each task (`stepsPerTask`): they read the shared scopes and records and

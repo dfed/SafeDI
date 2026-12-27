@@ -210,6 +210,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheChildren_whenErasedChildrenOfAnActorThatTakeABuilderDouble() async throws {
+		// The generated code names each child and the type that erases it in one line of its own. The builder is given away in as
+		// many places as there are types that declare the loop, four here, and each names all the children by one constant.
+		let work = try await work(ofSizes: [10, 20, 40]) { Self.loopsWithErasedChildrenOfActor(childCount: $0, ownerCount: 4) }
+		#expect([10, 20, 40].map { work[$0][.writingFunctionLines] } == [71, 91, 131])
+		try await expectLinearWork(inSizes: (10, 20, 40)) { Self.loopsWithErasedChildrenOfActor(childCount: $0, ownerCount: 4) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsTheSameLinesForEachOwner_whenLoopsAboveErasedChildrenOfAnActorDouble() async throws {
+		// Each owner of the loop writes the functions of its loop and its own, never a line for one of the actor’s 40 children.
+		let work = try await work(ofSizes: [4, 8, 16]) { Self.loopsWithErasedChildrenOfActor(childCount: 40, ownerCount: $0) }
+		#expect([4, 8, 16].map { work[$0][.writingFunctionLines] } == [131, 175, 263])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
 		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
 		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.
@@ -508,6 +526,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
 		] + (0..<typeCount).map { link in
 			seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < typeCount ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"])
+		}
+	}
+
+	/// `Root` and each owner declare the loop of `Service` and `Screen`, an actor of which every child takes the loop’s builder
+	/// inside a type that erases the child.
+	private static func loopsWithErasedChildrenOfActor(childCount: Int, ownerCount: Int) -> [String] {
+		let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Screen>"]
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<ownerCount).map { "@Instantiated let owner\($0): Owner\($0)" } + loop),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			actor(named: "Screen", declarations: (0..<childCount).map { "@Instantiated(fulfilledByType: \"Child\($0)\", erasedToConcreteExistential: true) let child\($0): AnyChild\($0)" }),
+		] + (0..<ownerCount).map { owner in
+			seamFixtureType(named: "Owner\(owner)", isFinalClass: true, declarations: loop)
+		} + (0..<childCount).flatMap { child in
+			[
+				seamFixtureType(named: "Child\(child)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+				"public final class AnyChild\(child) { public init(_ child: Child\(child)) {} }",
+			]
 		}
 	}
 

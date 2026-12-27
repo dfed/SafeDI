@@ -2045,6 +2045,11 @@ public struct SeamSignature: Sendable {
 				storage.seamType
 			}
 
+			/// The key of the `@Sendable` enum of the same places, whose builder can be handed on where this one's isn't given.
+			var ofSendableFamily: Key {
+				isSendable ? self : Key(seamType: seamType, holeType: holeType, isSendable: true, describedType: describedType)
+			}
+
 			public var holeType: HoleType {
 				storage.holeType
 			}

@@ -69,14 +69,38 @@ struct RootCode {
 			}
 		}
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
-		takersNames = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
-			names[value] = allocator.claim(InventedName(.takers, of: value.label))
+		let takersNames: [Property: [String]] = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
+			let erasedCount = (reads.typesHandingValuesToActors[value] ?? []).lazy.filter { $0.eraser != nil }.count
+			names[value] = (0..<max(erasedCount, 1)).map { _ in allocator.claim(InventedName(.takers, of: value.label)) }
 		}
+		self.takersNames = takersNames
+		let asksAboutErasers = reads.typesHandingValuesToActors.values.contains { $0.contains { $0.eraser != nil } }
+		self.asksAboutErasers = asksAboutErasers
+		spelledTakers = Dictionary(reads.typesHandingValuesToActors.map { value, takers in
+			let name = takersNames[value]?.last ?? takers.first?.type.asSource ?? ""
+			let spelled = if takers.contains(where: { $0.eraser != nil }) {
+				name
+			} else if asksAboutErasers {
+				Self.functionNaming(name)
+			} else {
+				"\(name).self"
+			}
+			return (value, spelled)
+		}, uniquingKeysWith: { first, _ in first })
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		for (function, place) in reads.places.enumerated() {
 			if let place {
 				functionsByPlace[place.function, default: [:]][place.item, default: []].append(function)
+			}
+		}
+		for function in reads.functions {
+			let body = module.bodies[function.body]
+			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
+				let libraries = Self.libraries(ofLevel: level, in: body)
+				if levelsWithoutScope[libraries] == nil {
+					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [], instantiables: nil)
+				}
 			}
 		}
 		handedNames = nameHandedValues()
@@ -113,9 +137,14 @@ struct RootCode {
 	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
 	/// where the root has none.
 	private let giverName: String
-	/// The name of the types of the children that take a value beside an actor, by the value, where there are several or one is
-	/// erased: a type then, or a constant that holds the metatype.
-	private let takersNames: [Property: String]
+	/// The names of the types of the children that take a value beside an actor, by the value, where there are several or one is
+	/// erased: an alias, or a constant for each erased one, of which the last names them all.
+	private let takersNames: [Property: [String]]
+	/// Whether an actor takes a child inside a type that erases it, so that the generated code asks Swift about both types.
+	private let asksAboutErasers: Bool
+	/// What tells the function that gives a value away the types that the actors beneath take with it, by the value. Each closure
+	/// that gives one away reads it, so it is spelled once.
+	private let spelledTakers: [Property: String]
 	/// The name the closures of each level's function take their cases' values under, by function
 	/// (`valuesNames(of:in:amongRowsNamed:)`).
 	private let valuesNames: [String]
@@ -402,6 +431,15 @@ struct RootCode {
 		}
 	}
 
+	/// What builds the levels of `libraries(ofLevel:in:)` around a builder with no scope. A function builds one for each place that
+	/// it leaves `nil`, so the libraries' enums are read once here, not once for each of those places.
+	private var levelsWithoutScope = [[TypeDescription?]: ScopeGenerator.LevelsWithoutScope]()
+
+	/// The library whose tree `body` is of, and then those whose levels `level` is made of.
+	private static func libraries(ofLevel level: TypeBody.Level, in body: TypeBody) -> [TypeDescription?] {
+		[body.library] + level.keys.map(\.seamType)
+	}
+
 	/// The functions declared in another function, by that function and the item they stand before.
 	private var functionsByPlace = [Int: [Int: [Int]]]()
 
@@ -598,27 +636,49 @@ struct RootCode {
 	///
 	/// An actor that takes a child inside a type that erases it takes nothing of the builder where either type is `Sendable`. Two
 	/// more functions of the same name, of which Swift picks one as well, tell which of the two types decides.
+	///
+	/// Their answer is a constant, which names a type by a `@Sendable` function that returns an optional of it and is never called.
+	/// A metatype would do where it is written at the call, but Swift 6.2.3 counts a constant that holds one a function returned as
+	/// shared, and then refuses to give away a builder that shares nothing: “sending value of non-Sendable type
+	/// 'Instantiator<Service>' risks causing data races”.
 	private func linesGivingValuesToChildrenOfActors() -> [String] {
 		guard !giverName.isEmpty else { return [] }
-		let takersOfErased = Set(reads.typesHandingValuesToActors.lazy.filter { $1.contains { $0.eraser != nil } }.map(\.key))
 		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: true)
-		return [
-			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }",
-			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }",
-		] + (takersOfErased.isEmpty ? [] : [
-			"\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Eraser).Type { (Others, Eraser).self }",
-			"\(prefix)func \(giverName)<Others, Child, Eraser>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Child).Type { (Others, Child).self }",
-		]) + takersNames.sorted { $0.key < $1.key }.map { value, name in
-			let takers = reads.typesHandingValuesToActors[value] ?? []
-			let plainTakers = takers.lazy.filter { $0.eraser == nil }.map(\.type.asSource).joined(separator: ", ")
-			if takersOfErased.contains(value) {
-				let all = takers.reduce(plainTakers.isEmpty ? "Void.self" : "(\(plainTakers)).self") { others, taker in
-					taker.eraser.map { "\(giverName)(to: \(others), and: \(taker.type.asSource).self, in: \($0.asSource).self)" } ?? others
-				}
-				return "let \(name) = \(all)"
-			} else {
-				return "typealias \(name) = (\(plainTakers))"
-			}
+		let taker = asksAboutErasers ? "@Sendable () -> Taker?" : "Taker.Type"
+		var lines = [
+			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: \(taker)) -> Value { value }",
+			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: \(taker)) -> Value { value }",
+		]
+		if asksAboutErasers {
+			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: @Sendable () -> Others?, and _: Child.Type, in _: Eraser.Type) -> @Sendable () -> (Others, Eraser)? { { nil } }")
+			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser>(to _: @Sendable () -> Others?, and _: Child.Type, in _: Eraser.Type) -> @Sendable () -> (Others, Child)? { { nil } }")
+		}
+		for (value, names) in takersNames.sorted(by: { $0.key < $1.key }) {
+			lines += linesNamingTakers(reads.typesHandingValuesToActors[value] ?? [], names: names)
+		}
+		return lines
+	}
+
+	/// A function that names the type `type` for those that take one (`linesGivingValuesToChildrenOfActors()`).
+	private static func functionNaming(_ type: String) -> String {
+		"{ nil as (\(type))? }"
+	}
+
+	/// What names the types `takers` as one type: an alias, or where some are erased a constant for each of those, which adds the
+	/// type Swift picks to the constant before it. The last of `names` names them all.
+	///
+	/// Each pick is a statement of its own. As one expression, the calls would stand inside one another, and Swift 6.2.3 gives up on
+	/// about 14 of them: “the compiler is unable to type-check this expression in reasonable time”.
+	private func linesNamingTakers(_ takers: [RootReads.TypeHandingValues], names: [String]) -> [String] {
+		let plainTakers = takers.lazy.filter { $0.eraser == nil }.map(\.type.asSource).joined(separator: ", ")
+		let erasedTakers = takers.compactMap { taker in taker.eraser.map { (type: taker.type, eraser: $0) } }
+		guard !erasedTakers.isEmpty else { return names.map { "typealias \($0) = (\(plainTakers))" } }
+		GenerationWork.record(erasedTakers.count, by: .writingFunctionLines)
+		var others = Self.functionNaming(plainTakers)
+		return zip(names, erasedTakers).map { name, taker in
+			let line = "let \(name) = \(giverName)(to: \(others), and: \(taker.type.asSource).self, in: \(taker.eraser.asSource).self)"
+			others = name
+			return line
 		}
 	}
 
@@ -661,13 +721,6 @@ struct RootCode {
 		}
 	}
 
-	/// The metatype of the types that the actors beneath take with `value`, as the function that gives it away is told them.
-	private func typesTaking(_ value: Property) -> String {
-		let takers = reads.typesHandingValuesToActors[value] ?? []
-		let name = takersNames[value] ?? takers.first?.type.asSource ?? ""
-		return takers.contains { $0.eraser != nil } ? name : "\(name).self"
-	}
-
 	/// The function that makes the value of the row `row`, as the row's function calls it or hands it on: the function that
 	/// makes a member of a loop around it, or its parameter.
 	private func maker(ofRow row: Int) -> String {
@@ -683,7 +736,7 @@ struct RootCode {
 			if taken.isGivenToActor {
 				"{ \(maker)() }"
 			} else if taken.isGivenToChildOfActor {
-				"{ \(giverName)(\(maker)(), to: \(typesTaking(value))) }"
+				"{ \(giverName)(\(maker)(), to: \(spelledTakers[value] ?? "")) }"
 			} else {
 				maker
 			}
@@ -1607,11 +1660,9 @@ struct RootCode {
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
 	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
 	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
-		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(
-			scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [],
-			// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
-			instantiables: held == nil ? module.instantiables : nil,
-		)
+		var levelsWithoutScope = levelsWithoutScope[Self.libraries(ofLevel: level, in: body)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], instantiables: nil)
+		// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
+		levelsWithoutScope.instantiables = held == nil ? module.instantiables : nil
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
 		let value = keys.reversed().reduce(held) { held, key in

@@ -60,19 +60,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(Self.lampApp(maker: maker, windowIsOptional: false, paneReadsLamp: false), reversed: reversed)
 	}
 
-	/// A loop through a `Sendable` builder comes back to these places with no level that a `@Sendable` function can read.
-	@Test(arguments: TwoLoops.leavingPlaceNil, [false, true])
-	mutating func generate_throwsLeftNilOnCycleReentry_whenAWayRoundHasNoLevelForAFilledPlace(loops: TwoLoops, reversed: Bool) async {
-		let modules = loops.app.modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			loops.errors.map { "\(fixtures["App"]!["App.swift"]):\($0)" }.joined(separator: "\n")
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
 	/// Each round of these loops hands on a level that leads to the place, its own or one of an earlier round.
-	@Test(arguments: TwoLoops.handingEveryRoundItsPlace, [false, true])
+	@Test(arguments: TwoLoops.all, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsPlace_whenEachWayRoundHasALevelForIt(loops: TwoLoops, reversed: Bool) async throws {
 		try await compareWithOneModule(loops.app, reversed: reversed)
@@ -215,6 +204,15 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPaneTheLampOfItsOwnRound_whenYardMakesTheLampBeforeTheBuilderThatCallsTheDoorAgain() async throws {
 		try await compareWithOneModule(Self.lampBeforeTheCall, reversed: false)
+	}
+
+	/// `Room` opens one library through a plain builder and one through a `Sendable` one, and what fills either place opens
+	/// `Room` again. SafeDI once gave `Porch`’s place in a later round the level of the thread-safe way, which has no such place:
+	/// a place built only if available was silently `nil`, and an app with a required one was refused.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPorchsWindowInEveryRound_whenPlainAndSendableBuildersBothLeadBackToRoom(windowIsOnlyIfAvailable: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.roomOfTwoDoors(windowIsOnlyIfAvailable: windowIsOnlyIfAvailable), reversed: reversed)
 	}
 
 	/// A round of these rings opens in a `@Sendable` function that the title of the round before stays outside of, beside a way
@@ -569,6 +567,32 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
+	private static func roomOfTwoDoors(windowIsOnlyIfAvailable: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "room-of-two-doors\(windowIsOnlyIfAvailable ? "-only-if-available" : "")", text: """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		public protocol Yard: AnyObject, Sendable {}
+		\(type("Front", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		\(type("Back", "generateDependencyTree: true", ["@Instantiated public let yard: any Yard"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Hallway", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let room: Instantiator<Room>"]))
+		\(type("Porch", "fulfillingAdditionalTypes: [Yard.self]", conformance: "Yard", [
+			windowIsOnlyIfAvailable ? "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?" : "@Instantiated public let window: any Window",
+			"@Instantiated public let room: Instantiator<Room>",
+		]))
+		\(type("Room", "", ["@Instantiated public let back: Instantiator<Back>", "@Instantiated public let front: SendableInstantiator<Front>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let room: Room"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Lamp", "", []))
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let lamp: Lamp", "@Instantiated public let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	private static let atticBesideTheWay = LibraryOwnTreeApp(name: "attic-beside-the-way", text: """
 	// module: Doors package: Port
 	public protocol Hall: AnyObject, Sendable {}
@@ -653,14 +677,12 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let types: [(name: String, properties: [String])]
 		/// The windows that the app has a type for.
 		let filled: [Int]
-		/// The errors at the app’s types, each from its line on.
-		var errors = [String]()
 
 		var testDescription: String {
 			name
 		}
 
-		static let leavingPlaceNil = [
+		static let all = [
 			TwoLoops(
 				name: "the place’s two builders",
 				halls: ["", "LazilyInstantiated"],
@@ -672,7 +694,6 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 					("Attic", ["window1", "door1: SendableInstantiator<Door1>"]),
 				],
 				filled: [1],
-				errors: ["3:1: error: SafeDI cannot call the builder for `Attic`’s `window1: (any Window1)?` (`window1` of `window1OptionalBuilder`) everywhere: a cycle builds `Passage2` again inside a `@Sendable` function, which cannot read it, so its value, `Pane1`, would be `nil` there. Declare an @Instantiable type that fulfills `Window1` in module `Houses` or a module it lists among its SafeDI dependencies."],
 			),
 			TwoLoops(
 				name: "the place stands beneath a `Sendable` and a plain door",
@@ -685,10 +706,21 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 					("Attic", ["window1"]),
 				],
 				filled: [1],
-				errors: ["3:1: error: SafeDI cannot call the builder for `Passage2`’s `window1: (any Window1)?` (`window1` of `window1OptionalBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read it, so its value, `Pane1`, would be `nil` there. Declare an @Instantiable type that fulfills `Window1` in module `Houses` or a module it lists among its SafeDI dependencies."],
 			),
 			TwoLoops(
-				name: "one way round of two has no level",
+				name: "two types hold the place",
+				halls: ["LazilyInstantiated", ""],
+				entry: "Room",
+				types: [
+					("Passage1", ["room: Room", "window1"]),
+					("Passage2", ["attic: Attic", "room: Room", "window2"]),
+					("Room", ["door1: SendableInstantiator<Door1>", "door2: Instantiator<Door2>"]),
+					("Attic", ["door1: SendableInstantiator<Door1>", "window2"]),
+				],
+				filled: [1, 2],
+			),
+			TwoLoops(
+				name: "a `Sendable` door on one way round of two",
 				halls: ["", ""],
 				entry: "Room",
 				types: [
@@ -698,11 +730,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 					("Attic", ["door1: SendableInstantiator<Door1>", "window1"]),
 				],
 				filled: [1],
-				errors: ["3:1: error: SafeDI cannot call the builder for `Attic`’s `window1: (any Window1)?` (`window1` of `window1OptionalSendableBuilder`) everywhere: a cycle builds `Attic` again inside a `@Sendable` function, which cannot read it, so its value, `Pane1`, would be `nil` there. Declare an @Instantiable type that fulfills `Window1` in module `Houses` or a module it lists among its SafeDI dependencies."],
 			),
-		]
-
-		static let handingEveryRoundItsPlace = [
 			TwoLoops(
 				name: "two types hold the place",
 				halls: ["LazilyInstantiated", ""],

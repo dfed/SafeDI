@@ -1889,9 +1889,13 @@ extension DependencyTreeGenerator {
 			let reader = DependencyTreeGeneratorError.FillFinding.Reader(property: property, type: readerType, declarationLocation: declarationLocation, isOnlyIfAvailable: onlyIfAvailable, fillingModule: callerModule, passingCall: passingCall)
 			let sameLabelFields = fields.filter { $0.property.label == property.label }
 			// The place's own case hands the label, which the seam reads in the round that builds the place. A field of a step above
-			// says nothing of the kind: an earlier round can have bound it. A public mock's call keeps the error: SafeDI
-			// can't write the caller's mock of such a tree yet.
-			let caseHandsLabel = !call.isPublicMockCall && hole.enumPlace?.values.contains { $0.property.label == property.label } == true
+			// says nothing of the kind: an earlier round can have bound it. Nor does an optional field, which is `nil` on each way
+			// to the place that binds no value of the label, unless each value that the place leaves out is bound outside a
+			// `@Sendable` function: the case then takes what that function binds itself. A public mock's call
+			// keeps the error: SafeDI can't write the caller's mock of such a tree yet.
+			let uncarriedReasons = hole.uncarriedDeclarations.filter { $0.property.label == property.label }.map(\.reason)
+			let handsWhatSendableFunctionsBind = !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
+			let caseHandsLabel = !call.isPublicMockCall && hole.enumPlace?.values.contains { $0.property.label == property.label && (handsWhatSendableFunctionsBind || !$0.property.typeDescription.isOptional) } == true
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
 			// field is a level's above that fill, since a label the fill's hole carries or a scope beneath its root declares is
@@ -3573,6 +3577,16 @@ extension DependencyTreeGenerator {
 		/// names by that property, as it names a reader through an alias.
 		func firstReader(of instance: Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
 			findsFirstReader(instance)
+		}
+	}
+}
+
+extension SeamSignature.Hole.UncarriedDeclaration.Reason {
+	fileprivate var isBoundOutsideSendableFunction: Bool {
+		if case .boundOutsideSendableFunction = self {
+			true
+		} else {
+			false
 		}
 	}
 }

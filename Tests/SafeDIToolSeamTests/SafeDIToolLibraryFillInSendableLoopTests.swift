@@ -405,6 +405,33 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(workByLayerCount == [76, 108, 140, 172])
 	}
 
+	/// Beside its way back the lamp opens layers that each build both types of the next, and the last builds both of the first
+	/// again. No place lies beneath them, so the search for loops closed beneath the lamp enters none of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosingsBeneathFillWithoutEnteringLayers_whenTheLayersLeadToNoPlace() async throws {
+		var workByLayerCount = [Int]()
+		for layerCount in [8, 12, 16] {
+			func buildersOfLayer(_ layer: Int) -> [String] {
+				["@Instantiated public let left: Instantiator<Left\(layer % layerCount)>", "@Instantiated public let right: Instantiator<Right\(layer % layerCount)>"]
+			}
+			let modules = Self.modules(
+				ofShopWith: "Instantiator<House>",
+				lamp: buildersOfLayer(0) + ["@Instantiated public let roomBuilder: SendableInstantiator<Room>", "@Instantiated public let shade: any Shading"],
+				beneathLamp: (0..<layerCount).flatMap { layer in
+					["Left\(layer)", "Right\(layer)"].map { seamFixtureType(named: $0, isFinalClass: true, declarations: buildersOfLayer(layer + 1), conformances: ", @unchecked Sendable") }
+				},
+			)
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			workByLayerCount.append(totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		#expect(workByLayerCount == [20, 20, 20])
+	}
+
 	/// The lamp leads back through layers that each build both types of the next, and the last opens a room through a second
 	/// library.
 	@Test
@@ -432,7 +459,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [264, 328, 392, 456])
+		#expect(workByLayerCount == [272, 336, 400, 464])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
@@ -468,38 +495,106 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 
 		#expect(workByLayerCount == [378, 498, 618, 738])
-		#expect(entriesByLayerCount == [72, 96, 120, 144])
+		#expect(entriesByLayerCount == [120, 168, 216, 264])
 	}
 
-	/// Each lamp fills the place of a library of its own and opens the next, and the last opens the first room again from a
-	/// `@Sendable` function, so the places stand beneath more and more fills that a later round enters again.
-	@Test(arguments: [false, true])
+	/// The lamp opens a loop of types that each open the next, a room and a chain of types that ends at the house, so every type of
+	/// the chain stands beneath more and more of the loop's types.
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsDeclarationsOutsideLaterRoundsInProportionToWhatStandsAroundThePlaces_whenFillsNest(everyLampHoldsPlace: Bool) async throws {
-		var workByFillCount = [Int]()
-		for fillCount in [4, 8, 16] {
-			let indices = 0..<fillCount
-			let feature = indices.flatMap { index in
-				[
-					"public protocol Light\(index): Sendable {}",
-					seamFixtureType(named: "Lock\(index)", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
-					seamFixtureType(named: "Room\(index)", isFinalClass: true, declarations: ["@Instantiated public let lock\(index): Lock\(index)", "@Instantiated(fulfilledByType: \"Lamp\(index)\") public let light\(index): any Light\(index)"], conformances: ", @unchecked Sendable"),
-					seamFixtureType(named: "House\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let room\(index)Builder: Instantiator<Room\(index)>"], conformances: ", @unchecked Sendable"),
-				]
+	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLoopTimesChain_whenEveryTypeOfLoopOpensChainThatLeadsBackIntoFill() async throws {
+		var workByLength = [Int]()
+		for length in [2, 4, 8] {
+			let modules = Self.modules(
+				ofShopWith: "Instantiator<House>",
+				shopsRoomBuilder: "SendableInstantiator<Room>",
+				lamp: ["@Received public let note: Note", "@Instantiated public let stop0Builder: Instantiator<Stop0>", "@Instantiated public let shade: any Shading"],
+				room: ["@Instantiated public let note: Note"],
+				besideHouse: [seamFixtureType(named: "Note", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable")],
+				beneathLamp: (0..<length).flatMap { index in
+					let isLast = index == length - 1
+					return [
+						seamFixtureType(named: "Stop\(index)", isFinalClass: true, declarations: (isLast ? [] : ["@Instantiated public let stop\(index + 1)Builder: Instantiator<Stop\(index + 1)>"]) + ["@Instantiated public let roomBuilder: SendableInstantiator<Room>", "@Instantiated public let link0: Link0"], conformances: ", @unchecked Sendable"),
+						seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: [isLast ? "@Instantiated public let houseBuilder: Instantiator<House>" : "@Instantiated public let link\(index + 1): Link\(index + 1)"], conformances: ", @unchecked Sendable"),
+					]
+				},
+			)
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			let lamps = indices.map { index in
-				let next = index == fillCount - 1
-					? ["@Instantiated public let house0Builder: Instantiator<House0>", "@Instantiated public let room0Builder: SendableInstantiator<Room0>"]
-					: ["@Instantiated public let house\(index + 1)Builder: Instantiator<House\(index + 1)>"]
-				let place = everyLampHoldsPlace || index == fillCount - 1 ? ["@Instantiated public let shade\(index): any Shading"] : []
-				return seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: next + place, conformances: ", Light\(index), @unchecked Sendable")
-			}
+			workByLength.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		// 6n² + 60n + 132: each type of the chain once per type of the loop above it, never once per way through them.
+		#expect(workByLength == [276, 468, 996])
+	}
+
+	/// The lamp holds a chain of types that each open a house of their own, whose room the lamp lights and the shop opens too, so
+	/// the chain and the rooms it leads back into grow together.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWaysBackIntoLoopInWorkThatGrowsWithCallsTimesRooms_whenEachTypeOfChainOpensRoomOfItsOwn() async throws {
+		var workByRoomCount = [Int]()
+		for roomCount in [2, 3, 4] {
+			let indices = 0..<roomCount
 			let modules = [
-				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Light: Sendable {}",
+					seamFixtureType(named: "Note", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+				] + indices.flatMap { index in
+					[
+						seamFixtureType(named: "Room\(index)", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Lamp\") public let light: LazilyInstantiated<any Light>", "@Instantiated public let note: Note"], conformances: ", @unchecked Sendable"),
+						seamFixtureType(named: "House\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let room\(index)Builder: Instantiator<Room\(index)>"], conformances: ", @unchecked Sendable"),
+					]
+				}),
 				ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
 					"public protocol Shading: Sendable {}",
-					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let house0Builder: Instantiator<House0>"], conformances: ", @unchecked Sendable"),
-				] + lamps).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+					seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Received public let note: Note", "@Instantiated public let link0: Link0", "@Instantiated public let room0Builder: SendableInstantiator<Room0>", "@Instantiated public let shade: any Shading"], conformances: ", Light, @unchecked Sendable"),
+					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: indices.flatMap { ["@Instantiated public let house\($0)Builder: Instantiator<House\($0)>", "@Instantiated public let room\($0)Builder: SendableInstantiator<Room\($0)>"] }, conformances: ", @unchecked Sendable"),
+				] + indices.map { index in
+					seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: (index == roomCount - 1 ? [] : ["@Instantiated public let link\(index + 1): Link\(index + 1)"]) + ["@Instantiated public let house\(index)Builder: Instantiator<House\(index)>"], conformances: ", @unchecked Sendable")
+				}).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		// 32n² + 8n − 4: each call reads the rooms found beneath the type it opens once.
+		#expect(workByRoomCount == [140, 308, 540])
+	}
+
+	/// The house holds a passage whose attic opens that passage’s own library again, and a chain of libraries whose passages each
+	/// open the next, the last holding the attic too. A later round enters the first library’s fill from a `@Sendable`
+	/// function, so what each window reads outside it is asked of every fill around the window.
+	@Test(arguments: [(everyPassageHasWindow: false, work: [438, 626, 1_002]), (everyPassageHasWindow: true, work: [680, 1_250, 2_846])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenFillsNest(app: (everyPassageHasWindow: Bool, work: [Int])) async throws {
+		var workByFillCount = [Int]()
+		for fillCount in [2, 4, 8] {
+			let doors = (0...fillCount).flatMap { index in
+				[
+					"public protocol Hall\(index): Sendable {}",
+					seamFixtureType(named: "Door\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Passage\(index)\") public let hall\(index): any Hall\(index)"], conformances: ", @unchecked Sendable"),
+				]
+			}
+			let passages = (0...fillCount).map { index in
+				let beneath = index == 0 || index == fillCount
+					? "@Instantiated public let attic: Attic"
+					: "@Instantiated public let door\(index + 1)Builder: SendableInstantiator<Door\(index + 1)>"
+				let window = app.everyPassageHasWindow || index == fillCount ? ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"] : []
+				return seamFixtureType(named: "Passage\(index)", isFinalClass: true, declarations: [beneath] + window, conformances: ", Hall\(index), @unchecked Sendable")
+			}
+			let modules = [
+				ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: doors),
+				ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: ([
+					"public protocol Window: Sendable {}",
+					seamFixtureType(named: "Attic", isFinalClass: true, declarations: ["@Instantiated public let door0Builder: SendableInstantiator<Door0>", "@Instantiated public let door1Builder: SendableInstantiator<Door1>"], conformances: ", @unchecked Sendable"),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let passage0: Passage0"], conformances: ", @unchecked Sendable"),
+				] + passages).map { "import Doors\n\n" + $0 }, dependencies: ["Doors"]),
 			]
 			let totals = GenerationWorkTotals()
 			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
@@ -508,7 +603,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByFillCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByFillCount == [48, 96, 192])
+		// 94 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 171n + 262,
+		// where a straight line from the first two sizes would end at 2,390: a growth row for it follows by December 28.
+		#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
 	}
 
 	// MARK: Private

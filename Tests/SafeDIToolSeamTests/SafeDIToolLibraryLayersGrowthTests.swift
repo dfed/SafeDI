@@ -151,7 +151,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// the tool's, since a test's run looks at each library a second time to confirm what the tool skips.
 		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [426, 1_422, 4_070])
 		// What the loop hands each fill on a way grows with the fills and their labels.
-		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [20, 38, 62])
+		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [14, 20, 26])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}

@@ -45,11 +45,51 @@ struct SeamCycleReentryMemo {
 
 	/// The steps for which the seam's types have a level of their own, known once the seam's builders are shaped; until then
 	/// no site is told of a loop through a fill.
-	var levelsOfSteps: SeamLevelsOfSteps?
+	var levelsOfSteps: SeamLevelsOfSteps? {
+		didSet {
+			typesLosingLabels = [:]
+			findsLevelsMadeAnew = [:]
+		}
+	}
+
+	/// The types that `levelsMadeAnewLose(_:before:leadingTo:)` found for a label, by the places that `levelsOfSteps` lead to.
+	private var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
+	/// The answers of `canMakeLevelsAnew(before:leadingTo:levels:)`.
+	private var findsLevelsMadeAnew = [SeamSignature.HoleType: [TypeDescription: Bool]]()
 
 	/// Whether some loop of the seam's tree, whose root is `root`, comes back through what fills another library type's place.
 	mutating func holdLoopThroughFill(from root: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		loopsHandingSendableLevel.holdLoop(in: world, from: root)
+	}
+
+	/// Whether some later round of `type` gets a plain level for places of `holeType` that was made anew and knows no value of
+	/// `label` (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
+	mutating func levelsMadeAnewLose(_ label: String, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType) else { return false }
+		var known = typesLosingLabels
+		defer { typesLosingLabels = known }
+		return typesLosing(label, leadingTo: holeType, levels: levelsOfSteps, knownFrom: &known).contains(type)
+	}
+
+	private mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [String: Set<TypeDescription>]]) -> Set<TypeDescription> {
+		if let known = typesLosingLabels[holeType]?[label] {
+			return known
+		} else {
+			let types = loopsHandingSendableLevel.typesLosing(label, leadingTo: holeType, levels: levels)
+			typesLosingLabels[holeType, default: [:]][label] = types
+			return types
+		}
+	}
+
+	/// Whether every round of `type` finds the levels made anew that lead to it (`SeamLoopsThroughFills.canMakeLevelsAnew(before:leadingTo:levels:)`).
+	private mutating func canMakeLevelsAnew(before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Bool {
+		if let known = findsLevelsMadeAnew[holeType]?[type] {
+			return known
+		} else {
+			let canMake = loopsHandingSendableLevel.canMakeLevelsAnew(before: type, leadingTo: holeType, levels: levels)
+			findsLevelsMadeAnew[holeType, default: [:]][type] = canMake
+			return canMake
+		}
 	}
 
 	/// What the loops through a fill that come back to `declaration` can hand it from an earlier round, whichever levels the seam
@@ -69,23 +109,43 @@ struct SeamCycleReentryMemo {
 		}
 	}
 
-	/// The loops on the route `frames` that leave some of `places` `nil` where they
-	/// come back to them, each with those places. A place built only if available is `nil` where some step of the loop that builds
-	/// the type again can hand it no level, inside a `@Sendable` function, that leads down the route to the place. A library can’t know
-	/// whether an app fills the place, so only an app that does is refused.
+	/// A loop on a route that comes back inside a `@Sendable` function, some step of which can’t hand on the level that the route
+	/// goes down to a place.
+	fileprivate struct LoopWithoutLevel {
+		let loop: SeamLoopsThroughFills.LoopInSendableFunction
+		/// The places built only if available that no level leads to there, so that they are `nil`. A library can’t know whether an
+		/// app fills such a place, so only an app that does is refused.
+		let placesLeftNil: Set<SeamLevelsOfSteps.DeclaredPlace>
+	}
+
+	/// The loops on the route `frames` that come back inside a `@Sendable` function to a type with a level that isn’t `Sendable`,
+	/// each by the innermost of its types on the route.
+	fileprivate mutating func innermostLoopsInSendableFunctions(along frames: [DeclarationID?], leadingTo holeType: SeamSignature.HoleType, in world: TypeFactsGraph) -> [SeamLoopsThroughFills.LoopInSendableFunction] {
+		guard let levelsOfSteps else { return [] }
+		var innermost = [SeamLoopsThroughFills.LoopInSendableFunction]()
+		for loop in loopsHandingSendableLevel.loopsInSendableFunctions(along: frames, in: world) where levelsOfSteps.hasPlainLevel(world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable, leadingTo: holeType) {
+			if innermost.last?.component == loop.component {
+				innermost.removeLast()
+			}
+			innermost.append(loop)
+		}
+		return innermost
+	}
+
+	/// The loops on the route `frames` some step of which, inside a `@Sendable` function, holds no level that leads down the route
+	/// to some of `places`, outermost first.
 	///
 	/// The route is read once for each place, from its end up.
-	fileprivate mutating func loopsLeavingNil(along route: [SeamSiteWalkStep], frames: [DeclarationID?], places: [SeamLevelsOfSteps.DeclaredPlace], in world: TypeFactsGraph) -> [(loop: SeamLoopsThroughFills.LoopInSendableFunction, places: Set<SeamLevelsOfSteps.DeclaredPlace>)] {
-		let optionalPlaces = places.filter(\.holeType.builtType.isOptional)
-		guard let levelsOfSteps, !optionalPlaces.isEmpty else { return [] }
+	fileprivate mutating func loopsWithoutLevel(along route: [SeamSiteWalkStep], frames: [DeclarationID?], places: [SeamLevelsOfSteps.DeclaredPlace], in world: TypeFactsGraph) -> [LoopWithoutLevel] {
+		guard let levelsOfSteps, !places.isEmpty else { return [] }
 		let loops = loopsHandingSendableLevel.loopsInSendableFunctions(along: frames, in: world)
 		guard !loops.isEmpty else { return [] }
 		func type(ofFrame frame: Int) -> TypeDescription? {
 			frames[frame].map { world.graph.nodes[Int($0)].scope.instantiable.concreteInstantiable }
 		}
-		var leavingNil = [(loop: SeamLoopsThroughFills.LoopInSendableFunction, places: Set<SeamLevelsOfSteps.DeclaredPlace>)]()
+		var loopsWithoutLevel = [LoopWithoutLevel]()
 		// For each place, the levels of each frame’s type that lead down the route to it, from the owner’s up.
-		let levelsByFrameAndPlace = optionalPlaces.map { place in
+		let levelsByFrameAndPlace = places.map { place in
 			// `nil` for a frame between two rounds, whose levels the place doesn’t hang on.
 			var levelsByFrame = [Set<SeamSignature.ScopeEnum.Key>?](repeating: nil, count: frames.count)
 			var levels = if let calledType = type(ofFrame: route.count), calledType != place.ownerType {
@@ -109,6 +169,9 @@ struct SeamCycleReentryMemo {
 					if levelsOfSource.isEmpty, !levelsHandedOn.isEmpty, let builtType = type(ofFrame: builtFrame), let earlierFrame = frames[..<index].indices.last(where: { type(ofFrame: $0) == builtType }) {
 						index = earlierFrame
 						levels = levelsHandedOn
+					} else if levelsOfSource.isEmpty, let builtType = type(ofFrame: builtFrame), !levelsOfSteps.levelsHandedInSendableFunctions(to: builtType, leadingTo: place.holeType, by: .init(type: source, property: property, fill: nil)).madeAnew.isDisjoint(with: levels) {
+						// A level made anew hangs on no level of the rounds above.
+						break
 					} else {
 						levels = levelsOfSource
 					}
@@ -118,32 +181,40 @@ struct SeamCycleReentryMemo {
 			}
 			return (place: place, levelsByFrame: levelsByFrame)
 		}
-		GenerationWork.record(optionalPlaces.count * route.count, by: .findingValuesMadeAnew)
+		GenerationWork.record(places.count * route.count, by: .findingValuesMadeAnew)
 		for loop in loops {
 			guard let builtType = type(ofFrame: loop.frame) else { continue }
 			// Where the frame’s own function is a `@Sendable` one, it reads its level itself, also for a call beneath that closes on it.
 			let ownFunctionsProperty = route[loop.frame - 1].opensSendableFunction ? loop.property : nil
-			let placesLeftNil = levelsByFrameAndPlace.filter { place, levelsByFrame in
-				guard let levels = levelsByFrame[loop.frame] else { return false }
-				return handedLevels(to: builtType, leadingTo: place.holeType, by: loop.reenteringSteps, butCallsOf: ownFunctionsProperty, in: levelsOfSteps).contains { $0.isDisjoint(with: levels) }
+			var placesLeftNil = Set<SeamLevelsOfSteps.DeclaredPlace>()
+			for (place, levelsByFrame) in levelsByFrameAndPlace {
+				guard let levels = levelsByFrame[loop.frame] else { continue }
+				for handed in handedLevels(to: builtType, leadingTo: place.holeType, by: loop.reenteringSteps, butCallsOf: ownFunctionsProperty, in: levelsOfSteps) where handed.held.isDisjoint(with: levels) {
+					if place.holeType.builtType.isOptional, handed.madeAnew.isDisjoint(with: levels) || !canMakeLevelsAnew(before: builtType, leadingTo: place.holeType, levels: levelsOfSteps) {
+						placesLeftNil.insert(place)
+					}
+				}
 			}
 			if !placesLeftNil.isEmpty {
-				leavingNil.append((loop, Set(placesLeftNil.map(\.place))))
+				loopsWithoutLevel.append(LoopWithoutLevel(loop: loop, placesLeftNil: placesLeftNil))
 			}
 		}
-		return leavingNil
+		return loopsWithoutLevel
 	}
 
 	/// The levels of `type` that lead to places of `holeType` and that a `@Sendable` function can hand it, for each of `steps`, which
-	/// build it again: each such set of levels once, as a type has few. A step that builds the type for `ownFunctionsProperty`
-	/// itself calls a function that needs none.
-	private mutating func handedLevels(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by steps: Set<SeamLevelsOfSteps.Step>, butCallsOf ownFunctionsProperty: Property?, in levelsOfSteps: SeamLevelsOfSteps) -> Set<Set<SeamSignature.ScopeEnum.Key>> {
+	/// build it again: each such set of levels once, as a type has few. A step that
+	/// builds the type for `ownFunctionsProperty` itself calls a function that needs none.
+	private mutating func handedLevels(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by steps: Set<SeamLevelsOfSteps.Step>, butCallsOf ownFunctionsProperty: Property?, in levelsOfSteps: SeamLevelsOfSteps) -> Set<SeamLevelsOfSteps.LevelsHandedOn> {
 		let key = LeveledType(type: type, holeType: holeType, ownFunctionsProperty: ownFunctionsProperty)
 		if let known = levelsHandedInSendableFunctions[key] {
 			return known
 		} else {
 			GenerationWork.record(steps.count, by: .findingValuesMadeAnew)
-			let handed = Set(steps.filter { $0.fill != nil || $0.property != ownFunctionsProperty }.map { levelsOfSteps.levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: $0) })
+			var handed = Set<SeamLevelsOfSteps.LevelsHandedOn>()
+			for step in steps where step.fill != nil || step.property != ownFunctionsProperty {
+				handed.insert(levelsOfSteps.levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: step))
+			}
 			levelsHandedInSendableFunctions[key] = handed
 			return handed
 		}
@@ -155,7 +226,7 @@ struct SeamCycleReentryMemo {
 		let ownFunctionsProperty: Property?
 	}
 
-	private var levelsHandedInSendableFunctions = [LeveledType: Set<Set<SeamSignature.ScopeEnum.Key>>]()
+	private var levelsHandedInSendableFunctions = [LeveledType: Set<SeamLevelsOfSteps.LevelsHandedOn>]()
 
 	/// Takes from `holes`, the places of the library type `seamType`, the declarations a cycle binds again whose label a level
 	/// on the way to the place hands, where every round opens its own level and so hands its own value. Where some round hands
@@ -196,6 +267,14 @@ struct SeamCycleReentryMemo {
 				}
 			}
 		}
+		var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
+		/// Whether some round of the place's owner gets a plain level made anew, which knows nothing of what the loop binds before it.
+		func isLostByLevelMadeAnew(_ label: String, at hole: SeamSignature.Hole) -> Bool {
+			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+			levels = levelsOfSteps
+			return levelsOfSteps.hasPlainLevel(hole.ownerType, leadingTo: hole.holeType)
+				&& typesLosing(label, leadingTo: hole.holeType, levels: levelsOfSteps, knownFrom: &typesLosingLabels).contains(hole.ownerType)
+		}
 		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 			guard !declarations.isEmpty else { return declarations }
 			let labelsHeld = Set(fields.map(\.property.label))
@@ -209,7 +288,7 @@ struct SeamCycleReentryMemo {
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isHandedByEarlierRound(label, at: hole, among: \.labelsOfLevelsNoRoundOpened)
 				} else {
-					!labelsHeld.contains(label) || isHandedByEarlierRound(label, at: hole, among: \.labels) || isBoundTooLate(label, at: hole)
+					!labelsHeld.contains(label) || isHandedByEarlierRound(label, at: hole, among: \.labels) || isBoundTooLate(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
 				}
 			}
 		}
@@ -471,8 +550,14 @@ extension SeamAssembledPlaces {
 			for loop in memo.loopsThroughFills(handing: siteSendableDepth > 0 ? .sendableLevel : .plainLevel, along: frameVariants.map { $0.map(world.declaration) }, leavingThrough: propertiesOfSteps(of: walk.route) + [siteProperty], toPlacesOf: [holeType], in: world) {
 				append(loop.declarationsBetween, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 			}
+			if siteSendableDepth == 0 {
+				// A later round of a place that no `@Sendable` function encloses can stand in one, with a level made anew.
+				for loop in memo.loopsThroughFills(handing: .sendableLevel, along: frameVariants.map { $0.map(world.declaration) }, leavingThrough: propertiesOfSteps(of: walk.route) + [siteProperty], toPlacesOf: [holeType], in: world) {
+					append(loop.declarationsBetween.filter { memo.levelsMadeAnewLose($0.property.label, before: owner.concreteInstantiable, leadingTo: holeType) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
+				}
+			}
 			let place = SeamLevelsOfSteps.DeclaredPlace(holeType: holeType, ownerType: owner.concreteInstantiable, property: siteProperty)
-			if let loop = memo.loopsLeavingNil(along: walk.route, frames: frameVariants.map { $0.map(world.declaration) }, places: [place], in: world).first?.loop {
+			if holeType.builtType.isOptional, let loop = memo.loopsWithoutLevel(along: walk.route, frames: frameVariants.map { $0.map(world.declaration) }, places: [place], in: world).first(where: { !$0.placesLeftNil.isEmpty })?.loop {
 				let declaringDeclaration = walk.route[loop.frame - 1].declaringDeclaration
 				reentries.append(.leavingNil(
 					siteProperty,
@@ -486,6 +571,44 @@ extension SeamAssembledPlaces {
 			}
 		}
 		return reentries
+	}
+
+	/// Where the route to the site `hole` first builds the type inside which each loop on it turns, for the loops that come back in
+	/// a `@Sendable` function: the innermost type of each. Such a round can be built with a level made anew, and what is bound above
+	/// the frame then doesn’t reach it (`SeamCycleReentryMemo.levelsMadeAnewLose(_:before:leadingTo:)`).
+	func loopsMakingLevelsAnew(on route: [SeamSiteWalkStep], to hole: SeamSiteWalkStep, memo: inout SeamCycleReentryMemo) -> [LoopMakingLevelAnew] {
+		let world = drafts.world
+		guard let siteProperty = world.graph.nodes[Int(Self.target(of: hole.level, in: world))].property else { return [] }
+		let owner = world.graph.nodes[Int(world.declaration(of: hole.level.variant))].scope.instantiable
+		let place = SeamLevelsOfSteps.DeclaredPlace(
+			holeType: SeamSignature.Hole.holeType(of: siteProperty, declaredBy: owner.dependencies.first { $0.property == siteProperty }),
+			ownerType: owner.concreteInstantiable,
+			property: siteProperty,
+		)
+		var frames: [DeclarationID?] = route.map { step in
+			if case .filled = step.kind {
+				nil
+			} else {
+				world.declaration(of: step.level.variant)
+			}
+		}
+		frames.append(world.declaration(of: hole.level.variant))
+		return memo.innermostLoopsInSendableFunctions(along: frames, leadingTo: place.holeType, in: world).map { loop in
+			LoopMakingLevelAnew(
+				frame: loop.frame,
+				property: loop.property,
+				type: world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable,
+				holeType: place.holeType,
+			)
+		}
+	}
+
+	struct LoopMakingLevelAnew {
+		let frame: Int
+		let property: Property
+		let type: TypeDescription
+		/// What the level leads to.
+		let holeType: SeamSignature.HoleType
 	}
 
 	/// A scope on a route down the seam's tree that a cycle in its tree closes on: where it is on the route, the type it
@@ -571,13 +694,15 @@ extension SeamAssembledPlaces {
 			}
 		}
 		if case let .of(places) = holeTypesHandedOn {
-			for (loop, placesLeftNil) in memo.loopsLeavingNil(along: route, frames: frames, places: places, in: world) {
+			// A level made anew needs no word here: a call's place is told of everything that is bound on the way to the call.
+			for loopWithoutLevel in memo.loopsWithoutLevel(along: route, frames: frames, places: places.filter(\.holeType.builtType.isOptional), in: world) where !loopWithoutLevel.placesLeftNil.isEmpty {
+				let loop = loopWithoutLevel.loop
 				scopes.append(ScopeClosedOnAlongRoute(
 					frame: loop.frame,
 					builtType: world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable,
 					declaringDeclaration: route[loop.frame - 1].declaringDeclaration,
 					declarationsBetween: [],
-					leavingNil: PlacesLeftNil(places: placesLeftNil, closedOnProperty: loop.property, reenteringType: loop.reenteringType),
+					leavingNil: PlacesLeftNil(places: loopWithoutLevel.placesLeftNil, closedOnProperty: loop.property, reenteringType: loop.reenteringType),
 				))
 			}
 		}

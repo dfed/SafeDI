@@ -79,7 +79,15 @@ struct SeamLevelsOfSteps {
 		var typesWithSendableLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var typesWithPlainLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var holeTypesByType = [TypeDescription: [SeamSignature.HoleType]]()
+		var stepsOfPlainLevels = [SeamSignature.HoleType: Set<Step>]()
+		var labelsHandedToPlainLevels = [SeamSignature.HoleType: [Step: Set<String>]]()
+		var labelsHandedByCalledTypes = [SeamSignature.HoleType: [Step: Set<String>]]()
+		var labelsHandedByLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		var work = 0
+		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum](minimumCapacity: scopeEnums.count)
+		for scopeEnum in scopeEnums where enumsByKey[scopeEnum.key] == nil {
+			enumsByKey[scopeEnum.key] = scopeEnum
+		}
 		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
 			let type = scopeEnum.key.describedType ?? seamType
 			if scopeEnum.key.isSendable {
@@ -102,6 +110,20 @@ struct SeamLevelsOfSteps {
 					let place = Place(holeType: key.holeType, handing: held.key.isSendable ? .sendableLevel : .plainLevel)
 					let step = Step(type: type, property: property, fill: held.fill)
 					steps[place, default: []].insert(step)
+					if !held.key.isSendable {
+						if !key.isSendable {
+							stepsOfPlainLevels[key.holeType, default: []].insert(step)
+						}
+						if let fields = enumCase.values?.fields, !fields.isEmpty {
+							work += fields.count
+							labelsHandedToPlainLevels[key.holeType, default: [:]][step, default: []].formUnion(fields.map(\.property.label))
+						}
+						if case let .fill(innerKey, _?, _, _, _) = enumCase.kind {
+							let labels = labelsHandedByLevel[innerKey] ?? Self.labelsHanded(byLevel: innerKey, enumsByKey: enumsByKey, work: &work)
+							labelsHandedByLevel[innerKey] = labels
+							labelsHandedByCalledTypes[key.holeType, default: [:]][step] = labelsHandedByCalledTypes[key.holeType]?[step]?.intersection(labels) ?? labels
+						}
+					}
 					if let boundLater = enumCase.values?.labelsBoundLater.subtracting([property.label]), !boundLater.isEmpty {
 						work += boundLater.count
 						labelsBoundLater[place, default: [:]][step, default: []].formUnion(boundLater)
@@ -110,10 +132,6 @@ struct SeamLevelsOfSteps {
 			}
 		}
 		// A `Sendable` level can lead to levels that aren’t, which are made where it is read.
-		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum](minimumCapacity: scopeEnums.count)
-		for scopeEnum in scopeEnums where enumsByKey[scopeEnum.key] == nil {
-			enumsByKey[scopeEnum.key] = scopeEnum
-		}
 		var toVisit = scopeEnums.filter { $0.key.seamType == seamType && $0.key.isSendable }.map(\.key)
 		var keysReadInSendableFunctions = Set(toVisit)
 		var levelsReadInSendableFunctions = [LeveledType: [SeamSignature.ScopeEnum.Key]]()
@@ -129,27 +147,66 @@ struct SeamLevelsOfSteps {
 				if let held = Self.heldLevel(of: enumCase), let property, !held.key.isSendable {
 					stepsToPlainLevels[key.holeType, default: []].insert(Step(type: type, property: property, fill: held.fill))
 				}
-				let heldKeys: [SeamSignature.ScopeEnum.Key] = switch enumCase.kind {
-				case .place: []
-				case let .fill(innerKey, _, heldKey, _, _): [innerKey, heldKey]
-				case let .nested(heldKey, _, _): [heldKey]
-				case let .inner(innerKey, _, _): [innerKey]
-				}
+				let heldKeys = Self.heldKeys(of: enumCase)
 				if let property {
 					levelsByCase[LevelCase(level: key, property: property), default: []] += heldKeys
 				}
 				toVisit += heldKeys.filter { keysReadInSendableFunctions.insert($0).inserted }
 			}
 		}
+		// What the seam's own `Sendable` levels lead to with no value at hand, which its root can make for any function.
+		var toVisitFromRoot = enumsByKey.keys.filter { $0.seamType == seamType && $0.isSendable && $0.describedType == nil }
+		var levelsMadeFromRoot = Set(toVisitFromRoot)
+		while let key = toVisitFromRoot.popLast() {
+			for enumCase in enumsByKey[key]?.cases ?? [] {
+				work += 1
+				guard enumCase.values?.fields.isEmpty ?? true else { continue }
+				toVisitFromRoot += Self.heldKeys(of: enumCase).filter { levelsMadeFromRoot.insert($0).inserted }
+			}
+		}
 		GenerationWork.record(work, by: .findingValuesMadeAnew)
+		self.seamType = seamType
+		self.levelsMadeFromRoot = levelsMadeFromRoot
 		self.levelsReadInSendableFunctions = levelsReadInSendableFunctions
 		self.levelsByCase = levelsByCase
 		stepsToPlainLevelsInSendableFunctions = stepsToPlainLevels
 		self.steps = steps
+		self.stepsOfPlainLevels = stepsOfPlainLevels
+		self.labelsHandedToPlainLevels = labelsHandedToPlainLevels
+		self.labelsHandedByCalledTypes = labelsHandedByCalledTypes
 		self.labelsBoundLater = labelsBoundLater
 		self.holeTypesByType = holeTypesByType
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
+	}
+
+	/// The labels whose values the levels of a called library type, from that of `key` on, hand what fills its place, on every
+	/// way to the place.
+	///
+	/// A level is read again only where a further way to it hands on fewer labels, so once for each of them at most.
+	private static func labelsHanded(byLevel key: SeamSignature.ScopeEnum.Key, enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum], work: inout Int) -> Set<String> {
+		var labelsByLevel: [SeamSignature.ScopeEnum.Key: Set<String>] = [key: []]
+		var labelsOfPlace: Set<String>?
+		var toVisit = [key]
+		while let level = toVisit.popLast() {
+			for enumCase in enumsByKey[level]?.cases ?? [] {
+				let fields = enumCase.values?.fields ?? []
+				work += fields.count + 1
+				let labels = labelsByLevel[level, default: []].subtracting(enumCase.values?.labelsBoundLater ?? []).union(fields.map(\.property.label))
+				switch enumCase.kind {
+				case .place:
+					labelsOfPlace = labelsOfPlace?.intersection(labels) ?? labels
+				case let .fill(_, _, heldKey, _, _), let .nested(heldKey, _, _), let .inner(heldKey, _, _):
+					let known = labelsByLevel[heldKey]
+					let labelsOfHeld = known?.intersection(labels) ?? labels
+					if labelsOfHeld != known {
+						labelsByLevel[heldKey] = labelsOfHeld
+						toVisit.append(heldKey)
+					}
+				}
+			}
+		}
+		return labelsOfPlace ?? []
 	}
 
 	/// The property that `enumCase` is for: of a called library type’s cases, only that of a place, which its sites name. The
@@ -159,6 +216,16 @@ struct SeamLevelsOfSteps {
 			enumCase.property
 		} else {
 			enumCase.placeSites.first?.path.last
+		}
+	}
+
+	/// The levels that `enumCase` holds.
+	private static func heldKeys(of enumCase: SeamSignature.ScopeEnum.Case) -> [SeamSignature.ScopeEnum.Key] {
+		switch enumCase.kind {
+		case .place: []
+		case let .fill(innerKey, _, heldKey, _, _): [innerKey, heldKey]
+		case let .nested(heldKey, _, _): [heldKey]
+		case let .inner(innerKey, _, _): [innerKey]
 		}
 	}
 
@@ -230,16 +297,68 @@ struct SeamLevelsOfSteps {
 		})
 	}
 
-	/// The levels of `type` that a `@Sendable` function can hand it where `step` builds it again: those that the case for the step
-	/// holds, in the levels of the type that takes it, and the `Sendable` ones of an earlier round.
-	func levelsHandedInSendableFunctions(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by step: Step) -> Set<SeamSignature.ScopeEnum.Key> {
+	/// The levels of a type that a `@Sendable` function can hand it where a step builds it again.
+	struct LevelsHandedOn: Hashable {
+		/// Those that the case for the step holds, in the levels of the type that takes it, and the `Sendable` ones of an earlier
+		/// round.
+		let held: Set<SeamSignature.ScopeEnum.Key>
+		/// Where that case holds none that isn’t `Sendable`, those that a `Sendable` level leads to: the loop hands on a function
+		/// that makes one from what it was opened with, which knows nothing that is bound outside the loop.
+		let madeAnew: Set<SeamSignature.ScopeEnum.Key>
+	}
+
+	/// The levels of `type` that a `@Sendable` function can hand it where `step` builds it again.
+	func levelsHandedInSendableFunctions(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by step: Step) -> LevelsHandedOn {
 		var levels = Set(levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: type), default: []].filter(\.isSendable))
 		for level in levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: step.type), default: []] {
 			levels.formUnion(levelsByCase[LevelCase(level: level, property: step.property), default: []].filter { ($0.describedType ?? $0.seamType) == type })
 		}
-		return levels
+		return LevelsHandedOn(
+			held: levels,
+			madeAnew: levels.contains { !$0.isSendable } ? [] : Set(levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: type), default: []]).subtracting(levels),
+		)
 	}
 
+	/// Whether a function that builds `type` for `step` with a level made anew finds one: a `Sendable` level of the type taking the
+	/// step holds it, the seam's root can make it with no value at hand, or `type` has no level that isn't `Sendable`.
+	func canMakeLevelAnew(of type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, at step: Step) -> Bool {
+		typesWithPlainLevel[holeType]?.contains(type) != true
+			|| levelsMadeFromRoot.contains(SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: false, describedType: type))
+			|| levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: step).held.contains { !$0.isSendable }
+	}
+
+	/// Whether `type` has a level that isn’t `Sendable`, which a `@Sendable` function can capture none of.
+	func hasPlainLevel(_ type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		typesWithPlainLevel[holeType]?.contains(type) == true
+	}
+
+	/// Whether the plain level of the type taking `step` has a case for it, so that what the step builds is handed a level that
+	/// knows what this type binds.
+	func hasPlainLevel(for step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		stepsOfPlainLevels[holeType]?.contains(step) == true
+	}
+
+	/// Whether the plain level that the type taking `step` hands on for it holds the value that the type’s function has of `label`:
+	/// one that the type binds itself, which its own plain level hands on, any that the level takes for the step, or what the
+	/// library type that the step calls hands its place.
+	func holdsLabel(_ label: String, handedOnAt step: Step, isBoundByType: Bool, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		isBoundByType && hasPlainLevel(for: step, leadingTo: holeType)
+			|| labelsHandedToPlainLevels[holeType]?[step]?.contains(label) == true
+			|| labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label)
+	}
+
+	/// The labels of the values that the library type which `step` calls hands what fills its place there.
+	func labelsHandedByCalledType(at step: Step, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
+		labelsHandedByCalledTypes[holeType]?[step] ?? []
+	}
+
+	private let stepsOfPlainLevels: [SeamSignature.HoleType: Set<Step>]
+	/// The labels of the values that a level takes where it leads to a plain one, by the step that it does so for.
+	private let labelsHandedToPlainLevels: [SeamSignature.HoleType: [Step: Set<String>]]
+	/// What `labelsHandedByCalledType(at:leadingTo:)` answers.
+	private let labelsHandedByCalledTypes: [SeamSignature.HoleType: [Step: Set<String>]]
+	private let seamType: TypeDescription
+	private let levelsMadeFromRoot: Set<SeamSignature.ScopeEnum.Key>
 	private let steps: [Place: Set<Step>]
 	private let labelsBoundLater: [Place: [Step: Set<String>]]
 	/// The levels that a `@Sendable` function can be handed, the `Sendable` ones and those that these lead to, by the type whose

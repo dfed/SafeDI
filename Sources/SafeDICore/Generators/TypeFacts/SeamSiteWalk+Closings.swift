@@ -40,8 +40,10 @@ extension SeamSiteWalk {
 		}
 	}
 
-	/// Goes down each child, also one that leads to no place, since that may close the loop. A loop over a stack, as in
-	/// `children(of:)`.
+	/// Goes down each child that leads on, as the walk of places does. A call that closes a loop on a scope that leads on does
+	/// so too (`variantsLeadingOn(in:of:buildsInLine:)`), so no other child holds a call that anyone asks about. No visit of
+	/// the walk stands for those: they have a key for each set of loop types above them, and layers of two builders double
+	/// the sets with each layer. A loop over a stack, as in `children(of:)`.
 	private mutating func findClosings(of key: SeamRouteKey) -> Closings {
 		var frames = [ClosingsFrame(key: key, routeChildren: children(of: key))]
 		var openKeys: Set = [key]
@@ -58,7 +60,7 @@ extension SeamSiteWalk {
 			let cycle = world.cycle(of: world.declaration(of: child.step.callee))
 			let step = child.step.step(after: nil)
 			let isSendableWrapper = !step.isFill && sitePathSegment(of: step).last?.propertyType.isSendable == true
-			let childKey = child.childKey.map(keyVisited(for:))
+			let childKey = child.leadsOn ? child.childKey.map(keyVisited(for:)) : nil
 			if let childKey, !openKeys.contains(childKey) {
 				guard let closingsOfChild = closingsByKey[childKey] else {
 					frames.append(ClosingsFrame(key: childKey, routeChildren: children(of: childKey)))

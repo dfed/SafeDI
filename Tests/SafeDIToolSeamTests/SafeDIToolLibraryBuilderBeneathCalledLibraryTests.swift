@@ -39,10 +39,30 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>?`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):16:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	@Test
+	mutating func generate_throwsError_whenRoomBuildsTheBuilderAfterAnotherBuilderWhoseTreeReadsIt() async {
+		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: App.builtAfterAnotherBuilder.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>?`, which `Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies; or declare `hallBuilder` before `porchBuilder` in `Room`.
+			\(fixtures["Houses"]!["Houses.swift"]):17:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAppsTypeTheBuilder_whenRoomBuildsItBeforeAnotherBuilderWhoseTreeReadsIt() async throws {
+		try await compareWithOneModule(App.builtAfterAnotherBuilder, reversed: true)
 	}
 
 	@Test(arguments: [false, true])
@@ -80,6 +100,8 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		var paneReadsBuilder = true
 		/// What `House` declares beside `room`.
 		var besideRoom = [String]()
+		/// What `Room` declares before `hallBuilder`.
+		var beforeBuilder = [String]()
 
 		static let reads = "@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?"
 		static let window = "@Instantiated let window: any Window"
@@ -177,6 +199,14 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 			types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
 			paneReadsBuilder: false,
 		)
+		/// `Porch`’s `Brick` stands above `hallBuilder` and `Hall`’s beneath it, so only one of the two ways hands `Pane` the builder.
+		static let builtAfterAnotherBuilder = App(
+			testDescription: "Room builds the builder after another one whose tree reads it",
+			places: ["wall", "roof"],
+			libraries: [(name: "Porch", conformance: nil, declarations: ["@Instantiated let wall: any Wall"])],
+			types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
+			beforeBuilder: ["@Instantiated let porchBuilder: Instantiator<Porch>"],
+		)
 		static let allWithoutReaderBeneathThePlace = [
 			twoTypesOfOneLabel,
 			behindSendableBuilder,
@@ -210,7 +240,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 			import Halls
 			public protocol Window: Sendable {}
 			\(types.map { Self.type($0.name, conformance: $0.conformance, $0.declarations) }.joined(separator: "\n"))
-			\(Self.type("Room", ["@Instantiated let hallBuilder: \(builder)"]))
+			\(Self.type("Room", beforeBuilder + ["@Instantiated let hallBuilder: \(builder)"]))
 			\(Self.type("House", isLibraryType: true, ["@Instantiated let room: Room"] + besideRoom))
 			// module: App package: shop
 			import Halls

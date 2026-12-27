@@ -183,11 +183,14 @@ struct SeamCarrierValues: Sendable {
 	/// The sequences of the levels of `scopeEnums`' carriers that take values, but for those a `@Sendable` one takes positionally, in the order the enums first meet them,
 	/// never by name: renaming a type reorders nothing. A level of the plain carriers has at most two of more than
 	/// `maximumPositionalValues` values, and a library type's forwarded values are one. Each case looks up its sequence by at
-	/// most that many beginnings of its values, however many sequences the level has, so this grows with the cases.
+	/// most that many beginnings of its values, only those as long as a sequence of the level, however many sequences the
+	/// level has, so this grows with the cases.
 	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum]) -> [Sequence] {
 		var sequences = [Sequence]()
 		var indicesByBeginning = [Labels: [Int]]()
 		var indexByAllLabels = [Labels: Int]()
+		// How many values the sequences of each level in `indexByAllLabels` have, with how many of them have as many.
+		var sequencesByCount = [Level: [Int: Int]]()
 		var steps = 0
 		for scopeEnum in scopeEnums {
 			for enumCase in scopeEnum.cases {
@@ -197,7 +200,7 @@ struct SeamCarrierValues: Sendable {
 					steps += 1
 					return sequences[index].isBegun(by: fields)
 				}
-				for count in (1..<compared).reversed() where existing == nil {
+				for count in sequencesByCount[level, default: [:]].keys.filter({ $0 < compared }).sorted(by: >) where existing == nil {
 					steps += 1
 					existing = indexByAllLabels[Labels(of: level, fields: fields[..<count])]
 				}
@@ -211,13 +214,18 @@ struct SeamCarrierValues: Sendable {
 				sequences[index].takesValuesPositionally = sequences[index].takesValuesPositionally || scopeEnum.takesValuesPositionally
 				sequences[index].lengths.insert(fields.count)
 				if sequences[index].longest.count < fields.count {
-					indexByAllLabels[Labels(of: level, fields: sequences[index].longest)] = nil
+					if indexByAllLabels.removeValue(forKey: Labels(of: level, fields: sequences[index].longest)) != nil {
+						let count = sequences[index].longest.count
+						let others = sequencesByCount[level, default: [:]][count, default: 0] - 1
+						sequencesByCount[level, default: [:]][count] = others > 0 ? others : nil
+					}
 					for count in sequences[index].longest.count..<max(compared, sequences[index].longest.count) {
 						indicesByBeginning[Labels(of: level, fields: fields[...count]), default: []].append(index)
 					}
 					sequences[index].longest = fields
 					if fields.count < maximumPositionalValues {
 						indexByAllLabels[Labels(of: level, fields: fields)] = index
+						sequencesByCount[level, default: [:]][fields.count, default: 0] += 1
 					}
 				}
 			}
