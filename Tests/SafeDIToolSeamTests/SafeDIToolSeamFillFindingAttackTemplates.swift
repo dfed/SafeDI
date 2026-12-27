@@ -1944,31 +1944,37 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				"""#,
 			], swiftFileContentByFilePath: [:], dependencies: ["Feature"]),
 		]),
-		// From `generate_throwsFillReadsValueOfOneRoute_whenCallerFillsPlaceInsideFillBuiltAgain`.
+		// From `generate_throwsFillReadsValueOfOneRoute_whenCallerFillsPlaceInsideFillBuiltAgain`. `X` reads the library
+		// type called again only if it’s available, here and in the next four, so SafeDI can’t make it before that call.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
+			xDeclarations: ["@Received(onlyIfAvailable: true) let subB: SubB?"],
 			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenPlaceWhoseFillBuildsSeamAgainCarriesLabelToo`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
+			xDeclarations: ["@Received(onlyIfAvailable: true) let subB: SubB?"],
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
 			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenTypeAboveSeamCallDeclaresLabelTooAndReaderRequiresIt`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
+			xDeclarations: ["@Received(onlyIfAvailable: true) let subB: SubB?"],
 			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received let x: X"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenTypeAboveSeamCallDeclaresLabelTooAndReaderReceivesItOnlyIfAvailable`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
+			xDeclarations: ["@Received(onlyIfAvailable: true) let subB: SubB?"],
 			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenCallBuildsSeamAgainThroughInstantiator`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
+			xDeclarations: ["@Received(onlyIfAvailable: true) let subBBuilder: Instantiator<SubB>?"],
 			defaultFirstDeclarations: ["@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),

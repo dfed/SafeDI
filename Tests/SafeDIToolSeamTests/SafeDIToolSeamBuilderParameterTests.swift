@@ -1552,14 +1552,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNotingDeclarationsInSourceOrder_whenDeclaringTypesNameOrderReversesTheirFilesOrder() async {
-		// `Alpha` and `Zed` each build `SubB` again before they declare `x`, which the type at a place beneath `SubB` reads.
+		// `Alpha` and `Zed` each build `SubB` again before they declare `x`, which the type at a place beneath `SubB` reads. `X`
+		// reads that `SubB`, so SafeDI can’t make it before the call.
 		// `Zed` is declared in a file that sorts before `Alpha`'s: the error names the two in name order, and its notes, each a
 		// diagnostic of its own, follow where each declaration is.
 		let feature = [
 			"public protocol First {}",
 			"public protocol Second {}",
 			"public protocol Third {}",
-			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let subB: SubB?"]),
 			seamFixtureType(named: "SubA", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let first: any First"]),
 			seamFixtureType(named: "SubB", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let second: any Second"]),
 			seamFixtureType(named: "SubC", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let third: any Third"]),
