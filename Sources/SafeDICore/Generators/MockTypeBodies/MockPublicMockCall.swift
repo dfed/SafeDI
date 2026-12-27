@@ -130,12 +130,12 @@ extension MockTypeCodeForm {
 	/// The builders of `mock()` that the call of a public mock, which the body of the index `index` makes, reads for the places
 	/// of `builder`. The first that a test passes counts.
 	///
-	/// A place can take a `Sendable` builder and a plain one apart. A call that a fill makes, or a type of a loop with a
-	/// `Sendable` way around it, reads its own, the plain one, first and then the `Sendable` one, so a test that passes either
-	/// reaches it: one function builds the type in every round, whether or not a `@Sendable` function started it.
+	/// A place can take a `Sendable` builder and a plain one apart, and a call reads the one of its own way. Where one function
+	/// makes the call both for a plain round and for one that a `@Sendable` function started, it reads the plain one first and
+	/// then the `Sendable` one: 2.4.6 wrote two functions there, and a test that passes either builder must still reach it.
 	private func buildersRead(for builder: TypeBody.BuilderArgument, ofBody index: Int) -> [MockFilledCallBuilder] {
 		guard let taken = self.builder(for: builder, ofBody: index) else { return [] }
-		guard bodies[index].isBuiltInFill || types.loopsWithSendableWay.callsMadeInLoops.contains(index), let sendable = self.builder(for: builder.enumKey.holeType, isSendable: true), sendable.name != taken.name else { return [taken] }
+		guard types.loopsWithSendableWay.bodiesBuiltBothWays.contains(index), let sendable = self.builder(for: builder.enumKey.holeType, isSendable: true), sendable.name != taken.name else { return [taken] }
 		return [taken, sendable]
 	}
 
