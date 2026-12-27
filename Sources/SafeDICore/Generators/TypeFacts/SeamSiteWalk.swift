@@ -688,6 +688,32 @@ struct SeamSiteWalk {
 		var outsideReenteredFills = [Int32: [String: SeamSignature.Hole.UncarriedDeclaration]]()
 		/// Of those a type above the seam could build, the child of a scope whose tree each is built in.
 		var buildableTreesOutsideReenteredFills = [(fill: Int32, label: String, child: ChildOfScope)]()
+		/// A level on the route of a call that enters a fill again, with what decides which of its labels the call can tell.
+		struct LevelBeneathReenteredFill: Hashable {
+			let fill: Int32
+			/// The call's place for the fill, whose fields the call passes; `nil` where the call need pass none.
+			let place: SeamPlacesLevelID?
+			let level: Int
+		}
+		/// The levels whose every label `outsideReenteredFills` has or the call passes. Where a fill's own calls enter all the
+		/// fills beside it, as many routes as triples of fills end in such a call, nearly all of them through these levels only.
+		var levelsTold = Set<LevelBeneathReenteredFill>()
+		var labelsToTellByLevel = [Int: [String]]()
+		/// The labels that `level` binds before its next property, which a call beneath it can tell of. A parameter of the seam is
+		/// the caller's own, and what the level builds after its next property isn't bound yet: `RouteAnswers` leaves neither
+		/// outside a function.
+		func labelsToTell(ofLevel level: Int) -> [String] {
+			if let known = labelsToTellByLevel[level] {
+				return known
+			}
+			let declarations = GenerationWork.taking(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), by: .findingValuesOfLaterRounds)
+			var labels = [String]()
+			for (index, declaration) in declarations.enumerated() where !declaration.isSeamParameter && places.places.isBoundBeforeNextProperty(level: level, declaration: index) {
+				labels.append(declaration.field.property.label)
+			}
+			labelsToTellByLevel[level] = labels
+			return labels
+		}
 		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
 		/// the fills around it, with its position in the order the tree's walk of calls reaches it (`holesPassedUp`), which
 		/// visits each scope's children in the order the scope lists them, a call before what its fills build.
@@ -900,6 +926,19 @@ struct SeamSiteWalk {
 				let levelOfCall = places.inLineLevelByDraft[reentered.level]
 				let route = SeamSignature.Places.Route(levels: levels + [levelOfCall].compactMap(\.self))
 				GenerationWork.record(route.levels.count, by: .findingValuesOfLaterRounds)
+				let labelsPassed = Set(reenteredHole.fields.map(\.property.label))
+				let labelsFound = outsideReenteredFills[fillEntered] ?? [:]
+				let hasLevelToTell = route.levels.contains { level in
+					let atAnyPlace = LevelBeneathReenteredFill(fill: fillEntered, place: nil, level: level)
+					let atPlace = LevelBeneathReenteredFill(fill: fillEntered, place: reentered.level, level: level)
+					guard !levelsTold.contains(atAnyPlace), !levelsTold.contains(atPlace) else { return false }
+					let labelsNotFound = GenerationWork.taking(labelsToTell(ofLevel: level), by: .findingValuesOfLaterRounds).filter { labelsFound[$0] == nil }
+					guard labelsPassed.isSuperset(of: labelsNotFound) else { return true }
+					levelsTold.insert(labelsNotFound.isEmpty ? atAnyPlace : atPlace)
+					return false
+				}
+				guard hasLevelToTell else { break }
+				GenerationWork.record(route.levels.reduce(0) { $0 + places.places.declarationsBeforeAnyNextProperty(ofLevel: $1).count }, by: .findingValuesOfLaterRounds)
 				let answers = SeamSignature.Places.RouteAnswers(
 					route: route,
 					siteOpensSendableFunction: reenteredHole.isSendable || levelOfCall == nil && walk.route.last?.opensSendableFunction == true,
@@ -907,7 +946,6 @@ struct SeamSiteWalk {
 					cycleParameterLabelsAtPosition: places.cycleParametersAtPosition(of: walk, to: reentered.level)?.map(\.labels),
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
 				)
-				let labelsPassed = Set(reenteredHole.fields.map(\.property.label))
 				for answer in answers.uncarried {
 					let label = places.places.label(of: answer)
 					guard answers.labelsBoundOutsideSendableFunction.contains(label), !labelsPassed.contains(label), outsideReenteredFills[fillEntered]?[label] == nil else { continue }

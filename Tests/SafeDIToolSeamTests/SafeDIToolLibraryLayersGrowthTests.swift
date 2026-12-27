@@ -167,7 +167,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [libraryOfScreens(screens) { [($0 + 1) % screens, ($0 + 2) % screens] }]))
 		}
 		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 544, 938, 1_444])
-		// What the loop hands each fill on a way grows with the screens.
+		// What the loop hands each fill on a way grows as its calls do.
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [40, 74, 106, 140])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
 	}
