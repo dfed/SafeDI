@@ -142,6 +142,12 @@ struct RootReads {
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
+	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
+	/// so that asking for them visits no row again.
+	private(set) var forwardedPositionsCaptured = Set<Int>()
+	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
+	/// (`RootCaptures`).
+	private(set) var mayCaptureNonSendableWrapper = false
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
 	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
@@ -234,13 +240,12 @@ struct RootReads {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
 		answerRows()
-		if capturesRootValues {
-			findMembersMadeForActors()
-			findRootValues()
-			findValuesMadeByParameters()
-			findMakersGivingValuesToActors()
-		}
-		GenerationWork.record(functions.count + rowSteps, by: step)
+		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
+		findMembersMadeForActors()
+		findRootValues()
+		findValuesMadeByParameters()
+		findMakersGivingValuesToActors()
+		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
 
 	private var rowSteps = 0
@@ -249,9 +254,20 @@ struct RootReads {
 	/// The types of the children that take a value beside an `actor` and that the actor takes, by the value. Where all of them
 	/// are `Sendable`, the actor takes nothing of the value with them, and else it takes it all: SafeDI can't know which, so
 	/// the generated code asks Swift (`RootCode`).
-	private(set) var typesHandingValuesToActors = [Property: [TypeDescription]]()
+	private(set) var typesHandingValuesToActors = [Property: [TypeHandingValues]]()
+	/// The type of a child that takes a value beside an `actor`, and the type that erases the child for the actor, if any. The
+	/// actor takes nothing of the value where either of the two is `Sendable`.
+	struct TypeHandingValues: Hashable {
+		let type: TypeDescription
+		let eraser: TypeDescription?
+	}
+
 	/// The rows whose functions hand on what makes their value, by the row that takes it, each by its index in `rows`.
 	private var rowsHandingMakersOn = [Int: [Int]]()
+
+	/// The rows that some call hands a function declared for the value, by their index in `rows`: only there does the generated
+	/// code say to whom the value is given (`RootCode.maker(of:givenTo:of:in:)`).
+	private var rowsHandedDeclaredMakers = Set<Int>()
 
 	/// Answers the rows again, reading what a library hands its places of its own parameters as what the root's calls of the
 	/// library hand it. A parameter only if available that every call hands `nil` is `nil` at each place too, so no function
@@ -579,7 +595,9 @@ struct RootReads {
 				let itemStoodInFor = Self.item(of: body, bindingAgain: property, named: name, readThroughRow: row - function.firstRow)
 				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
-				rows[row].itemStoodInFor = itemStoodInFor
+				if isForwarded {
+					forwardedPositionsCaptured.insert(value - root.items.count)
+				}
 			}
 		}
 	}
@@ -694,7 +712,7 @@ struct RootReads {
 	/// function makes either, since the function's own type holds that too.
 	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
 		var toVisit = [(function: Int, row: Int32)]()
-		for index in constructingActors where !functions[index].takesRowsAsShared {
+		for index in constructingActors {
 			let body = bodies[functions[index].body]
 			let isActor = body.scope.instantiable.declarationType == .actorType
 			for (row, held) in body.rows.enumerated() {
@@ -718,12 +736,16 @@ struct RootReads {
 			rowsTakingMakers.append((function, row))
 			for (caller, call) in callers[function] {
 				rowSteps += 1
-				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)], rows[index(ofRow: above, in: caller)].exists {
-					if rows[index(ofRow: above, in: caller)].madeMember == nil {
-						rowsHandingMakersOn[taken, default: []].append(index(ofRow: above, in: caller))
-						toVisit.append((caller, above))
-					} else {
-						rows[index(ofRow: above, in: caller)].handsMakerOn = true
+				switch bodies[functions[caller].body].calls[call].answers[Int(row)] {
+				case let .row(above):
+					if rows[index(ofRow: above, in: caller)].exists {
+						if rows[index(ofRow: above, in: caller)].madeMember == nil {
+							rowsHandingMakersOn[taken, default: []].append(index(ofRow: above, in: caller))
+							toVisit.append((caller, above))
+						} else {
+							rows[index(ofRow: above, in: caller)].handsMakerOn = true
+							rowsHandedDeclaredMakers.insert(taken)
+						}
 					}
 				}
 			}
@@ -755,7 +777,7 @@ struct RootReads {
 			isTakenByActor(row, of: function) ? index(ofRow: row, in: function) : nil
 		})
 		var takenByChildren = [Int]()
-		var typesSeen = [Property: Set<TypeDescription>]()
+		var typesSeen = [Property: Set<TypeHandingValues>]()
 		var spotsTakenByFunction = [Int: Set<Int32>]()
 		for (function, row) in rowsTakingMakers where !rows[index(ofRow: row, in: function)].isGivenToActor {
 			let spots = spotsTakenByFunction[function] ?? spotsTakenByActorsInPlace(in: function)
@@ -769,6 +791,25 @@ struct RootReads {
 			}
 		}
 		mark(\.isGivenToChildOfActor, onMakersReaching: takenByChildren)
+		leaveOutTypesNoCallNames()
+	}
+
+	/// Leaves out the types that take a value where one of them is erased and no call says to whom it gives the value, as where
+	/// each that hands it on gives it to an `actor` as well. The generated code names erased types by a constant, and Swift warns
+	/// of one that nothing reads: “initialization of immutable value '__safeDI_takersOf_serviceBuilder' was never used”.
+	private mutating func leaveOutTypesNoCallNames() {
+		guard typesHandingValuesToActors.values.contains(where: { $0.contains { $0.eraser != nil } }) else { return }
+		var valuesNamed = Set<Property>()
+		for (function, row) in rowsTakingMakers {
+			let taken = index(ofRow: row, in: function)
+			if rows[taken].isGivenToChildOfActor, !rows[taken].isGivenToActor, rowsHandedDeclaredMakers.contains(taken) {
+				valuesNamed.insert(values[Int(bodies[functions[function].body].rows[Int(row)].value)].property)
+			}
+		}
+		rowSteps += rowsTakingMakers.count
+		typesHandingValuesToActors = typesHandingValuesToActors.filter { value, types in
+			valuesNamed.contains(value) || !types.contains { $0.eraser != nil }
+		}
 	}
 
 	/// Marks the rows `taken`, and each that hands on what makes its value to one marked.
@@ -799,7 +840,7 @@ struct RootReads {
 
 	/// The types of the children that the function `function` builds of the value of its row `row` and hands to an `actor`: every
 	/// child of the actor it builds, or one of `spots`, which the actors it constructs in place take.
-	private mutating func typesOfChildrenHandingToActor(_ row: Int32, of function: Int, takingInPlace spots: Set<Int32>) -> [TypeDescription] {
+	private mutating func typesOfChildrenHandingToActor(_ row: Int32, of function: Int, takingInPlace spots: Set<Int32>) -> [TypeHandingValues] {
 		let body = bodies[functions[function].body]
 		let isActor = body.scope.instantiable.declarationType == .actorType
 		let uses = body.uses(ofRow: Int(row))
@@ -811,8 +852,16 @@ struct RootReads {
 				let taken = rows[index(ofRow: use.row, in: self.function(ofBody: call.body))]
 				guard taken.isParameter, !taken.takesMaker else { return nil }
 			}
-			let property = body.items[Int(call.spot)].property
-			return property.propertyType.isConstant ? bodies[Int(call.body)].scope.instantiable.concreteInstantiable : property.typeDescription
+			let item = body.items[Int(call.spot)]
+			guard item.property.propertyType.isConstant else {
+				return TypeHandingValues(type: item.property.typeDescription, eraser: nil)
+			}
+			let isErased = if case .built(_, _, isErased: true) = item.kind {
+				true
+			} else {
+				false
+			}
+			return TypeHandingValues(type: bodies[Int(call.body)].scope.instantiable.concreteInstantiable, eraser: isErased ? item.property.typeDescription : nil)
 		}
 	}
 

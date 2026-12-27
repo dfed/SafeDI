@@ -229,13 +229,15 @@ struct TypeBody: Sendable {
 		/// function of it (`valuesOfFunction`).
 		var memberOfFillersLevel: LevelStep?
 
-		/// The row the body reads the level from, where the read is of that level or of what members that take no values
-		/// return, so that a body which hands on what the row holds can make the read itself.
-		var rowReadThroughMembersWithoutValues: Int32? {
-			guard case let .row(row) = answer, made == nil, levelMadeAround == nil, memberOfFillersLevel == nil, valuesOfFunction == 0, !callsWithForwarded,
-			      member.map({ $0.scopeEnum.cases[$0.position].values?.fields.isEmpty ?? true }) ?? true
-			else { return nil }
-			return row
+		/// The members that the use reads, of the level the body is handed and of what it makes of that.
+		var membersRead: [LevelStep] {
+			let membersOfMadeLevel = (made?.parts ?? []).flatMap(\.members).flatMap { member in
+				switch member {
+				case let .read(way): way
+				case .made: [LevelStep]()
+				}
+			}
+			return way + membersOfMadeLevel + [member, memberOfFillersLevel].compactMap(\.self)
 		}
 
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
@@ -751,18 +753,7 @@ struct TypeBody: Sendable {
 			private var indexByLevels: [[SeamSignature.ScopeEnum.Key]: Int]
 		}
 
-		/// The levels that the members of the enum `key` for the property `label` return, in the order of its cases.
-		func levelsReturned(for label: String, of key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum.Key] {
-			guard let scopeEnum = enumsByKey[key] else { return [] }
-			return casesByLabel[LabelInEnum(key: key, label: label), default: []].compactMap { position in
-				guard case let .nested(heldKey, _, _) = scopeEnum.cases[position].kind else { return nil }
-				return heldKey
-			}
-		}
-
-		/// Whether code of the library's module can read the member of `enumCase` with no value at hand. The member of a level
-		/// that is no carrier's takes a struct even then, which only the module that declares it can make: its initializer is
-		/// `internal`.
+		/// Whether code of the library's module can read the member of `enumCase` with no value at hand.
 		private func takesNothingToRead(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
 			guard enumCase.values?.fields.isEmpty ?? true else { return false }
 			return !librariesOfOtherModules.contains(scopeEnum.key.seamType) || enumCase.memberValuesTypeName == nil || ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil

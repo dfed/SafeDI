@@ -37,9 +37,14 @@ extension SeamSignature.Places {
 
 		public let places: SeamSignature.Places
 
-		/// The uncarried declaration `answer` is for a place at the end of `route`, with the graph's declaration it is made
-		/// from and the level that declares it.
-		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, along route: Route) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
+		/// The uncarried declaration `answer` is for a place of the case at `caseIndex`, with the graph's declaration it is made
+		/// from and the level that declares it. `answers` is what `answer` is one of.
+		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int, among answers: SeamSignature.Places.RouteAnswers) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
+			uncarriedDeclarationAndGraphDeclaration(of: answer) { sendableFunction(at: $0, of: caseIndex, levelOfFillOpened: answers.levelOfLastFillOpened) }
+		}
+
+		/// The same where `function` says which `@Sendable` function is opened at a level of the route.
+		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, function sendableFunction: (Int) -> SeamSignature.Places.SendableFunctionOpened) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
 			let reason: SeamSignature.Hole.UncarriedDeclaration.Reason
 			let builtAfter: Property?
 			let declaration: SeamSignature.Places.Declaration
@@ -53,7 +58,7 @@ extension SeamSignature.Places {
 			case let .boundOutsideSendableFunction(level, index, functionLevel):
 				declaration = places.declaration(level: level, declaration: index)
 				declaringLevel = level
-				let function = sendableFunction(at: functionLevel, along: route)
+				let function = sendableFunction(functionLevel)
 				reason = .boundOutsideSendableFunction(functionProperty: function.property, function: function.function, isForwarded: declaration.isForwarded, cycleParameter: declaration.cycleParameterOrigin, alias: declaration.alias)
 				builtAfter = nil
 			}
@@ -73,8 +78,9 @@ extension SeamSignature.Places {
 			return (uncarried, declaration, declaringLevel)
 		}
 
-		/// The `@Sendable` function opened at `functionLevel` on `route`.
-		private func sendableFunction(at functionLevel: Int, along route: Route) -> SeamSignature.Places.SendableFunctionOpened {
+		/// The `@Sendable` function opened at `functionLevel` on a route to the case at `caseIndex`, by a closing call where the
+		/// route enters a fill at `levelOfFillOpened` (`RouteAnswers.levelOfLastFillOpened`).
+		private func sendableFunction(at functionLevel: Int, of caseIndex: Int, levelOfFillOpened: Int?) -> SeamSignature.Places.SendableFunctionOpened {
 			if functionLevel != SeamSignature.Places.Answer.siteFunction, let opened = places.levels[functionLevel].opensSendableFunction {
 				opened
 			} else {
