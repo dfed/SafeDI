@@ -103,6 +103,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			modules: ownTree.modules(reversed: reversed),
 			oneModule: ownTree.oneModule(reversed: reversed),
 			probe: ownTree.probe,
+			keepsMoreAliveUntil: app.keepsMoreAliveUntil,
 			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 			filesToDelete: &files,
 		)
@@ -196,6 +197,11 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		var porchStandsBesideHouse = false
 		/// Places beside `window`, each of a protocol of its own that a type of the app fulfills.
 		var addedPlaces = 0
+		/// Why a builder on the loop keeps a `Lamp` alive that it doesn’t in one module, and until when.
+		var keepsMoreAliveUntil: String?
+
+		/// The builder that leads round holds the level that it opens the next one of, and with it the `Lamp` of the place there.
+		static let builderHoldsLevelOfItsRound = "A kept builder holds the level of its round, until it takes the member that opens the next one alone (left to the release)."
 
 		static let window = "@Instantiated let window: any Window"
 		static let windowOnlyIfAvailable = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
@@ -257,6 +263,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", window]),
 					("House", nil, ["@Instantiated let passage: Passage", lamp, "@Instantiated let room: Room"]),
 				],
+				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "the same with a type beside the loop that reads the value",
@@ -266,6 +273,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", window]),
 					("House", nil, ["@Instantiated let passage: Passage", lamp, "@Instantiated let room: Room"]),
 				],
+				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "a loop entered at the two types between which the place’s owner stands",
@@ -275,6 +283,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Room", nil, ["@Instantiated let hall: Hall"]),
 					("House", nil, [lamp, "@Instantiated let passage: Passage", "@Instantiated let room: Room"]),
 				],
+				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "two ways into the loop, of which one leads through another library’s place",
