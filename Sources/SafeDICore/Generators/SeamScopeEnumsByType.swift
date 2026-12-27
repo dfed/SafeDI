@@ -323,7 +323,8 @@ extension DependencyTreeGenerator {
 			return !placeHolding.sendableOwnFillCasesByType[type, default: []].isEmpty || !placeHolding.sendableBeneathFillCasesByType[type, default: []].isEmpty
 		}
 		/// Drafts the cases of `child`, a call made for `property` by `type` or that is `type`'s own build where it fills a
-		/// place, for each builder it fills with a type whose tree leads to a place, in the order the call takes its builders.
+		/// place, for each builder it fills with a type whose tree leads to a place, in the order in which the called type’s
+		/// tree first holds a place of each.
 		/// `fields` is what a plain case carries, and `fieldsOfOwnLevel` what `child` is forwarded where the level is its own: a
 		/// `@Sendable` case carries it on into a fill built in the function that binds it, which no case above does.
 		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, fieldsOfOwnLevel: [SeamSignature.Hole.Field], plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
@@ -358,7 +359,7 @@ extension DependencyTreeGenerator {
 			// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
 			// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
 			// is `@Sendable`.
-			for (innerKey, builderLabel) in Self.rootEnumKeys(of: calledBuilders) {
+			for (innerKey, builderLabel) in levels.rootEnumKeysInPlaceOrder(of: calledBuilders, calledBy: child, instantiables: instantiables) {
 				// The case of a place a seam the called seam calls passes up is named after the seam whose tree holds it, never
 				// after where that seam's call is among the called seam's properties.
 				let passingUpSeamStem = innerKey.seamType == child.builtInstantiable?.concreteInstantiable ? nil : DependencyTreeGenerator.seamStem(of: innerKey.seamType)
@@ -1360,6 +1361,41 @@ extension DependencyTreeGenerator {
 		/// first that asks: worked out for each hole type, it would grow with the values times the hole types.
 		fileprivate var forwardedFieldsByCalledSeam = [TypeDescription: [SeamSignature.Hole.Field]]()
 
+		/// The path at which each library type the tree calls first holds a place of each hole type, kept from the first call that
+		/// asks.
+		private var firstPathsByCalledSeam = [TypeDescription: [SeamSignature.HoleType: [Int]]]()
+
+		/// The paths to the places of the libraries that the tree calls.
+		private var placePaths = LibraryPlacePaths()
+
+		/// The keys of the root enums of `calledBuilders`, which `call` passes (`rootEnumKeys(of:)`), by the path to the place at
+		/// which the called type’s tree first holds each one’s hole type. The builders are listed by label, which spells the hole
+		/// type, so what follows the order of the cases (the name of a function that several reach) would change with how the
+		/// library’s types are named. Reads each place of a called type once, however many calls and hole types ask.
+		fileprivate mutating func rootEnumKeysInPlaceOrder(of calledBuilders: CalledBuilders, calledBy call: Node, instantiables: [TypeDescription: Instantiable]) -> [(key: SeamSignature.ScopeEnum.Key, builderLabel: String)] {
+			let keys = DependencyTreeGenerator.rootEnumKeys(of: calledBuilders)
+			guard keys.count > 1, let calledSeam = call.builtInstantiable?.concreteInstantiable else { return keys }
+			let firstPaths: [SeamSignature.HoleType: [Int]]
+			if let known = firstPathsByCalledSeam[calledSeam] {
+				firstPaths = known
+			} else {
+				var found = [SeamSignature.HoleType: [Int]]()
+				for hole in calledBuilders.holes {
+					let path = placePaths.pathAsDeclared(to: hole, instantiables: instantiables)
+					GenerationWork.record(path.count, by: .declaringLevelsOfHoleTypes)
+					if found[hole.holeType].map({ path.lexicographicallyPrecedes($0) }) ?? true {
+						found[hole.holeType] = path
+					}
+				}
+				firstPathsByCalledSeam[calledSeam] = found
+				firstPaths = found
+			}
+			return keys.enumerated().sorted { first, second in
+				let (firstPath, secondPath) = (firstPaths[first.element.key.holeType] ?? [], firstPaths[second.element.key.holeType] ?? [])
+				return firstPath == secondPath ? first.offset < second.offset : firstPath.lexicographicallyPrecedes(secondPath)
+			}.map(\.element)
+		}
+
 		/// What the root hands on to each library type it calls (`fieldsHandedOn(toCall:among:)`), kept from the first hole type
 		/// that asks, for the same reason.
 		private var fieldsHandedOnByCalledSeam = [TypeDescription: [SeamSignature.Hole.Field]]()
@@ -1882,7 +1918,7 @@ extension DependencyTreeGenerator {
 	/// The keys of the root enums of `calledBuilders`, each once, with the label of the called seam's builder that is handed
 	/// it or the enum that holds it: each builder's, then each the enums it reaches hold through an inner seam's call, breadth
 	/// first, in case order.
-	private static func rootEnumKeys(of calledBuilders: CalledBuilders) -> [(key: SeamSignature.ScopeEnum.Key, builderLabel: String)] {
+	fileprivate static func rootEnumKeys(of calledBuilders: CalledBuilders) -> [(key: SeamSignature.ScopeEnum.Key, builderLabel: String)] {
 		let enumsByKey = calledBuilders.enumsByKey
 		var keys = [(key: SeamSignature.ScopeEnum.Key, builderLabel: String)]()
 		var seen = Set<SeamSignature.ScopeEnum.Key>()

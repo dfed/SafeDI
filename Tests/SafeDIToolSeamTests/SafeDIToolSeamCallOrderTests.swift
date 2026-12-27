@@ -114,33 +114,15 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		])
 	}
 
-	/// `Home` builds `Alcove`, whose fill opens `Relay`, before `Balcony`, and both `Balcony` and `Relay` hold the place that
-	/// `LiveSecond` fills. The function for what `LiveSecond` builds is named after the place declared first that leads to it,
-	/// the relay’s, whichever protocol’s name sorts first.
-	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")])
+	/// `Home` builds `Alcove`, whose fill opens `Relay`, and `Balcony`, and both `Balcony` and `Relay` hold the place that
+	/// `LiveSecond` fills. The function for what `LiveSecond` builds is named after the relay’s place, whichever protocol’s name
+	/// sorts first and whichever of the two `Home` declares first.
+	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesFunctionAfterThePlaceDeclaredFirst_whenTwoFilledPlacesOfOneCallLeadToIt(first: String, second: String) async throws {
-		let app = LibraryApp(
-			name: "a fill that opens a library holding the other place",
-			protocols: [first, second, "Gadget"],
-			lowerLibrary: [
-				LibraryAppType("Alcove", .seam, ["@Instantiated let first: any \(first)"]),
-				LibraryAppType("Balcony", .seam, ["@Instantiated let second: any \(second)"]),
-				LibraryAppType("Relay", .seam, ["@Instantiated let balcony: Balcony"]),
-				LibraryAppType("Home", .seam, ["@Instantiated let alcove: Alcove", "@Instantiated let balcony: Balcony"]),
-			],
-			library: [
-				LibraryAppType("LiveFirst", .fulfilling(first), ["@Instantiated let relayBuilder: Instantiator<Relay>"]),
-				LibraryAppType("LiveSecond", .fulfilling(second), ["@Instantiated let gadget: any Gadget"]),
-				LibraryAppType("Host", .seam, ["@Instantiated let home: Home"]),
-			],
-			app: [
-				LibraryAppType("LiveGadget", .fulfilling("Gadget")),
-				LibraryAppType("Root", .root, ["@Instantiated let host: Host"]),
-			],
-		)
-		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
+	mutating func generate_namesFunctionAfterThePlaceOfTheRelay_whenTwoFilledPlacesOfOneCallLeadToIt(places: (first: String, second: String), reversesHome: Bool) async throws {
+		let (first, second) = places
+		let functions = try await functions(inRootOf: Self.appWithRelay(first: first, second: second, reversesHome: reversesHome))
+		#expect(functions == [
 			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
 			"__safeDI_home_\(first.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
 			"__safeDI_relayBuilder_\(second.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
@@ -179,7 +161,77 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		])
 	}
 
+	/// `Live` fills both places of `Home`, so the library’s file lists the place that `Live` holds on the route through one of
+	/// them alone. The function for what `Live` builds is named after the place that `Home` declares first, whichever protocol’s
+	/// name sorts first.
+	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionAfterThePlaceDeclaredFirst_whenOneTypeFillsTwoPlacesOfOneCall(places: (first: String, second: String), declaresSecondFirst: Bool) async throws {
+		let (first, second) = places
+		let calls = ["@Instantiated public let alcove: Alcove", "@Instantiated public let balcony: Balcony"]
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [
+				"import SafeDI\n\npublic protocol \(first) {}\npublic protocol \(second) {}",
+				"import SafeDI\n\n\(seamFixtureType(named: "Alcove", declarations: ["@Instantiated public let first: any \(first)"]))",
+				"import SafeDI\n\n\(seamFixtureType(named: "Balcony", declarations: ["@Instantiated public let second: any \(second)"]))",
+				"import SafeDI\n\n\(seamFixtureType(named: "Home", isSeam: true, declarations: declaresSecondFirst ? calls.reversed() : calls))",
+			]),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
+				"public protocol Gadget {}",
+				"""
+				import Core
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [\(first).self, \(second).self])
+				public final class Live: Instantiable, \(first), \(second) {
+					public init(gadget: any Gadget) {
+						self.gadget = gadget
+					}
+
+					@Instantiated public let gadget: any Gadget
+				}
+				""",
+				"import Core\nimport SafeDI\n\n\(seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated public let home: Home"]))",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"import Session\nimport SafeDI\n\n@Instantiable(fulfillingAdditionalTypes: [Gadget.self])\npublic final class LiveGadget: Instantiable, Gadget {\n\tpublic init() {}\n}",
+				"import Session\nimport SafeDI\n\n\(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let host: Host"]))",
+			], dependencies: ["Core", "Session"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
+			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_home_\((declaresSecondFirst ? second : first).lowercased())Builder() -> Host.SafeDIScope_Gadget.Live_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_host() -> Host",
+		])
+	}
+
 	// MARK: Apps
+
+	/// `Home` builds `Alcove`, whose fill `LiveFirst` opens `Relay`, and `Balcony`, which `Relay` builds too. `reversesHome` says
+	/// whether `Home` declares `Balcony` first.
+	private static func appWithRelay(first: String, second: String, reversesHome: Bool) -> LibraryApp {
+		let calls = ["@Instantiated let alcove: Alcove", "@Instantiated let balcony: Balcony"]
+		return LibraryApp(
+			name: "a fill that opens a library holding the other place",
+			protocols: [first, second, "Gadget"],
+			lowerLibrary: [
+				LibraryAppType("Alcove", .seam, ["@Instantiated let first: any \(first)"]),
+				LibraryAppType("Balcony", .seam, ["@Instantiated let second: any \(second)"]),
+				LibraryAppType("Relay", .seam, ["@Instantiated let balcony: Balcony"]),
+				LibraryAppType("Home", .seam, reversesHome ? calls.reversed() : calls),
+			],
+			library: [
+				LibraryAppType("LiveFirst", .fulfilling(first), ["@Instantiated let relayBuilder: Instantiator<Relay>"]),
+				LibraryAppType("LiveSecond", .fulfilling(second), ["@Instantiated let gadget: any Gadget"]),
+				LibraryAppType("Host", .seam, ["@Instantiated let home: Home"]),
+			],
+			app: [
+				LibraryAppType("LiveGadget", .fulfilling("Gadget")),
+				LibraryAppType("Root", .root, ["@Instantiated let host: Host"]),
+			],
+		)
+	}
 
 	/// `Host` builds `Cellar`, which declares `cellarDeclarations`, then `Home`, whose two places `LiveFirst` and `LiveSecond`
 	/// fill. Both lead to a place the app fills.
@@ -285,6 +337,12 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func functions(inRootOf app: LibraryApp) async throws -> [String] {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		return try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"]))
+	}
 
 	private var filesToDelete: [URL]
 
