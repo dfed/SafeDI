@@ -596,6 +596,8 @@ extension DependencyTreeGenerator {
 		/// children, aliases, forwarded properties but the seam root's, cycle parameters and fills' bound fields. By level of
 		/// the path, since the calls beneath one level share its list.
 		let pathDeclarations: [[SeamSignature.Hole.UncarriedDeclaration]]
+		/// Whether the call is beneath a place that the module leaves `nil`, so that nothing makes it.
+		let isBeneathPlaceLeftNil: Bool
 		/// Whether the call is made in a `@Sendable` function, its own builder function and a fill's included.
 		let isInSendableFunction: Bool
 		/// The fills of seam calls around the call, outermost first, each with what the scopes from its root down to the
@@ -715,7 +717,7 @@ extension DependencyTreeGenerator {
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
-						boundOnPathToCall: call.pathDeclarations,
+						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations,
 						withReason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace.place),
 						uncarriedDeclarations: way.uncarriedDeclarations,
 						calledCopyDeclarations: insideFills.calledCopyDeclarations,

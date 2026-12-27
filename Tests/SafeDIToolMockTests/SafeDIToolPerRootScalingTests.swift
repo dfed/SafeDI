@@ -411,6 +411,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.walkingTreeForFills: Unit(of: .tree, asserting: .noInteraction),
 		.readingFillTrees: Unit(of: .tree, asserting: .noInteraction),
+		.findingReadsOfValuesPlacesLeaveOut: Unit(of: .tree, asserting: .noInteraction),
 		.mergingFillFindings: Unit(of: .tree, asserting: .noInteraction),
 		.findingFunctionsOfCarriedLevels: Unit(of: .tree, asserting: .noInteraction),
 		.printingFillFindingsToOrder: Unit(of: .tree, asserting: .noInteraction),
