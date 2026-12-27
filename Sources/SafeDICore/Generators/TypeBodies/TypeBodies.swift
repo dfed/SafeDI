@@ -1100,22 +1100,14 @@ struct TypeBodies: Sendable {
 
 	/// Finds the levels none of whose places the module fills (`TypeBody.isOfOpenPlaces`): every level but those with a member
 	/// that builds something, and those that hold such a level. Levels can hold one another, so the search goes from the levels
-	/// with such a member to those that hold them. One step for each call that a level's function makes, and one for each of its
-	/// members.
+	/// with such a member to those that hold them. One step for each call that a level's function makes.
 	private mutating func markLevelsOfOpenPlaces(steps: inout Int) {
 		var holders = [Int: [Int]]()
 		var filled = [Int]()
 		for index in bodies.indices {
 			guard case .level = bodies[index].kind, bodies[index].placeBuilder < 0 else { continue }
-			steps += bodies[index].items.count + bodies[index].calls.count
-			let isFilled = bodies[index].items.contains { item in
-				switch item.kind {
-				case .alias, .place:
-					true
-				case .built, .unavailable:
-					false
-				}
-			} || bodies[index].calls.contains { call in
+			steps += bodies[index].calls.count
+			let isFilled = bodies[index].calls.contains { call in
 				switch bodies[Int(call.body)].kind {
 				case .type, .libraryCall:
 					true

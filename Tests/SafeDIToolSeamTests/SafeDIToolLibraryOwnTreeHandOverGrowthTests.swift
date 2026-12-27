@@ -91,7 +91,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		}
 		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
 		#expect(work.map { $0[.readingInnerRoutes, default: 0] } == [556, 1_984, 7_432])
-		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [103, 195, 475])
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [95, 179, 443])
 		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
 		}
@@ -208,7 +208,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
-			.bindingTypeBodies: [202, 406, 1_006],
+			.bindingTypeBodies: [196, 396, 988],
 			.comparingLibraryLevels: [26, 64, 188],
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
@@ -232,7 +232,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// initializer asks for them, and are held to the exact counts.
 		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
-		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [238, 438, 1_030] : [127, 227, 523]))
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [234, 434, 1_026] : [125, 225, 521]))
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
 	}

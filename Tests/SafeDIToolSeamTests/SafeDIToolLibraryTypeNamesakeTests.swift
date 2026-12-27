@@ -218,6 +218,18 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		)
 	}
 
+	/// Beside a library call whose function reads a value of the app’s type around it, every call of `Room` hands `nil` for the
+	/// lazy value it stands in, some of them from a `@Sendable` function, which can’t capture that value.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesOwnLazyValueNil_whenAnotherLibraryCallReadsTheValueBesideIt(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ _ in Self.appWithLibraryThatReceivesItsOwnLazyValue },
+			namesake: nil,
+			reversed: reversed,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -737,6 +749,72 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		public final class Root: Instantiable {
 			public init(roomBuilder: Instantiator<Room>) { self.roomBuilder = roomBuilder }
 			@Instantiated public let roomBuilder: Instantiator<Room>
+		}
+		""")
+	}
+
+	/// `Shelf`’s call reads `Nook`’s `lamp`. `Room` receives the lazy value that the root holds it in, and so do the types that
+	/// fill its places.
+	private static var appWithLibraryThatReceivesItsOwnLazyValue: LibraryOwnTreeApp {
+		app("own-lazy-value-beside-library-call", openedValues: """
+		{ () -> [Any] in
+			let root = Root()
+			let view = root.room.instance.view.instance as! Window
+			let screen = root.room.instance.screenBuilder.instantiate() as! Panel
+			return [root, view, view.nextBuilder.instantiate(), screen, screen.nextBuilder.instantiate()]
+		}()
+		""", """
+		// module: Library package: Shop
+		public protocol View: Sendable {}
+		public protocol Screen: Sendable {}
+		public protocol Sill {}
+		@Instantiable
+		public final class Lamp: Instantiable {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Shelf: Instantiable {
+			public init(lamp: Lamp, sill: (any Sill)?) { self.lamp = lamp; self.sill = sill }
+			@Received public let lamp: Lamp
+			@Instantiated(onlyIfAvailable: true) public let sill: (any Sill)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Room: Instantiable, @unchecked Sendable {
+			public init(room: LazilyInstantiated<Room>?, view: SendableLazilyInstantiated<any View>, screenBuilder: ErasedInstantiator<(), any Screen>) { self.room = room; self.view = view; self.screenBuilder = screenBuilder }
+			@Received(onlyIfAvailable: true) public let room: LazilyInstantiated<Room>?
+			@Instantiated public let view: SendableLazilyInstantiated<any View>
+			@Instantiated(fulfilledByType: "Panel") public let screenBuilder: ErasedInstantiator<(), any Screen>
+		}
+		// module: App package: Shop
+		import Library
+		@Instantiable
+		public final class Reader: Instantiable, @unchecked Sendable {
+			public init(room: LazilyInstantiated<Room>?) { self.room = room }
+			@Received(onlyIfAvailable: true) public let room: LazilyInstantiated<Room>?
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any View).self])
+		public final class Window: Instantiable, View, @unchecked Sendable {
+			public init(reader: Reader, nextBuilder: SendableInstantiator<Room>) { self.reader = reader; self.nextBuilder = nextBuilder }
+			@Instantiated public let reader: Reader
+			@Instantiated public let nextBuilder: SendableInstantiator<Room>
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Screen).self])
+		public final class Panel: Instantiable, Screen, @unchecked Sendable {
+			public init(reader: Reader, nextBuilder: Instantiator<Room>) { self.reader = reader; self.nextBuilder = nextBuilder }
+			@Instantiated public let reader: Reader
+			@Instantiated public let nextBuilder: Instantiator<Room>
+		}
+		@Instantiable
+		public final class Nook: Instantiable {
+			public init(lamp: Lamp, shelf: Shelf) { self.lamp = lamp; self.shelf = shelf }
+			@Instantiated public let lamp: Lamp
+			@Instantiated public let shelf: Shelf
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(room: LazilyInstantiated<Room>, nook: Nook) { self.room = room; self.nook = nook }
+			@Instantiated public let room: LazilyInstantiated<Room>
+			@Instantiated public let nook: Nook
 		}
 		""")
 	}

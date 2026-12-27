@@ -577,15 +577,12 @@ struct RootReads {
 			guard reads.rows[called].exists, reads.rows[called].itemOfCaller != .other else { return false }
 			let function = reads.function(ofBody: call.body)
 			let callerBody = reads.bodies[reads.functions[caller].body]
+			let callerIsType = if case .type = callerBody.kind { true } else { false }
 			let isCapturedAlready = !reads.isSendable(function: function) || callerBody.captures(call.answers[row], for: call) || mayCapture[caller] && reads.isSendable(function: caller)
 			let item: ItemOfCaller
 			switch call.answers[row] {
-			case let .item(position) where mayCapture[function] && isCapturedAlready && caller > 0 && !mayCapture[caller]:
-				item = if case .type = callerBody.kind {
-					.item(LoopMember(function: caller, item: Int(position)))
-				} else {
-					.other
-				}
+			case let .item(position) where mayCapture[function] && isCapturedAlready && caller > 0 && callerIsType:
+				item = .item(LoopMember(function: caller, item: Int(position)))
 			case let .row(above) where mayCapture[function] && isCapturedAlready && mayCapture[caller]:
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`, so another type's function reaches it.
