@@ -57,7 +57,7 @@ struct SeamLoopsThroughFills {
 	}
 
 	/// The loops that come back to a declaration below the root on the route `frames`, outermost first, with a level of an earlier
-	/// round that leads to one of `holeTypes`, or to any place where that is `nil`. `frames` are the declarations that each frame
+	/// round that leads to one of `holeTypes`. `frames` are the declarations that each frame
 	/// builds, the seam's root first, or `nil` for a frame that builds nothing of the seam's. A loop comes back to whatever
 	/// builds the same type, for whichever property and for a place too, since a type has one level for a place. `properties` are
 	/// those that the route leaves each frame through, as far as that is known.
@@ -69,7 +69,7 @@ struct SeamLoopsThroughFills {
 	/// The tree is read once, on the first call, and for a plain level without what a `@Sendable` function builds. The ways round
 	/// to a declaration are walked once for each place that a level of its type leads to, and only where some step comes back
 	/// without a level, so the work grows with the steps of the loops times how many of them share such a step.
-	mutating func loops(along frames: [DeclarationID?], leavingThrough properties: [Property?], toPlacesOf holeTypes: [SeamSignature.HoleType]?, levels: SeamLevelsOfSteps, in world: TypeFactsGraph) -> [Loop] {
+	mutating func loops(along frames: [DeclarationID?], leavingThrough properties: [Property?], toPlacesOf holeTypes: [SeamSignature.HoleType], levels: SeamLevelsOfSteps, in world: TypeFactsGraph) -> [Loop] {
 		guard mayHoldLoop(in: world), let root = frames.first.flatMap(\.self) else { return [] }
 		_ = tree(from: root, in: world)
 		var loops = [Loop]()
@@ -77,7 +77,7 @@ struct SeamLoopsThroughFills {
 			guard let declaration, let property = world.graph.nodes[Int(declaration)].property else { continue }
 			let type = world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
 			let holeTypesOfLevels = levels.holeTypes(ofLevelsOf: type)
-			for holeType in holeTypes?.filter(holeTypesOfLevels.contains) ?? holeTypesOfLevels {
+			for holeType in holeTypes where holeTypesOfLevels.contains(holeType) {
 				let place = SeamLevelsOfSteps.Place(holeType: holeType, handing: handing)
 				// A site inside a `@Sendable` function can hang on a level that isn’t `Sendable`, which its round makes anew.
 				let stepsToPlainLevels: Set<SeamLevelsOfSteps.Step>? = switch handing {
@@ -117,7 +117,7 @@ struct SeamLoopsThroughFills {
 			guard let declaration, let property = world.graph.nodes[Int(declaration)].property else { continue }
 			let type = world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
 			let holeTypesOfLevels = levels.holeTypes(ofLevelsOf: type)
-			for holeType in holeTypes?.filter(holeTypesOfLevels.contains) ?? holeTypesOfLevels {
+			for holeType in holeTypes where holeTypesOfLevels.contains(holeType) {
 				let place = SeamLevelsOfSteps.Place(holeType: holeType, handing: handing)
 				let declarationsBetween = boundBeforeEarlierLevels(of: place, levels: levels)[type, default: []].compactMap { between in
 					between.property.label == property.label || !labelsByHoleType[holeType, default: []].insert(between.property.label).inserted ? nil : SeamCycleReentryBetween(

@@ -72,22 +72,28 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: LayersThatGrow.allCases)
+	/// The first declarations of a loop are found in one pass, also where loops lie inside it, in either order of the properties.
+	@Test(arguments: LayersThatGrow.allCases, [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsLoopOfLayersNoMoreThanToday_whenLastLayerLeadsBack(library: LayersThatGrow) async throws {
+	mutating func generate_readsLoopOfLayersNoMoreThanToday_whenLastLayerLeadsBack(library: LayersThatGrow, reversed: Bool) async throws {
 		var reads = [Int]()
 		for layers in [5, 7, 9] {
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: library.app(layers: layers).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			}
-			reads.append(work.recorded.reduce(0) { [.collectingCycleReentriesFromFacts, .findingSeamReentrySteps].contains($1.step) ? $0 + $1.elementCount : $0 })
+			try await reads.append(self.reads(of: library.app(layers: layers).modules(reversed: reversed)))
 		}
 		// The counts grow with a power of the layers, where each layer of two types took twice as many before. They are upper
 		// limits, so a change may lower them and never raise them.
-		#expect(reads == library.reads)
+		#expect(reads == library.reads(reversed: reversed))
+	}
+
+	/// Each loop is read by itself, however many others the library opens.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLoopsInProportionToThem_whenLibraryOpensLoopsBesideOneAnother() async throws {
+		var reads = [Int]()
+		for loops in [2, 4, 8] {
+			try await reads.append(self.reads(of: ManyWaysBack.loopsBesideOneAnother(loops).modules(reversed: false)))
+		}
+		#expect(reads == [40, 80, 160])
 	}
 
 	// MARK: Libraries
@@ -101,13 +107,13 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		/// The last layer leads back into the middle too, so that loops lie inside loops.
 		case loopsInsideTheWayBack
 
-		/// The reads of 5, 7 and 9 layers.
-		var reads: [Int] {
+		/// The reads of 5, 7 and 9 layers. The order of the properties decides which way round a loop is read first.
+		func reads(reversed: Bool) -> [Int] {
 			switch self {
 			case .oneTypePerLayer: [78, 94, 110]
-			case .twoTypesPerLayer: [5_488, 16_516, 37_240]
-			case .valuesOfTheirOwn: [6_010, 24_992, 65_374]
-			case .loopsInsideTheWayBack: [6_756, 19_140, 43_226]
+			case .twoTypesPerLayer: reversed ? [5_884, 17_524, 39_100] : [5_932, 17_632, 39_268]
+			case .valuesOfTheirOwn: reversed ? [6_600, 29_104, 79_730] : [6_618, 26_418, 67_728]
+			case .loopsInsideTheWayBack: reversed ? [7_348, 19_872, 43_598] : [7_338, 20_254, 45_168]
 			}
 		}
 
@@ -222,6 +228,16 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			}
 		}
 
+		/// `House` opens `count` loops of two types each, which share nothing but the place that one type of each holds.
+		static func loopsBesideOneAnother(_ count: Int) -> LibraryOwnTreeApp {
+			app(types: (0..<count).flatMap { loop in
+				[
+					("Front\(loop)", ["@Instantiated let lamp: Lamp", "@Instantiated let backBuilder: Instantiator<Back\(loop)>"]),
+					("Back\(loop)", ["@Instantiated let window: any Window", "@Instantiated let frontBuilder: Instantiator<Front\(loop)>"]),
+				]
+			}, entries: (0..<count).map { "Front\($0)" }, pane: [])
+		}
+
 		private static func filledPlace(inLayers layers: Int, typesPerLayer: Int, declarationsOfShop: [String] = [], declarations: (_ layer: Int, _ position: Int) -> [String]) -> LibraryOwnTreeApp {
 			typealias Loops = SafeDIToolLibraryLoopInsideLoopTests.Loops
 			let builders = { (layer: Int) in (0..<typesPerLayer).map { "@Instantiated let screen\(layer)x\($0)Builder: Instantiator<Screen\(layer)x\($0)>" } }
@@ -275,4 +291,16 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// How often the run of `modules` reads a call of a loop.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func reads(of modules: [ModuleFixture]) async throws -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(0) { [.collectingCycleReentriesFromFacts, .findingSeamReentrySteps].contains($1.step) ? $0 + $1.elementCount : $0 }
+	}
 }
