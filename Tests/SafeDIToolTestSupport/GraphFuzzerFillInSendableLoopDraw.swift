@@ -41,6 +41,7 @@ import Foundation
 /// - Two ways back at once: `drawLeadingBackTwoWays(seed:)` draws a fill with a plain builder of `Screen`, held by the fill
 ///   itself or by a type it builds, beside a `Sendable` builder of `Row`, which binds a note that the fill receives, always or
 ///   only if available, and `Live` reads. `Caller` opens no `Row` itself, or one with a plain or a `Sendable` builder, declared before or after `Screen`’s.
+///   With `callerHoldsFill` it holds a `Fill` of its own too, before or after them, which receives no note, and its `Live` none.
 /// - How `Row` holds `badge`: drawn, by value, lazily and through an instantiator.
 /// - Whether `extra` is built only if available: drawn. Declaration order in `Fill`: drawn.
 /// - A library between: drawn. Integrations: both are drawn.
@@ -126,10 +127,14 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		let callersRowBuilder: CallersRowBuilder
 		/// Whether `Caller` declares its builder of `Row` before the one of `Screen`.
 		let callersRowIsDeclaredFirst: Bool
+		/// Whether `Caller` holds a `Fill` beside its builders. It stands in no `Row`, so nothing hands it a note.
+		let callerHoldsFill: Bool
+		/// Whether `Caller` declares that `Fill` before its builders.
+		let callersFillIsDeclaredFirst: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
-			let wayPrefix = Way.throughSecondLibrary.contains(way) ? "T" : Way.twoAtOnce.contains(way) ? (twoWaysFillReceivesNoteOnlyIfAvailable ? "O" : "W") : ""
+			let wayPrefix = Way.throughSecondLibrary.contains(way) ? "T" : callerHoldsFill ? "H" : Way.twoAtOnce.contains(way) ? (twoWaysFillReceivesNoteOnlyIfAvailable ? "O" : "W") : ""
 			return "\(wayPrefix)\(liveReadsNote ? "N" : "S")\(seed)_"
 		}
 
@@ -166,11 +171,14 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			twoWaysFillReceivesNoteOnlyIfAvailable: false,
 			callersRowBuilder: .missing,
 			callersRowIsDeclaredFirst: false,
+			callerHoldsFill: false,
+			callersFillIsDeclaredFirst: false,
 		)
 	}
 
-	/// The draw of `seed` whose fill leads back two ways at once, with a note that each `Row` binds and the fill receives.
-	static func drawLeadingBackTwoWays(seed: UInt64, twoWaysFillReceivesNoteOnlyIfAvailable: Bool = false) -> Draw {
+	/// The draw of `seed` whose fill leads back two ways at once, with a note that each `Row` binds and the fill receives, only
+	/// if available where `callerHoldsFill`, since nothing hands that fill one.
+	static func drawLeadingBackTwoWays(seed: UInt64, twoWaysFillReceivesNoteOnlyIfAvailable: Bool = false, callerHoldsFill: Bool = false) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		return Draw(
 			seed: seed,
@@ -185,16 +193,18 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			liveReadsNote: true,
 			secondLibraryBindsNote: false,
 			fillReceivesNote: false,
-			twoWaysFillReceivesNoteOnlyIfAvailable: twoWaysFillReceivesNoteOnlyIfAvailable,
+			twoWaysFillReceivesNoteOnlyIfAvailable: twoWaysFillReceivesNoteOnlyIfAvailable || callerHoldsFill,
 			callersRowBuilder: random.element(of: CallersRowBuilder.allCases),
 			callersRowIsDeclaredFirst: random.percentChance(50),
+			callerHoldsFill: callerHoldsFill,
+			callersFillIsDeclaredFirst: random.percentChance(50) && callerHoldsFill,
 		)
 	}
 
 	/// The graph of `draw` for the template's oracle.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
-		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)\(draw.liveReadsNote ? " with a note" : "")\(Way.throughSecondLibrary.contains(draw.way) ? " through a second library" : "")\(Way.twoAtOnce.contains(draw.way) ? " two ways" : "")", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)\(draw.liveReadsNote ? " with a note" : "")\(Way.throughSecondLibrary.contains(draw.way) ? " through a second library" : "")\(Way.twoAtOnce.contains(draw.way) ? " two ways" : "")\(draw.callerHoldsFill ? " beside a fill" : "")", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
 	}
 
 	/// The modules of `draw`: `Base`, `Upper` above it, `Outer` above both and `App` above all, each in a package of its own.
@@ -255,6 +265,8 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case .plain: builder("rowBuilder", of: "Row", isSendable: false)
 		case .sendable: builder("rowBuilder", of: "Row", isSendable: true)
 		}
+		let callersBuilders = (draw.callersRowIsDeclaredFirst ? [callersRow, callersScreen] : [callersScreen, callersRow]).compactMap(\.self)
+		let callersFill = draw.callerHoldsFill ? [Member(attribute: "@Instantiated", label: "fill", type: "\(prefix)Fill")] : []
 		let base = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Badge: Sendable {}\n",
@@ -268,7 +280,7 @@ enum GraphFuzzerFillInSendableLoopDraw {
 			"import Base\nimport SafeDI\n",
 			declaration(of: "\(prefix)Fill", macro: fulfilling("Badge"), conformances: ", \(prefix)Badge", members: (draw.fillReceivesNote ? [Member(attribute: "@Received", label: "note", type: "\(prefix)Note")] : []) + fillMembers),
 		] + beneathFill + [
-			declaration(of: "\(prefix)Caller", macro: seam, members: (draw.callersRowIsDeclaredFirst ? [callersRow, callersScreen] : [callersScreen, callersRow]).compactMap(\.self)),
+			declaration(of: "\(prefix)Caller", macro: seam, members: draw.callersFillIsDeclaredFirst ? callersFill + callersBuilders : callersBuilders + callersFill),
 		]
 		let caller = Member(attribute: "@Instantiated", label: "caller", type: "\(prefix)Caller")
 		// A module holds a declaration in every graph, so that one compile takes the graphs with and without a library between.
@@ -323,20 +335,34 @@ enum GraphFuzzerFillInSendableLoopDraw {
 		case .rowAndScreenThroughChild: roundOfTwoWays(screenBuilder: "holder.link.screenBuilder")
 		}
 		let hasNote = draw.liveReadsNote ? ", live.note != nil" : ""
+		let seen = "var seen = [\(prefix)Live](); var isMissingOrOld = false; func note(_ extra: (any \(prefix)Extra)?) { if let live = extra as? \(prefix)Live, !seen.contains(where: { $0 === live })\(hasNote) { seen.append(live) } else { isMissingOrOld = true } }"
+		let rounds = "for \(Way.twoAtOnce.contains(draw.way) ? "round" : "_") in 0..<4 { \(round) }; return isMissingOrOld ? \"none or an earlier one\" : \"one of its own\""
 		func probe(_ name: String, opensOneBefore: Bool, opensCallersRow: Bool = false) -> GraphFuzzerTemplateDraw.ProbePath {
 			let first = fill(ofRow: opensCallersRow ? "builder.instantiate()" : "builder.instantiate().rowBuilder.instantiate()")
 			let builder = opensCallersRow ? "\(caller).rowBuilder" : builder
 			let builderType = opensCallersRow ? "\(draw.callersRowBuilder == .sendable ? "Sendable" : "")Instantiator<\(prefix)Row>" : builderType
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: name,
-				expression: "{ (builder: \(builderType)) -> String in var seen = [\(prefix)Live](); var isMissingOrOld = false; func note(_ extra: (any \(prefix)Extra)?) { if let live = extra as? \(prefix)Live, !seen.contains(where: { $0 === live })\(hasNote) { seen.append(live) } else { isMissingOrOld = true } }; \(opensOneBefore ? "_ = builder.instantiate(); " : "")var holder = \(first)\(draw.way == .child ? ".link" : ""); for \(Way.twoAtOnce.contains(draw.way) ? "round" : "_") in 0..<4 { \(round) }; return isMissingOrOld ? \"none or an earlier one\" : \"one of its own\" }(\(builder))",
+				expression: "{ (builder: \(builderType)) -> String in \(seen); \(opensOneBefore ? "_ = builder.instantiate(); " : "")var holder = \(first)\(draw.way == .child ? ".link" : ""); \(rounds) }(\(builder))",
 				expected: "one of its own",
 			)
 		}
+		// The way from the fill that `Caller` holds, whose own place reads no note, by each of the fill's builders.
+		func probeFromCallersFill(by way: String, row: String) -> GraphFuzzerTemplateDraw.ProbePath {
+			GraphFuzzerTemplateDraw.ProbePath(
+				name: "extra of each round from the caller’s own fill by its \(way)",
+				expression: "{ (callersFill: \(prefix)Fill) -> String in \(seen); if let live = callersFill.extra as (any \(prefix)Extra)? as? \(prefix)Live, live.note == nil {} else { isMissingOrOld = true }; var holder = \(fill(ofRow: row)); \(rounds) }(\(caller).fill)",
+				expected: "one of its own",
+			)
+		}
+		let callersFillsScreenBuilder = draw.way == .rowAndScreenThroughChild ? "callersFill.link.screenBuilder" : "callersFill.screenBuilder"
 		return [
 			probe("extra of each round", opensOneBefore: false),
 			probe("extra of each round, opened again", opensOneBefore: true),
-		] + (draw.callersRowBuilder == .missing ? [] : [probe("extra of each round from the caller’s own row", opensOneBefore: false, opensCallersRow: true)])
+		] + (draw.callersRowBuilder == .missing ? [] : [probe("extra of each round from the caller’s own row", opensOneBefore: false, opensCallersRow: true)]) + (draw.callerHoldsFill ? [
+			probeFromCallersFill(by: "row", row: "callersFill.rowBuilder.instantiate()"),
+			probeFromCallersFill(by: "screen", row: "\(callersFillsScreenBuilder).instantiate().rowBuilder.instantiate()"),
+		] : [])
 	}
 
 	private struct Member {
