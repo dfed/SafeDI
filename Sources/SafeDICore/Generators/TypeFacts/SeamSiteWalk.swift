@@ -224,7 +224,8 @@ struct SeamSiteWalk {
 		self.buildsInLine = buildsInLine
 		var fillByEdge = [Int32: Int32]()
 		var firstFillBuildingTheSame = TypeFactsTreeColumn<Int32>(repeating: -1, for: view.tree.fills)
-		// The world holds the fills of one call beside each other, in the order of its edges.
+		// The world holds the fills of one call beside each other, in the order of its edges. The table has a row for each fill of
+		// the tree, and the one by target an entry for each fill of the call at hand.
 		var call = -1
 		var firstFillByTarget = [DeclarationID: Int32]()
 		for index in view.tree.fills.ids {
@@ -233,7 +234,7 @@ struct SeamSiteWalk {
 			let callOfFill = world.graph.source(ofEdge: Int(edge))
 			if callOfFill != call {
 				call = callOfFill
-				firstFillByTarget.removeAll(keepingCapacity: true)
+				firstFillByTarget = [:]
 			}
 			let targets = world.edges(from: DeclarationID(call))
 			let target = targets[targets.startIndex + Int(edge) - world.graph.edgeOffset(of: call)]
@@ -1160,7 +1161,8 @@ struct SeamSiteWalk {
 		let words: [UInt64]
 		let variants: TypeFactsTreeIDs
 		/// By the cycle identity of what a fill builds, the first fill some route builds in line: a call beneath it that fills
-		/// another place with the same type leads back into it.
+		/// another place with the same type leads back into it. It may stand for the fill on the route, since every fill of one
+		/// identity builds the same type with the same places beneath it. It has at most one entry for each fill of the tree.
 		let firstFillBuiltInLineByCycle: [CycleID: Int32]
 
 		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {
