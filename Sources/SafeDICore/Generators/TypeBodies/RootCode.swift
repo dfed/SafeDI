@@ -32,7 +32,9 @@ struct RootCode {
 		let root = reads.functions.first.map { module.bodies[$0.body] }
 		let library = root.flatMap { module.libraries[$0.scope.instantiable.concreteInstantiable] }
 		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
-		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(form.namesRead).union(library?.parameterNames ?? []).union(root.map { root in root.forwarded.indices.map(root.boundName(ofForwarded:)) } ?? []))
+		var allocator = GeneratedNameAllocator(reserving: NamesConsultedInTurn(form.namesAroundFunctions + [form.namesRead]))
+		allocator.reserve(library?.parameterNames ?? [])
+		allocator.reserve(root.map { root in root.forwarded.indices.map(root.boundName(ofForwarded:)) } ?? [])
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {

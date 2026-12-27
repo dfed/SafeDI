@@ -37,9 +37,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
-	var namesAroundFunctions: Set<String> {
-		Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] } + types.inlinePlaces.flagNames)
+	var namesAroundFunctions: [Set<String>] {
+		[Self.namesOfPlacesEntered, types.inlinePlaces.flagNames]
 	}
+
+	private static let namesOfPlacesEntered = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
 
 	/// A mock’s plain levels hold builders a test passes. Swift 6.2 takes what a level’s member returns for a value nothing else
 	/// holds, so an `actor` whose wrapper captured such a level could call the test’s builder while the test uses what the

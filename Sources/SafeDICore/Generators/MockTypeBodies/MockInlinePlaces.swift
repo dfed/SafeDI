@@ -126,6 +126,7 @@ struct MockInlinePlaces: Sendable {
 			for (index, reach) in reachByBody where reach == [.beneath, .elsewhere] {
 				questionsByBody[index, default: []].append(reachByQuestion.count)
 			}
+			flagNames.insert(Self.flagName(ofQuestion: reachByQuestion.count))
 			reachByQuestion.append(reachByBody)
 			publicMocksThatSeeFillByQuestion.append(question.publicMocksThatSeeFill)
 		}
@@ -197,10 +198,8 @@ struct MockInlinePlaces: Sendable {
 		placesByBody.keys.sorted()
 	}
 
-	/// The names of all flags.
-	var flagNames: [String] {
-		reachByQuestion.indices.map(Self.flagName(ofQuestion:))
-	}
+	/// The names of all flags, held once for the module.
+	private(set) var flagNames = Set<String>()
 
 	/// The flags that the function of the body takes.
 	func flags(ofBody index: Int) -> [String] {
