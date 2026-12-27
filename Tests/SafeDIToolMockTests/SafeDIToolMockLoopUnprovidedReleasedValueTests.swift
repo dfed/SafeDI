@@ -71,6 +71,48 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Door` opens `Hall` through a builder of an existential, and `Shelf` opens it again through the thread-safe one of the
+	/// same label. Published SafeDI 2.4.6 makes a function for each of the four builders, so the first `Hall` gets the override.
+	@Test(arguments: [("ErasedInstantiator<(), any Opening>", "SendableErasedInstantiator<(), any Opening>"), ("ErasedInstantiator<(), any Opening>", "Hall"), ("Instantiator<Hall>", "ErasedInstantiator<(), any Opening>")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFirstTypeOnLoopOnly_whenBuilderOfAnotherKindReopensItUnderSameLabel(properties: (first: String, later: String), reversesProperties: Bool) async throws {
+		func hall(_ type: String) -> (macro: String, label: String, type: String) {
+			(type.contains("Erased") ? "@Instantiated(fulfilledByType: \"Hall\")" : "@Instantiated", "hall", type)
+		}
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+				]),
+				FixtureType("Door", properties: [
+					hall(properties.first),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Shelf", properties: [
+					hall(properties.later),
+				]),
+			],
+			besides: """
+			public protocol Opening {
+			    var hall: Hall { get }
+			}
+			extension Hall: Opening {
+			    public var hall: Hall { self }
+			}
+
+			""",
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = screen.doorBuilder.instantiate().hall.instantiate().hall
+			print([hall.lamp, hall.shelfBuilder.instantiate().hall\(properties.later == "Hall" ? "" : ".instantiate().hall").lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil"]"#,
+		)
+	}
+
 	/// `Screen` builds `Door` as `door`, as `Hall` does in a thread-safe wrapper, and in a builder of another label: `Hall` is one
 	/// function’s for both. Where `Alarm` asks for another type under the label, the mock holds the label in two forms.
 	@Test(arguments: [false, true], [false, true])
