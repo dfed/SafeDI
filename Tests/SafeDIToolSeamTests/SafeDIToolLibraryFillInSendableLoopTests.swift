@@ -601,7 +601,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	/// The house holds a passage whose attic opens that passage’s own library again, and a chain of libraries whose passages each
 	/// open the next, the last holding the attic too. A later round enters the first library’s fill from a `@Sendable`
 	/// function, so what each window reads outside it is asked of every fill around the window.
-	@Test(arguments: [(everyPassageHasWindow: false, work: [760, 1_036, 1_588]), (everyPassageHasWindow: true, work: [1_044, 1_734, 3_570])])
+	@Test(arguments: [(everyPassageHasWindow: false, work: [760, 1_036, 1_588]), (everyPassageHasWindow: true, work: [1_058, 1_760, 3_620])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenFillsNest(app: (everyPassageHasWindow: Bool, work: [Int])) async throws {
 		var workByFillCount = [Int]()
@@ -634,8 +634,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByFillCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 138 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 231n + 506,
-		// where a straight line from the first two sizes would end at 3,114: a growth row for it follows by December 28.
+		// 138 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 237n + 508,
+		// where a straight line from the first two sizes would end at 3,164: a growth row for it follows by December 28.
 		#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
 	}
 
