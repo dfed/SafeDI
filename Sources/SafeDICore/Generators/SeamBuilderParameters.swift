@@ -1652,7 +1652,7 @@ extension DependencyTreeGenerator {
 			// this case's fill receives. It is the reason only where none stands in the fill.
 			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
 			var receivesOfCase = SeamTreeReceives()
-			// Labels that start together stay in the order in which the types that receive them declare them, whatever their names.
+			// Labels that start together and are received at one place, or at none SafeDI knows, stay in the order of the reads.
 			let labelsInSourceOrder = judgedLabels
 				.map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: FillTreeReads.SourceSpan(of: $0.reads)) }
 				.enumerated()
@@ -3512,6 +3512,8 @@ extension DependencyTreeGenerator {
 			let onlyIfAvailable: Bool
 			/// The seam call the receive is made by, where a call in the fill passes it on to the seam's tree.
 			let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall?
+			/// Where the first type in that seam's tree that receives the value declares it.
+			let firstReceiverLocationBeneathCall: Dependency.DeclarationLocation?
 			/// EXPERIMENT: the scopes of the fill the receive is made beneath, its reader's own last: a route whose path builds
 			/// one of them closes a cycle there and never reads it.
 			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
@@ -3536,19 +3538,23 @@ extension DependencyTreeGenerator {
 		struct SourceSpan {
 			init(of reads: [Read]) {
 				var locations = [Dependency.DeclarationLocation?]()
+				var locationsBeneathCalls = [Dependency.DeclarationLocation?]()
 				for case let .receive(receive) in reads {
+					locationsBeneathCalls.append(receive.firstReceiverLocationBeneathCall)
 					locations.append(receive.declarationLocation)
 					// A finding of a receive that a call passes on can stand at the call.
 					locations += receive.passingCall.map { [$0.declarationLocation] } ?? []
 				}
 				first = locations.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
 				last = locations.max(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+				firstBeneathCalls = locationsBeneathCalls.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
 			}
 
-			/// Whether this one starts before `other`. Neither does where one position declares both labels, such as a call’s that
-			/// passes both on.
+			/// Whether this one starts before `other`. A call that passes on both labels is one position, so there the first type
+			/// beneath the call that receives either decides.
 			func starts(before other: SourceSpan) -> Bool {
 				Dependency.DeclarationLocation.precedesInSourceOrder(first, other.first)
+					|| (!Dependency.DeclarationLocation.precedesInSourceOrder(other.first, first) && Dependency.DeclarationLocation.precedesInSourceOrder(firstBeneathCalls, other.firstBeneathCalls))
 			}
 
 			func ends(before other: SourceSpan) -> Bool {
@@ -3557,6 +3563,7 @@ extension DependencyTreeGenerator {
 
 			private let first: Dependency.DeclarationLocation?
 			private let last: Dependency.DeclarationLocation?
+			private let firstBeneathCalls: Dependency.DeclarationLocation?
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.

@@ -790,13 +790,14 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	/// `Frame`, a library type that `Pane` calls, receives two labels in another form than `Room`, so one call passes both on. The
-	/// reason named is the label that `Frame` declares first, whichever name sorts first.
-	@Test(arguments: [("candle", "lantern"), ("lantern", "candle")])
+	/// reason named is the label whose first receiver, `Frame` or a type beneath it, stands first in the source, whichever name
+	/// sorts first.
+	@Test(arguments: [("candle", "lantern"), ("lantern", "candle")], ReceiversOfTwoLabels.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesLabelDeclaredFirst_whenOneCallPassesTwoLabelsReceivedInAnotherForm(first: String, second: String) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhoseFrameReceives(first: first, second: second).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	mutating func generate_namesLabelDeclaredFirst_whenOneCallPassesTwoLabelsReceivedInAnotherForm(labels: (first: String, second: String), receivers: ReceiversOfTwoLabels) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhoseFrameReceives(first: labels.first, second: labels.second, on: receivers).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
-			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `\(first)` as `\(first): LazilyInstantiated<Lamp>?` on `Room` and `\(first): Lamp?` on `Frame`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `\(first)` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let \(first): LazilyInstantiated<Lamp>`.",
+			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `\(labels.first)` as `\(labels.first): LazilyInstantiated<Lamp>?` on `Room` and `\(labels.first): Lamp?` on `Frame`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `\(labels.first)` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let \(labels.first): LazilyInstantiated<Lamp>`.",
 		])
 	}
 
@@ -1495,10 +1496,25 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		(output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
 	}
 
-	/// An app whose `Pane` calls `Frame`, a library type that reads the instances of two values that `Room` receives lazily.
-	private static func appWhoseFrameReceives(first: String, second: String) -> LibraryOwnTreeApp {
+	/// Which types of `Frame`’s tree receive the two values.
+	enum ReceiversOfTwoLabels: CaseIterable {
+		case frame
+		case oneTypeBeneath
+		case typeOfEachBeneath
+	}
+
+	/// An app whose `Pane` calls `Frame`, a library type whose tree reads the instances of two values that `Room` receives lazily.
+	private static func appWhoseFrameReceives(first: String, second: String, on receivers: ReceiversOfTwoLabels) -> LibraryOwnTreeApp {
 		let lazyValues = ["@Received(onlyIfAvailable: true) public let \(first): LazilyInstantiated<Lamp>?", "@Received(onlyIfAvailable: true) public let \(second): LazilyInstantiated<Bulb>?"]
 		let values = ["@Received(onlyIfAvailable: true) public let \(first): Lamp?", "@Received(onlyIfAvailable: true) public let \(second): Bulb?"]
+		let frame = switch receivers {
+		case .frame:
+			type("Frame", isLibraryType: true, values + ["@Instantiated public let knob: any Knob"])
+		case .oneTypeBeneath:
+			type("Hinge", values) + "\n" + type("Frame", isLibraryType: true, ["@Instantiated public let hinge: Hinge", "@Instantiated public let knob: any Knob"])
+		case .typeOfEachBeneath:
+			type("Hinge", [values[0]]) + "\n" + type("Latch", [values[1]]) + "\n" + type("Frame", isLibraryType: true, ["@Instantiated public let hinge: Hinge", "@Instantiated public let latch: Latch", "@Instantiated public let knob: any Knob"])
+		}
 		let text = """
 		// module: Plans package: Town
 		public protocol Window: Sendable {}
@@ -1510,7 +1526,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		\(type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"]))
 		// module: Frames package: Town
 		import Plans
-		\(type("Frame", isLibraryType: true, values + ["@Instantiated public let knob: any Knob"]))
+		\(frame)
 		// module: Houses package: Town
 		import Plans
 		\(type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let den: any Den"]))

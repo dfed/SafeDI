@@ -2004,6 +2004,42 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// Where the types that receive a seam's parameters declare them. A signature read from another module's file holds no
+	/// location, so each is looked up in the declaration of the type.
+	private struct ReceiveLocations {
+		init(instantiables: [TypeDescription: Instantiable]) {
+			self.instantiables = instantiables
+		}
+
+		/// The first location in source order for each parameter of `signature`, by the parameter's label.
+		mutating func first(ofParametersIn signature: SeamSignature) -> [String: Dependency.DeclarationLocation] {
+			var locations = [String: Dependency.DeclarationLocation]()
+			for parameter in signature.parameters + signature.noTierParameters {
+				locations[parameter.property.label] = parameter.receivers.compactMap { location(of: $0) }.min(by: <)
+			}
+			return locations
+		}
+
+		private mutating func location(of receiver: SeamSignature.Receiver) -> Dependency.DeclarationLocation? {
+			receiver.declarationLocation ?? locationByProperty(of: receiver.declaringType)[receiver.aliasProperty ?? receiver.property]
+		}
+
+		private mutating func locationByProperty(of type: TypeDescription) -> [Property: Dependency.DeclarationLocation] {
+			if let locationByProperty = locationByPropertyByType[type] {
+				return locationByProperty
+			} else {
+				let dependencies = DependencyTreeGenerator.productionInstantiable(fulfilling: type, in: instantiables)?.dependencies ?? []
+				let locationByProperty = Dictionary(dependencies.compactMap { dependency in dependency.declarationLocation.map { (dependency.property, $0) } }, uniquingKeysWith: { first, _ in first })
+				locationByPropertyByType[type] = locationByProperty
+				return locationByProperty
+			}
+		}
+
+		private let instantiables: [TypeDescription: Instantiable]
+		/// Each type's locations by property, so that a type that receives many parameters is read once.
+		private var locationByPropertyByType = [TypeDescription: [Property: Dependency.DeclarationLocation]]()
+	}
+
 	/// The scopes of the world in which every reach of a seam with a signature calls its generated initializer: each
 	/// such seam's scope declares the parameters of the tier the caller's trees call as its dependencies and builds
 	/// nothing, and every other scope builds its type as `createTypeDescriptionToScopeMapping` has it. Nothing is
@@ -2038,6 +2074,7 @@ extension DependencyTreeGenerator {
 	) -> [TypeDescription: Scope] {
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
 		var scopes = [Scope]()
+		var receiveLocations = ReceiveLocations(instantiables: instantiables)
 		// Visited in type order: a type the map holds under several keys gets one scope whichever key is met first.
 		for typeDescription in reachableTypeDescriptions.sortedBySpelling() {
 			guard let instantiable = productionInstantiable(fulfilling: typeDescription, in: instantiables), typeDescriptionToScopeMap[instantiable.concreteInstantiable] == nil else { continue }
@@ -2095,6 +2132,7 @@ extension DependencyTreeGenerator {
 					caseIndexByHole: handed.caseIndexByHole,
 				)
 				seamCall.reasonsLeftNil = placesLeftNil[instantiable.concreteInstantiable] ?? [:]
+				seamCall.firstReceiverLocationsByLabel = receiveLocations.first(ofParametersIn: signature)
 				seamCall.leavesNoPlaceNil = leavesNoPlaceNil
 				seamCall.makesRefusedFills = makingRefusedFills
 				scope = Scope(instantiable: leafInstantiable, builtInlineSeamComment: builtInlineSeamComment(leafInstantiable), seamCall: seamCall)

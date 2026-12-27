@@ -938,6 +938,8 @@ enum FillFindingsFromFacts {
 		let onlyIfAvailable: Bool
 		let isAlias: Bool
 		let passingCall: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PassingCall?
+		/// Where the first type in the called seam's tree that receives the value declares it.
+		let firstReceiverLocationBeneathCall: Dependency.DeclarationLocation?
 	}
 
 	private static func treeReads(
@@ -1038,12 +1040,13 @@ enum FillFindingsFromFacts {
 			} else {
 				nil
 			}
+			let firstReceiverLocationsBeneathCall = constructionScope.seamCall?.firstReceiverLocationsByLabel ?? [:]
 			for dependency in instantiable.dependencies {
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
-					receives.append(TreeReceive(scope: scope, property: dependency.property, dependency: dependency, onlyIfAvailable: onlyIfAvailable, isAlias: false, passingCall: passingCall))
+					receives.append(TreeReceive(scope: scope, property: dependency.property, dependency: dependency, onlyIfAvailable: onlyIfAvailable, isAlias: false, passingCall: passingCall, firstReceiverLocationBeneathCall: firstReceiverLocationsBeneathCall[dependency.property.label]))
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-					receives.append(TreeReceive(scope: scope, property: fulfillingProperty, dependency: dependency, onlyIfAvailable: onlyIfAvailable, isAlias: true, passingCall: nil))
+					receives.append(TreeReceive(scope: scope, property: fulfillingProperty, dependency: dependency, onlyIfAvailable: onlyIfAvailable, isAlias: true, passingCall: nil, firstReceiverLocationBeneathCall: nil))
 				case .instantiated, .forwarded:
 					continue
 				}
@@ -1092,6 +1095,7 @@ enum FillFindingsFromFacts {
 				declarationLocation: receive.dependency.declarationLocation,
 				onlyIfAvailable: receive.onlyIfAvailable,
 				passingCall: receive.passingCall,
+				firstReceiverLocationBeneathCall: receive.firstReceiverLocationBeneathCall,
 				fillAncestors: fillAncestors,
 			)))
 		}

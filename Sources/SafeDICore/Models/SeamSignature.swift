@@ -2996,6 +2996,10 @@ public struct SeamCall: Sendable {
 		calledBuilders.holes
 	}
 
+	/// Where the first type in the seam's tree that receives a parameter's value declares it, by the parameter's label. Without
+	/// the labels that only the seam itself receives.
+	var firstReceiverLocationsByLabel = [String: Dependency.DeclarationLocation]()
+
 	/// Why the call hands `nil` at a case that a type of the module would fill, by the case (`Hole.fillCaseKey`): the error it
 	/// would be to fill it (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
 	var reasonsLeftNil = [String: String]()
