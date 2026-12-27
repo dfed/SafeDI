@@ -60,13 +60,17 @@ const largestFileInBytes = 8 * 1024 * 1024
 // An artifact is mostly the outputs of value comparison programs its run printed. A run that compiled and ran all
 // 3,024 of the suite's programs kept a branch cache of 8.5 MB, compressed as an artifact is.
 const largestArtifactInBytes = 64 * 1024 * 1024
-// What the files of one artifact may inflate to, together.
-const largestArtifactContentsInBytes = 256 * 1024 * 1024
+// What the files of one artifact may inflate to, together. A run that ran nearly all of the suite's 10,500 programs
+// uploaded 374 MB, 20 MB compressed.
+const largestArtifactContentsInBytes = 1024 * 1024 * 1024
+// An artifact past this share of either limit is read, with a warning to raise the limit: past the limit itself, every
+// program of the artifact would be compiled and run again.
+const shareOfLimitToWarnFrom = 0.8
 const workflowsWhoseArtifactsCount = ['.github/workflows/ci.yml', '.github/workflows/verify.yml']
 const keyPattern = /^[0-9a-f]{64}$/
 const valueOutputPattern = /^value-outputs\/([0-9a-f]{64})\.txt$/
 
-/// The files of a zip archive, by name. Reads sizes and offsets from the central directory, since an archive
+/// The files of a zip archive, by name, and what they inflate to together. Reads sizes and offsets from the central directory, since an archive
 /// written as a stream (as `actions/upload-artifact` writes one) leaves them out of each file's own header.
 function filesInZip(archive) {
 	let end = -1
@@ -119,7 +123,7 @@ function filesInZip(archive) {
 		}
 		entry += 46 + nameLength + extraLength + commentLength
 	}
-	return files
+	return { files, inflated }
 }
 
 /// The name a run's list of passed checks is uploaded under.
@@ -203,6 +207,7 @@ async function restore({ github, context, core, identity, os, directory, now = D
 	candidates.sort((first, second) => String(second.created_at).localeCompare(String(first.created_at)) || second.id - first.id)
 	counts.older = Math.max(0, candidates.length - artifactsToRead)
 	const settled = []
+	const largestRead = { compressed: 0, inflated: 0 }
 	let firstFailure = null
 	const whetherRunCounts = new Map()
 	for (const artifact of candidates.slice(0, artifactsToRead)) {
@@ -240,7 +245,9 @@ async function restore({ github, context, core, identity, os, directory, now = D
 			}
 			requests += 1
 			const download = await github.rest.actions.downloadArtifact({ owner, repo, artifact_id: artifact.id, archive_format: 'zip' })
-			const files = filesInZip(Buffer.from(download.data))
+			const { files, inflated } = filesInZip(Buffer.from(download.data))
+			largestRead.compressed = Math.max(largestRead.compressed, artifact.size_in_bytes)
+			largestRead.inflated = Math.max(largestRead.inflated, inflated)
 			const artifactIdentity = files.get('identity.txt')
 			const passed = files.get('passed.txt')
 			if (!artifactIdentity || !passed) {
@@ -301,6 +308,11 @@ async function restore({ github, context, core, identity, os, directory, now = D
 	if (counts.leftUnread > 0) {
 		core.warning(`Reading other runs’ passed compile checks took over ${timeLimitInMilliseconds / 1000} seconds, so ${counts.leftUnread} lists were left unread and this run compiles what only they hold.`)
 	}
+	const inMegabytes = bytes => (bytes / 1024 / 1024).toFixed(0)
+	const sizeOfLargestRead = `${inMegabytes(largestRead.inflated)} MB of at most ${inMegabytes(largestArtifactContentsInBytes)}, ${inMegabytes(largestRead.compressed)} MB compressed of at most ${inMegabytes(largestArtifactInBytes)}`
+	if (largestRead.inflated >= shareOfLimitToWarnFrom * largestArtifactContentsInBytes || largestRead.compressed >= shareOfLimitToWarnFrom * largestArtifactInBytes) {
+		core.warning(`The largest of other runs’ lists of passed compile checks is near what this script reads (${sizeOfLargestRead}). Raise the limit in restore-from-artifacts.js before an artifact passes it: this run would then compile and run again what only that artifact holds.`)
+	}
 	const skipped = [
 		[counts.readBefore, 'read by an earlier run'],
 		[counts.older, `older than the newest ${artifactsToRead}`],
@@ -316,6 +328,7 @@ async function restore({ github, context, core, identity, os, directory, now = D
 		+ ` (${listed.length} artifacts of this identity${skipped.length > 0 ? ': ' + skipped.join(', ') : ''}),`
 		+ ` in ${requests} requests and ${((now() - started) / 1000).toFixed(1)} seconds;`
 		+ ` ${outputsAdded} value comparison outputs added from those lists.`
+		+ (counts.read > 0 ? ` The largest list read: ${sizeOfLargestRead}.` : '')
 	core.info(summary)
 	return summary
 }
@@ -543,12 +556,25 @@ async function selfTest(scratch) {
 	// Refuses an archive whose files would inflate to more than any run uploads, before inflating them.
 	const many = {}
 	for (let index = 0; index <= largestArtifactContentsInBytes / largestFileInBytes; index += 1) {
-		many[`value-outputs/${key(index % 10).slice(0, 62)}${String(index).padStart(2, '0')}.txt`] = 'probe\n'
+		many[`value-outputs/${key(index % 10).slice(0, 61)}${String(index).padStart(3, '0')}.txt`] = 'probe\n'
 	}
 	result = await run({ artifacts: [{ archive: declaringSizes(zip({ ...list(key(1)), ...many }), largestFileInBytes) }] })
 	assert.strictEqual(result.lines, null)
 	assert.strictEqual(result.outputs, null)
 	assert.match(result.warnings[0], /artifact 0: the archive’s files are larger together than any run uploads$/)
+
+	// Reads an archive near either limit, and warns before a later one passes it.
+	const nearlyMany = Object.fromEntries(Object.entries(many).slice(0, Math.ceil(shareOfLimitToWarnFrom * largestArtifactContentsInBytes / largestFileInBytes)))
+	result = await run({ artifacts: [{ archive: declaringSizes(zip({ ...list(key(1)), ...nearlyMany }), largestFileInBytes) }] })
+	assert.strictEqual(result.lines, key(1) + '\n')
+	assert.strictEqual(result.warnings.length, 1)
+	assert.match(result.warnings[0], /is near what this script reads \(840 MB of at most 1024, /)
+	assert.match(result.summary, /The largest list read: 840 MB of at most 1024, /)
+	result = await run({ artifacts: [{ files: list(key(1)), size: shareOfLimitToWarnFrom * largestArtifactInBytes }] })
+	assert.strictEqual(result.lines, key(1) + '\n')
+	assert.match(result.warnings[0], /is near what this script reads \(0 MB of at most 1024, 51 MB compressed of at most 64\)/)
+	result = await run({ artifacts: [{ files: list(key(1)) }] })
+	assert.deepStrictEqual(result.warnings, [])
 
 	// Adds each value comparison output that is not here yet, and only a file of that directory named by a key.
 	const outputsOf = (keys, outputs) => ({ ...list(...keys), ...outputs })
@@ -573,7 +599,7 @@ async function selfTest(scratch) {
 	})
 	assert.strictEqual(result.lines, key(1) + '\n')
 	assert.deepStrictEqual(result.warnings, [])
-	assert.match(result.summary, /; 2 value comparison outputs added from those lists\.$/)
+	assert.match(result.summary, /; 2 value comparison outputs added from those lists\./)
 
 	// Names each output of an artifact it read, those already here too, for the keep script and the next run.
 	assert.strictEqual(result.outputsOfArtifactsRead, [`0 ${key(5)}`, `0 ${key(6)}`, `1 ${key(4)}`, `1 ${key(6)}`].join('\n') + '\n')
@@ -585,7 +611,7 @@ async function selfTest(scratch) {
 	assert.deepStrictEqual(result.downloaded, [0])
 	assert.deepStrictEqual(result.outputs, { [`${key(5)}.txt`]: 'five\n' })
 	assert.strictEqual(result.outputsOfArtifactsRead, `0 ${key(5)}\n`)
-	assert.match(result.summary, /\(1 artifacts of this identity\), in 3 requests and .*; 1 value comparison outputs added from those lists\.$/)
+	assert.match(result.summary, /\(1 artifacts of this identity\), in 3 requests and .*; 1 value comparison outputs added from those lists\./)
 
 	// Reads it again too when nothing says which outputs it holds.
 	result = await run({ artifacts: [holdingFive], existing: key(1) + '\n', existingRead: '0\n' })
