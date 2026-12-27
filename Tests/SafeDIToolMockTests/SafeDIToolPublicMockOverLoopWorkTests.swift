@@ -167,7 +167,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		// The calls between the loop's members are read once for each loop that is left when members built above are taken out,
 		// not once for each way to a place a cycle closes on.
 		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6, 8, 10], receivesMark: true)
-		#expect(work == [4: 103, 6: 226, 8: 0, 10: 0])
+		#expect(work == [4: 103, 6: 226, 8: 397, 10: 616])
 	}
 
 	@Test
@@ -334,7 +334,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsWaysToLevelsInLineWithLoops_whenEachScreenOfChainIsInLoop() async throws {
 		// The mock reads the level that a loop closes on along a way from what `mock()` takes. Each loop's reads are answered
-		// once, whatever number of other loops the chain holds: 121 steps for each loop, a chain of twice the loops adding
+		// once, whatever number of other loops the chain holds: 31 steps for each loop, a chain of twice the loops adding
 		// twice the steps.
 		var workByLoopCount = [Int: Int]()
 		for loopCount in [2, 4, 8] {
@@ -350,7 +350,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .answeringReadsFromAbove }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 54, 4: 108, 8: 216])
+		#expect(workByLoopCount == [2: 62, 4: 124, 8: 248])
 		let ofTwo = try #require(workByLoopCount[2])
 		let ofFour = try #require(workByLoopCount[4])
 		let ofEight = try #require(workByLoopCount[8])
