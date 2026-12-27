@@ -955,7 +955,7 @@ struct TypeBody: Sendable {
 		/// library's own, and only a type of the tree that of a type. No enum of the library publishes a way there: only a library
 		/// that fills a place of another one it calls builds it again.
 		func levelOfTree(heldAtPlacesOf level: Level, isReadByRoot: Bool) -> Level? {
-			guard level.keys.count > 1, !level.isReturnedByClosure, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
+			guard level.keys.count > 1, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
 			      // No member of a level of the `Sendable` family can capture a plain one.
 			      key.isSendable || level.keys.allSatisfy({ !$0.isSendable })
 			else { return nil }

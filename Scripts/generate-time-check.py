@@ -1739,6 +1739,39 @@ def shape_library_places_left_nil(places):
     ]
 
 
+def shape_loop_through_libraries(libraries, places=1, wrappers=("Instantiator", "SendableInstantiator", None)):
+    """Module `Yards`: `Shed`, a seam that builds `places` seams, `Latch0`, `Latch1` and so on, each of which holds a place of
+    its own; and `libraries` more seams, `Gate0`, `Gate1` and so on, each of which builds a `Shed`. Module `Houses`: `Room`,
+    which holds every `Gate`, each in the next of `wrappers`, or itself for `None`, and `any Window` only if available; a
+    type for each place, which fills it and holds a builder of `Room`; and `House`, the seam that holds a builder of `Room`.
+    Module `App`: the root and the only `Window`. The loop leads from `Room` through each `Gate` back to `Room`, so the seams
+    can stand around each other in any order."""
+    public = "Instantiable, @unchecked Sendable"
+    library = "@Instantiable(generateDependencyTree: true)"
+    yards = "import SafeDI\n\n" + "".join(f"public protocol Bolt{index}: Sendable {{}}\n\n" for index in range(places))
+    for index in range(places):
+        yards += declaration(library, f"Latch{index}", [("@Instantiated", "bolt", f"any Bolt{index}")], conformances=public)
+    yards += declaration(library, "Shed", [("@Instantiated", f"latch{index}", f"Latch{index}") for index in range(places)], conformances=public)
+    gates = []
+    for index in range(libraries):
+        yards += declaration(library, f"Gate{index}", [("@Instantiated", "shed", "Shed")], conformances=public)
+        wrapper = wrappers[index % len(wrappers)]
+        gates.append(("@Instantiated", f"gate{index}", f"{wrapper}<Gate{index}>" if wrapper else f"Gate{index}"))
+    room = ("@Instantiated", "roomBuilder", "Instantiator<Room>")
+    houses = "import SafeDI\nimport Yards\n\npublic protocol Window: Sendable {}\n\n"
+    houses += declaration("@Instantiable", "Room", [("@Instantiated(onlyIfAvailable: true)", "window", "(any Window)?")] + gates, conformances=public)
+    for index in range(places):
+        houses += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Bolt{index}).self])", f"Rod{index}", [room], conformances=f"{public}, Bolt{index}")
+    houses += declaration(library, "House", [room], conformances=public)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Window).self])", "Pane", [], conformances=f"{public}, Window")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "house", "House")], conformances=public)
+    return [
+        ("Yards", [], yards),
+        ("Houses", ["Yards"], houses),
+        ("App", ["Yards", "Houses"], "import SafeDI\nimport Houses\nimport Yards\n\n" + app),
+    ]
+
+
 def shape_library_places_refused_in_turn(places, in_ring=False):
     """`shape_library_places_left_nil`'s modules with a `Street`, `Block`, `House` and `Room` per place. The library type `Town`
     in module `App` builds every street, and the pane that fills each place builds a `Town` again. Each pane but the last reads
@@ -2392,6 +2425,13 @@ GROWTH_ROWS = {
     # hands on what every other one asks for, so the code holds types times lamps. Finding the
     # receivers of one lamp read those of all lamps, the cube: 14.3 s of processor time at 256 places on Linux, 9.0 s since.
     "LPR-library-places-refused-in-turn-in-a-ring": (lambda places: shape_library_places_refused_in_turn(places, in_ring=True), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up", "code": "listed debt, a loop's values at each of its types"}}),
+    # LTG and LTP: a loop that leads through several library types of another module, whose seams can stand around each other in
+    # any order. While each order was a parameter of the loop's functions, `Houses`' code was 226 KB, 1.79 MB and 15.7 MB at 4, 6
+    # and 8 of them, and with two places in each of four, one as `Sendable`, `generate` didn't end. Each function is handed the
+    # seam of its own library alone since. Release build, four-core Linux: LTG 0.16 and 0.41 s, 55 and 100 KB of code; LTP
+    # 0.15, 0.21 and 0.28 s, 52, 71 and 90 KB at 2, 3 and 4 places.
+    "LTG-loop-through-libraries-held-in-every-way": (lambda libraries: shape_loop_through_libraries(libraries), (8, 16), {}),
+    "LTP-loop-through-libraries-with-several-places": (lambda places: shape_loop_through_libraries(4, places=places), (2, 3), {}),
     # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
     # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which
     # read the whole route again for each way, took 0.27 and 1.24 s of processor time for `Home` (4.6 times); 0.10 and 0.33 s
