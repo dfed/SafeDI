@@ -764,6 +764,37 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), inModule: "Social", reversed: reversed)
 	}
 
+	/// If the `Tab` that fills the actor’s own place got the app’s `Pin`, Swift 6 would refuse the library, or an app whose `Pin`
+	/// reads the root’s ledger, though it takes both with an empty place. So the place stays empty, whatever the app has for it,
+	/// also in each later round of a loop.
+	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>", "ErasedInstantiator<(), any Content>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceBeneathActorEmpty_whenActorFillsPlaceOfAnotherLibrary(content: String, reversed: Bool) async throws {
+		for place in [PlaceOfBadge.tabOfActor, .tabThatBuildsTheActorAgain] {
+			for (swiftLanguageMode, pin) in [("5", PinOfApp.readsLedger), ("6", .readsLedger), ("6", .readsNothing), ("6", .isMissing)] {
+				try await expectSameValuesAsInOneModule(
+					Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content, isBadgeOnlyIfAvailable: true, placeOfBadge: place, pin: pin, swiftLanguageMode: swiftLanguageMode),
+					oneModuleOf: Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content, isBadgeOnlyIfAvailable: true, placeOfBadge: place, pin: .isMissing, swiftLanguageMode: swiftLanguageMode),
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
+	/// The actor’s own initializer asks for the `Badge`, so the actor gets the app’s `Pin` wherever Swift takes the library: in
+	/// Swift 5, and in Swift 6 behind a builder, which makes the actor’s level anew for each actor.
+	@Test(arguments: [("any Content", "5"), ("LazilyInstantiated<any Content>", "5"), ("ErasedInstantiator<(), any Content>", "5"), ("ErasedInstantiator<(), any Content>", "6")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorThePin_whenActorThatFillsPlaceOfAnotherLibraryLeavesItsOwnOpen(contentAndMode: (content: String, swiftLanguageMode: String), reversed: Bool) async throws {
+		// In Swift 6 one module refuses a `Pin` that reads the root’s ledger, so there is nothing to compare such an app with.
+		for pin in contentAndMode.swiftLanguageMode == "6" ? [PinOfApp.readsNothing] : [.readsLedger, .readsNothing] {
+			try await expectSameValuesAsInOneModule(
+				Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: contentAndMode.content, isBadgeOnlyIfAvailable: true, pin: pin, swiftLanguageMode: contentAndMode.swiftLanguageMode),
+				reversed: reversed,
+			)
+		}
+	}
+
 	/// The page opens its panels through a `Sendable` builder, whose closures capture only `Sendable` values. A panel that makes a
 	/// ledger before its frame hands it to them all the same, so the level that they return may hold it, and the actor must not
 	/// take that level.
@@ -1792,6 +1823,51 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		#expect(forManyPlaces.1 - forManyPlaces.0 == forFewPlaces.1 - forFewPlaces.0, "\(forFewPlaces) \(forManyPlaces)")
 	}
 
+	/// `pages` library types each hold the `Frame` whose place the actor `Sheet` fills, and the `Tab` in the actor’s own place
+	/// leaves one open only if available.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsAsMuchForEachPage_whenActorOfEachFillsPlaceOfAnotherLibrary() async throws {
+		var work = [Int]()
+		for pages in [10, 20, 30] {
+			try await work.append(countedElements(of: .answeringReadsFromAbove, generating: [
+				ModuleFixture(
+					name: "Frames",
+					packageName: "shop",
+					swiftFileContent: [
+						"public protocol Content {}",
+						seamFixtureType(named: "Frame", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let content: any Content"]),
+					],
+				),
+				ModuleFixture(
+					name: "Sheets",
+					packageName: "shop",
+					swiftFileContent: [
+						"public protocol Item {}",
+						"import Frames\n" + Self.actor(named: "Sheet", declarations: ["@Instantiated(fulfilledByType: \"Tab\") public let item: any Item"])
+							.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])\n")
+							.replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Content"),
+					],
+					dependencies: ["Frames"],
+				),
+				ModuleFixture(
+					name: "Social",
+					packageName: "shop",
+					swiftFileContent: [
+						"public protocol Badge {}",
+						"import Sheets\n" + seamFixtureType(named: "Tab", isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?"], conformances: ", Item")
+							.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Item).self])\n"),
+					] + (0..<pages).map { page in
+						"import Frames\nimport Sheets\n" + seamFixtureType(named: "Page\(page)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let frame: Frame"])
+					},
+					dependencies: ["Frames", "Sheets"],
+				),
+			]))
+		}
+		#expect(work[0] > 0)
+		#expect(work[2] - work[1] == work[1] - work[0], "\(work)")
+	}
+
 	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder,
 	/// so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
 	@Test
@@ -2439,10 +2515,63 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		)
 	}
 
-	/// A library whose `Frame` leaves a place open, another whose actor `Sheet` fills it, and an app whose `Pin` puts the root’s
-	/// ledger, which isn’t `Sendable`, into each sheet.
-	private static func appWhoseActorFillsPlaceOfAnotherLibrary(content: String) -> LibraryOwnTreeApp {
-		LibraryOwnTreeApp(
+	/// What an app has for the place that the actor `Sheet` leaves open.
+	private enum PinOfApp {
+		/// A `Pin` that reads the root’s ledger, which isn’t `Sendable`.
+		case readsLedger
+		case readsNothing
+		case isMissing
+	}
+
+	/// Where the `Badge` stands that the app’s `Pin` fulfills.
+	private enum PlaceOfBadge {
+		/// In the actor `Sheet` itself.
+		case actor
+		/// In the `Tab` that fills a place of the actor, which is in a library of its own.
+		case tabOfActor
+		/// In such a `Tab`, which opens another sheet.
+		case tabThatBuildsTheActorAgain
+	}
+
+	/// A library whose `Frame` leaves a place open, another whose actor `Sheet` fills it, and an app whose `Pin` goes into each
+	/// sheet, or into the `Tab` that fills a place of each sheet, from a further library.
+	private static func appWhoseActorFillsPlaceOfAnotherLibrary(content: String, isBadgeOnlyIfAvailable: Bool = false, placeOfBadge place: PlaceOfBadge = .actor, pin: PinOfApp = .readsLedger, swiftLanguageMode: String = "6") -> LibraryOwnTreeApp {
+		let badge = isBadgeOnlyIfAvailable ? "(any Badge)?" : "any Badge"
+		let placeOfBadge = "@Instantiated\(isBadgeOnlyIfAvailable ? "(onlyIfAvailable: true)" : "") public let badge: \(badge)"
+		let isBadgeInTab = place != .actor
+		let tab = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
+		public final class Tab: Instantiable, Item {
+			\(place == .tabThatBuildsTheActorAgain
+				? "public init(badge: \(badge), sheetBuilder: Instantiator<Sheet>) { self.badge = badge; self.sheetBuilder = sheetBuilder }\n\t@Instantiated public let sheetBuilder: Instantiator<Sheet>"
+				: "public init(badge: \(badge)) { self.badge = badge }")
+			\(placeOfBadge)
+		}
+
+		"""
+		let sheet = """
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+		public actor Sheet: Instantiable, Content {
+			\(isBadgeInTab
+				? "public init(item: any Item) { self.item = item }\n\t@Instantiated(fulfilledByType: \"Tab\") public let item: any Item"
+				: "public init(badge: \(badge)) { self.badge = badge }\n\t\(placeOfBadge)")
+		}
+
+		"""
+		let sheets = "// module: Sheets package: Shop\nimport Frames\npublic protocol Item {}\n\(sheet)"
+		let bodyOfPin = switch pin {
+		case .readsLedger: "public init(ledger: Ledger) { self.ledger = ledger }\n\t@Received public let ledger: Ledger"
+		case .readsNothing: "public init() {}"
+		case .isMissing: ""
+		}
+		let typePin = pin == .isMissing ? "" : """
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Pin: Instantiable, Badge {
+			\(bodyOfPin)
+		}
+
+		"""
+		return LibraryOwnTreeApp(
 			name: "actor-in-place-of-another-library",
 			text: """
 			// module: Frames package: Shop
@@ -2450,22 +2579,18 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			@Instantiable(generateDependencyTree: true)
 			public final class Frame: Instantiable {
 				public init(content: \(content)) { self.content = content }
-				@Instantiated public let content: \(content)
+				@Instantiated\(content.hasPrefix("ErasedInstantiator") ? "(fulfilledByType: \"Sheet\")" : "") public let content: \(content)
 			}
-			// module: Social package: Shop
+			\(isBadgeInTab ? sheets : "")// module: Social package: Shop
 			import Frames
+			\(isBadgeInTab ? "import Sheets" : "")
 			public protocol Badge {}
 			@Instantiable(generateDependencyTree: true)
 			public final class Page: Instantiable {
 				public init(frame: Frame) { self.frame = frame }
 				@Instantiated public let frame: Frame
 			}
-			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
-			public actor Sheet: Instantiable, Content {
-				public init(badge: any Badge) { self.badge = badge }
-				@Instantiated public let badge: any Badge
-			}
-			// module: App package: Shop
+			\(isBadgeInTab ? tab : sheet)// module: App package: Shop
 			import Frames
 			import Social
 			@Instantiable
@@ -2473,12 +2598,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				public init() {}
 				public var entries = 0
 			}
-			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
-			public final class Pin: Instantiable, Badge {
-				public init(ledger: Ledger) { self.ledger = ledger }
-				@Received public let ledger: Ledger
-			}
-			@Instantiable(isRoot: true)
+			\(typePin)@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
 				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
 				@Instantiated public let ledger: Ledger
@@ -2489,7 +2609,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			openReversedUntil: nil,
 			rejection: nil,
 			reversedRejection: nil,
-			openedValues: "[]",
+			openedValues: "Root()",
+			swiftLanguageMode: swiftLanguageMode,
 		)
 	}
 
