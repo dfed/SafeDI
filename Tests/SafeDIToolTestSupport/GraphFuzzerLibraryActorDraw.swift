@@ -44,6 +44,10 @@ import Foundation
 /// - Whether `Page` holds a `Booth`, an actor that isn’t a library type and holds a `Tray` as `Sheet` does: drawn where `Sheet`
 ///   holds one. Beside a `Sheet` that stands in the place of `Frame` alone, `Quill` is then filled on two ways, one of them
 ///   without a level of the actor.
+/// - Whether the app's root holds a `Kiosk`, a library type whose `Clerk`, an actor that isn’t one, leads back to the kiosk through a
+///   class `Lobby` and holds a `Drawer`, another library type, whose place the app’s `Seal` fills: drawn, the drawer held itself, by
+///   a builder or lazily. Such a seed has a second neighbor, whose `Seal` reads a ledger that isn’t `Sendable`
+///   (`sharingLedgerWithClerks(in:)`): the clerks of two kiosks would share it, so Swift must refuse the app.
 /// - Whether `Sheet` builds a `Diary`, which isn't `Sendable`, beside a `Folder`, a class whose place the app's `Card` fills, and
 ///   `Card` reads the diary: drawn. Nobody but the sheet has it, also where the sheet builds the next one or the page again.
 /// - Whether the app's root is on the main actor: drawn.
@@ -73,6 +77,9 @@ import Foundation
 ///   library's code, as it refuses SafeDI 2.4.6's.
 /// - A sheet that builds the page again and a ledger that isn't `Sendable`: Swift takes some of these apps, as with SafeDI 2.4.6
 ///   (item 141 of the list for 2.4.8), so `sharingLedger(in:)` draws no such loop.
+/// - A `Kiosk` in an app whose root is on the main actor: Swift refuses the app, safe or not, as it refuses SafeDI 2.4.6’s code
+///   (`SafeDIToolSeamLevelSentToActorTests`).
+/// - A `Kiosk` that forwards a value: Swift refuses the library’s code, as it refuses SafeDI 2.4.6’s.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
@@ -126,6 +133,24 @@ enum GraphFuzzerLibraryActorDraw {
 		case byBuilder
 	}
 
+	/// How the `Clerk` of a `Kiosk` holds a `Drawer`.
+	enum Drawer: CaseIterable, Equatable {
+		case held
+		case byBuilder
+		case lazily
+
+		func spelling(of type: String) -> String {
+			switch self {
+			case .held:
+				type
+			case .byBuilder:
+				"Instantiator<\(type)>"
+			case .lazily:
+				"LazilyInstantiated<\(type)>"
+			}
+		}
+	}
+
 	/// Where the app's root is, whose page a sheet builds again.
 	enum LoopThroughPage: CaseIterable, Equatable {
 		case fromAnyActor
@@ -166,6 +191,10 @@ enum GraphFuzzerLibraryActorDraw {
 		let shelfHoldsRack: Bool
 		/// Whether `Page` holds a `Booth`, which holds a `Tray`.
 		let holdsBooth: Bool
+		/// How the `Clerk` of the root's `Kiosk` holds a `Drawer`, or `nil` where the graph has no kiosk.
+		let drawer: Drawer?
+		/// Whether `Seal` reads the ledger, rather than `Pin`.
+		var isLedgerReadBySeal = false
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -192,6 +221,13 @@ enum GraphFuzzerLibraryActorDraw {
 		let loopThroughPage = place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil
 		let declaresPlainInitializers = random.percentChance(50)
 		let tray = random.percentChance(50) ? random.element(of: Tray.allCases) : nil
+		let isRootOnMainActor = loopThroughPage == .fromMainActor || loopThroughPage == nil && random.percentChance(50)
+		let buildsDiary = random.percentChance(50)
+		let shelf = random.percentChance(50) ? random.element(of: Shelf.allCases) : nil
+		let shelfHoldsRack = random.percentChance(50)
+		// Each axis below came after those above, so that no seed’s other axes changed with it.
+		let holdsBooth = random.percentChance(50) && tray != nil
+		let drawer = random.percentChance(50) && !isRootOnMainActor ? random.element(of: Drawer.allCases) : nil
 		return Draw(
 			seed: seed,
 			isActor: isActor,
@@ -206,12 +242,12 @@ enum GraphFuzzerLibraryActorDraw {
 			loopThroughPage: loopThroughPage,
 			declaresPlainInitializers: declaresPlainInitializers,
 			tray: tray,
-			isRootOnMainActor: loopThroughPage == .fromMainActor || loopThroughPage == nil && random.percentChance(50),
-			buildsDiary: random.percentChance(50),
-			shelf: random.percentChance(50) ? random.element(of: Shelf.allCases) : nil,
-			shelfHoldsRack: random.percentChance(50),
-			// The last axis drawn, so that no seed’s other axes change with it.
-			holdsBooth: random.percentChance(50) && tray != nil,
+			isRootOnMainActor: isRootOnMainActor,
+			buildsDiary: buildsDiary,
+			shelf: shelf,
+			shelfHoldsRack: shelfHoldsRack,
+			holdsBooth: holdsBooth,
+			drawer: drawer,
 		)
 	}
 
@@ -220,6 +256,14 @@ enum GraphFuzzerLibraryActorDraw {
 		var draw = draw
 		draw.ledger = .notSendable
 		draw.loopThroughPage = nil
+		return draw
+	}
+
+	/// The neighbor of `draw` whose `Seal` reads a ledger that isn’t `Sendable` and that the root keeps.
+	static func sharingLedgerWithClerks(in draw: Draw) -> Draw {
+		var draw = draw
+		draw.ledger = .notSendable
+		draw.isLedgerReadBySeal = true
 		return draw
 	}
 
@@ -236,7 +280,7 @@ enum GraphFuzzerLibraryActorDraw {
 			// The probes read the instances of an actor without waiting for it, but not what isn’t `Sendable`: its builder, its diary,
 			// and the badge that holds a ledger.
 			func modifier(of type: String) -> String {
-				isActor && (!type.contains("Instantiator<") || type.hasSuffix("<\(prefix)Shelf>")) && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
+				isActor && (!type.contains("Instantiator<") || type.hasSuffix("<\(prefix)Shelf>")) && !type.hasPrefix("LazilyInstantiated<") && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
 			}
 			return """
 			\(macro)
@@ -304,6 +348,33 @@ enum GraphFuzzerLibraryActorDraw {
 
 		""" + declaration("\(prefix)Tray: Instantiable, @unchecked Sendable", members: [(attribute: "@Instantiated", label: "ink", type: "LazilyInstantiated<any \(prefix)Ink>")]) + "\n"
 		let booth = !draw.holdsBooth ? "" : declaration("\(prefix)Booth: Instantiable", isActor: true, isReversed: draw.isReversed[2], members: trayMembers) + "\n"
+		// The probes read the drawer and the lobby of a clerk without waiting for it, so both promise to be `Sendable`.
+		let kiosk = draw.drawer.map { drawer in
+			"""
+			public protocol \(prefix)Crest {}
+
+
+			""" + declaration(
+				"\(prefix)Drawer: Instantiable, @unchecked Sendable",
+				macro: libraryMacro,
+				members: [(attribute: "@Instantiated", label: "crest", type: "any \(prefix)Crest")],
+			) + "\n" + declaration(
+				"\(prefix)Lobby: Instantiable, @unchecked Sendable",
+				members: [(attribute: "@Instantiated", label: "kioskBuilder", type: "Instantiator<\(prefix)Kiosk>")],
+			) + "\n" + declaration(
+				"\(prefix)Clerk: Instantiable",
+				isActor: true,
+				isReversed: draw.isReversed[2],
+				members: [
+					(attribute: "@Instantiated", label: "drawer", type: drawer.spelling(of: "\(prefix)Drawer")),
+					(attribute: "@Instantiated", label: "lobby", type: "\(prefix)Lobby"),
+				],
+			) + "\n" + declaration(
+				"\(prefix)Kiosk: Instantiable",
+				macro: libraryMacro,
+				members: [(attribute: "@Instantiated", label: "clerk", type: "\(prefix)Clerk")],
+			) + "\n"
+		} ?? ""
 		let folder = !draw.buildsDiary ? "" : """
 		public protocol \(prefix)Slip {}
 
@@ -352,7 +423,7 @@ enum GraphFuzzerLibraryActorDraw {
 		}
 
 
-		""" + tray + booth + folder + shelf + declaration(
+		""" + tray + booth + kiosk + folder + shelf + declaration(
 			"\(prefix)Page: Instantiable",
 			macro: libraryMacro,
 			isReversed: draw.isReversed[1],
@@ -379,6 +450,11 @@ enum GraphFuzzerLibraryActorDraw {
 			"""
 		}
 		let ledgerMembers = ledger == nil ? [] : [(label: "ledger", type: "\(prefix)Ledger")]
+		let seal = draw.drawer == nil ? "" : declaration(
+			"\(prefix)Seal: Instantiable, \(prefix)Crest",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Crest).self])",
+			members: !draw.isLedgerReadBySeal ? [] : ledgerMembers.map { (attribute: "@Received", label: $0.label, type: $0.type) },
+		) + "\n"
 		// `Quill` builds an object of its own that isn’t `Sendable`, which no actor shares.
 		let quill = draw.tray.map { tray in
 			"""
@@ -420,17 +496,20 @@ enum GraphFuzzerLibraryActorDraw {
 		case .byBuilder:
 			rootMembers.append((attribute: "@Instantiated", label: "shelfBuilder", type: "Instantiator<\(prefix)Shelf>"))
 		}
+		if draw.drawer != nil {
+			rootMembers.append((attribute: "@Instantiated", label: "kiosk", type: "\(prefix)Kiosk"))
+		}
 		let app = """
 		import Frames
 		import SafeDI
 		import Social
 
 
-		""" + (ledger ?? "") + quill + card + cup + declaration(
+		""" + (ledger ?? "") + quill + seal + card + cup + declaration(
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
-			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again + (pageAgain + ledgerMembers).map { (attribute: "", label: $0.label, type: $0.type) }).map { (attribute: "@Received", label: $0.label, type: $0.type) },
+			members: ([(attribute: "", label: "user", type: "\(prefix)User")] + forwardedNote + again + (pageAgain + (draw.isLedgerReadBySeal ? [] : ledgerMembers)).map { (attribute: "", label: $0.label, type: $0.type) }).map { (attribute: "@Received", label: $0.label, type: $0.type) },
 		) + "\n" + declaration(
 			"\(prefix)Root: Instantiable",
 			macro: draw.isRootOnMainActor ? #"@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor") @MainActor"# : "@Instantiable(isRoot: true)",
@@ -461,7 +540,7 @@ enum GraphFuzzerLibraryActorDraw {
 
 	/// The probes of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		probePathsToSheets(of: draw) + probePathsToBooth(of: draw) + probePathsToShelves(of: draw)
+		probePathsToSheets(of: draw) + probePathsToBooth(of: draw) + probePathsToKiosk(of: draw) + probePathsToShelves(of: draw)
 	}
 
 	/// The probe of the `Booth` that `Page` holds, if any: the user of the page, and the booth’s own mat, reach what fills its tray.
@@ -479,6 +558,31 @@ enum GraphFuzzerLibraryActorDraw {
 			""",
 			expected: Array(repeating: true, count: draw.tray == .besideMat ? 2 : 1).description,
 		)]
+	}
+
+	/// The probe of the root's `Kiosk`, if any: three kiosks deep, each with a clerk of its own, whose drawer holds a seal of its own
+	/// where the clerk holds the drawer itself.
+	static func probePathsToKiosk(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		return draw.drawer.map { drawer in
+			[GraphFuzzerTemplateDraw.ProbePath(
+				name: "kiosk",
+				expression: """
+				{ () -> String in
+				    var clerk = \(prefix)Root().kiosk.clerk
+				    var read = [Bool]()
+				    for _ in 1...2 {
+				        let next = clerk.lobby.kioskBuilder.instantiate().clerk
+				        read.append(next !== clerk)
+				\(drawer == .held ? "        read.append((next.drawer.crest as! \(prefix)Seal) !== (clerk.drawer.crest as! \(prefix)Seal))\n" : "")\
+				        clerk = next
+				    }
+				    return read.description
+				}()
+				""",
+				expected: Array(repeating: true, count: drawer == .held ? 4 : 2).description,
+			)]
+		} ?? []
 	}
 
 	/// The probe of the root's `Shelf`, if any: three shelves deep, each with a cup of its own, and one of its rack’s sticker.
