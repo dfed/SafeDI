@@ -67,6 +67,11 @@ struct MockFilledCallBuilder: Sendable {
 		}
 	}
 
+	/// The call that builds a place which forwards nothing.
+	var callForwardingNothing: String {
+		"\(name)(\(takesForwardedValue ? "()" : ""))"
+	}
+
 	/// What the call passes the called builder, given `fillsStruct`, the struct its fills make: the struct of this builder,
 	/// or of the fills where an optional builder is `nil`.
 	func structValue(fillsStruct: String) -> String {

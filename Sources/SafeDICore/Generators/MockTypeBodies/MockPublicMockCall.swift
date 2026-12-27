@@ -122,8 +122,8 @@ extension MockTypeCodeForm {
 				(optional.map(\.name) + [required?.name ?? "{ \(fill) }"]).joined(separator: " ?? ")
 			}
 		} else {
-			let last = required.map { "\($0.name)()" } ?? fill
-			return optional.isEmpty ? "{ \(last) }" : "{ \(optional.map { "if let \($0.name) { \($0.name)() }" }.joined(separator: " else ")) else { \(last) } }"
+			let last = required.map(\.callForwardingNothing) ?? fill
+			return optional.isEmpty ? "{ \(last) }" : "{ \(optional.map { "if let \($0.name) { \($0.callForwardingNothing) }" }.joined(separator: " else ")) else { \(last) } }"
 		}
 	}
 

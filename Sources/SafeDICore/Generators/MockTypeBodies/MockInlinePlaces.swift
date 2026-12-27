@@ -249,11 +249,11 @@ extension MockTypeCodeForm {
 			isNotOverridden = nil
 		}
 		guard let builder = builders[MockFilledCallBuilder.Family(holeType: place.holeType, isSendable: body.isSendable || item.property.propertyType.isSendable || isInLoopWithSendableWay)] else { return nil }
-		let call = "\(builder.name)(\(builder.takesForwardedValue ? "()" : ""))"
+		let call = builder.callForwardingNothing
 		let wrapper = item.property.typeDescription.unwrapped.spelledForConstruction
 		let built = if item.property.propertyType.isConstant {
 			call
-		} else if builder.takesForwardedValue {
+		} else if builder.takesForwardedValue, !item.property.propertyType.isLazilyInstantiated {
 			"\(wrapper)(\(builder.name))"
 		} else {
 			"\(wrapper) { \(call) }"
