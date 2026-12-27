@@ -314,9 +314,11 @@ public struct GenerationWork: Sendable {
 		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
 		/// each way that tells it anew.
 		case listingLabelsOutOfReach
-		/// Finding the function that a level carrying a fill's level leads to (`ScopeGenerator.FillDispatcher`): each function
-		/// of the call that returns a level, once for the call, and each look-up of a level or of a function by its key.
-		/// Counted only by a call that hands on such levels.
+		/// Following a call's ways to filled places through the levels of the seams the called seam calls
+		/// (`ScopeGenerator.FillDispatcher`): each case of a level, once for each pass over the levels
+		/// (`FillDispatcher.CarriedLevels`). A record that writes a function for each way counts each function of the call that
+		/// returns a level, once for the call, and each look-up of a level or of a function by its key. Counted only by a call
+		/// that hands on such levels.
 		case findingFunctionsOfCarriedLevels
 		/// Printing the findings of fills to put them in source order (`FillFinding.inSourceOrder(_:)`): one element for each
 		/// finding ordered among others, never one for each comparison. Counted only by a run that reports such findings or

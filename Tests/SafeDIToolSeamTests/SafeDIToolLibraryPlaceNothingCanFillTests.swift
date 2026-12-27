@@ -609,10 +609,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [76, 148, 292])
 	}
 
-	/// The function that each level on the way to a filled place leads to is found by its key, however many functions the call has.
+	/// The level on the way to the filled places is read once for the call, however many places lead into it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsFunctionsOfLevelsInProportionToPlaces_whenEveryWindowIsFilled() async throws {
+	mutating func generate_readsLevelOnWayToPlacesOnce_whenEveryWindowIsFilled() async throws {
 		var steps = [Int]()
 		for windows in [8, 16, 32] {
 			let work = GenerationWorkTotals()
@@ -624,7 +624,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingFunctionsOfCarriedLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [56, 112, 224])
+		#expect(steps == [4, 4, 4])
 	}
 
 	/// Each place is compared with the labels that its fill can't be handed, and what the one type that fills them all reads is
