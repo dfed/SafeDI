@@ -592,7 +592,8 @@ struct RootReads {
 
 	/// Finds the rows whose value code outside an `actor` may keep: one that the root's code binds, one handed on by a member
 	/// whose level its library gives an `actor` (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`), whichever library the value
-	/// comes from, and one that a closure reads which fills a place of another library whose level leads to such a member.
+	/// comes from, one that a closure reads which fills a place of another library whose level leads to an `actor`, and one
+	/// that the level of an `actor` takes: what stands around that `actor` made the value, be it an `actor` too.
 	///
 	/// At every other member the library's own code holds the value and what the member returns together, and Swift checks there
 	/// that the `actor` which takes the one gives nobody the other. A function that takes such a value takes it as a plain
@@ -610,7 +611,7 @@ struct RootReads {
 			let body = bodies[function.body]
 			for call in body.calls where !call.isInPlace {
 				let called = self.function(ofBody: call.body)
-				let givesLevelToActor = body.givesLevelToActor(at: Int(call.spot)) || call.within.contains { functionsLeadingToActors.contains(self.function(ofBody: body.calls[Int($0)].body)) }
+				let givesLevelToActor = body.givesLevelToActor(at: Int(call.spot)) || bodies[Int(call.body)].isLevelOfActorsPlaces || call.within.contains { functionsLeadingToActors.contains(self.function(ofBody: body.calls[Int($0)].body)) }
 				rowSteps += call.answers.count + call.within.count
 				for (row, answer) in call.answers.enumerated() {
 					let taken = index(ofRow: Int32(row), in: called)
@@ -641,15 +642,16 @@ struct RootReads {
 		}
 	}
 
-	/// The functions of levels that a library gives an `actor` (`TypeBody.isLevelOfActor`), and of the levels that lead to one. It
-	/// visits each call of a level once, and once more backwards from such a level.
+	/// The functions of levels that a library gives an `actor` (`TypeBody.isLevelOfActor`) or that fill the places of one beneath
+	/// an `actor` (`TypeBody.isLevelOfActorsPlaces`), and of the levels that lead to one. It visits each call of a level once, and
+	/// once more backwards from such a level.
 	private mutating func functionsLeadingToActors() -> Set<Int> {
 		var found = Set<Int>()
 		var toVisit = [Int]()
 		var callers = [Int: [Int]]()
 		for (caller, function) in functions.enumerated() where bodies[function.body].formsLevel {
 			let body = bodies[function.body]
-			if body.isLevelOfActor {
+			if body.isLevelOfActor || body.isLevelOfActorsPlaces {
 				toVisit.append(caller)
 			}
 			rowSteps += 1 + body.calls.count

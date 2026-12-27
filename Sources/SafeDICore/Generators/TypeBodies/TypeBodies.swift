@@ -2023,6 +2023,9 @@ struct TypeBodies: Sendable {
 		while let index = toVisit.popLast() {
 			guard bodies[index].formsLevel, !bodies[index].isBeneathActor else { continue }
 			bodies[index].isBeneathActor = true
+			if case let .level(key) = bodies[index].kind {
+				bodies[index].isLevelOfActorsPlaces = instantiables[key.describedType ?? key.seamType]?.declarationType == .actorType
+			}
 			steps += 1 + bodies[index].calls.count
 			toVisit += bodies[index].calls.map { Int($0.body) }
 			for (caller, call) in callers[levelTakingBuilder[index] ?? index] {

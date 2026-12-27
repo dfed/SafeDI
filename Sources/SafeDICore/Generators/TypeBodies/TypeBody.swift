@@ -904,8 +904,10 @@ struct TypeBody: Sendable {
 	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads
 	/// here is such a level (`TypeBodies.markLevelsBeneathActors()`).
 	var isBeneathActor = false
-	/// Whether the level's own type is an `actor`.
+	/// Whether the level is one that a library gives an `actor` as `sending`: its own type is that `actor`.
 	var isLevelOfActor = false
+	/// For a level beneath an `actor`, whether its own type is that `actor` or a further one.
+	var isLevelOfActorsPlaces = false
 	/// Whether the function hands the initializer of an `actor` something: its own type's, or that of a type it constructs in
 	/// place. An extension’s `instantiate` method is no initializer of the type.
 	var handsValuesToActor = false

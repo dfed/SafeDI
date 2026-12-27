@@ -315,6 +315,14 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhoseDeskHoldsActorThatOpensItself(isUserSendable: true, fillsPlaceWithTag: fillsPlaceWithTag), reversed: reversed)
 	}
 
+	/// The actor `Page` keeps the user that it makes and builds another actor, whose object reads the user too: Swift checks what
+	/// one actor hands another, itself or in what fills the place of another library’s `Desk`.
+	@Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorThatOpensItselfWouldShareItsUserWithAnotherActor(app: (throughAnotherLibrary: Bool, isRootOnMainActor: Bool), reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseActorBuildsAnother(throughAnotherLibrary: app.throughAnotherLibrary, isRootOnMainActor: app.isRootOnMainActor), naming: "user", reversed: reversed)
+	}
+
 	/// `size` pages, each with an actor of its own, whose place the app fills with a `Pin` that reads the app’s ledger, itself or
 	/// through a builder of the app’s root. What the check costs grows with the places it is written at, which are written once for each
 	/// language mode where a function of the actor’s level holds them.
@@ -652,6 +660,65 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			}
 			@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// The actor `Page` keeps a user and opens itself, and the actor that it builds, a `Tag` or the `Sheet` of another library’s
+	/// `Desk`, keeps a `Pin` of the app.
+	private static func appWhoseActorBuildsAnother(throughAnotherLibrary: Bool, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-that-builds-another-actor",
+			text: """
+			// module: Desks package: Shop
+			public protocol Mark {}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(mark: any Mark) { self.mark = mark }
+				@Instantiated(fulfilledByType: "Tag") public let mark: any Mark
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Desk: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			// module: Pages package: Shop
+			\(throughAnotherLibrary ? "import Desks" : "")
+			public protocol Badge {}
+			@Instantiable
+			public final class User: Instantiable {
+				public init() {}
+				public var count = 0
+			}
+			@Instantiable\(throughAnotherLibrary ? "(fulfillingAdditionalTypes: [(any Mark).self])" : "")
+			public \(throughAnotherLibrary ? "final class" : "actor") Tag: Instantiable\(throughAnotherLibrary ? ", Mark" : "") {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Page: Instantiable {
+				public init(user: User, child: \(throughAnotherLibrary ? "Desk" : "Tag"), next: Instantiator<Page>) { self.user = user; self.child = child; self.next = next }
+				@Instantiated public let user: User
+				@Instantiated public let child: \(throughAnotherLibrary ? "Desk" : "Tag")
+				@Instantiated public let next: Instantiator<Page>
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
 				public init(page: Page) { self.page = page }
 				@Instantiated public let page: Page
 			}
