@@ -192,6 +192,28 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 	}
 
+	/// The lamp that the lamp’s own `Sendable` builder makes and the one beneath the shop’s read the same values, but only the
+	/// first’s function is `@Sendable`. Where the lamp receives the lock only if available, the second’s was taken for it, and
+	/// SafeDI refused the app.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsPlaceOfFillItsOwnRoomsValue_whenFillReceivesItAndShopOpensRoomWithSendableBuilder(onlyIfAvailable: Bool, reversed: Bool) async throws {
+		let printed = try await printedLocks(
+			ofRoomDeclaring: "@Instantiated public let lock: Lock",
+			lamp: ["@Instantiated public let houseBuilder: Instantiator<House>", "@Instantiated public let roomBuilder: SendableInstantiator<Room>"],
+			receive: onlyIfAvailable ? "@Received(onlyIfAvailable: true) public let lock: Lock?" : "@Received public let lock: Lock",
+			lampReceivesLock: true,
+			shopsRoomBuilder: "SendableInstantiator<Room>",
+			opening: ["lamp.roomBuilder.instantiate()", "lamp.houseBuilder.instantiate().roomBuilder.instantiate()"],
+			lock: "",
+			reversed: reversed,
+		)
+
+		if let printed {
+			#expect(printed == "its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock\n")
+		}
+	}
+
 	/// Each room of the second library binds a lock, so the lamp built again reads its own though a `@Sendable` function builds it.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

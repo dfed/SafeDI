@@ -40,11 +40,16 @@ import Foundation
 ///   Swift must refuse the app.
 /// - Whether a sheet builds the page again, and the app's `Pin` too, which receives the builder: drawn, in half of those with the
 ///   app's root on the main actor.
+/// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
+///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - A value that the library forwards and that isn't `Sendable`: `SafeDIToolSeamLevelSentToActorTests` holds it.
+/// - A value that the library forwards and that isn't `Sendable`: a probe can't read it from outside the actor, so
+///   `SafeDIToolSeamLevelSentToActorTests` holds it, in a loop from the actor back through another library type too.
+/// - A `Sheet` that `Page` holds lazily: its closure is the one of a builder that forwards nothing, and
+///   `SafeDIToolSeamLevelSentToActorTests` holds it.
 /// - A place filled only if available: it is read off the same level.
 /// - A `Sheet` in a loop of several types: `GraphFuzzerBuilderForActorDraw` draws the builders, and
 ///   `SafeDIToolSeamLevelSentToActorTests` holds the levels.
@@ -122,6 +127,8 @@ enum GraphFuzzerLibraryActorDraw {
 		var ledger: Ledger?
 		/// Where the root is, or `nil` where no sheet builds the page again.
 		var loopThroughPage: LoopThroughPage?
+		/// Whether the module of `Page` and `Sheet` sets `generatePlainDependencyTreeInitializers`.
+		let declaresPlainInitializers: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -151,6 +158,7 @@ enum GraphFuzzerLibraryActorDraw {
 			isHeldByPage: isBuiltByPage && !forwardsNote && random.percentChance(50),
 			ledger: random.percentChance(50) ? .sendable : nil,
 			loopThroughPage: place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil,
+			declaresPlainInitializers: random.percentChance(50),
 		)
 	}
 
@@ -218,6 +226,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let social = """
 		import Frames
 		import SafeDI
+
+		\(draw.declaresPlainInitializers ? "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)" : "")
 
 		public protocol \(prefix)Badge\(draw.ledger == .notSendable ? "" : ": Sendable") {}
 

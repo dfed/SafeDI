@@ -344,7 +344,6 @@ struct SeamSiteWays {
 		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private(set) var labelsBoundOnLoopsByType = [TypeDescription: Set<String>]()
-
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph
 			self.places = places

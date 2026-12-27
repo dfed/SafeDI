@@ -421,6 +421,9 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// in one module takes from nowhere.
 	var splitProbe: String?
 
+	/// The `-swift-version` both sides compile in.
+	var swiftLanguageMode = "6"
+
 	/// The expression both sides evaluate.
 	var probe: String {
 		openedValues ?? "\(root)()"
@@ -447,6 +450,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
 				dependencies: sections.prefix(index).map(\.name),
+				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 			)
 		}
 	}
@@ -465,7 +469,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable")
 			.replacingOccurrences(of: ", generateDependencyTree: true", with: "")
 			.replacingOccurrences(of: "generateDependencyTree: true, ", with: "")
-		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source])]
+		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode))]
 	}
 
 	private struct Section {

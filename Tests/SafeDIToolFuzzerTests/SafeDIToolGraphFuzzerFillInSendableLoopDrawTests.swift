@@ -145,7 +145,7 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 
 	@Test
 	func drawLeadingBackTwoWays_drawsEachBuilderOfTheCallerWithEachWay_inTheFloorsSeeds() {
-		let draws = (UInt64(0)..<Self.twoWaysSeedCount).map(GraphFuzzerFillInSendableLoopDraw.drawLeadingBackTwoWays(seed:))
+		let draws = (UInt64(0)..<Self.twoWaysSeedCount).map { GraphFuzzerFillInSendableLoopDraw.drawLeadingBackTwoWays(seed: $0) }
 		for way in GraphFuzzerFillInSendableLoopDraw.Way.twoAtOnce {
 			#expect(draws.contains { $0.way == way && $0.callersRowBuilder == .missing }, "\(way) alone")
 			for callersRowBuilder in [GraphFuzzerFillInSendableLoopDraw.CallersRowBuilder.plain, .sendable] {
@@ -164,6 +164,19 @@ struct SafeDIToolGraphFuzzerFillInSendableLoopDrawTests {
 	func outcomes_pass_whenFillLeadsBackTwoWays() async throws {
 		let seeds = UInt64(0)..<Self.twoWaysSeedCount
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillInSendableLoopDraw.graph(of: GraphFuzzerFillInSendableLoopDraw.drawLeadingBackTwoWays(seed: $0)) })
+		for (seed, outcome) in zip(seeds, outcomes) {
+			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	/// The same graphs where the fill receives the note only if available. Where `Caller` opens a row with a `Sendable` builder
+	/// of its own too, the function that makes its fill was taken for the `@Sendable` one of the loop, and SafeDI refused a
+	/// fifth of the seeds.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenFillLeadsBackTwoWaysAndReceivesNoteOnlyIfAvailable() async throws {
+		let seeds = UInt64(0)..<Self.twoWaysSeedCount
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillInSendableLoopDraw.graph(of: GraphFuzzerFillInSendableLoopDraw.drawLeadingBackTwoWays(seed: $0, twoWaysFillReceivesNoteOnlyIfAvailable: true)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
 		}

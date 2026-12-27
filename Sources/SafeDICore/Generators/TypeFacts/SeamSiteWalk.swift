@@ -550,7 +550,7 @@ struct SeamSiteWalk {
 		/// Whether the hole is held in a `Sendable` wrapper, which opens its function.
 		let opensSendableFunction: Bool
 		/// The labels each level of its route takes as cycle parameters at its place
-		/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`).
+		/// (`SeamAssembledPlaces.cycleParametersAtPosition(of:to:)`).
 		let cycleParameterLabelsAtPosition: [[String]]?
 		/// What its hole holds, read off the graph along its route; `nil` where the route was not assembled.
 		let contents: HoleContents?
@@ -897,7 +897,7 @@ struct SeamSiteWalk {
 					route: route,
 					siteOpensSendableFunction: reenteredHole.isSendable || levelOfCall == nil && walk.route.last?.opensSendableFunction == true,
 					places: places.places,
-					cycleParameterLabelsAtPosition: places.cycleParameterLabelsAtPosition(of: walk, to: reentered.level),
+					cycleParameterLabelsAtPosition: places.cycleParametersAtPosition(of: walk, to: reentered.level)?.map(\.labels),
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
 				)
 				let labelsPassed = Set(reenteredHole.fields.map(\.property.label))
@@ -915,7 +915,9 @@ struct SeamSiteWalk {
 				}
 			case let .place(site, hole):
 				let route = places.route(of: walk, to: hole)
-				let cycleParameterLabelsAtPosition = places.cycleParameterLabelsAtPosition(of: walk, to: hole.level)
+				let cycleParametersAtPosition = places.cycleParametersAtPosition(of: walk, to: hole.level)
+				let cycleParameterLabelsAtPosition = cycleParametersAtPosition?.map(\.labels)
+				let positionsOfLaterRounds = Set((cycleParametersAtPosition ?? []).indices.filter { cycleParametersAtPosition?[$0].isOfLaterRound == true })
 				let pathOnRoute = walk.sitePath(to: hole)
 				let firstSite = walk.ways.flatMap { siteByPlace[PlaceInScope(scope: $0.scope(ofVisit: walk.visit), edge: hole.level.edge)] }
 				let sitePath = firstSite.map { sites[$0].placed.path } ?? pathOnRoute
@@ -925,10 +927,10 @@ struct SeamSiteWalk {
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				let contents = route.map { route in
-					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
+					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
 					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 					for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
-						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, along: route)
+						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
 						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 						// scope of the answer's level declares it.
 						if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {

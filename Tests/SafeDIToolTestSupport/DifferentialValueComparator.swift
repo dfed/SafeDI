@@ -2961,6 +2961,7 @@ extension DifferentialValuePath {
 				dependencyModuleNames: module.dependencies,
 				fixtureFiles: fixtureFiles,
 				generatedFiles: output.modules[module.name]?.generatedFiles ?? [:],
+				swiftLanguageMode: module.compilerSettings.swiftLanguageMode,
 			)
 		})
 	}

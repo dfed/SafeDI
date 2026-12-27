@@ -200,6 +200,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		// Finding where a route enters a group joined by twins runs only where twins of several components close one loop, which
 		// no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
+		// Finding the values that later rounds read runs only where a call enters again a fill that it stands beneath, which no
+		// seam shape here holds: `SafeDIToolLibraryFillInSendableLoopTests` counts it as the layers and as the fills grow, and
+		// `SafeDIToolLibraryLayersGrowthTests` where every screen opens every other.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -394,6 +397,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
 			.settlingReadsOfMock,
+			.settlingLoopsOfLibraryTypes,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
@@ -556,7 +560,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `Outer` calls `Inner`, whose `Model` stands beneath N pages and beside them: only the first route holds `onRefresh`.
 		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
 		// again for each place made it grow by a factor. What is left of N², N(N - 1) / 2, is the size of the stored places: each
-		// holds the places its type builds before it, and each is read once ("Listed growth debt" in `generator-design.md`).
+		// holds the places its type builds before it, and each is read once (`Documentation/Design/growth-debt.md`).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))

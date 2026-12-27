@@ -813,6 +813,11 @@ struct TypeBody: Sendable {
 				reached.append((levels, index, position))
 			}
 
+			/// Whether some way leads to `level`: one look, however long the way is.
+			func reaches(_ level: Level) -> Bool {
+				indexByLevels[level.keys] != nil
+			}
+
 			/// The members read one after another to `level`, of `library`'s enums, or `nil` where every way takes some value.
 			func way(to level: Level, in library: Library) -> [LevelStep]? {
 				guard var index = indexByLevels[level.keys] else { return nil }

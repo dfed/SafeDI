@@ -1011,6 +1011,7 @@ public actor DependencyTreeGenerator {
 						unavailableProperties: [],
 						// What the library hands its caller is spelled as any type of its tree declares it.
 						typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
+						instantiables: bodies.instantiables,
 					))
 				}
 			} else {

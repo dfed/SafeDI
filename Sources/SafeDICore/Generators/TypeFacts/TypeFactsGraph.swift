@@ -3878,8 +3878,9 @@ struct TypeFactsGraph: Sendable {
 	/// The entries of loops with a `@Sendable` function on some way around are marked before the walk
 	/// (`callsEnteringLoops(of:)`), which can miss them.
 	///
-	/// Every variant of a group one function serves (`ClosingCalls.oneFunctionGroups`) shares the mark, and the walk runs again while
-	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it.
+	/// Every variant of a group one function serves (`ClosingCalls.oneFunctionGroups`) shares the mark, but the fills of a
+	/// group and its other variants don't share theirs. The walk runs again while a walk or a group adds a mark, since a
+	/// newly marked body is a `@Sendable` function for the closings beneath it.
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
@@ -3926,6 +3927,10 @@ struct TypeFactsGraph: Sendable {
 			let lastPreorderInSubtree: Int
 			let depth: Int
 			let escapes: [Escape]
+		}
+		// A call beneath a fill never closes on the function outside it, so a fill's mark says nothing of that function.
+		let groupsSharingMark = calls.oneFunctionGroups.flatMap { members in
+			[true, false].map { isFill in members.filter { calls.isFill[$0] == isFill } }
 		}
 		// Walks a tree again while a walk or a group adds a mark in it (see above).
 		var isWalkedNext = [Bool](repeating: true, count: treeCount)
@@ -4158,7 +4163,7 @@ struct TypeFactsGraph: Sendable {
 					))
 				}
 			}
-			for members in calls.oneFunctionGroups where members.contains(where: { marks[$0] }) {
+			for members in groupsSharingMark where members.contains(where: { marks[$0] }) {
 				for member in members where !marks[member] {
 					marks[member] = true
 					isWalkedNext[tree(of: member)] = true

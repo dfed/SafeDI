@@ -1044,6 +1044,34 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerBehindChildOfActor(named: "First")])
 	}
 
+	/// `First` isn’t `Sendable`, but the actor takes it inside an `AnyFirst`, which is: that ties it to nothing the builder holds.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftAccepts_whenChildThatHoldsBuilderReachesActorInSendableEraser() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithLedgerBehindErasedChildOfActor(eraserConformances: ", @unchecked Sendable"),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerBehindErasedChildOfActor])
+	}
+
+	/// The same app and the same code, in which `AnyFirst` isn’t `Sendable` either, so the actor would share `ledger` with `Root`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenChildThatHoldsBuilderReachesActorInEraserThatIsNotSendable() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithLedgerBehindErasedChildOfActor(eraserConformances: ""),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerBehindErasedChildOfActor])
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("sending value of non-Sendable type 'Instantiator<Service>' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// Two children of the actor take the builder. `Second` isn’t `Sendable`, so the actor takes the builder with it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2844,6 +2872,35 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		]
 	}
 
+	/// The app of `modulesWithLedgerBehindChildOfActor(ledgerConformances:children:)` with the child `First`, which `Screen` holds
+	/// inside an `AnyFirst`.
+	private static func modulesWithLedgerBehindErasedChildOfActor(eraserConformances: String) -> [ModuleFixture] {
+		let loop = ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]
+		return [
+			ModuleFixture(
+				name: "App",
+				packageName: "shop",
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop),
+					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+					seamFixtureType(named: "Ledger", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let ledger: Ledger", "@Received public let screenBuilder: Instantiator<Screen>"]),
+					actor(named: "Screen", declarations: ["@Instantiated(fulfilledByType: \"First\", erasedToConcreteExistential: true) public let first: AnyFirst"]),
+					seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Received public let serviceBuilder: Instantiator<Service>"]),
+					"""
+					public final class AnyFirst\(eraserConformances.isEmpty ? "" : ": \(eraserConformances.dropFirst(2))") {
+					    public init(_ first: First) {
+					        self.first = first
+					    }
+
+					    private let first: First
+					}
+					""",
+				],
+			),
+		]
+	}
+
 	/// `Root` and `Home` each declare the loop of `Service` and `Screen`, an actor whose child `Holder` takes the builder and
 	/// builds the actor `Clock`.
 	private static func modulesWithActorBesideBuilderInChildOfActor(ledgerConformances: String) -> [ModuleFixture] {
@@ -2964,6 +3021,53 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		}
 		"""
 	}
+
+	private static let codeOfLedgerBehindErasedChildOfActor = generatedFileHeader + """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_giveAway<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }
+	        @Sendable nonisolated func __safeDI_giveAway<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }
+	        let ledger = Ledger()
+	        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+	            Service(ledger: ledger, screenBuilder: screenBuilder)
+	        }
+	        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+	            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+	            let first = AnyFirst(First(serviceBuilder: serviceBuilder))
+	            return Screen(first: first)
+	        }
+	        func __safeDI_home() -> Home {
+	            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+	                Instantiator<Service> {
+	                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+	                }
+	            }
+	            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+	                Instantiator<Screen> {
+	                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_giveAway(__safeDI_make_serviceBuilder_(), to: AnyFirst.self) })
+	                }
+	            }
+	            let serviceBuilder = __safeDI_make_serviceBuilder_()
+	            let screenBuilder = __safeDI_make_screenBuilder_()
+	            return Home(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+	        }
+	        let home: Home = __safeDI_home()
+	        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+	            Instantiator<Service> {
+	                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+	            }
+	        }
+	        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+	            Instantiator<Screen> {
+	                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_giveAway(__safeDI_make_serviceBuilder(), to: AnyFirst.self) })
+	            }
+	        }
+	        let serviceBuilder = __safeDI_make_serviceBuilder()
+	        let screenBuilder = __safeDI_make_screenBuilder()
+	        self.init(ledger: ledger, home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+	    }
+	}
+	"""
 
 	private static let codeOfLedgerBehindTwoChildrenOfActor = generatedFileHeader + """
 	extension Root {
