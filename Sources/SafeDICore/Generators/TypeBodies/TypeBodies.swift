@@ -493,6 +493,8 @@ struct TypeBodies: Sendable {
 	/// Each library whose own tree a root builds.
 	private(set) var libraries = [TypeDescription: TypeBody.Library]()
 	private var indexByValue = [TypeBody.ReadValue: Int32]()
+	/// By library.
+	private var typesOfHeldLevels = [TypeDescription: TypesOfHeldLevels]()
 	private var indexBySpelling = [Spelling: Int32]()
 
 	/// Where a body binds a label: its items, in build order, then what it is forwarded.
@@ -740,7 +742,7 @@ struct TypeBodies: Sendable {
 
 	/// The index among the values of the level `keys` ends in, of the library `library`.
 	private mutating func index(ofLevel level: TypeBody.Level, of library: TypeDescription) -> Int32 {
-		index(of: TypeBody.ReadValue(level: level, type: libraries[library]?.type(of: level) ?? level.keys[0].seamType))
+		index(of: TypeBody.ReadValue(level: level, type: libraries[library]?.type(of: level, sharing: &typesOfHeldLevels[library, default: TypesOfHeldLevels()]) ?? level.keys[0].seamType))
 	}
 
 	/// How a level among the values is spelled.
@@ -1451,6 +1453,7 @@ struct TypeBodies: Sendable {
 			positions += Int32(reach.levelCount)
 		}
 		var steps = 0
+		var typesOfHeldLevelsByCall = [Int: TypesOfHeldLevels]()
 		for index in bodies.indices {
 			guard case let .level(key) = bodies[index].kind, groups.indices.contains(bodies[index].levelGroup) else { continue }
 			let calls = groups[bodies[index].levelGroup].calls
@@ -1468,9 +1471,7 @@ struct TypeBodies: Sendable {
 			let builtType = bodies[index].placeBuilder >= 0
 				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
 				: places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
-			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtType) { built, key in
-				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
-			})
+			bodies[index].carrierType = typesOfHeldLevelsByCall[calls.widest.declaration, default: TypesOfHeldLevels()].type(of: ([key] + levelsHeldAtPlaces)[...], building: builtType) { places.enumsByKey[$0]?.type }
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				let fields = enumCase.values?.fields ?? []
