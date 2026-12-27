@@ -1524,8 +1524,10 @@ struct TypeFactsGraph: Sendable {
 			if !forMockGeneration {
 				let isBuiltInEachRound = variantsBuiltInEachRound(among: variantIsMadeSendableByClosingCall, of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
 				if isBuiltInEachRound.contains(true) {
-					// A variant that a closing of the whole tree marks too stays marked.
-					let marksOfWholeTree = closingCallSendableMarks(of: closingCalls.withoutFills, rootVariants: rootVariants, entersLoopWithSendableWay: entersLoopWithSendableWay).marks
+					// A variant that a closing of the whole tree marks too stays marked. The entries of loops are not marked before
+					// this walk: a library's type has a body for `@Sendable` functions beside its plain one, so the way into a loop
+					// alone says nothing of the function that a closing call reaches.
+					let marksOfWholeTree = closingCallSendableMarks(of: closingCalls.withoutFills, rootVariants: rootVariants, entersLoopWithSendableWay: [Bool](repeating: false, count: entersLoopWithSendableWay.count)).marks
 					for variant in 0..<variants.count where isBuiltInEachRound[variant] && !marksOfWholeTree[variant] {
 						variantIsMadeSendableByClosingCall[variant] = false
 					}
