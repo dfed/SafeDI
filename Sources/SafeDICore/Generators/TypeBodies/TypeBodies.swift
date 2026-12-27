@@ -2973,7 +2973,7 @@ struct TypeBodies: Sendable {
 					return (.made(index), form)
 				} else if index < spot {
 					return (.item(index), form)
-				} else if isRequired, forMockGeneration, !body.isRoot {
+				} else if forMockGeneration, !body.isRoot {
 					continue
 				} else {
 					// The nearest declaration hides every one further out, also while it is still to be bound.
