@@ -433,7 +433,9 @@ struct SeamLoopsThroughFills {
 		// A type’s own level makes the next type’s, where that one has a case for the step.
 		var toVisit = Array(typesLosing)
 		while let type = toVisit.popLast() {
-			toVisit += plainSteps[type, default: []].lazy.filter { $0.hasCase && !$0.holdsLabel }.map(\.type).filter { typesLosing.insert($0).inserted }
+			for step in plainSteps[type, default: []] where step.hasCase && !step.holdsLabel && typesLosing.insert(step.type).inserted {
+				toVisit.append(step.type)
+			}
 		}
 		steps += addTypesBeneathLoops(to: &typesLosing, losing: label, leadingTo: holeType, levels: levels, loopsByType: loopsByType)
 		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
