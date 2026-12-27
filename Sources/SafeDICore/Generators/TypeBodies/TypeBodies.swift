@@ -1956,8 +1956,10 @@ struct TypeBodies: Sendable {
 		///
 		/// It didn’t where the level is a struct of closures: Swift takes for new what such a closure returns. It did there too
 		/// where the actor’s own level holds another library type’s, which a builder or a lazy value of the actor captures,
-		/// where the actor is itself a library type, held or in another library’s place, and where a `Sendable` builder makes the level’s type again, since a
-		/// `@Sendable` function then captured the value.
+		/// where the actor is itself a library type that also fills a place of another library which holds it itself or lazily,
+		/// and where a `Sendable` builder makes the level’s type again, since a `@Sendable` function then captured the value.
+		/// Where that place is a builder, 2.4.6 built the unsafe app, but the level doesn’t tell the two apart, so each app whose
+		/// level holds that of another library’s actor is checked.
 		func isRefusedAlready(_ enumCase: SeamSignature.ScopeEnum.Case, of level: SeamSignature.ScopeEnum) -> Bool {
 			if ReservedName.seamCarrier(ofEnum: level.type) != nil || typesWithSendableLevels.contains(level.key.describedType) {
 				true
