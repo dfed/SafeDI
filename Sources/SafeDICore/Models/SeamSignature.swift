@@ -2707,6 +2707,8 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarriedLabels: Set<String>
+			/// Those of `uncarriedLabels` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			public let labelsHandedOn: Set<String>
 			public let cycleReentryLabels: Set<String>
 			public let reenteringCallLabels: Set<String>
 			public let reenteringPlaceFieldLabels: Set<String>
@@ -2718,6 +2720,7 @@ public struct SeamSignature: Sendable {
 		public struct FactsOfOtherWay: Hashable, Sendable {
 			public let label: String
 			public let isUncarried: Bool
+			public let isHandedOn: Bool
 			public let isReenteredByCycle: Bool
 			public let isReenteredByCall: Bool
 			public let isReenteringPlaceField: Bool
@@ -2762,6 +2765,7 @@ public struct SeamSignature: Sendable {
 				SettledContent.Hole(
 					callShape: CallShape.Hole(hole),
 					uncarriedLabels: Set(hole.uncarriedDeclarations.map(\.property.label)),
+					labelsHandedOn: Set(hole.uncarriedDeclarations.lazy.filter(\.isHandedOn).map(\.property.label)),
 					cycleReentryLabels: Set(hole.cycleReentryDeclarations.map(\.property.label)),
 					reenteringCallLabels: Set(hole.reenteringCallDeclarations.map(\.property.label)),
 					reenteringPlaceFieldLabels: Set(hole.reenteringPlaceFields.map(\.carried.field.property.label)),
@@ -2769,6 +2773,7 @@ public struct SeamSignature: Sendable {
 						SettledContent.FactsOfOtherWay(
 							label: facts.label,
 							isUncarried: !facts.uncarriedDeclarations.isEmpty,
+							isHandedOn: facts.uncarriedDeclarations.contains(where: \.isHandedOn),
 							isReenteredByCycle: !facts.cycleReentryDeclarations.isEmpty,
 							isReenteredByCall: !facts.reenteringCallDeclarations.isEmpty,
 							isReenteringPlaceField: !facts.reenteringPlaceFields.isEmpty,
