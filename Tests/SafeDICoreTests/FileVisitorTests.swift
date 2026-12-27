@@ -2231,7 +2231,7 @@ struct FileVisitorTests {
 
 	@Test
 	func walk_recordsTypealiasDeclarations_atTopLevelInTypeBodiesAndInsideExtensions_andNotInsideClausesTheConditionsSkip() {
-		// C9: a typealias is recorded as any plain type is, with its spelled chain; `DEBUG` is not active, so `Debug` is not.
+		// C9: a typealias is recorded as any plain type is, with its spelled chain, and with the type it stands for; `DEBUG` is not active, so `Debug` is not.
 		let syntaxTree = Parser.parse(source: """
 		public typealias UserID = String
 		package enum Space {
@@ -2260,6 +2260,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 				),
 				enclosingTypeAccess: [],
+				aliasedType: .simple(name: "String"),
 			),
 			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: []),
 			PlainTypeDeclaration(
@@ -2270,6 +2271,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 5),
 				),
 				enclosingTypeAccess: [spaceAccess],
+				aliasedType: .simple(name: "Int"),
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Handler", parentType: .simple(name: "Space")),
@@ -2280,6 +2282,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 5, column: 1),
 					isExtension: true,
 				),
+				aliasedType: .unknown(text: ""),
 			),
 		])
 	}

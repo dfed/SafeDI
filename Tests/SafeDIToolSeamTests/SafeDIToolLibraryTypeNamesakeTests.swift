@@ -77,6 +77,51 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
+	/// The app’s own `Hall` is the library's type under a second name, so the app's type fills the place.
+	@Test(arguments: LibrarysTypeAlias.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenAppsTypeAliasOfThePlacesNameStandsForTheLibrarysType(alias: LibrarysTypeAlias, reversed: Bool) async throws {
+		for placedType in PlacedType.allCases {
+			for (isOptional, isMocked) in [(false, false), (true, false), (false, true), (true, true)] {
+				try await expectSameValuesAsOneModule(
+					{ Self.appWithTypeAliasOfTheLibrarysType(alias, placedType: placedType, isOptional: isOptional, isMocked: isMocked, named: $0) },
+					namesake: "Hall",
+					spellingRemovedInOneModule: "Doors.",
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
+	/// `Walls` claims the place by a type alias of its own, and the app's `Hall` is another type.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenThirdModulesTypeAliasStandsForTheLibrarysProtocol(reversed: Bool) async throws {
+		for place in ["@Instantiated(onlyIfAvailable: true) public let hall: (any Hall)?", "@Instantiated public let hall: any Hall"] {
+			try await expectSameValuesAsOneModule(
+				{ Self.appWithFillInThirdModule(claiming: "Hall", place: place, wallsDeclare: "public typealias \($0 == "Hall" ? "Hall" : "WallsHall") = Doors.Hall", namesake: .structure, named: $0) },
+				namesake: "Hall",
+				spellingRemovedInOneModule: "Doors.",
+				reversed: reversed,
+			)
+		}
+	}
+
+	/// Swift refuses type aliases that stand for each other, so the place keeps its name and Swift's error is what the user reads.
+	@Test
+	mutating func generate_keepsTheNameOfThePlacesType_whenAppsTypeAliasesStandForEachOther() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWithTypeAliasesThatStandForEachOther.modules(reversed: false),
+			integration: .swiftPackagePlugin,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App+SafeDI.swift"] == """
+		TODO
+		""")
+	}
+
 	/// The module that calls the library, an app or a library itself, has an `@Instantiable` type of the name too, which fills
 	/// no place.
 	@Test(arguments: PlaceType.allCases, [false, true])
@@ -384,7 +429,7 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		""")
 	}
 
-	private static func appWithFillInThirdModule(claiming claimed: String, place: String, namesake: Namesake, named name: String) -> LibraryOwnTreeApp {
+	private static func appWithFillInThirdModule(claiming claimed: String, place: String, wallsDeclare declaration: String = "", namesake: Namesake, named name: String) -> LibraryOwnTreeApp {
 		app("fill-in-third-module", """
 		// module: Doors package: Shop
 		public protocol Hall {}
@@ -395,6 +440,7 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 		// module: Walls package: Shop
 		import Doors
+		\(declaration)
 		@Instantiable(fulfillingAdditionalTypes: [(any \(claimed)).self])
 		public final class Passage: Instantiable, \(claimed) {
 			public init() {}
@@ -410,6 +456,114 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 		""")
 	}
+
+	/// How the app's type alias leads to the library's type.
+	enum LibrarysTypeAlias: CaseIterable {
+		case ofTheType
+		case ofAnotherAlias
+		case ofAnotherModulesAlias
+		case ofTheTypeTheLibrarysAliasStandsFor
+	}
+
+	/// What the library's place takes.
+	enum PlacedType: CaseIterable {
+		case `protocol`
+		case `class`
+		case structure
+	}
+
+	private static func appWithTypeAliasOfTheLibrarysType(_ alias: LibrarysTypeAlias, placedType: PlacedType, isOptional: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
+		let spelledType = placedType == .protocol ? "any Hall" : "Hall"
+		let place = isOptional ? "(\(spelledType))?" : spelledType
+		func declaration(named name: String) -> String {
+			switch placedType {
+			case .protocol: "public protocol \(name) {}"
+			case .class: "public final class \(name) {\n\tpublic init() {}\n}"
+			case .structure: "public struct \(name) {\n\tpublic init() {}\n}"
+			}
+		}
+		let modulesBeneath = switch alias {
+		case .ofTheType, .ofAnotherAlias, .ofAnotherModulesAlias: ""
+		case .ofTheTypeTheLibrarysAliasStandsFor: "// module: Core package: Shop\n\(declaration(named: "CoreHall"))"
+		}
+		let librarysDeclaration = switch alias {
+		case .ofTheType, .ofAnotherAlias, .ofAnotherModulesAlias: declaration(named: "Hall")
+		case .ofTheTypeTheLibrarysAliasStandsFor: "import Core\npublic typealias Hall = CoreHall"
+		}
+		let modulesBetween = switch alias {
+		case .ofTheType, .ofAnotherAlias, .ofTheTypeTheLibrarysAliasStandsFor: ""
+		case .ofAnotherModulesAlias: "// module: Lobby package: Shop\nimport Doors\npublic typealias LobbyHall = Doors.Hall"
+		}
+		let appsDeclaration = switch alias {
+		case .ofTheType: "public typealias \(name) = Doors.Hall"
+		case .ofAnotherAlias: "public typealias DoorsHall = Doors.Hall\npublic typealias \(name) = DoorsHall"
+		case .ofAnotherModulesAlias: "import Lobby\npublic typealias \(name) = LobbyHall"
+		case .ofTheTypeTheLibrarysAliasStandsFor: "import Core\npublic typealias \(name) = CoreHall"
+		}
+		let fill = switch placedType {
+		case .protocol: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+			public final class Passage: Instantiable, Hall {
+				public init() {}
+			}
+			"""
+		case .class, .structure: """
+			@Instantiable
+			extension Hall: Instantiable {
+				public static func instantiate() -> Hall { Hall() }
+			}
+			"""
+		}
+		return app("type-alias-of-the-librarys-type", openedValues: isMocked ? "Root.mock()" : nil, """
+		\(modulesBeneath)
+		// module: Doors package: Shop
+		\(librarysDeclaration)
+		@Instantiable(generateDependencyTree: true)
+		public final class Door: Instantiable {
+			public init(hall: \(place)) { self.hall = hall }
+			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(place)
+		}
+		\(modulesBetween)
+		// module: App package: Shop
+		import Doors
+		\(appsDeclaration)
+		\(fill)
+		@Instantiable
+		public final class Uses: Instantiable {
+			public init(used: (\(spelledType))?) { self.used = used }
+			@Received(onlyIfAvailable: true) let used: (\(spelledType))?
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(door: Door) { self.door = door }
+			@Instantiated public let door: Door
+		}
+		""")
+	}
+
+	private static let appWithTypeAliasesThatStandForEachOther = app("type-aliases-that-stand-for-each-other", """
+	// module: Doors package: Shop
+	public protocol Hall {}
+	@Instantiable(generateDependencyTree: true)
+	public final class Door: Instantiable {
+		public init(hall: (any Hall)?) { self.hall = hall }
+		@Instantiated(onlyIfAvailable: true) public let hall: (any Hall)?
+	}
+	// module: App package: Shop
+	import Doors
+	typealias Hall = Room
+	typealias Room = Hall
+	@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+	public final class Passage: Instantiable, Hall {
+		init(room: (any Room)?) { self.room = room }
+		@Received(onlyIfAvailable: true) let room: (any Room)?
+	}
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(door: Door) { self.door = door }
+		@Instantiated public let door: Door
+	}
+	""")
 
 	/// How the library spells the type of its place.
 	enum PlaceType: CaseIterable {

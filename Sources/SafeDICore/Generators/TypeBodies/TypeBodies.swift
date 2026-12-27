@@ -1062,7 +1062,6 @@ struct TypeBodies: Sendable {
 			positions += Int32(reach.levelCount)
 		}
 		var steps = 0
-		markLevelsOfOpenPlaces(steps: &steps)
 		for index in bodies.indices {
 			guard case let .level(key) = bodies[index].kind, groups.indices.contains(bodies[index].levelGroup) else { continue }
 			let calls = groups[bodies[index].levelGroup].calls
@@ -1077,7 +1076,7 @@ struct TypeBodies: Sendable {
 			bodies[index].kind = .level(placesByCall[calls.narrowest.declaration]?.enumsByKey[key]?.key ?? key)
 			let levelsHeldAtPlaces = bodies[index].levelsHeldAtPlaces
 			let innermostHoleType = (levelsHeldAtPlaces.last ?? scopeEnum.key).holeType
-			let builtByPlaces = bodies[index].placeBuilder >= 0 || bodies[index].isOfOpenPlaces
+			let builtByPlaces = bodies[index].placeBuilder >= 0
 				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
 				: (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
 			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
@@ -1096,39 +1095,6 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)
-	}
-
-	/// Finds the levels none of whose places the module fills (`TypeBody.isOfOpenPlaces`): every level but those with a member
-	/// that builds something, and those that hold such a level. Levels can hold one another, so the search goes from the levels
-	/// with such a member to those that hold them. One step for each call that a level's function makes.
-	private mutating func markLevelsOfOpenPlaces(steps: inout Int) {
-		var holders = [Int: [Int]]()
-		var filled = [Int]()
-		for index in bodies.indices {
-			guard case .level = bodies[index].kind, bodies[index].placeBuilder < 0 else { continue }
-			steps += bodies[index].calls.count
-			let isFilled = bodies[index].calls.contains { call in
-				switch bodies[Int(call.body)].kind {
-				case .type, .libraryCall:
-					true
-				case .level, .placeBuilder:
-					false
-				}
-			}
-			bodies[index].isOfOpenPlaces = !isFilled
-			if isFilled {
-				filled.append(index)
-			}
-			for call in bodies[index].calls {
-				holders[Int(call.body), default: []].append(index)
-			}
-		}
-		while let level = filled.popLast() {
-			for holder in holders[level] ?? [] where bodies[holder].isOfOpenPlaces {
-				bodies[holder].isOfOpenPlaces = false
-				filled.append(holder)
-			}
-		}
 	}
 
 	/// Where each of `handed` is declared (`TypeBody.Member.declarationsOfFields`).

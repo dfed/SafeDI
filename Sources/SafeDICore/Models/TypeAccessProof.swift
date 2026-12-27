@@ -1335,6 +1335,32 @@ extension TypeAccessProof {
 			declarations.meaning(of: type, mentionedFrom: mentioningModule)
 		}
 
+		/// The type a mention of `type` in `mentioningModule` means once every `typealias` on the way is followed, each in the
+		/// module that declares it, or `nil` where SafeDI can’t tell: where it knows no single declaration of a name, or an alias
+		/// stands for more than a type’s name.
+		func declaredType(meantBy type: TypeDescription, mentionedFrom mentioningModule: MentioningModule) -> DeclaredType? {
+			var type = type
+			var mentioningModule = mentioningModule
+			var followedAliases = Set<DeclaredType>()
+			while true {
+				let meaning = meaning(of: type, mentionedFrom: mentioningModule)
+				guard meaning.isSingleKnownDeclaration, let moduleName = meaning.moduleNames.first, let declaration = meaning.declarations.first else { return nil }
+				let declaredType = DeclaredType(moduleName: moduleName, name: declaration.typeDescription.plainDeclarationKey)
+				let aliasedTypes = Set(meaning.declarations.map(\.aliasedType))
+				guard aliasedTypes.count == 1, let aliasedType = aliasedTypes.first else { return nil }
+				guard let aliasedType else { return declaredType }
+				guard followedAliases.insert(declaredType).inserted else { return nil }
+				type = aliasedType
+				mentioningModule = .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: false)
+			}
+		}
+
+		/// A type by the module that declares it and its name there, with the types enclosing it.
+		struct DeclaredType: Hashable {
+			let moduleName: String
+			let name: String
+		}
+
 		private let declarations: PlainTypeDeclarations
 	}
 }

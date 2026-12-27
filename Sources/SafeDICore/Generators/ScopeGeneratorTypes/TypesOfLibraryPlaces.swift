@@ -25,7 +25,8 @@
 /// name means that type there, which the library can’t mean: the place's type is then spelled with the module that the library
 /// means it from, so the calling module's own type neither fills the place nor stands in the code that hands the place on. A
 /// name stays as written where SafeDI doesn’t know the one module that the library means it from, or where a type hides that
-/// module's name.
+/// module's name. It stays too where the calling module's declaration is a `typealias` of the library's type, or one that
+/// SafeDI can't follow to a type it knows: the name then means the library's type there, or the compiler tells the two apart.
 ///
 /// A third module's type that fulfills the name can mean the library's type by it, as that module writes it: it fills the
 /// place then, and the name is kept to look it up by. Where SafeDI can't tell what that module means, the place keeps its
@@ -65,10 +66,10 @@ struct TypesOfLibraryPlaces {
 		else { return spelledType }
 		var isMeaningKnown = true
 		let typeFulfilled = type.nestingOutermostNames { name in
-			guard module(of: name, writtenIn: libraryModuleName) != nil else { return nil }
-			let meantModuleName = meantModuleName(by: name, in: fulfillersModuleName)
-			isMeaningKnown = isMeaningKnown && meantModuleName != nil
-			return meantModuleName.map { .simple(name: $0) }
+			guard let libraryModuleName, let module = module(of: name, writtenIn: libraryModuleName) else { return nil }
+			let meantType = declaredType(meantBy: name, in: fulfillersModuleName)
+			isMeaningKnown = isMeaningKnown && meantType != nil
+			return meantType == declaredType(meantBy: name, in: libraryModuleName) ? module : nil
 		}
 		guard isMeaningKnown else { return nil }
 		return typeFulfilled == spelledType ? type : spelledType
@@ -84,6 +85,9 @@ struct TypesOfLibraryPlaces {
 	private mutating func module(of name: String, writtenIn libraryModuleName: String?) -> TypeDescription? {
 		guard let moduleName, let libraryModuleName, libraryModuleName != moduleName,
 		      declaredTypeNames.isDeclared(name, inModuleNamed: moduleName),
+		      let ownType = declaredType(meantBy: name, in: moduleName),
+		      let librarysType = declaredType(meantBy: name, in: libraryModuleName),
+		      ownType != librarysType,
 		      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),
 		      meantModuleName != moduleName,
 		      !declaredTypeNames.contains(meantModuleName)
@@ -96,5 +100,11 @@ struct TypesOfLibraryPlaces {
 	private mutating func meantModuleName(by name: String, in mentioningModuleName: String) -> String? {
 		let meaning = mentionedDeclarations.meaning(of: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: mentioningModuleName, isRunsOwnModule: false))
 		return meaning.isSingleKnownDeclaration ? meaning.moduleNames.first : nil
+	}
+
+	/// The type that `name` means where the module named `mentioningModuleName` writes it, whatever type aliases stand between,
+	/// or `nil` where SafeDI can’t tell.
+	private mutating func declaredType(meantBy name: String, in mentioningModuleName: String) -> TypeAccessProof.MentionedDeclarations.DeclaredType? {
+		mentionedDeclarations.declaredType(meantBy: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: mentioningModuleName, isRunsOwnModule: false))
 	}
 }

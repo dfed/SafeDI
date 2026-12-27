@@ -92,6 +92,7 @@ public final class FileVisitor: SyntaxVisitor {
 			typeDefined(named: node.name.text),
 			access: node.modifiers.access(introducedBy: node.typealiasKeyword, sourceLocationConverter: sourceLocationConverter),
 			isInstantiable: false,
+			aliasedType: node.initializer.value.typeDescription.withoutGenericArguments ?? .unknown(text: ""),
 		)
 		recordReservedTypeName(node.name, isInstantiable: false)
 		return .skipChildren
@@ -436,13 +437,14 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Records `type`, which a declaration with `access` declares, among `plainTypeDeclarations` when it is not
 	/// `@Instantiable`.
-	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool) {
+	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, aliasedType: TypeDescription? = nil) {
 		if !isInstantiable {
 			plainTypeDeclarations.append(PlainTypeDeclaration(
 				typeDescription: type,
 				access: access,
 				enclosingTypeAccess: enclosingTypeAccess,
 				enclosingExtensionAccess: enclosingExtensionAccess,
+				aliasedType: aliasedType,
 			))
 		}
 	}

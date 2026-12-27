@@ -948,15 +948,7 @@ struct RootCode {
 		}
 		let givesLevelItself = body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
 		let level = ".init(\(members.joined(separator: ", ")))"
-		let genericParameters = if body.placeBuilder >= 0 {
-			"<\(ReservedName.levelBuiltTypeName)>"
-		} else if body.isOfOpenPlaces {
-			// Without `SendableMetatype`, Swift 6.2 warns in each `@Sendable` function of an open place: "capture of non-Sendable
-			// type '__safeDI_Built.Type' in an isolated local function".
-			"<\(ReservedName.levelBuiltTypeName): ExpressibleByNilLiteral & SendableMetatype>"
-		} else {
-			""
-		}
+		let genericParameters = body.placeBuilder >= 0 ? "<\(ReservedName.levelBuiltTypeName)>" : ""
 		return Self.function(
 			named: functionNames[index] + genericParameters,
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),

@@ -111,6 +111,7 @@ extension PlainTypeDeclaration {
 			moduleName: moduleName,
 			packageName: packageName,
 			sourceFilePath: sourceFilePath,
+			aliasedType: aliasedType,
 		)
 	}
 }
