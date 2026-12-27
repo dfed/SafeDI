@@ -71,7 +71,7 @@ struct TypeBodies: Sendable {
 		if !libraries.isEmpty {
 			let waysToPlaces = WaysToPlaces(in: declarations)
 			for root in declarations.roots {
-				libraries[declarations.graph.nodes[root].scope.instantiable.concreteInstantiable]?.propertiesStartingLast = waysToPlaces.propertiesStartingLast(beneath: root)
+				libraries[declarations.graph.nodes[root].scope.instantiable.concreteInstantiable]?.start(waysToPlaces.propertiesStartingLast(beneath: root))
 			}
 			self.waysToPlaces = waysToPlaces
 		}
@@ -845,7 +845,8 @@ struct TypeBodies: Sendable {
 
 	/// The children of `declaration` in the tree of `library`, in the order it builds them. What a property hands the places
 	/// it leads to is bound before it: where a way back into a loop makes a property seem to lead to a place, and another
-	/// property hands it on, it starts with its siblings.
+	/// property hands it on, it starts with its siblings. A property through which a public mock builds its mocked type again
+	/// starts after a sibling whose label the mocked type hands its places: the next round reads it there.
 	private static func children(of declaration: Int, inTreeOf library: TypeBody.Library, isRoot: Bool, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
@@ -864,6 +865,24 @@ struct TypeBodies: Sendable {
 			return handedTooEarly
 		}
 		var children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		if let propertiesLeadingBack = library.propertiesLeadingBackToMockedType[type] {
+			var bindsHandedLabelLater = false
+			var startingLater = Set<Property>()
+			for child in children.reversed() {
+				guard let property = declarations.graph.nodes[child.declaration].property, child.filledHole == nil else { continue }
+				if propertiesLeadingBack.contains(property), startingLast[property] == nil, bindsHandedLabelLater {
+					startingLater.insert(property)
+				}
+				bindsHandedLabelLater = bindsHandedLabelLater || library.labelsHandedByMockedType.contains(property.label)
+			}
+			if !startingLater.isEmpty {
+				for property in startingLater {
+					startingLast[property] = .afterSiblings
+				}
+				GenerationWork.record(children.count, by: .bindingTypeBodies)
+				children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+			}
+		}
 		var handedTooEarly = propertiesHandedTooEarly(among: children)
 		// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
 		// many as `startingLast` holds.
