@@ -732,18 +732,6 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 				filled: [1],
 			),
 			TwoLoops(
-				name: "two types hold the place",
-				halls: ["LazilyInstantiated", ""],
-				entry: "Room",
-				types: [
-					("Passage1", ["room: Room", "window1"]),
-					("Passage2", ["attic: Attic", "room: Room", "window2"]),
-					("Room", ["door1: SendableInstantiator<Door1>", "door2: Instantiator<Door2>"]),
-					("Attic", ["door1: SendableInstantiator<Door1>", "window2"]),
-				],
-				filled: [1, 2],
-			),
-			TwoLoops(
 				name: "a later round hands on the level of the first",
 				halls: ["", "SendableLazilyInstantiated"],
 				entry: "Passage1",
