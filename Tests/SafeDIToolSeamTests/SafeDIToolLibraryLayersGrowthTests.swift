@@ -168,7 +168,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 544, 938, 1_444])
 		// What the loop hands each fill on a way grows as its calls do.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [48, 112, 180, 286])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [40, 74, 106, 140])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
 	}
 
@@ -185,7 +185,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [libraryOfScreens(screens) { _ in Array(0..<screens) }]))
 		}
 		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [4_070, 9_998, 21_682, 42_626])
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [62, 92, 128, 170])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [26, 32, 38, 44])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [502, 1_126, 2_228, 4_010])
 	}
 
@@ -383,11 +383,12 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
 		switch self {
 		case .underTwoLibraryTypes:
-			[.comparingFormsOfSeamWays]
+			// Each type’s list of places holds those of every layer beneath it.
+			[.comparingFormsOfSeamWays, .listingPlacesInTrees]
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 

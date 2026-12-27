@@ -76,6 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"listingPlacesInTrees": 6, // each root lists the places in its trees
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -106,6 +107,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"listingPlacesInTrees": 6, // each root lists the places in its trees
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
