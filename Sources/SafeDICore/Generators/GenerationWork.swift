@@ -358,6 +358,10 @@ public struct GenerationWork: Sendable {
 		/// (`HiddenFromFill.OfLabel`): one for each declaration of the label on the way to each of those calls. A place whose
 		/// scopes declare every such label makes none, so a chain of types that each open the library again counts nothing.
 		case makingDeclarationsHiddenFromFills
+		/// Listing the places in the trees of the types that a seam's scopes build (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`),
+		/// for a declaration that a type above the seam could build: each place of each distinct list. Trees with the same
+		/// places share one list, so N types that each lead to the same N places make N² trees and one list of N places.
+		case listingPlacesInTrees
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
