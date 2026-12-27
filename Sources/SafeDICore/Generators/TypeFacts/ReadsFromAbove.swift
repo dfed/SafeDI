@@ -448,6 +448,27 @@ private struct RowAccumulator {
 	private var touchedWords = [Int32]()
 }
 
+extension BitRows {
+	/// What several rows hold together, gathered row by row, for rows with no space, whose columns are their IDs.
+	struct Union {
+		/// - Parameter rows: Rows of the columns the union holds.
+		init(columnsOf rows: BitRows) {
+			accumulator = RowAccumulator(columnCount: rows.columnCount)
+		}
+
+		mutating func add(row: Int, of rows: BitRows) {
+			accumulator.load(row: row, of: rows)
+		}
+
+		func contains(_ column: Int32) -> Bool {
+			let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
+			return accumulator.bits(ofWord: Int32(word)) & 1 << UInt64(bit) != 0
+		}
+
+		private var accumulator: RowAccumulator
+	}
+}
+
 /// For each node of a graph, what its subtree reads from above it, as a row of read IDs: what the node reads itself, and
 /// each read of a node it has an edge to that the node does not hide, which a node does for each read it binds what is
 /// asked for. The least sets that satisfy that rule, so a node on a cycle reads what every node of its cycle reads and
