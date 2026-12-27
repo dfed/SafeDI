@@ -50,7 +50,7 @@ extension TypeFactsGraph {
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		childProperties: [(instance: Int32, aliasFulfilling: Int32)],
-		siblingOrderReceives: TypeFactsReceives,
+		siblingOrderReceives: SiblingOrderReceives,
 		rootLevelSiblingOrderReceives: TypeFactsReceives?,
 		propertyFactsOfNodes: TypeFactsPropertyFacts,
 		ids: inout TypeFactsWorldIDs,
@@ -115,7 +115,7 @@ extension TypeFactsGraph {
 			let children = childEdges.map { edge in
 				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
-			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes, waits: waitsByType[TypeInTree(tree: nodes[index].key.tree, type: builtTypes[index])] ?? [:])
+			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives.ofChildren(of: 0) : siblingOrderReceives.ofChildren(of: index), facts: propertyFactsOfNodes, waits: waitsByType[TypeInTree(tree: nodes[index].key.tree, type: builtTypes[index])] ?? [:])
 			if let observer, !forMockGeneration, seeds == nil {
 				observer(TypeFactsBuildOrderObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
@@ -210,7 +210,7 @@ extension TypeFactsGraph {
 		childProperties: [(instance: Int32, aliasFulfilling: Int32)],
 		carrierEdges: [Int: SiblingOrder.Start],
 		followsEdge: (Int) -> Bool,
-		siblingOrderReceives: TypeFactsReceives,
+		siblingOrderReceives: SiblingOrderReceives,
 		facts: TypeFactsPropertyFacts,
 	) -> [TypeInTree: [Int32: Set<Int32>]] {
 		var nodesByType = [TypeInTree: [Int]]()
@@ -230,7 +230,7 @@ extension TypeFactsGraph {
 				let children = graph.edgeIndices(from: node).filter(followsEdge).map { edge in
 					SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 				}
-				var dependencies = SiblingOrder.siblingGraph(of: children, receives: siblingOrderReceives, facts: facts).dependencies
+				var dependencies = SiblingOrder.siblingGraph(of: children, receives: siblingOrderReceives.ofChildren(of: node), facts: facts).dependencies
 				// The children's types are the same at each of the declarations, so one asks for all.
 				if position == 0 {
 					let childrenAtFirstDeclaration = children.map { child in
@@ -241,7 +241,7 @@ extension TypeFactsGraph {
 					}
 					// Where every child stands at its type's first declaration already, the answer would be the one above.
 					if zip(children, childrenAtFirstDeclaration).contains(where: { $0.node != $1.node }) {
-						for (index, siblings) in SiblingOrder.siblingGraph(of: childrenAtFirstDeclaration, receives: siblingOrderReceives, facts: facts).dependencies.enumerated() {
+						for (index, siblings) in SiblingOrder.siblingGraph(of: childrenAtFirstDeclaration, receives: siblingOrderReceives.ofChildren(of: node), facts: facts).dependencies.enumerated() {
 							dependencies[index].formUnion(siblings)
 						}
 					}

@@ -759,6 +759,10 @@ public struct GenerationWork: Sendable {
 		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
 		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
+		/// Finding which scopes build their children by what the calls beneath them are forwarded
+		/// (`TypeFactsGraph.buildersOfCallsWhoseFillsReadForwardedValues(of:fillHoles:sendableFunctions:)`): each edge and each
+		/// fill once, in a world where a call that fills a place is forwarded a value its caller may declare too.
+		case findingFillsThatReadForwardedValues
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.

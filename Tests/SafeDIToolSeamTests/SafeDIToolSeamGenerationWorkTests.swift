@@ -196,6 +196,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
 		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
 		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
+		// A fill’s reads of what its call is forwarded are looked for only where a call with a fill is forwarded a value, which no
+		// seam shape here holds: `SafeDIToolMockCallsPublicMockGrowthTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -237,6 +239,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingEscapingTypeNames,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
+			.findingFillsThatReadForwardedValues,
 			.findingFillThatStandsForPlace,
 			.findingHomesOfMockTypes,
 			.findingInlinePlaceBuildersOfMockRoot,
