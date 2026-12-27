@@ -4933,7 +4933,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		/// Rings that share no type.
 		case separateRings
 
-		/// Growth debt that 2.4.6 has too: the steps that grow faster than the loop, each held to its counts at every size so that
+		/// Growth debt: the steps that grow faster than the loop, each held to its counts at every size so that
 		/// none gets worse.
 		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 		var growthDebt: [GenerationWork.Step: [Int]] {
