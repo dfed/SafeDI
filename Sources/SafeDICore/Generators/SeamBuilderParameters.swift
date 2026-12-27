@@ -1101,15 +1101,12 @@ extension DependencyTreeGenerator {
 	/// What the calls a seam's tree makes that present one site add to the builder the seam takes for it.
 	struct SiteAdditions {
 		/// The declarations a fill of the site cannot read, one of each label, in the order the calls present them: the first that no
-		/// library type on the way hands on, or the first.
+		/// library type on the way hands on (`SeamSignature.Hole.UncarriedDeclaration.isHandedOn`), or the first.
 		private var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		/// The index in `declarations` of the declaration of each label.
 		private var indexByLabel = [String: Int]()
 		/// Whether each of `declarations` is bound on the path to a call that presents the site, or by a fill around it.
 		private var isBoundOnPathToCall = [Bool]()
-		/// Whether each of `declarations` is handed on by a library type on the way (`CallPassingUpPlaces.areLevelsHandedOn`). One
-		/// that isn’t takes its place, whichever call comes first.
-		private var isHandedOn = [Bool]()
 		/// The re-entering call declarations of every call that presents the site, each once: every one of a label, which the
 		/// message names, beside `declarations`, which keeps the first.
 		fileprivate private(set) var reenteringCallDeclarations = ReenteringLists()
@@ -1141,7 +1138,7 @@ extension DependencyTreeGenerator {
 				}
 			}
 			for declaration in uncarriedDeclarations {
-				add(declaration.property.label, isBoundOnPathToCall: false) { declaration }
+				add(declaration.property.label, isBoundOnPathToCall: false, isHandedOn: declaration.isHandedOn) { declaration }
 			}
 			for declaration in calledCopyDeclarations {
 				add(declaration.property.label, isBoundOnPathToCall: true) { declaration }
@@ -1157,19 +1154,19 @@ extension DependencyTreeGenerator {
 
 		private mutating func add(_ label: String, isBoundOnPathToCall: Bool, isHandedOn: Bool = false, declaration: () -> SeamSignature.Hole.UncarriedDeclaration) {
 			if let index = indexByLabel[label] {
-				if !isHandedOn, self.isHandedOn[index] {
+				if !isHandedOn, declarations[index].isHandedOn {
 					// A fill can still be handed the declaration kept so far, so this one says more.
 					declarations[index] = declaration()
-					self.isHandedOn[index] = false
 				}
 				if isBoundOnPathToCall, !self.isBoundOnPathToCall[index], otherDeclarationsBoundOnPathsToCalls[label] == nil {
 					otherDeclarationsBoundOnPathsToCalls[label] = declaration()
 				}
 			} else {
 				indexByLabel[label] = declarations.count
-				declarations.append(declaration())
+				var added = declaration()
+				added.isHandedOn = isHandedOn
+				declarations.append(added)
 				self.isBoundOnPathToCall.append(isBoundOnPathToCall)
-				self.isHandedOn.append(isHandedOn)
 			}
 		}
 
@@ -1210,7 +1207,8 @@ extension DependencyTreeGenerator {
 		/// `hole` as the calls that present its site present it: with the declarations added of labels it holds none of. A
 		/// declaration its mock binds from its caller's argument (`isBoundFromCallersArgument`) whose label a call's path
 		/// binds is the declaration on that path, which the mock is passed, and not the value of the caller of the type that
-		/// passes the place up. `work` counts each value looked for on a call's path.
+		/// passes the place up. `work` counts each value looked for on a call's path, and each declaration of the hole
+		/// that one added takes the place of.
 		func presenting(_ hole: SeamSignature.Hole, work: inout Int) -> SeamSignature.Hole {
 			let fieldsHandedOn = fieldsHandedOn ?? []
 			let labelsHandedOn = Set(fieldsHandedOn.map(\.property.label))
@@ -1218,6 +1216,13 @@ extension DependencyTreeGenerator {
 			var presented = hole.addingUncarriedDeclarations(uncarried, isSendable: isSendable)
 			if !fieldsHandedOn.isEmpty {
 				presented.fields += fieldsHandedOn
+			}
+			// Another call can lead to the place beneath a value that nothing hands on, which says more.
+			for index in hole.uncarriedDeclarations.indices where hole.uncarriedDeclarations[index].isHandedOn {
+				if let added = indexByLabel[hole.uncarriedDeclarations[index].property.label], !declarations[added].isHandedOn {
+					work += 1
+					presented.uncarriedDeclarations[index] = declarations[added]
+				}
 			}
 			for index in presented.uncarriedDeclarations.indices where presented.uncarriedDeclarations[index].isBoundFromCallersArgument {
 				work += 1
