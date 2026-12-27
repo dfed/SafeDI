@@ -583,6 +583,7 @@ struct PublicMockPlan: Sendable {
 					levelForms: &levelForms,
 					calledRootsTakingValue: calledRootsTakingValue,
 					carrierValues: SeamCarrierValues(),
+					maySendLevel: { _ in false },
 					builder: builder,
 					building: building,
 					buildingCalledRoot: { _, takesValue, fillLevel in ".init(\(ReservedName.noScopeArgumentLabel): { \(takesValue ? "_ in " : "")\(fillLevel) })" },

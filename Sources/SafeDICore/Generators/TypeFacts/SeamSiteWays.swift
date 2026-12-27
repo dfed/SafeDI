@@ -543,7 +543,8 @@ struct SeamSiteWays {
 			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
-			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore) }
+			// Looked up one by one, since subtracting a set reads all of it, and what was brought before grows with every route.
+			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).filter { !broughtBefore.contains($0) } }
 			GenerationWork.record(candidates.reduce(firstVisit.forms.count) { $0 + $1.visit.forms.count }, by: .comparingFormsOfSeamWays)
 			var routesByBrought = [Brought: [Int]]()
 			for (route, brought) in brought.enumerated() {
@@ -658,7 +659,7 @@ struct SeamSiteWays {
 					let bindingLevel = places.places.levels[level]
 					let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
 					for (index, bound) in declarations(ofList: bindingLevel.declarationList).enumerated() {
-						if bound.isCycleParameter, position == 0, let labelsTaken, !labelsTaken.contains(bound.label) {
+						if bound.isCycleParameter, position == 0, !bindingLevel.isMadeSendableByClosingCall, let labelsTaken, !labelsTaken.contains(bound.label) {
 							continue
 						}
 						forms[bound.label] = Form(

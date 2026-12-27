@@ -227,7 +227,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-		] + lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
+		] + lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleGraphsWithoutProbes).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
 	/// The matrix graphs whose code no longer compiles because a `@Sendable` builder in a loop captures a plain lazy value,
@@ -481,10 +481,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_358, 1_362, 1_388, 1_406, 1_407, 1_410, 1_413, 1_418, 1_420, 1_429, 1_431, 1_442, 1_443, 1_447, 1_450,
 				1_462, 1_467, 1_469, 1_474, 1_481, 1_491,
 			]),
-			openDefects(.crossModuleReceived, .currentTraps, reason: generatorTrapsReason, seeds: [
-				149, 225, 287, 484, 487, 609, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_402,
-				1_454,
-			]),
 			openDefects(.crossModuleLandings, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				185, 202, 914, 946,
 			]),
@@ -602,6 +598,21 @@ struct SafeDIToolReleaseAcceptanceTests {
 			]),
 			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
 				3, 214, 406, 471,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+				3,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsInEachRoundReason, seeds: [
+				25, 26, 144, 176, 177, 512, 514, 535,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsGivenNothingInEachRoundReason, seeds: [
+				499,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: onlyIfAvailableGetsNearestValueReason, seeds: [
+				553, 570, 572, 575, 581, 583, 584, 586, 587, 588, 590, 591,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: buildsPropertiesWithoutAPlaceFirstReason, seeds: [
+				682,
 			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }

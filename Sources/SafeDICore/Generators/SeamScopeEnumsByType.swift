@@ -466,8 +466,8 @@ extension DependencyTreeGenerator {
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
 						// The fill of a place the call passes up reads what the seam forwards, which only the seam's caller has. A value
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
-						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
-						// alone.
+						// receives the fill reads from the scope that hands it to the seam. So it is with a public mock, which another
+						// public mock can call: whoever fills the place then calls neither.
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: levels.fieldsHandedOn(toCall: child, among: forwardedFields)))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))

@@ -29,10 +29,14 @@ struct RootCode {
 		self.form = form
 		self.reads = reads
 		self.module = module
-		knownTypes = ScopeGenerator.LevelsWithoutScope.KnownTypes(instantiables: module.instantiables, moduleName: reads.functions.first.flatMap { module.bodies[$0.body].scope.instantiable.moduleName })
-		let library = reads.functions.first.flatMap { module.libraries[module.bodies[$0.body].scope.instantiable.concreteInstantiable] }
-		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
-		functionNames = reads.functions.map { function in
+		let root = reads.functions.first.map { module.bodies[$0.body] }
+		knownTypes = ScopeGenerator.LevelsWithoutScope.KnownTypes(instantiables: module.instantiables, moduleName: root.flatMap(\.scope.instantiable.moduleName))
+		let library = root.flatMap { module.libraries[$0.scope.instantiable.concreteInstantiable] }
+		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
+		var allocator = GeneratedNameAllocator(reserving: NamesConsultedInTurn(form.namesAroundFunctions + [form.namesRead]))
+		allocator.reserve(library?.parameterNames ?? [])
+		allocator.reserve(root.map { root in root.forwarded.indices.map(root.boundName(ofForwarded:)) } ?? [])
+		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
 				""
@@ -607,6 +611,24 @@ struct RootCode {
 		}
 		lines = linesGivingValuesToChildrenOfActors() + lines
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
+	}
+
+	/// The declaration of the function the module calls the root's body by outside every root, each of its lines unindented:
+	/// it holds the functions that only it calls by name, as a root does.
+	func sharedFunctionLines(named name: String, attributes: String) throws -> [String] {
+		guard let function = reads.functions.first else { return [] }
+		let body = module.bodies[function.body]
+		let functionsByItem = functionsInOrderDeclared()
+		var lines = [String]()
+		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
+			for function in functionsByItem[spot] {
+				lines += try functionLines(function)
+			}
+			lines += try itemLines(at: spot, in: 0)
+		}
+		lines = linesGivingValuesToChildrenOfActors() + lines + lastStatementsOfTypeFunction(0)
+		let header = "static func \(name)(\(parametersOfTypeFunction(0))) -> \(body.returnedType.asSource) {"
+		return [attributes.isEmpty ? header : "\(attributes) \(header)"] + lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) } + ["}"]
 	}
 
 	/// The functions that hand what makes a builder on where a child of an actor takes the builder and the actor takes the child:
@@ -1347,16 +1369,25 @@ struct RootCode {
 		}
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
-			let taken = reads.rows[index]
-			guard taken.isParameter else { return nil }
-			guard !taken.takesMaker else { return Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: call.answers[Int(row)], givenTo: taken, of: module.values[Int(body.rows[Int(row)].value)].property, in: function)) }
-			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
-			let source = isInsideClosure ? found.insideClosure : found
-			let value = taken.form.contains(.isLazy)
-				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
-				: source.value
-			return Argument(label: rowNames[index], value: taken.isReadByClosureForActor ? Self.closureReading(value) : value)
-		}
+			guard !reads.rows[index].isParameter || !reads.rows[index].takesMaker else {
+				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), givenTo: reads.rows[index], of: module.values[Int(body.rows[Int(row)].value)].property, in: function))
+			}
+			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
+			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
+		} + added
+	}
+
+	/// What a call of the function `called` hands the parameter that is the row `row` of its body, which `source` finds; `nil`
+	/// where the function takes none for it.
+	private func argument(ofRow row: Int, calling called: Int, from source: @autoclosure () -> Source) -> TypeConstruction.Argument? {
+		let index = reads.functions[called].firstRow + row
+		let taken = reads.rows[index]
+		guard taken.isParameter else { return nil }
+		let source = source()
+		let value = taken.form.contains(.isLazy)
+			? wrapped(source, of: module.spellings[Int(module.bodies[reads.functions[called].body].rows[row].spelling)].typeDescription, as: taken)
+			: source.value
+		return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: taken.isReadByClosureForActor ? Self.closureReading(value) : value)
 	}
 
 	/// The closure that reads `value` when an actor’s initializer takes it (`TypeBody.Row.isReadByClosureForActor`). What the
@@ -1373,21 +1404,6 @@ struct RootCode {
 			} else {
 				pieces.append((text: String(character), isName: isName))
 			}
-		}
-		let names = Set(pieces.lazy.filter(\.isName).map(\.text))
-		guard names.contains(parameter) else { return "{ \(value) }" }
-		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { names.contains($0) }
-		let captured = pieces.map { $0.text == parameter ? name : $0.text }.joined()
-		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(captured) }"
-	}
-
-	/// An argument of a call the root writes.
-	private struct Argument {
-		let label: String
-		let value: String
-
-		var spelled: String {
-			"\(label.spelledAsArgumentLabel): \(value)"
 		}
 		let names = Set(pieces.lazy.filter(\.isName).map(\.text))
 		guard names.contains(parameter) else { return "{ \(value) }" }
@@ -1544,9 +1560,7 @@ struct RootCode {
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
 		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library) : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
-		guard let (scopeEnum, position) = use.member else {
-			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
-		}
+		guard let (scopeEnum, position) = use.member else { return level }
 		let enumCase = scopeEnum.cases[position]
 		let member = "\(level).\(enumCase.name)"
 		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil

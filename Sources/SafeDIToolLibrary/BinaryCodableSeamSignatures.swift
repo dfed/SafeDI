@@ -72,8 +72,6 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("builders", \.builders),
 				BinaryLayoutField("scopeEnums", \.scopeEnums),
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
-				BinaryLayoutField("places", \.places),
-				BinaryLayoutField("caseIndexByHole", \.caseIndexByHole),
 				BinaryLayoutField("isOfModuleWithRequiredPlaceBeneathFulfillersLevel", \.isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
 			],
 			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
@@ -90,8 +88,6 @@ extension SeamSignature: BinarySchemaMember {
 			builders: reader.read(),
 			scopeEnums: reader.read(),
 			typesDeclaredEscaping: reader.read(),
-			places: reader.read(),
-			caseIndexByHole: reader.read(),
 			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: reader.read(),
 		)
 	}
@@ -105,8 +101,6 @@ extension SeamSignature: BinarySchemaMember {
 		writer.write(builders)
 		writer.write(scopeEnums)
 		writer.write(typesDeclaredEscaping)
-		writer.write(places)
-		writer.write(caseIndexByHole)
 		writer.write(isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
 	}
 }
