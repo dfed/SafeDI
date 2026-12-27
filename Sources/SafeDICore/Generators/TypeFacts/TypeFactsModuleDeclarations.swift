@@ -123,7 +123,7 @@ struct TypeFactsModuleDeclarations {
 					start: graph.nodes[child.declaration].property.flatMap { starts[$0] } ?? .withSiblings,
 				)
 			},
-			receives: orderColumns.receives,
+			receives: orderColumns.receives.ofChildren(of: declaration),
 			facts: orderColumns.facts,
 		)
 		var positionByChild = [Int](repeating: 0, count: built.count)
@@ -153,7 +153,7 @@ struct TypeFactsModuleDeclarations {
 	private struct OrderColumns {
 		let nodeProperties: [Int32]
 		let childProperties: [(instance: Int32, aliasFulfilling: Int32)]
-		let receives: TypeFactsReceives
+		let receives: TypeFactsGraph.SiblingOrderReceives
 		let facts: TypeFactsPropertyFacts
 	}
 
