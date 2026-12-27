@@ -517,6 +517,10 @@ struct RootCode {
 				if let value = reads.rows[function.firstRow + row].capturedValue {
 					names[function.firstRow + row] = namesOfRootValues[value]
 					taken.insert(namesOfRootValues[value])
+				} else if let item = reads.rows[function.firstRow + row].capturedItem {
+					let name = module.bodies[reads.functions[item.function].body].items[item.item].property.label
+					names[function.firstRow + row] = name
+					taken.insert(name)
 				}
 			}
 			for row in body.rowsInParameterOrder {
