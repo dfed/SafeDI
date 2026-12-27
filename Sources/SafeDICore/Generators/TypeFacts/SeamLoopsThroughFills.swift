@@ -167,6 +167,8 @@ struct SeamLoopsThroughFills {
 		let property: Property
 		let reenteringType: TypeDescription
 		let reenteringSteps: Set<SeamLevelsOfSteps.Step>
+		/// The loops that share a type, as one number.
+		let component: Int32
 	}
 
 	/// What the loops through a fill do to a type that they come back to.
@@ -178,6 +180,8 @@ struct SeamLoopsThroughFills {
 		var reenteringType: TypeDescription?
 		/// Every step that builds it again on one.
 		var reenteringSteps = Set<SeamLevelsOfSteps.Step>()
+		/// Those of `reenteringSteps` that build it in a `@Sendable` function, which captures no plain level.
+		var stepsInSendableFunctions = Set<SeamLevelsOfSteps.Step>()
 	}
 
 	/// The loops through a fill that come back to a declaration below the root on the route `frames` inside a `@Sendable`
@@ -192,7 +196,7 @@ struct SeamLoopsThroughFills {
 		let loopsByType = findLoopsByType()
 		return frames.enumerated().dropFirst().compactMap { frame, declaration in
 			guard let declaration, let property = world.graph.nodes[Int(declaration)].property, let loops = loopsByType[world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable], let reenteringType = loops.reenteringType else { return nil }
-			return LoopInSendableFunction(frame: frame, declaration: declaration, property: property, reenteringType: reenteringType, reenteringSteps: loops.reenteringSteps)
+			return LoopInSendableFunction(frame: frame, declaration: declaration, property: property, reenteringType: reenteringType, reenteringSteps: loops.reenteringSteps, component: loops.component)
 		}
 	}
 
@@ -257,7 +261,10 @@ struct SeamLoopsThroughFills {
 						[Step(source: source, target: target)]
 					}
 					for step in stepsToType {
-						loopsByType[type]?.reenteringSteps.formUnion(levelsByStep[step, default: []])
+						let levels = levelsByStep[step, default: []]
+						loopsByType[type]?.reenteringSteps.formUnion(levels)
+						// A function that builds the library type whose place is filled encloses the fill too.
+						loopsByType[type]?.stepsInSendableFunctions.formUnion(stepsIntoSendableFunctions.contains(step) ? levels : levels.filter(\.property.propertyType.isSendable))
 					}
 				}
 			}
@@ -267,40 +274,65 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
-	/// Whether some way round from `type` to one of `reenteringTypes`, which build it again, leads into a `@Sendable` function and
-	/// passes no type that binds `labelAbove`, a label bound above the loop, so that nothing hands the round a value of it. A way round without such a function
-	/// calls back one that reads what is bound outside. Asked only once the tree is read.
+	/// The types of which some later round, inside a `@Sendable` function, gets a level for places of `holeType` that lacks the
+	/// value of `label`: those built there with a level made anew, and those that such a type leads on to past no step that
+	/// hands the label on. Asked only once the tree is read.
 	///
-	/// The loops without such types are found once for each label that a loop binds, in proportion to the tree's steps, and once
-	/// for all other labels, which leave no type out.
-	mutating func leadRoundWithoutBinding(_ labelAbove: String, from type: TypeDescription, to reenteringTypes: Set<TypeDescription>) -> Bool {
-		let label = findLoopsByType()[type]?.comingBack.labelsBoundOnLoops.contains(labelAbove) == true ? labelAbove : nil
-		let loopByType: [TypeDescription: Int]
-		if let known = loopByTypeWithoutLabel[label] {
-			loopByType = known
-		} else {
-			// The parts of one type lead to the same, so the first stands for all of them.
-			var firstPart = Array(parts.indices)
-			for sameType in partsByType.values {
-				guard let first = sameType.min() else { continue }
-				for part in sameType {
-					firstPart[part] = first
+	/// Each step of the loops is taken once at most.
+	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
+		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
+		var typesLedTo = [TypeDescription: [TypeDescription]]()
+		var toVisit = [TypeDescription]()
+		var steps = 0
+		for (type, loops) in loopsByType {
+			steps += loops.reenteringSteps.count
+			guard loops.stepsInSendableFunctions.isEmpty else {
+				toVisit.append(type)
+				continue
+			}
+			for step in loops.reenteringSteps where !levels.holdsLabel(label, handedOnAt: step, isBoundByType: loopsByType[step.type]?.comingBack.labelsBoundByType.contains(label) == true, leadingTo: holeType) {
+				typesLedTo[step.type, default: []].append(type)
+			}
+		}
+		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
+		var types = Set(toVisit)
+		while let type = toVisit.popLast() {
+			toVisit += typesLedTo[type, default: []].filter { types.insert($0).inserted }
+		}
+		return types
+	}
+
+	/// Whether every round of `type` finds the levels made anew that lead to it, its own and those of the types that lead on to it
+	/// through their plain level. A type without a plain level of its own takes the one of the type it leads on to.
+	///
+	/// Each step of the loops is taken once at most for a level.
+	mutating func canMakeLevelsAnew(before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Bool {
+		struct Level: Hashable {
+			/// The type that takes the level.
+			let taker: TypeDescription
+			/// The type whose level it is.
+			let type: TypeDescription
+		}
+
+		let loopsByType = findLoopsByType()
+		var toVisit = [Level(taker: type, type: type)]
+		var visited = Set(toVisit)
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
+		while let level = toVisit.popLast() {
+			for step in loopsByType[level.taker]?.reenteringSteps ?? [] {
+				steps += 1
+				if loopsByType[level.taker]?.stepsInSendableFunctions.contains(step) != true {
+					let before = Level(taker: step.type, type: levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
+					if visited.insert(before).inserted {
+						toVisit.append(before)
+					}
+				} else if !levels.canMakeLevelAnew(of: level.type, leadingTo: holeType, at: step) {
+					return false
 				}
 			}
-			let bindsLabel = parts.indices.map { part in bound(byPart: part).contains { $0.property.label == label } }
-			var beneath = [Set<Int>](repeating: [], count: parts.count)
-			for (part, first) in firstPart.enumerated() where !bindsLabel[part] {
-				beneath[first].formUnion(parts[part].beneath.lazy.filter { !bindsLabel[$0] }.map { firstPart[$0] })
-			}
-			GenerationWork.record(parts.reduce(parts.count + stepsIntoSendableFunctions.count) { $0 + $1.beneath.count }, by: .findingValuesOfLaterRounds)
-			let loopByPart = ScopeGenerator.stronglyConnectedComponents(of: beneath)
-			let loopsIntoSendableFunctions = Set(stepsIntoSendableFunctions.lazy.filter { step in
-				!bindsLabel[step.source] && !bindsLabel[step.target] && loopByPart[firstPart[step.source]] == loopByPart[firstPart[step.target]]
-			}.map { loopByPart[firstPart[$0.source]] })
-			loopByType = partsByType.compactMapValues { $0.min().map { loopByPart[$0] } }.filter { loopsIntoSendableFunctions.contains($0.value) }
-			loopByTypeWithoutLabel[label] = loopByType
 		}
-		return loopByType[type].map { loop in reenteringTypes.contains { loopByType[$0] == loop } } ?? false
+		return true
 	}
 
 	/// Labels that loops leading to a place bind, and that a level handed round one of the loops holds of an earlier round.
@@ -512,9 +544,6 @@ struct SeamLoopsThroughFills {
 	/// Which types every way from the root to a part passes, with the part that stands for all those of its type.
 	private var waysFromRoot: (tree: DominatorTree, firstPart: [Int])?
 	private var boundByPart = [Int: [Bound]]()
-	/// For a label, the loop with a step into a `@Sendable` function that each type is on, where the types that bind the label are
-	/// left out: for `nil`, where none is.
-	private var loopByTypeWithoutLabel = [String?: [TypeDescription: Int]]()
 	/// The type that a part builds, for each that `partsByType` holds.
 	private var typeByPart = [Int: TypeDescription]()
 
