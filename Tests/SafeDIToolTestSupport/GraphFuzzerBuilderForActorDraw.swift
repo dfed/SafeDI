@@ -46,6 +46,11 @@ import Foundation
 /// - Whether the child that takes the builder also builds an actor of its own, `Ticker`, which takes nothing: drawn.
 /// - What `Service` holds from outside the loop beside `Configuration` (nothing, an instance of a plain class, a builder that is
 ///   forwarded): drawn where a `Sendable` child takes a plain builder.
+/// - Whether the actor takes that child inside a type that erases it, and how many such children it takes (1, 2, or 14, more than
+///   Swift 6.2 weighs in one expression): drawn. Of the child and the type that erases it, either is `Sendable` or both are, where
+///   the child is: Swift accepts each.
+/// - Whether `Screen` also makes an actor of its own, `Clock`, that takes the plain builder itself: drawn beside erased children
+///   of an actor in loops of two types.
 /// - What the actor and that child share (nothing, an instance that is `Sendable` by its declaration, by an extension, on the
 ///   main actor or as a protocol says): drawn.
 /// - How many types declare the loop (`Root` alone, or a `Home` that `Root` holds too, so that one function is handed builders of
@@ -150,6 +155,13 @@ enum GraphFuzzerBuilderForActorDraw {
 		case behindProtocol
 	}
 
+	/// Which of a child and the type that erases it is `Sendable`, in the way the draw says the child is.
+	enum SendableHalf: CaseIterable, Equatable {
+		case child
+		case eraser
+		case both
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -170,6 +182,13 @@ enum GraphFuzzerBuilderForActorDraw {
 		let reading: Reading
 		let typesAreInLibrary: Bool
 		let propertiesAreReversed: Bool
+		/// How many children that take the builder the actor takes inside a type that erases each, or 0 where it takes the one child
+		/// as it is.
+		let erasedChildCount: Int
+		/// Which of the two types is `Sendable` where the children are erased.
+		let sendableHalf: SendableHalf
+		/// Whether `Screen` also makes an actor that takes the builder itself.
+		let screenMakesActorThatTakesBuilder: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -214,22 +233,40 @@ enum GraphFuzzerBuilderForActorDraw {
 		let maker = form == .instantiator && (actorTakesPlainBuilderToo || !isPlainForSendableChild) && place == .heldByScreen ? random.element(of: Maker.allCases) : makerForSendableChild
 		let builderIsRenamed = random.percentChance(30)
 		let childBuildsActor = childTakesBuilder && random.percentChance(50)
+		// Drawn last, so that a seed whose child isn't erased keeps the graph it had before children were. Where they are, more of
+		// the graphs have the shape in which Swift is asked about each child: loops of two types, and an actor that takes nothing else.
+		let erasedChildCount = childTakesBuilder && random.percentChance(50) ? random.element(of: [1, 2, 14]) : 0
+		// Swift weighs both generated functions only for a child where child and eraser are `Sendable`, so 14 of them are. Of a
+		// single one, one of the two is, so that the answer rests on that one.
+		let drawnHalf = random.element(of: SendableHalf.allCases)
+		let sendableHalf: SendableHalf = if erasedChildCount == 14 {
+			.both
+		} else if erasedChildCount == 1, drawnHalf == .both {
+			.child
+		} else {
+			drawnHalf
+		}
+		let asksAboutErasedChildren = erasedChildCount > 0 && form == .instantiator && outside != .forwardedBuilder && random.percentChance(70)
+		let screenMakesActorThatTakesBuilder = asksAboutErasedChildren && outside == .nothing && place == .heldByScreen && maker == .initializer && random.percentChance(50)
 		return Draw(
 			seed: seed,
 			place: place,
 			form: form,
 			childTakesBuilder: childTakesBuilder,
-			actorTakesBuilderToo: actorTakesSendableBuilderToo || actorTakesPlainBuilderToo,
+			actorTakesBuilderToo: !asksAboutErasedChildren && (actorTakesSendableBuilderToo || actorTakesPlainBuilderToo),
 			builderIsRenamed: builderIsRenamed,
 			maker: maker,
 			childSendability: childSendability,
 			childBuildsActor: childBuildsActor,
 			outside: outside,
 			shared: shared,
-			loopOwners: loopOwners,
+			loopOwners: asksAboutErasedChildren ? .two : loopOwners,
 			reading: .required,
 			typesAreInLibrary: typesAreInLibrary,
 			propertiesAreReversed: propertiesAreReversed,
+			erasedChildCount: erasedChildCount,
+			sendableHalf: sendableHalf,
+			screenMakesActorThatTakesBuilder: screenMakesActorThatTakesBuilder,
 		)
 	}
 
@@ -252,6 +289,9 @@ enum GraphFuzzerBuilderForActorDraw {
 			reading: random.percentChance(70) ? .onlyIfAvailableAndMissingOutsideLoop : .onlyIfAvailable,
 			typesAreInLibrary: random.percentChance(50),
 			propertiesAreReversed: random.percentChance(50),
+			erasedChildCount: 0,
+			sendableHalf: .child,
+			screenMakesActorThatTakesBuilder: false,
 		)
 	}
 
@@ -273,7 +313,7 @@ enum GraphFuzzerBuilderForActorDraw {
 		let screenBuilderType = "\(draw.form == .sendableInstantiator ? "Sendable" : "")Instantiator<\(prefix)Screen>"
 		let actorNames = switch draw.place {
 		case .screenItself: ["Screen", "Ticker"]
-		case .heldByScreen, .heldDeeper: ["Cache", "Ticker"]
+		case .heldByScreen, .heldDeeper: ["Cache", "Clock", "Ticker"]
 		case .heldByActor: ["Screen", "Cache", "Ticker"]
 		}
 		let isRequired = draw.reading == .required
@@ -285,8 +325,13 @@ enum GraphFuzzerBuilderForActorDraw {
 			type: "\(service.type)\(isRequired ? "" : "?")",
 		)
 		let settingsType = draw.shared == .behindProtocol ? "any \(prefix)SettingsProtocol" : "\(prefix)Settings"
+		let children = children(of: draw)
 		let actorsMembers = (draw.shared == .nothing ? [] : [Member(attribute: "@Instantiated", label: "settings", type: settingsType)])
-			+ (draw.childTakesBuilder ? [Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader")] : [])
+			+ children.map { child in
+				draw.erasedChildCount == 0
+					? Member(attribute: "@Instantiated", label: child.label, type: "\(prefix)\(child.type)")
+					: Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)\(child.type)\", erasedToConcreteExistential: true)", label: child.label, type: "\(prefix)Any\(child.type)")
+			}
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [receivedService] : [])
 		func declaration(of type: String, isRoot: Bool = false, sendability: Sendability = .declaration, macroArguments: String = "", protocols: String = "", _ members: [Member]) -> String {
 			let isActor = actorNames.contains(type)
@@ -371,7 +416,12 @@ enum GraphFuzzerBuilderForActorDraw {
 			types.append(declaration(of: "Settings", macroArguments: "(fulfillingAdditionalTypes: [\(prefix)SettingsProtocol.self])", protocols: ", \(prefix)SettingsProtocol", []))
 		}
 		if draw.childTakesBuilder {
-			types.append(declaration(of: "Loader", sendability: draw.childSendability, (draw.shared == .nothing ? [] : [Member(attribute: "@Received", label: "settings", type: settingsType)]) + [receivedService] + (draw.childBuildsActor ? [Member(attribute: "@Instantiated", label: "ticker", type: "\(prefix)Ticker")] : [])))
+			for child in children {
+				types.append(declaration(of: child.type, sendability: draw.erasedChildCount > 0 && draw.sendableHalf == .eraser ? .nothing : draw.childSendability, (draw.shared == .nothing ? [] : [Member(attribute: "@Received", label: "settings", type: settingsType)]) + [receivedService] + (draw.childBuildsActor ? [Member(attribute: "@Instantiated", label: "ticker", type: "\(prefix)Ticker")] : [])))
+				if draw.erasedChildCount > 0 {
+					types.append(eraser(of: "\(prefix)\(child.type)", named: "\(prefix)Any\(child.type)", sendability: draw.sendableHalf == .child ? .nothing : draw.childSendability))
+				}
+			}
 		}
 		if draw.childBuildsActor {
 			types.append(declaration(of: "Ticker", []))
@@ -388,7 +438,10 @@ enum GraphFuzzerBuilderForActorDraw {
 			case .lazilyInstantiated:
 				Member(attribute: "@Instantiated", label: "cache", type: "LazilyInstantiated<\(prefix)Cache>")
 			}
-			types.append(declaration(of: "Screen", [cache]))
+			types.append(declaration(of: "Screen", [cache] + (draw.screenMakesActorThatTakesBuilder ? [Member(attribute: "@Instantiated", label: "clock", type: "\(prefix)Clock")] : [])))
+			if draw.screenMakesActorThatTakesBuilder {
+				types.append(declaration(of: "Clock", [receivedService]))
+			}
 		case .heldByActor:
 			types.append(declaration(of: "Screen", [Member(attribute: "@Instantiated", label: "cache", type: "\(prefix)Cache")]))
 		case .heldDeeper:
@@ -426,7 +479,8 @@ enum GraphFuzzerBuilderForActorDraw {
 		case .heldDeeper:
 			".holder.cache"
 		}
-		let takers = (draw.childTakesBuilder ? [(name: "child", path: "screen\(cache).loader")] : [])
+		let takers = children(of: draw).map { child in (name: child.label, path: "screen\(cache).\(child.label)\(draw.erasedChildCount == 0 ? "" : ".erased")") }
+			+ (draw.screenMakesActorThatTakesBuilder ? [(name: "clock", path: "screen.clock")] : [])
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [(name: "actor", path: "screen\(cache)")] : [])
 		let build = "holder.\(draw.takenBuilderLabel)\(draw.reading == .required ? "" : "!").instantiate()"
 		// What holds the loop's builders.
@@ -463,6 +517,26 @@ enum GraphFuzzerBuilderForActorDraw {
 				}
 			}
 		}
+	}
+
+	/// The children of the actor that take the builder: `Loader`, and where they are erased as many more as the draw says.
+	private static func children(of draw: Draw) -> [(label: String, type: String)] {
+		guard draw.childTakesBuilder else { return [] }
+		return [(label: "loader", type: "Loader")] + (0..<max(draw.erasedChildCount - 1, 0)).map { (label: "loader\($0)", type: "Loader\($0)") }
+	}
+
+	/// A type that holds a `type` and says nothing of it.
+	private static func eraser(of type: String, named name: String, sendability: Sendability) -> String {
+		"""
+		\(sendability == .mainActor ? "@MainActor\n" : "")public final class \(name)\(sendability == .declaration ? ": @unchecked Sendable" : "") {
+		    \(sendability == .mainActor ? "nonisolated " : "")public init(_ erased: \(type)) {
+		        self.erased = erased
+		    }
+
+		    public \(sendability == .mainActor ? "nonisolated(unsafe) " : "")let erased: \(type)
+		}
+		\(sendability == .extension ? "extension \(name): @unchecked Sendable {}\n" : "")
+		"""
 	}
 
 	private struct Member {
