@@ -1370,9 +1370,11 @@ struct TypeBody: Sendable {
 	}
 
 	/// The names a mock's root binds among `forwarded` that neither its own code nor what it builds reads. The mocked type's own
-	/// initializer reads each label that it receives, which no read of the body says. The work grows with the root's reads,
-	/// what its calls hand and its type's dependencies.
+	/// initializer reads each label that it receives, which no read of the body says. Only a mock with an override that a type
+	/// reads if available may have such names. The work grows with the root's reads, what its calls hand and its type's
+	/// dependencies.
 	var namesOfValuesUnread: Set<String> {
+		guard offersOverridesOfOnlyIfAvailable else { return [] }
 		let labelsReceived = Set(scope.instantiable.dependencies.compactMap { dependency -> String? in
 			switch dependency.source {
 			case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
