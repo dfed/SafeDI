@@ -51,9 +51,9 @@ struct MockTypeBodies: Sendable {
 		fileprivate private(set) var closuresOfValuesByRoot = [[ClosureOfValue]]()
 	}
 
-	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
+	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
 		let roots = bound.roots
-		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
+		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
