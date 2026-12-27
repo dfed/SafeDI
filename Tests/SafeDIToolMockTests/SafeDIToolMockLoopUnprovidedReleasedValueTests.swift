@@ -113,6 +113,59 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Door` opens `Hall` as one type and `Shelf` opens it again under the same label as another. Published SafeDI 2.4.6 counts
+	/// the two as two properties, whatever their wrapper, and makes a function for each, so the first `Hall` gets the override.
+	@Test(arguments: [
+		(first: "ErasedInstantiator<(), any Opening>", later: "ErasedInstantiator<(), any Closing>"),
+		(first: "any Opening", later: "any Closing"),
+		(first: "Hall", later: "any Opening"),
+		(first: "LazilyInstantiated<any Opening>", later: "Hall"),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFirstTypeOnLoopOnly_whenPropertyOfAnotherTypeReopensItUnderSameLabel(properties: (first: String, later: String), reversesProperties: Bool) async throws {
+		func hall(_ type: String) -> (macro: String, label: String, type: String) {
+			(type.contains("any") ? "@Instantiated(fulfilledByType: \"Hall\")" : "@Instantiated", "hall", type)
+		}
+		func opened(_ type: String) -> String {
+			type.contains("Instantiator") ? ".hall.instantiate().hall" : type.contains("Lazily") ? ".hall.instance.hall" : ".hall.hall"
+		}
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+				]),
+				FixtureType("Door", properties: [
+					hall(properties.first),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Shelf", properties: [
+					hall(properties.later),
+				]),
+			],
+			besides: """
+			public protocol Opening {
+			    var hall: Hall { get }
+			}
+			public protocol Closing {
+			    var hall: Hall { get }
+			}
+			extension Hall: Opening, Closing {
+			    public var hall: Hall { self }
+			}
+
+			""",
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = screen.doorBuilder.instantiate()\(opened(properties.first))
+			print([hall.lamp, hall.shelfBuilder.instantiate()\(opened(properties.later)).lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil"]"#,
+		)
+	}
+
 	/// The label also names the `Sendable` builder of `Card`, which `Shelf` needs and which makes the first `Card` on the loop.
 	/// A function that hands the override round the loop would capture a `Lamp` that isn’t `Sendable`, so no `Reader` on it gets
 	/// one, as from published SafeDI 2.4.6.

@@ -1314,6 +1314,46 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Other` builds its `Reader` under another label than `Owner` does, so published SafeDI 2.4.6 writes the two apart and
+	/// gives the `Reader` of an `Owner` that the label’s builder makes `nil`, though a test set the value. The function that
+	/// makes `Other` takes the override there too, so a mock that hands it on asks nothing more of `Lamp`, and does.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypeMadeBySendableBuilderOfSameLabel_whenSendableFunctionBuildsReaderUnderAnotherLabel(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "owner", "Owner"),
+					("@Instantiated", "otherBuilder", "SendableInstantiator<Other>"),
+				]),
+				FixtureType("Owner", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "pinned", "Pinned"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received", "lamp", "SendableInstantiator<Owner>"),
+				]),
+				FixtureType("Other", properties: [
+					("@Instantiated", "peek", "Reader"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(lamp_Lamp: Lamp("set")))] {
+			    let readers = [screen.owner.reader, screen.otherBuilder.instantiate().peek, screen.owner.pinned.lamp.instantiate().reader]
+			    print(readers.map { $0.lamp?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "nil"]
+			["set", "set", "set"]
+			"""#,
+		)
+	}
+
 	/// `Owner`, `Other` and the `Sendable` builder form a loop, and `Other` needs the label as a builder. A `@Sendable` function
 	/// that captured the override would not compile with a `Mark` that isn’t `Sendable`, which SafeDI can’t see, so later rounds
 	/// get none, as from published SafeDI 2.4.6. That gives the first `Owner` none either. Here it gets the override, as its

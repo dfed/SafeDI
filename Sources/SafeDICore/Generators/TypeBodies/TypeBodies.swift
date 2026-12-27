@@ -2626,26 +2626,19 @@ struct TypeBodies: Sendable {
 	}
 
 	/// A property as the calls on one loop of types tell it apart from the others that build its type: a constant and both lazy
-	/// wrappers of a label are one, and each of the four instantiators is one of its own.
+	/// wrappers of a label and type are one, and each of the four instantiators is one of its own.
 	private struct CallOnLoop: Hashable {
 		init(of call: TypeBody.Call, from body: TypeBody, building type: Int) {
-			let property = body.items[Int(call.spot)].property
 			self.type = type
-			label = property.label
-			isInstantiator = property.propertyType.isInstantiator
-			isErasedInstantiator = property.propertyType.isErasedInstantiator
-			isSendableInstantiator = property.propertyType.isAnyInstantiator && property.propertyType.isSendable
+			property = body.items[Int(call.spot)].property.instanceOrValue
 		}
 
 		let type: Int
-		let label: String
-		let isInstantiator: Bool
-		let isErasedInstantiator: Bool
-		let isSendableInstantiator: Bool
+		let property: Property
 	}
 
 	/// Marks each call of a plain function that a loop of types goes on around through a `Sendable` wrapper and makes again, for
-	/// a property of the same label, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
+	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
 	///
 	/// The work grows with the bodies and their calls, in a module where a type declares a value that nothing provides.
 	private mutating func markCallsRepeatedInSendableFunctions() {
