@@ -384,15 +384,18 @@ struct SeamLoopsThroughFills {
 	///
 	/// A level that is passed along lacks only what the types bind between the function it belongs to and the step that uses it,
 	/// since a level holds what was bound before that function returns it. A step into a `@Sendable` function captures no plain
-	/// level, so its function makes every one that it needs anew, and these hold only what a called library type hands its place
-	/// there. Any other step makes the level of the type it builds from the one of the type that takes it, if that has a case
+	/// level, so its function makes every one that it needs anew, and these hold only what the step’s own case takes and what a
+	/// called library type hands its place there. That loses nothing where the step enters the loops from a type outside them to
+	/// which no value of `label` leads. Any other step makes the level of the type it builds from the one of the type that takes it, if that has a case
 	/// for the step. If it has none, the step passes along the level that the functions around it have: the last one that a
 	/// function of the built type itself was handed, or that was made anew.
 	///
 	/// A type beneath the loops gets its level from theirs, so what that one lacks, it lacks too.
 	///
 	/// Each step of the loops is taken once for the types’ own levels, and once for all levels that are passed along
-	/// (`typesGettingTheirLevelBack(…)`). Each step beneath them is taken once. Places with the same ways to them share the answer (`SeamLevelsOfSteps.firstPlace(withSameWaysAs:)`).
+	/// (`typesGettingTheirLevelBack(…)`). Each step beneath them is taken once, and so is each one
+	/// outside them that leads on from where `label` is bound. Places with the same ways to them share the answer
+	/// (`SeamLevelsOfSteps.firstPlace(withSameWaysAs:)`).
 	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
 		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
 		func isBound(_ label: String, by type: TypeDescription) -> Bool {
@@ -403,13 +406,25 @@ struct SeamLoopsThroughFills {
 		var typesPassedAlong = Set<TypeDescription>()
 		var typesBuiltInSendableFunctions = Set<TypeDescription>()
 		var steps = 0
+		var knownTypesOutsideLoops: Set<TypeDescription>?
+		/// Whether a step that `type` takes into a `@Sendable` function can leave a value of `label` behind.
+		func canLeaveValueBehind(_ type: TypeDescription) -> Bool {
+			if loopsByType[type] != nil {
+				return true
+			} else {
+				let typesOutsideLoops = knownTypesOutsideLoops ?? typesOutsideLoops(knowing: label, loopsByType: loopsByType)
+				knownTypesOutsideLoops = typesOutsideLoops
+				return typesOutsideLoops.contains(type)
+			}
+		}
 		for (type, loops) in loopsByType {
 			steps += loops.reenteringSteps.count
 			for step in loops.reenteringSteps {
 				if loops.stepsInSendableFunctions.contains(step) {
+					guard canLeaveValueBehind(step.type) else { continue }
 					// What a called type hands its place goes into the level of the type that fills it alone.
 					typesBuiltInSendableFunctions.insert(type)
-					if !levels.labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label) {
+					if !levels.holdsLabel(label, madeAnewAt: step, leadingTo: holeType) {
 						typesLosing.insert(type)
 					}
 				} else {
@@ -498,6 +513,44 @@ struct SeamLoopsThroughFills {
 		}
 		return types
 	}
+
+	/// The types outside the loops that bind `label` or are built beneath one that does, outside the loops too.
+	private mutating func typesOutsideLoops(knowing label: String, loopsByType: [TypeDescription: LoopsOfType]) -> Set<TypeDescription> {
+		func isOutsideLoops(_ part: Int) -> Bool {
+			typeByPart[part].map { loopsByType[$0] == nil } ?? true
+		}
+		var toVisit = findPartsBinding()[label, default: []].filter(isOutsideLoops)
+		var knowing = Set(toVisit)
+		var steps = toVisit.count
+		while let part = toVisit.popLast() {
+			steps += parts[part].beneath.count
+			toVisit += parts[part].beneath.filter { isOutsideLoops($0) && knowing.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
+		return Set(knowing.compactMap { typeByPart[$0] })
+	}
+
+	/// The parts that bind each label, in the order of the tree.
+	private mutating func findPartsBinding() -> [String: [Int]] {
+		if let knownPartsBinding {
+			return knownPartsBinding
+		} else {
+			var partsBinding = [String: [Int]]()
+			var steps = parts.count
+			for part in parts.indices {
+				let labels = Set(bound(byPart: part).map(\.property.label))
+				steps += labels.count
+				for label in labels {
+					partsBinding[label, default: []].append(part)
+				}
+			}
+			GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
+			knownPartsBinding = partsBinding
+			return partsBinding
+		}
+	}
+
+	private var knownPartsBinding: [String: [Int]]?
 
 	/// Adds to `typesLosing`, the types on loops of which some round gets a level without the value of `label`, those beneath the
 	/// loops that get theirs from such a level: a type hands on what its own level lacks, unless it binds the value itself or the
@@ -1009,14 +1062,13 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		_ = part(of: root, filling: nil)
-		let edgesOfSendableFills = Set(world.fills.filter(\.buildsInSendableFunction).map { Int($0.edge) })
 		while let declaration = toVisit.popLast() {
 			guard let source = partByDeclaration[declaration] else { continue }
 			let targets = world.edges(from: declaration)
-			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
 			steps += targets.count
 			for (index, (target, edge)) in zip(targets, world.edgeFacts(from: declaration)).enumerated() {
-				let isInSendableFunction = edge.opens.opensSendableFunction || edgesOfSendableFills.contains(edgeOffset + index)
+				// A fill that is `@Sendable` only since a call that closes the loop makes it so still takes its level from its caller.
+				let isInSendableFunction = edge.opens.opensSendableFunction
 				if case .plainLevel = handing, isInSendableFunction {
 					continue
 				}
