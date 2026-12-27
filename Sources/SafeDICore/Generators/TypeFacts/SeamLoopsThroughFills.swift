@@ -284,7 +284,11 @@ struct SeamLoopsThroughFills {
 	/// for the step. If it has none, the step passes along the level that the functions around it have: the last one that a
 	/// function of the built type itself was handed, or that was made anew.
 	///
-	/// Each step of the loops is taken once, and twice at most for each type whose level is passed along.
+	/// A type beneath the loops, which never leads back to one, gets its level from that of the type building it, so it lacks
+	/// what that one lacks, unless the step to it hands the value.
+	///
+	/// Each step of the loops is taken once, and twice at most for each type whose level is passed along. Each step beneath the
+	/// types found is taken once.
 	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
 		/// A level that a type’s function has: its own, or one of another type that it passes along.
 		struct Level: Hashable {
@@ -343,8 +347,24 @@ struct SeamLoopsThroughFills {
 				toVisit += handed.filter { levelsWithoutValue.insert($0).inserted }
 			}
 		}
+		let types = Set(levelsWithoutValue.lazy.filter { $0.holder == $0.type }.map(\.type))
+		var typesWithThoseBeneath = types
+		var partsToVisit = parts.indices.filter { typeByPart[$0].map(types.contains) == true }
+		while let source = partsToVisit.popLast() {
+			let isBoundBySource = labelsBound(byPart: source).contains(label)
+			for target in parts[source].beneath {
+				steps += 1
+				guard let type = typeByPart[target], loopsByType[type] == nil, !typesWithThoseBeneath.contains(type),
+				      let stepsToTarget = levelsByStep[Step(source: source, target: target)], stepsToTarget.contains(where: { step in
+				      	levels.hasPlainLevel(for: step, leadingTo: holeType) && !levels.holdsLabel(label, handedOnAt: step, isBoundByType: isBoundBySource, leadingTo: holeType)
+				      })
+				else { continue }
+				typesWithThoseBeneath.insert(type)
+				partsToVisit += partsByType[type, default: []]
+			}
+		}
 		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
-		return Set(levelsWithoutValue.lazy.filter { $0.holder == $0.type }.map(\.type))
+		return typesWithThoseBeneath
 	}
 
 	/// Whether every round of `type` finds the levels made anew that lead to it, its own and those of the types that lead on to it
@@ -590,6 +610,7 @@ struct SeamLoopsThroughFills {
 	/// Which types every way from the root to a part passes, with the part that stands for all those of its type.
 	private var waysFromRoot: (tree: DominatorTree, firstPart: [Int])?
 	private var boundByPart = [Int: [Bound]]()
+	private var labelsBoundByPart = [Int: Set<String>]()
 	/// The type that a part builds, for each that `partsByType` holds.
 	private var typeByPart = [Int: TypeDescription]()
 
@@ -910,6 +931,17 @@ struct SeamLoopsThroughFills {
 			let bound = parts[part].binders.flatMap(\.bound)
 			boundByPart[part] = bound
 			return bound
+		}
+	}
+
+	/// The labels of `bound(byPart:)`, so that asking for each of many costs no walk through all of them.
+	private mutating func labelsBound(byPart part: Int) -> Set<String> {
+		if let known = labelsBoundByPart[part] {
+			return known
+		} else {
+			let labels = Set(bound(byPart: part).map(\.property.label))
+			labelsBoundByPart[part] = labels
+			return labels
 		}
 	}
 }

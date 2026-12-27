@@ -75,6 +75,69 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 		}
 	}
 
+	/// `Door`, a library type on the loop, makes the lamp, and the level that a later round of `Yard` is handed knows nothing of
+	/// it. `Yard` holds the window’s owner, itself or through a type between, and neither leads back to the loop.
+	@Test(arguments: [LoopWithDoor.shedHoldsWindow, .nookHoldsWindow], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenLibraryTypeOfLoopMakesValueReadBeneathLoop(loop: LoopWithDoor, reversed: Bool) async {
+		let modules = loop.app.modules(reversed: reversed)
+		let owner = loop.yardAndBeneath.last?.name ?? ""
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Door` declares between where `House` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `\(owner)`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Home` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 10 : 11):2: note: `Door` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The type that holds the window’s owner makes a lamp of its own, which its level hands on.
+	@Test(arguments: [LoopWithDoor.yardMakesLamp, .shedMakesLamp], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsWindowLampOfItsRound_whenTypeThatBuildsWindowsOwnerMakesOne(loop: LoopWithDoor, reversed: Bool) async throws {
+		let app = loop.app
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
+	/// `Yard` leads to the window through many types that don’t lead back to the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForTypesWithoutValueInProportionToTheirNumber_whenManyLieBeneathLoop() async throws {
+		var totals = [Int]()
+		for count in [8, 16, 32] {
+			var loop = LoopWithDoor.shedHoldsWindow
+			loop.madeByDoor = ["@Instantiated let lamp0: Lamp"]
+			loop.yardAndBeneath = [("Yard", [LoopWithDoor.door, "@Instantiated let shed0: Shed0"])]
+				+ (0..<count).map { ("Shed\($0)", ["@Instantiated let shed\($0 + 1): Shed\($0 + 1)"]) }
+				+ [("Shed\(count)", [LoopWithDoor.window])]
+			try await totals.append(steps(of: .findingValuesOfLaterRounds, in: loop.app))
+		}
+		#expect(totals == [304, 448, 736])
+	}
+
+	/// `Door` makes many values, each of which the types beneath the loop are asked for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesBeneathLoopInProportionToTheirNumber_whenDoorMakesManyValues() async throws {
+		var totals = [Int]()
+		for count in [8, 16, 32] {
+			var loop = LoopWithDoor.shedHoldsWindow
+			loop.madeByDoor = (0..<count).map { "@Instantiated let lamp\($0): Lamp" }
+			try await totals.append(steps(of: .findingValuesOfLaterRounds, in: loop.app))
+		}
+		#expect(totals == [384, 640, 1_152])
+	}
+
 	/// `House` makes many values outside the loop.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -85,9 +148,9 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 			loop.types = loop.types.map { name, declarations in
 				(name, name == "House" ? declarations + (0..<count).map { "@Instantiated let key\($0): Key" } : declarations)
 			}
-			try await totals.append(steps(of: .findingValuesOfLaterRounds, in: loop))
+			try await totals.append(steps(of: .findingValuesOfLaterRounds, in: loop.app))
 		}
-		#expect(totals == [462, 734, 1_278])
+		#expect(totals == [638, 1_086, 1_982])
 	}
 
 	/// `House` opens `Room` under many labels, each of which gets a case in `House`’s `Sendable` level.
@@ -100,9 +163,64 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 			loop.types = loop.types.map { name, declarations in
 				(name, name == "House" ? declarations + (0..<count).map { "@Instantiated let room\($0): Instantiator<Room>" } : declarations)
 			}
-			try await totals.append(steps(of: .readingPlacesOfEveryHoleType, in: loop))
+			try await totals.append(steps(of: .readingPlacesOfEveryHoleType, in: loop.app))
 		}
 		#expect(totals == [726, 1_206, 2_166])
+	}
+
+	// MARK: LoopWithDoor
+
+	/// `Door` is a library type of another module on the loop, behind a `Sendable` builder. `Passage` fills its place in `House`’s
+	/// module and builds `Yard` again. The app’s `Pane` fills the window beneath `Yard` and reads the lamp.
+	struct LoopWithDoor: CustomTestStringConvertible {
+		let testDescription: String
+		var madeByDoor = ["@Instantiated let lamp: Lamp"]
+		/// `Yard`, and the types that lead from it to the window.
+		var yardAndBeneath: [(name: String, declarations: [String])]
+
+		static let door = "@Instantiated let door: SendableInstantiator<Door>"
+		static let window = "@Instantiated let window: any Window"
+
+		static let shedHoldsWindow = LoopWithDoor(testDescription: "Yard holds the window’s owner", yardAndBeneath: [
+			("Yard", [door, "@Instantiated let shed: Shed"]),
+			("Shed", [window]),
+		])
+		static let nookHoldsWindow = LoopWithDoor(testDescription: "a type stands between Yard and the window’s owner", yardAndBeneath: [
+			("Yard", [door, "@Instantiated let shed: Shed"]),
+			("Shed", ["@Instantiated let nook: Nook"]),
+			("Nook", [window]),
+		])
+		static let yardMakesLamp = LoopWithDoor(testDescription: "Yard makes a lamp of its own", yardAndBeneath: [
+			("Yard", [door, Loop.lamp, "@Instantiated let shed: Shed"]),
+			("Shed", [window]),
+		])
+		static let shedMakesLamp = LoopWithDoor(testDescription: "a type between Yard and the window’s owner makes a lamp of its own", yardAndBeneath: [
+			("Yard", [door, "@Instantiated let shed: Shed"]),
+			("Shed", [Loop.lamp, "@Instantiated let nook: Nook"]),
+			("Nook", [window]),
+		])
+
+		var app: LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let text = """
+			// module: Doors package: shop
+			public protocol Hall: Sendable {}
+			\(type.type("Lamp", []))
+			\(type.type("Door", isLibraryType: true, ["@Instantiated let hall: any Hall"] + madeByDoor))
+			// module: Home package: shop
+			import Doors
+			public protocol Window: Sendable {}
+			\(yardAndBeneath.map { type.type($0.name, $0.declarations) }.joined(separator: "\n"))
+			\(type.type("Passage", conformance: "Hall", fulfilling: "Hall", ["@Instantiated let yard: Yard"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let yard: Yard"]))
+			// module: App package: shop
+			import Doors
+			import Home
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received let lamp: Lamp"]))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let lamp: Lamp"]))
+			"""
+			return LibraryOwnTreeApp(name: "loop-through-door", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
 	}
 
 	// MARK: Loop
@@ -239,14 +357,14 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// How often the generator takes `step` for the modules of `loop`.
+	/// How often the generator takes `step` for the modules of `app`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func steps(of step: GenerationWork.Step, in loop: Loop) async throws -> Int {
+	private mutating func steps(of step: GenerationWork.Step, in app: LibraryOwnTreeApp) async throws -> Int {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
-			try await executeSafeDIToolMultiModuleTest(modules: loop.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
 		return work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 	}
