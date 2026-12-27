@@ -244,8 +244,8 @@ enum GraphFuzzerRemedies {
 		case defaultMockParameterOrMoveMock(typeName: String, mockName: String, parameter: GraphFuzzerRemedyProperty, offersMove: Bool)
 		case keepOneFulfiller(fulfilledType: String)
 		case decorateType(typeName: String)
-		/// `declaringType` is `nil`, and `receivedAs` the wrapper's type, where the error names no declaring type.
-		case declareAsSendableWrapper(label: String, declaringType: String?, sendableType: String, retypesReceive: Bool, receivedAs: String?)
+		/// `declaringTypes` is empty, and `receivedAs` the wrapper's type, where the error names no declaring type.
+		case declareAsSendableWrapper(label: String, declaringTypes: [String], sendableType: String, retypesReceive: Bool, receivedAs: String?)
 		case forwardReceive(label: String)
 		case declareProvidingFormOnSeam(collision: SeamLabelCollision, property: GraphFuzzerRemedyProperty)
 		/// Each declaration the error names, closest to the receive first.
@@ -411,7 +411,7 @@ enum GraphFuzzerRemedies {
 
 			/// The names a list in backticks gives – "`A`", "`A` and `B`", "`A`, `B`, and `C`" – or `nil` for a list spelled
 			/// otherwise.
-			private static func backtickedNames(in list: Substring) -> [String]? {
+			fileprivate static func backtickedNames(in list: Substring) -> [String]? {
 				let parts = list.components(separatedBy: "`")
 				// The parts alternate between separators and names: "", "A", " and ", "B", "".
 				guard parts.count >= 3, parts.count % 2 == 1, parts.first == "", parts.last == "" else { return nil }
@@ -558,8 +558,9 @@ enum GraphFuzzerRemedies {
 				guard message.contains(" Decorate `\(typeName)`, or an extension of it, with @Instantiable") else { return nil }
 				self = .decorateType(typeName: String(typeName))
 			} else if message.contains(Self.sendableCaptureMarker) {
-				// "… Declare `x` on `T`, and this property, as `W` to fix. …", "… Declare `x` on `T` as `W` to fix. …", or
-				// "… Declare `x` as `W` where it is declared and where it is received as `V` to fix. …".
+				// "… Declare `x` on `T`, and this property, as `W` to fix. …", "… Declare `x` on `T` as `W` to fix. …", either
+				// with several types listed in place of `T`, or "… Declare `x` as `W` where it is declared and where it is
+				// received as `V` to fix. …".
 				let declarePrefix = " Declare `"
 				guard let fixEnd = message.range(of: "` to fix. "),
 				      let fixStart = message.range(of: declarePrefix, options: .backwards, range: message.startIndex..<fixEnd.lowerBound)
@@ -572,7 +573,7 @@ enum GraphFuzzerRemedies {
 				if let whereRange = fix.range(of: whereMarker), let asRange = fix.range(of: asMarker), asRange.upperBound <= whereRange.lowerBound {
 					self = .declareAsSendableWrapper(
 						label: String(fix[..<asRange.lowerBound]),
-						declaringType: nil,
+						declaringTypes: [],
 						sendableType: String(fix[asRange.upperBound..<whereRange.lowerBound]),
 						retypesReceive: true,
 						receivedAs: String(fix[whereRange.upperBound...]),
@@ -580,13 +581,12 @@ enum GraphFuzzerRemedies {
 				} else if let onRange = fix.range(of: onMarker) {
 					let label = String(fix[..<onRange.lowerBound])
 					let rest = fix[onRange.upperBound...]
-					if let andRange = rest.range(of: andThisPropertyMarker) {
-						self = .declareAsSendableWrapper(label: label, declaringType: String(rest[..<andRange.lowerBound]), sendableType: String(rest[andRange.upperBound...]), retypesReceive: true, receivedAs: nil)
-					} else if let asRange = rest.range(of: asMarker) {
-						self = .declareAsSendableWrapper(label: label, declaringType: String(rest[..<asRange.lowerBound]), sendableType: String(rest[asRange.upperBound...]), retypesReceive: false, receivedAs: nil)
-					} else {
-						return nil
-					}
+					let andRange = rest.range(of: andThisPropertyMarker)
+					// The markers hold the backticks around the list of types.
+					guard let namesEnd = andRange ?? rest.range(of: asMarker),
+					      let declaringTypes = SeamFillRemedy.backtickedNames(in: "`\(rest[..<namesEnd.lowerBound])`")
+					else { return nil }
+					self = .declareAsSendableWrapper(label: label, declaringTypes: declaringTypes, sendableType: String(rest[namesEnd.upperBound...]), retypesReceive: andRange != nil, receivedAs: nil)
 				} else {
 					return nil
 				}
@@ -991,7 +991,7 @@ enum GraphFuzzerRemedies {
 			return [mockRemedy(.decorateType, "decorates `\(typeName)` with `@Instantiable`") { files in
 				files.decorateEmptyClass(named: typeName)
 			}].compactMap(\.self)
-		case let .declareAsSendableWrapper(label, declaringType, sendableType, retypesReceive, receivedAs):
+		case let .declareAsSendableWrapper(label, declaringTypes, sendableType, retypesReceive, receivedAs):
 			// The wrapper the error would have retyped is the `Sendable` wrapper without `Sendable`.
 			// An alias that receives the property names its type too (`ofType:`), and its own property and the aliases of
 			// it are typed after it: the error's "where it is received" covers them, which the oracle does not edit.
@@ -1016,14 +1016,15 @@ enum GraphFuzzerRemedies {
 			}
 			var typeNames: [String]
 			let description: String
-			if let declaringType {
-				typeNames = [declaringType]
-				if retypesReceive, site.typeName != declaringType {
+			if !declaringTypes.isEmpty {
+				typeNames = declaringTypes
+				let declaringTypeList = declaringTypes.map { "`\($0)`" }.joined(separator: ", ")
+				if retypesReceive, !declaringTypes.contains(site.typeName) {
 					guard label == site.label else { return [] }
 					typeNames.append(site.typeName)
-					description = "declares `\(label)` on `\(declaringType)`, and \(site), as `\(sendableType)`"
+					description = "declares `\(label)` on \(declaringTypeList), and \(site), as `\(sendableType)`"
 				} else {
-					description = "declares `\(label)` on `\(declaringType)` as `\(sendableType)`"
+					description = "declares `\(label)` on \(declaringTypeList) as `\(sendableType)`"
 				}
 			} else {
 				typeNames = files.namesOfTypes(declaringPropertyLabeled: label, typed: [wrapperType, GraphFuzzerSpelling.optionalForm(of: wrapperType)])
