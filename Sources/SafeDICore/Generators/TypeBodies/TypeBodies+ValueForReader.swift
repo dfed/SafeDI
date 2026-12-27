@@ -580,15 +580,14 @@ extension TypeBodies {
 				}
 			}
 		}
-		let rowsRead = Set(bodies.enumerated().flatMap { index, body in
-			body.reads.compactMap { read in
+		var rowsRead = Set<RowOfBody>()
+		for (index, body) in bodies.enumerated() {
+			for read in body.reads {
 				if case let .row(row) = read.answer {
-					RowOfBody(body: index, row: Int(row))
-				} else {
-					nil
+					rowsRead.insert(RowOfBody(body: index, row: Int(row)))
 				}
 			}
-		})
+		}
 		var overridesRead = empty
 		var overridesByRow = [LoopRow: PositionSet]()
 		var pending = [(row: LoopRow, overrides: PositionSet)]()
