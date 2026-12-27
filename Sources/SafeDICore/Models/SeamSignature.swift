@@ -1069,13 +1069,19 @@ public struct SeamSignature: Sendable {
 
 			/// A holder of `fields`, which differ from `storage`'s in no field a key is made of, sharing its keys.
 			convenience init(_ fields: Fields, keysOf storage: Storage) {
-				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength)
+				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: storage.labelsToldByPlacesOfCase)
 			}
 
-			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int) {
+			/// A holder of what `storage` holds, of a place whose case’s places tell `labelsToldByPlacesOfCase` together.
+			convenience init(_ storage: Storage, labelsToldByPlacesOfCase: LabelsTold) {
+				self.init(storage.fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: labelsToldByPlacesOfCase)
+			}
+
+			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int, labelsToldByPlacesOfCase: LabelsTold? = nil) {
 				self.fields = fields
 				self.fillKey = fillKey
 				self.fillCaseKeyLength = fillCaseKeyLength
+				self.labelsToldByPlacesOfCase = labelsToldByPlacesOfCase
 			}
 
 			let fields: Fields
@@ -1083,6 +1089,21 @@ public struct SeamSignature: Sendable {
 			/// How many UTF-8 bytes of `fillKey` spell the fill's case key, which it starts with: the hole holds one key's text,
 			/// not two.
 			let fillCaseKeyLength: Int
+			/// See `Hole.labelsToldByPlacesOfCase`.
+			let labelsToldByPlacesOfCase: LabelsTold?
+		}
+
+		/// The labels that the ways to all places of the hole’s case tell of, where the case has several and one fill fills them all
+		/// (`labelsTold`). Made for the module that calls the seam, never stored.
+		var labelsToldByPlacesOfCase: LabelsTold? {
+			storage.labelsToldByPlacesOfCase
+		}
+
+		/// The hole as one of several places of its case, whose ways tell of `labelsTold` together.
+		func ofCase(whosePlacesTell labelsTold: LabelsTold) -> Self {
+			var hole = self
+			hole.storage = Storage(storage, labelsToldByPlacesOfCase: labelsTold)
+			return hole
 		}
 
 		/// What identifies the case a fill of this place fills (`ScopeGenerator.fillCaseKey(of:)`).

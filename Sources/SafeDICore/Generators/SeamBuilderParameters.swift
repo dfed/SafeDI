@@ -884,11 +884,9 @@ extension DependencyTreeGenerator {
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
 			let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
-			// Where a way holds no field of the label, a plain fill entered again reads the one of the round around it, which it
-			// captures. A `@Sendable` one captures none, and neither does a plain one that a `@Sendable` function opens again.
-			let labelsOfFieldsRead = hole.isSendable
-				? labelsReadElsewhere
-				: labelsReadElsewhere.union(labelsTold.onSomeWay.subtracting(hidden.labelsOfFieldsBehindSendableFunctions))
+			// Where a way holds no field of the label, a fill entered again reads the one of the round around it, which the function
+			// for the fill holds: its closures capture it, unless a `@Sendable` function opens the library type again.
+			let labelsOfFieldsRead = labelsReadElsewhere.union(labelsTold.onSomeWay.subtracting(hidden.labelsOfFieldsBehindSendableFunctions))
 			reenteringPlaceFields = Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsOfFieldsRead) {
 				$1.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
 			}

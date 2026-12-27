@@ -257,17 +257,62 @@ extension SeamSignature.Hole {
 		} + waysFromOtherRoot.flatMap(\.waysToldAnew)
 	}
 
-	/// The labels the ways to the place hold a field, a declaration its cycles rebind or an uncarried declaration of: those that
-	/// every way does, and those that some way does. What one way holds says nothing of a way that holds none of the label.
-	var labelsTold: (onEveryWay: Set<String>, onSomeWay: Set<String>) {
+	/// The labels the ways to a place hold a field, a declaration its cycles rebind or an uncarried declaration of. What one way
+	/// holds says nothing of a way that holds none of the label.
+	struct LabelsTold {
+		/// Those that every way tells of.
+		var onEveryWay: Set<String>
+		/// Those that some way tells of.
+		var onSomeWay: Set<String>
+		/// Those that some way holds a field of.
+		var ofFields: Set<String>
+
+		/// Those that some way to the place holds a field of and another tells nothing of.
+		var ofFieldsSomeWayLacks: Set<String> {
+			ofFields.subtracting(onEveryWay)
+		}
+
+		fileprivate mutating func join(_ other: Self) {
+			onEveryWay.formIntersection(other.onEveryWay)
+			onSomeWay.formUnion(other.onSomeWay)
+			ofFields.formUnion(other.ofFields)
+		}
+	}
+
+	/// The labels that the ways to the place tell of, with those to the other places of its case, which the same fill fills.
+	var labelsTold: LabelsTold {
+		labelsToldByPlacesOfCase ?? labelsToldOnOwnWays
+	}
+
+	/// `holes`, a seam’s places, each told what the other places of its case tell of (`labelsToldByPlacesOfCase`). One look at the
+	/// labels of each place that shares its case.
+	static func tellingLabelsOfTheirCases(_ holes: [Self]) -> [Self] {
+		let indicesByCase = Dictionary(grouping: holes.indices) { holes[$0].fillCaseKey }
+		guard indicesByCase.count < holes.count else { return holes }
+		var holesTold = holes
+		for indices in indicesByCase.values where indices.count > 1 {
+			var labelsTold = holes[indices[0]].labelsToldOnOwnWays
+			for index in indices.dropFirst() {
+				labelsTold.join(holes[index].labelsToldOnOwnWays)
+			}
+			GenerationWork.record(indices.count, by: .findingSeamWays)
+			for index in indices {
+				holesTold[index] = holes[index].ofCase(whosePlacesTell: labelsTold)
+			}
+		}
+		return holesTold
+	}
+
+	private var labelsToldOnOwnWays: LabelsTold {
 		var onEveryWay: Set<String>?
 		var onSomeWay = Set<String>()
+		var ofFields = Set<String>()
 		for (way, labelsTold) in waysToldAnew {
-			let labelsOfWay = Set(
-				way.fields.map(\.property.label)
-					+ way.declarationsReboundByCycles.map(\.property.label)
-					+ way.uncarriedDeclarations.map(\.property.label),
-			)
+			let labelsOfFields = Set(way.fields.map(\.property.label))
+			let labelsOfWay = labelsOfFields
+				.union(way.declarationsReboundByCycles.map(\.property.label))
+				.union(way.uncarriedDeclarations.map(\.property.label))
+			ofFields.formUnion(labelsOfFields)
 			onSomeWay.formUnion(labelsOfWay)
 			if let labelsTold {
 				onEveryWay?.subtract(labelsTold.subtracting(labelsOfWay))
@@ -275,13 +320,7 @@ extension SeamSignature.Hole {
 				onEveryWay = onEveryWay?.intersection(labelsOfWay) ?? labelsOfWay
 			}
 		}
-		return (onEveryWay ?? [], onSomeWay)
-	}
-
-	/// The labels that some way to the place holds a field of and another tells nothing of (`labelsTold`).
-	var labelsOfFieldsSomeWayLacks: Set<String> {
-		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
-		return Set(waysToldAnew.flatMap(\.hole.fields).map(\.property.label)).subtracting(labelsTold.onEveryWay)
+		return LabelsTold(onEveryWay: onEveryWay ?? [], onSomeWay: onSomeWay, ofFields: ofFields)
 	}
 
 	/// The hole as its own way to the place holds it.
