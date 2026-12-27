@@ -161,7 +161,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
 		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them. The pass the tool skips counts
 		// here too, since a test runs it to confirm the first.
-		#expect(work == [1974, 7154, 27114])
+		#expect(work == [1_974, 7_154, 27_114])
 	}
 
 	/// Each type of a chain beneath a fill declares a value and opens the library again, so what those calls hide from the fill
