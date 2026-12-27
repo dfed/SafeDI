@@ -737,8 +737,13 @@ struct RootReads {
 				let taken = rows[index(ofRow: use.row, in: self.function(ofBody: call.body))]
 				guard taken.isParameter, !taken.takesMaker else { return nil }
 			}
-			let property = body.items[Int(call.spot)].property
-			return property.propertyType.isConstant ? bodies[Int(call.body)].scope.instantiable.concreteInstantiable : property.typeDescription
+			let item = body.items[Int(call.spot)]
+			// An erased child reaches the actor inside its property's type, whose own conformances then count.
+			if item.property.propertyType.isConstant, case .built(_, _, isErased: false) = item.kind {
+				return bodies[Int(call.body)].scope.instantiable.concreteInstantiable
+			} else {
+				return item.property.typeDescription
+			}
 		}
 	}
 
