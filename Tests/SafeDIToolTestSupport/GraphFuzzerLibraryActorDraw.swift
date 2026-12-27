@@ -40,7 +40,8 @@ import Foundation
 ///   Swift must refuse the app.
 /// - Whether a sheet builds the page again, and the app's `Pin` too, which receives the builder: drawn, in half of those with the
 ///   app's root on the main actor.
-/// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
+/// - Whether `Sheet` builds a `Reader`, which holds a badge of its own, by a plain or a `Sendable` builder: drawn.
+/// - Whether both libraries ask for initializers that take a function for each place
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
@@ -56,6 +57,7 @@ import Foundation
 /// - An actor that stands only in a place of `Frame` that holds an instance or a lazy value: `Frame`'s carrier can't say that it
 ///   gives the actor's level away, so Swift refuses the library's code, as it refuses SafeDI 2.4.6's
 ///   (`SafeDIToolSeamLevelSentToActorTests`).
+/// - A `Reader` behind a `Sendable` builder whose `Pin` receives a plain one: SafeDI refuses it.
 /// - A mock: it hands the place's value on, and no level.
 /// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
 ///   library's code, as it refuses SafeDI 2.4.6's.
@@ -130,8 +132,10 @@ enum GraphFuzzerLibraryActorDraw {
 		var ledger: Ledger?
 		/// Where the root is, or `nil` where no sheet builds the page again.
 		var loopThroughPage: LoopThroughPage?
-		/// Whether the module of `Page` and `Sheet` sets `generatePlainDependencyTreeInitializers`.
-		let declaresPlainInitializers: Bool
+		/// How `Sheet` builds a `Reader`, which has a `Badge` of its own, or `nil` where it builds none.
+		var reader: Again?
+		/// Whether both libraries set `generatePlainDependencyTreeInitializers`, so that Swift checks those initializers too.
+		var declaresPlainInitializers: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -148,19 +152,27 @@ enum GraphFuzzerLibraryActorDraw {
 		// The code of a library whose actor stands only in a place that holds it itself, or lazily, isn’t valid Swift.
 		let isBuiltByPage = isDrawnBuiltByPage || isActor && place?.isBuilder == false
 		let forwardsNote = place?.isBuilder != false && random.percentChance(65)
+		let again = random.percentChance(60) ? random.element(of: Again.allCases) : nil
+		let isReversed = (0..<4).map { _ in random.percentChance(50) }
+		let integration = random.percentChance(50) ? MultiModuleIntegration.moduleInfo : .swiftPackagePlugin
+		// Only a builder forwards a note.
+		let isHeldByPage = isBuiltByPage && !forwardsNote && random.percentChance(50)
+		let ledger: Ledger? = random.percentChance(50) ? .sendable : nil
+		let loopThroughPage = place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil
 		return Draw(
 			seed: seed,
 			isActor: isActor,
 			place: place,
 			isBuiltByPage: isBuiltByPage,
 			forwardsNote: forwardsNote,
-			again: random.percentChance(60) ? random.element(of: Again.allCases) : nil,
-			isReversed: (0..<4).map { _ in random.percentChance(50) },
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
-			// Only a builder forwards a note.
-			isHeldByPage: isBuiltByPage && !forwardsNote && random.percentChance(50),
-			ledger: random.percentChance(50) ? .sendable : nil,
-			loopThroughPage: place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil,
+			again: again,
+			isReversed: isReversed,
+			integration: integration,
+			isHeldByPage: isHeldByPage,
+			ledger: ledger,
+			loopThroughPage: loopThroughPage,
+			// SafeDI refuses a `Pin` that receives `Sheet`'s builder of itself beneath another `@Sendable` builder of `Sheet`.
+			reader: random.percentChance(40) ? (loopThroughPage == nil && again == nil ? random.element(of: Again.allCases) : .instantiator) : nil,
 			declaresPlainInitializers: random.percentChance(50),
 		)
 	}
@@ -170,6 +182,9 @@ enum GraphFuzzerLibraryActorDraw {
 		var draw = draw
 		draw.ledger = .notSendable
 		draw.loopThroughPage = nil
+		// Nothing else for Swift to refuse, so that its error is the app's.
+		draw.reader = nil
+		draw.declaresPlainInitializers = false
 		return draw
 	}
 
@@ -224,13 +239,16 @@ enum GraphFuzzerLibraryActorDraw {
 
 		""" + (placeMember.map { declaration("\(prefix)Frame: Instantiable", macro: libraryMacro, isReversed: draw.isReversed[0], members: [$0]) } ?? "")
 		let again = draw.again.map { [(attribute: "@Instantiated", label: "againBuilder", type: $0.spelling(of: "\(prefix)Sheet"))] } ?? []
+		let reader = draw.reader.map { [(attribute: "@Instantiated", label: "readerBuilder", type: $0.spelling(of: "\(prefix)Reader"))] } ?? []
 		let pageAgain = draw.loopThroughPage == nil ? [] : [(label: "pageBuilder", type: "Instantiator<\(prefix)Page>")]
 		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
+		let badge = (attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")
+		let sheetsOwn: [(attribute: String, label: String, type: String)] = [badge] + again + reader
+		let sheetMembers: [(attribute: String, label: String, type: String)] = [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + sheetsOwn + pageAgain.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
+		let readerDeclaration = draw.reader == nil ? "" : "\n" + declaration("\(prefix)Reader: Instantiable", members: [badge])
 		let social = """
 		import Frames
 		import SafeDI
-
-		\(draw.declaresPlainInitializers ? "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)" : "")
 
 		public protocol \(prefix)Badge\(draw.ledger == .notSendable ? "" : ": Sendable") {}
 
@@ -251,8 +269,8 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
 			isActor: draw.isActor,
 			isReversed: draw.isReversed[2],
-			members: [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + [(attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")] + again + pageAgain.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) },
-		)
+			members: sheetMembers,
+		) + readerDeclaration
 		// The libraries' `Badge` promises nothing of a `Pin` that holds a ledger which isn't `Sendable`.
 		let ledger = draw.ledger.map { ledger in
 			"""
@@ -281,9 +299,10 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: draw.loopThroughPage == .fromMainActor ? #"@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor") @MainActor"# : "@Instantiable(isRoot: true)",
 			members: ledgerMembers.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) } + [(attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>")],
 		)
+		let configuration = draw.declaresPlainInitializers ? ["import SafeDI\n\n\(GraphFuzzerDrawnType.readableInitializersConfiguration)"] : []
 		return [
-			ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: [frames]),
-			ModuleFixture(name: "Social", packageName: "shop", swiftFileContent: [social], dependencies: ["Frames"]),
+			ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: [frames] + configuration),
+			ModuleFixture(name: "Social", packageName: "shop", swiftFileContent: [social] + configuration, dependencies: ["Frames"]),
 			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [app], dependencies: ["Frames", "Social"]),
 		]
 	}

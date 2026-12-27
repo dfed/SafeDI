@@ -116,6 +116,10 @@ struct GraphFuzzerDrawnType {
 		"""
 	}
 
+	/// The declaration by which a library's module asks for initializers with readable labels beside those only generated code
+	/// calls. Swift compiles them with the module, so a draw that sets it judges their code.
+	static let readableInitializersConfiguration = "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)\n"
+
 	/// A module of `declarations` in one file, in a package of its own, that imports the modules it depends on.
 	static func module(_ name: String, _ declarations: [String], dependencies: [String] = [], imports: [String]? = nil) -> ModuleFixture {
 		ModuleFixture(

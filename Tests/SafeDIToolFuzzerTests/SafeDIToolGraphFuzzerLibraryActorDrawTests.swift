@@ -81,9 +81,18 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			}
 		}
 		#expect(actors.count(where: \.isHeldByPage) >= 10)
+		for reader in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
+			#expect(actors.contains { $0.reader == reader }, "reader \(String(describing: reader))")
+		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
 				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")
+			}
+			for isHeldByPage in [false, true] {
+				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isHeldByPage == isHeldByPage }, "plain initializers \(declaresPlainInitializers), held by Page \(isHeldByPage)")
+			}
+			for hasReader in [false, true] {
+				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && ($0.reader != nil) == hasReader && $0.again == nil }, "plain initializers \(declaresPlainInitializers), reader \(hasReader)")
 			}
 		}
 		for integration in MultiModuleIntegration.allCases {
