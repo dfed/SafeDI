@@ -314,9 +314,9 @@ extension DependencyTreeGenerator {
 			}
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
-		// The roots refused for their fills whose own worlds don't answer what is wrong with them, judged together below.
-		// What the worlds of the other refused roots answer of their fills, one error for all of them.
+		// What the worlds of refused roots answer of their fills, one error for all of them.
 		var recordedFillFindings = [FillFindingsFromFacts.Recorded]()
+		// The roots refused for their fills whose own worlds don't answer what is wrong with them, judged together below.
 		var rootsToJudgeTogether = [(instantiable: Instantiable, scope: ConstructionScope)]()
 		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable), foreignPublicMockPlans: &foreignPublicMockPlans)
 		let publicMockPlaces = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &moduleRecordFacts)
