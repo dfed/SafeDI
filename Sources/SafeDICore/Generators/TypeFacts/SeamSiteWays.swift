@@ -290,7 +290,7 @@ struct SeamSiteWays {
 	/// - Parameter walk: The seam's walk, whose graph `graph` is.
 	/// - Parameter places: The seam's place graph, whose levels say what each scope binds.
 	init(of graph: SeamRouteGraph, walk: inout SeamSiteWalk, in places: SeamAssembledPlaces) {
-		var builder = Builder(graph: graph, places: places)
+		var builder = Builder(graph: graph, places: places, typesOfLoops: walk.cyclesBuiltAgain(in: graph))
 		builder.visitEachScope(of: &walk)
 		walk.reentryMemo = builder.reentryMemo
 		visits = builder.visits
@@ -347,7 +347,9 @@ struct SeamSiteWays {
 		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private(set) var labelsBoundOnLoopsByType = [TypeDescription: Set<String>]()
-		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
+		/// - Parameter typesOfLoops: The identities of the declarations a route can build again beneath themselves
+		///   (`SeamSiteWalk.cyclesBuiltAgain(in:)`).
+		init(graph: SeamRouteGraph, places: SeamAssembledPlaces, typesOfLoops: Set<CycleID>) {
 			self.graph = graph
 			self.places = places
 			var declarationCount = 0
@@ -360,13 +362,8 @@ struct SeamSiteWays {
 			visitsByScope = Array(repeating: [], count: graph.scopes.count)
 			// A later visit of a scope in a loop can lead to any type of the loop, and so to what is beneath it, though one edge
 			// leads there on the first routes: the loop's scopes are those with a type of a loop above them that they build
-			// again, and those of such types. A chain beside the loop is met on its one route.
+			// again, and those of such types (`typesOfLoops`). A chain beside the loop is met on its one route.
 			let world = places.drafts.world
-			var typesOfLoops = Set<CycleID>()
-			for scope in graph.scopes {
-				typesOfLoops.formUnion(scope.key.cyclesAbove)
-				typesOfLoops.formUnion(scope.key.fillCyclesAbove)
-			}
 			// The later visit can build a type in a scope that no first route leads there through: a first route closes the loop
 			// before it, and meets the scope beneath a type beside the loop. So what is beneath is told by declaration.
 			let declarations = graph.scopes.map { world.declaration(of: $0.key.variant) }
