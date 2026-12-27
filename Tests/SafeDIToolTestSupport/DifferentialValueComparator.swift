@@ -3080,19 +3080,28 @@ extension GraphFuzzerFixture {
 	}
 
 	/// The probes that call each generated mock with a required parameter, each required parameter a sample of its type
-	/// (`GraphFuzzerSampleValues`) named by the parameter, and the mocks that require a parameter of a type without a
-	/// sample, which nothing calls.
+	/// (`GraphFuzzerSampleValues`) named by the parameter, each public mock another module calls, and the mocks that require
+	/// a parameter of a type without a sample, which nothing calls.
 	/// `differentialValueProbes(generatedFiles:)` leaves both out, since the corpora's own oracles pair such a mock with a
 	/// mirror; release acceptance has two releases to compare and calls them.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func requiredParameterMockProbes(generatedFiles: [String: String]) -> (probes: [DifferentialValueProbe], mocksWithoutSamples: [String]) {
-		let samples = GraphFuzzerSampleValues(fixture: self, model: GraphFuzzerMockMirrorModel(fixture: self, readsExistentialAndQualifiedSpellings: true), includesGraphsSplitAcrossModules: true)
 		let mockFileSuffix = "+SafeDIMock.swift"
+		// A public mock for other modules' release builds is no conditional code, so it stands in the type's own file.
+		let ownFileSuffix = "+SafeDI.swift"
+		var publicMockParametersByTypeName = [String: [GraphFuzzerMirrorProperty]]()
+		for (fileName, contents) in generatedFiles where contents.contains("public static func mock(") {
+			for suffix in [mockFileSuffix, ownFileSuffix] where fileName.hasSuffix(suffix) {
+				let mockedType = String(fileName.dropLast(suffix.count).split(separator: "/").last ?? "")
+				publicMockParametersByTypeName[mockedType] = GraphFuzzerMockOverrides.requiredParameters(contents)
+			}
+		}
+		let samples = GraphFuzzerSampleValues(fixture: self, model: GraphFuzzerMockMirrorModel(fixture: self, readsExistentialAndQualifiedSpellings: true), includesGraphsSplitAcrossModules: true, publicMockParametersByTypeName: publicMockParametersByTypeName)
 		var probes = [DifferentialValueProbe]()
 		var mocksWithoutSamples = [String]()
-		for (fileName, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where fileName.hasSuffix(mockFileSuffix) && !GraphFuzzerMockOverrides.takesNoRequiredParameter(contents) {
+		for (fileName, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where fileName.hasSuffix(mockFileSuffix) && !GraphFuzzerMockOverrides.takesNoRequiredParameter(contents) || fileName.hasSuffix(ownFileSuffix) && contents.contains("public static func mock(") {
 			// A split graph's generated files are keyed by their module's name.
-			let mockedType = String(fileName.dropLast(mockFileSuffix.count).split(separator: "/").last ?? "")
+			let mockedType = String(fileName.dropLast(fileName.hasSuffix(ownFileSuffix) ? ownFileSuffix.count : mockFileSuffix.count).split(separator: "/").last ?? "")
 			let arguments = GraphFuzzerMockOverrides.requiredParameters(contents).map { parameter in
 				// An `@autoclosure` parameter takes what its function returns.
 				let returnType = parameter.type.contains("@autoclosure") ? GraphFuzzerSampleValues.functionSignature(of: parameter.type)?.returnType : nil

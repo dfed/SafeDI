@@ -602,6 +602,10 @@ struct GraphFuzzerCrossModuleListedApp {
 			source.followsWaysToOverriddenPlaces = followsWaysToOverriddenPlaces
 			source.initializerParameters = initializerParameters
 			source.actorNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^(?:public |package )?actor (\w+)"#, in: text) })
+		} else {
+			// A generic type such as `Box<Int>` that takes nothing: by its bare name no plain type of the app.
+			let genericTypeNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^(?:public |package )?(?:final class|struct) (\w+)<"#, in: text) })
+			source.initializerParameters = initializerParameters.filter { $0.value.isEmpty && genericTypeNames.contains($0.key) }
 		}
 		source.genericTypeAliases = typeAliases.filter { $0.key.hasSuffix(">") }
 		source.structureNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^public struct (\w+)"#, in: text) })

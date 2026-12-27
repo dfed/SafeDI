@@ -1320,6 +1320,23 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func requiredParameterMockProbes_callThePublicMock_whenItStandsInTheTypesOwnFile() {
+		let probes = Self.fixtureOfMockWithTwoRequiredValues.requiredParameterMockProbes(generatedFiles: ["FuzzFeature/S9001_Screen+SafeDI.swift": """
+		extension S9001_Screen {
+			public static func mock(
+				first: String,
+				second: String? = nil
+			) -> S9001_Screen {
+				S9001_Screen(first: first, second: second ?? "")
+			}
+		}
+		"""])
+		#expect(probes.probes == [DifferentialValueProbe("S9001_Screen.mock(first: \"first\")")])
+		#expect(probes.mocksWithoutSamples.isEmpty)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func requiredParameterMockProbes_leaveOutTheMock_whenATypeHasNoSample() {
 		let generatedFiles = ["S9001_Screen+SafeDIMock.swift": """
 		extension S9001_Screen {

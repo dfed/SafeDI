@@ -289,6 +289,22 @@ struct SafeDIToolLoopMatrixTests {
 	}
 
 	@Test
+	func probes_passAStandInOfTheTestsOwn_whenTheTypeThatFulfillsTheProtocolTakesItselfByValue() throws {
+		let source = try GraphFuzzerLoopMatrix.source(forSeed: 626)
+		#expect(source.probes(generatedFiles: ["S626_Root+SafeDIMock.swift": """
+		extension S626_Root {
+			public static func mock(
+				leaf: any S626_LeafProtocol
+			) -> S626_Root {
+				fatalError()
+			}
+		}
+		"""], seed: 626).map(\.expression) == [
+			"S626_Root.mock(leaf: differentialValueSample({ final class StandIn: S626_LeafProtocol {}; return StandIn() }(), named: \"leaf\"))",
+		])
+	}
+
+	@Test
 	func probes_callAPublicMockWithABuilderThatTellsItsPlaceForEachPlace() throws {
 		let source = try source(ofLine: "shape=two supplied=a output=publicMock")
 		#expect(source.probes(generatedFiles: ["S7_Root+SafeDIMock.swift": """
