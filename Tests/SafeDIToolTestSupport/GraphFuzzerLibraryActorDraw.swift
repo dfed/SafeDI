@@ -244,7 +244,7 @@ enum GraphFuzzerLibraryActorDraw {
 		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
 		let badge = (attribute: "@Instantiated", label: "badge", type: "any \(prefix)Badge")
 		let sheetsOwn: [(attribute: String, label: String, type: String)] = [badge] + again + reader
-		let sheetMembers: [(attribute: String, label: String, type: String)] = [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + sheetsOwn + pageAgain.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
+		let sheetMembers = [(attribute: "@Received", label: "user", type: "\(prefix)User")] + forwardedNote + sheetsOwn + pageAgain.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
 		let readerDeclaration = draw.reader == nil ? "" : "\n" + declaration("\(prefix)Reader: Instantiable", members: [badge])
 		let social = """
 		import Frames

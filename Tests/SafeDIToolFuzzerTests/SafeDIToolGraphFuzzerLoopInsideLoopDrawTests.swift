@@ -182,7 +182,7 @@ struct SafeDIToolGraphFuzzerLoopInsideLoopDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 80
 	/// How many seeds, from 0, draw each shape. They aren’t compiled.
-	private static let drawnSeedCount: UInt64 = 1000
+	private static let drawnSeedCount: UInt64 = 1_000
 	/// How many seeds, from 0, are drawn for the test of both orders of their properties. They aren’t compiled.
 	private static let orderSeedCount: UInt64 = 100
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
