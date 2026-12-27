@@ -87,7 +87,7 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 			}
 			try await totals.append(steps(of: .findingValuesOfLaterRounds, in: loop))
 		}
-		#expect(totals == [514, 818, 1_426])
+		#expect(totals == [458, 730, 1_274])
 	}
 
 	/// `House` opens `Room` under many labels, each of which gets a case in `House`’s `Sendable` level.

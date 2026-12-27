@@ -69,7 +69,7 @@ struct SeamCycleReentryMemo {
 	}
 
 	/// The types that `levelsMadeAnewLose(_:before:leadingTo:)` found for a label, by the places that `levelsOfSteps` lead to.
-	private var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
+	private var typesLosingLabels = [SeamSignature.HoleType: TypesLosingLabels]()
 	/// The answers of `canMakeLevelsAnew(before:leadingTo:levels:)`.
 	private var findsLevelsMadeAnew = [SeamSignature.HoleType: [TypeDescription: Bool]]()
 
@@ -79,7 +79,7 @@ struct SeamCycleReentryMemo {
 	}
 
 	/// Whether some later round of `type` gets a plain level for places of `holeType` that was made anew and knows no value of
-	/// `label` (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
+	/// `label` (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:steps:)`).
 	mutating func levelsMadeAnewLose(_ label: String, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
 		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType) else { return false }
 		var known = typesLosingLabels
@@ -87,14 +87,21 @@ struct SeamCycleReentryMemo {
 		return typesLosing(label, leadingTo: holeType, levels: levelsOfSteps, knownFrom: &known).contains(type)
 	}
 
-	private mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [String: Set<TypeDescription>]]) -> Set<TypeDescription> {
-		if let known = typesLosingLabels[holeType]?[label] {
+	private mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: TypesLosingLabels]) -> Set<TypeDescription> {
+		if let known = typesLosingLabels[holeType]?.typesByLabel[label] {
 			return known
 		} else {
-			let types = loopsHandingSendableLevel.typesLosing(label, leadingTo: holeType, levels: levels)
-			typesLosingLabels[holeType, default: [:]][label] = types
+			let steps = typesLosingLabels[holeType]?.steps ?? loopsHandingSendableLevel.stepsAroundLoops(leadingTo: holeType, levels: levels)
+			let types = loopsHandingSendableLevel.typesLosing(label, leadingTo: holeType, levels: levels, steps: steps)
+			typesLosingLabels[holeType, default: TypesLosingLabels(steps: steps)].typesByLabel[label] = types
 			return types
 		}
+	}
+
+	/// For the places of one type, the types that lose each label asked of so far, and the steps that were read to find them.
+	private struct TypesLosingLabels {
+		let steps: SeamLoopsThroughFills.StepsAroundLoops
+		var typesByLabel = [String: Set<TypeDescription>]()
 	}
 
 	/// Whether every round of `type` finds the levels made anew that lead to it (`SeamLoopsThroughFills.canMakeLevelsAnew(before:leadingTo:levels:)`).
@@ -276,7 +283,9 @@ struct SeamCycleReentryMemo {
 				let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: handing)
 				let labels = labelsOfEarlierRounds(leadingTo: place)
 				guard labels.labels.contains(label) else { return false }
-				if let known = typesHandedEarlierValueByPlace[place]?[label] {
+				if labels.typesHandedEarlierLevel.contains(hole.ownerType) {
+					return true
+				} else if let known = typesHandedEarlierValueByPlace[place]?[label] {
 					return known.contains(hole.ownerType)
 				} else {
 					let types = loopsHandingSendableLevel.typesHandedEarlierValue(of: label, in: labels)
@@ -299,7 +308,7 @@ struct SeamCycleReentryMemo {
 				}
 			}
 		}
-		var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
+		var typesLosingLabels = [SeamSignature.HoleType: TypesLosingLabels]()
 		/// Whether some round of the place's owner gets a plain level made anew, which knows nothing of what the loop binds before it.
 		func isLostByLevelMadeAnew(_ label: String, at hole: SeamSignature.Hole) -> Bool {
 			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
@@ -320,7 +329,7 @@ struct SeamCycleReentryMemo {
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isHandedByEarlierRound(label, at: hole, among: \.labelsOfLevelsNoRoundOpened)
 				} else {
-					!labelsHeld.contains(label) || isValueOfEarlierRound(label, at: hole) || isBoundTooLate(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
+					!labelsHeld.contains(label) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
 				}
 			}
 		}

@@ -125,7 +125,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[732, 1_260, 2_316], [940, 1_628, 3_004], [1_356, 2_364, 4_380]])
+		#expect(steps == [[500, 844, 1_532], [676, 1_148, 2_092], [1_028, 1_756, 3_212]])
 	}
 
 	/// Each `Cellar` passes `Hall`’s level along, which is followed once from the function that makes it to the last of them.
@@ -143,7 +143,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesOfLaterRounds ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [576, 984, 1_800])
+		#expect(steps == [368, 616, 1_112])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.

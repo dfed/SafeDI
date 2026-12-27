@@ -295,7 +295,7 @@ public struct GenerationWork: Sendable {
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
 		/// place, and the steps of the loops once for each such label and kind of place, and for each type whose level some step
 		/// passes along without a case for it
-		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
+		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:steps:)`).
 		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited

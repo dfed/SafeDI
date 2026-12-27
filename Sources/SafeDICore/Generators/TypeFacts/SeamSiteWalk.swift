@@ -586,12 +586,16 @@ struct SeamSiteWalk {
 		/// The way to the place in a round that enters one of the fills around it again in a `@Sendable` function, where the
 		/// place reads a label this way's fields hold and `declarationsOutside` says is bound outside that function
 		/// (`declarationsOutside(outsideReenteredFills:)`), or one that `declarationsOutsideLevelsMadeAnew` names, which this way
-		/// binds; `nil` where there is none but `labelsRefused`. `firstSite` is the index of the place's first site.
-		func inLaterRound(declarationsOutside: [String: SeamSignature.Hole.UncarriedDeclaration], declarationsOutsideLevelsMadeAnew: [String: SeamSignature.Hole.UncarriedDeclaration], labelsRefused: Set<String>, firstSite: Int) -> PlacedSite? {
+		/// binds; `nil` where there is none but `labelsRefused`, which is asked only where there is one. `firstSite` is the index
+		/// of the place's first site.
+		func inLaterRound(declarationsOutside: [String: SeamSignature.Hole.UncarriedDeclaration], declarationsOutsideLevelsMadeAnew: [String: SeamSignature.Hole.UncarriedDeclaration], labelsRefused: () -> Set<String>, firstSite: Int) -> PlacedSite? {
 			guard let contents, !declarationsOutside.isEmpty || !declarationsOutsideLevelsMadeAnew.isEmpty else { return nil }
-			let outside = GenerationWork.taking(contents.fields, by: .findingValuesOfLaterRounds).compactMap { field in
-				labelsRefused.contains(field.property.label) || declarationsOutsideLevelsMadeAnew[field.property.label] != nil ? nil : declarationsOutside[field.property.label]
-			} + GenerationWork.taking(declarationsOutsideLevelsMadeAnew, by: .findingValuesOfLaterRounds).filter { !labelsRefused.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
+			let outsideOnThisWay = GenerationWork.taking(contents.fields, by: .findingValuesOfLaterRounds).compactMap { field in
+				declarationsOutsideLevelsMadeAnew[field.property.label] != nil ? nil : declarationsOutside[field.property.label]
+			} + GenerationWork.taking(declarationsOutsideLevelsMadeAnew, by: .findingValuesOfLaterRounds).sorted { $0.key < $1.key }.map(\.value)
+			guard !outsideOnThisWay.isEmpty else { return nil }
+			let labelsRefused = labelsRefused()
+			let outside = outsideOnThisWay.filter { !labelsRefused.contains($0.property.label) }
 			guard !outside.isEmpty else { return nil }
 			return PlacedSite(
 				site: site,
@@ -1113,10 +1117,19 @@ struct SeamSiteWalk {
 			)
 		}
 		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty else { return placedSites }
-		// A read that another way to a place refuses already needs no second error.
-		var labelsRefusedBySite = [Int: Set<String>]()
-		for (index, placed) in placedSites.enumerated() {
-			labelsRefusedBySite[placed.firstSite ?? index, default: []].formUnion(GenerationWork.taking(placed.contents?.uncarriedDeclarations ?? [], by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
+		let waysByFirstSite = Dictionary(grouping: placedSites.indices) { placedSites[$0].firstSite ?? $0 }
+		var labelsRefusedByFirstSite = [Int: Set<String>]()
+		/// The labels that some way to the place refuses already: a read of one needs no second error.
+		func labelsRefused(onWaysTo firstSite: Int) -> Set<String> {
+			if let known = labelsRefusedByFirstSite[firstSite] {
+				return known
+			} else {
+				let labels = Set((waysByFirstSite[firstSite] ?? []).flatMap { way in
+					GenerationWork.taking(placedSites[way].contents?.uncarriedDeclarations ?? [], by: .findingValuesOfLaterRounds).lazy.map(\.property.label)
+				})
+				labelsRefusedByFirstSite[firstSite] = labels
+				return labels
+			}
 		}
 		// A round that enters a fill again in a `@Sendable` function is another way to the places beneath the fill.
 		var declarationsOutsideByOwnerVisit = [Int: [String: SeamSignature.Hole.UncarriedDeclaration]]()
@@ -1124,7 +1137,7 @@ struct SeamSiteWalk {
 			let firstSite = placed.firstSite ?? index
 			let declarationsOutside = declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? placed.declarationsOutside(outsideReenteredFills: outsideReenteredFills)
 			declarationsOutsideByOwnerVisit[placed.ownerVisit] = declarationsOutside
-			return placed.inLaterRound(declarationsOutside: declarationsOutside, declarationsOutsideLevelsMadeAnew: outsideLevelsMadeAnew[index] ?? [:], labelsRefused: labelsRefusedBySite[firstSite, default: []], firstSite: firstSite)
+			return placed.inLaterRound(declarationsOutside: declarationsOutside, declarationsOutsideLevelsMadeAnew: outsideLevelsMadeAnew[index] ?? [:], labelsRefused: { labelsRefused(onWaysTo: firstSite) }, firstSite: firstSite)
 		}
 	}
 
