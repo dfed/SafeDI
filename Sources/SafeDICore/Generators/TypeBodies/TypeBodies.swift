@@ -2670,6 +2670,7 @@ struct TypeBodies: Sendable {
 		var notGivenAway = [RowOfBody]()
 		var readWithValues = [RowOfBody]()
 		var readFromLoops = [RowOfBody]()
+		var readFromPlaces = [RowOfBody]()
 		while let taken = toVisit.popLast() {
 			guard sent.insert(taken).inserted else { continue }
 			steps += 1 + callers[taken.body].count
@@ -2678,7 +2679,9 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !isHeldByPlace(answer, in: caller) {
+					if isHeldByPlace(answer, in: caller) {
+						readFromPlaces.append(taken)
+					} else if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself {
 						readWithValues.append(taken)
 						if let (scopeEnum, position) = bodies[caller].levelUses[Int(use)].member, scopeEnum.cases[position].isLevelOfLoopTakenByActor {
 							readFromLoops.append(taken)
@@ -2712,10 +2715,13 @@ struct TypeBodies: Sendable {
 		}
 		let mayHoldValues = takingLevels(from: readWithValues)
 		let mayComeFromLoops = takingLevels(from: readFromLoops)
+		// A place of another library may hold what the app goes on using, so there the closure keeps `sending`, although Swift
+		// then refuses the caller in the loop too: one function serves both callers.
+		let mayComeFromPlaces = takingLevels(from: readFromPlaces)
 		let readByClosures = takenByActorsThemselves.intersection(mayHoldValues)
 		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
-			bodies[taken.body].rows[taken.row].isReadFromLoopOfActor = mayComeFromLoops.contains(taken)
+			bodies[taken.body].rows[taken.row].isReadFromLoopOfActor = mayComeFromLoops.contains(taken) && !mayComeFromPlaces.contains(taken)
 		}
 		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {
@@ -2763,6 +2769,8 @@ struct TypeBodies: Sendable {
 			for row in bodies[index].rows.indices where values[Int(bodies[index].rows[row].value)].holdsPlainLevel {
 				let taken = RowOfBody(body: index, row: row)
 				steps += 1 + callers[index].count
+				// Only a library type’s own root has a body with a plain row and no caller. A required place it can’t fill is
+				// already an error there, and an optional one’s level is replaced where it is taken, so no caller means no origin.
 				for (caller, call) in callers[index] {
 					let answer = bodies[caller].calls[call].answers[row]
 					let origin = self.row(answering: bodies[caller].handedOn(answer), in: caller)

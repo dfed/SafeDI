@@ -44,7 +44,8 @@ import Foundation
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - A value that the library forwards and that isn't `Sendable`: `SafeDIToolSeamLevelSentToActorTests` holds it.
+/// - A value that the library forwards and that isn't `Sendable`: a probe can't read it from outside the actor, so
+///   `SafeDIToolSeamLevelSentToActorTests` holds it, in a loop from the actor back through another library type too.
 /// - A place filled only if available: it is read off the same level.
 /// - A `Sheet` in a loop of several types: `GraphFuzzerBuilderForActorDraw` draws the builders, and
 ///   `SafeDIToolSeamLevelSentToActorTests` holds the levels.
