@@ -51,13 +51,18 @@ import Foundation
 /// - What a type that fills a place receives: `GraphFuzzerInventedNameDraw` reads it, and the seam corpus.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and passes none up.
 /// - A `Sendable` holder: it changes the attributes of a place's closure, not which places are passed.
-/// - A public mock of a middle library that passes a place up: no draw holds it.
+/// - A public mock of a middle library that passes a place up: open. A public mock takes the place as a parameter of its own,
+///   and which of them it passes up is the public mock corpus's subject, which has no library between.
 /// - The type's own property versus the tree's: no type here receives a value that another declares, so there is no nearer
 ///   declaration to choose.
-/// - Other spellings of the place’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the place’s type: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerPassedPlaceDrawTests`), with its other tests about
+/// 60 s of processor time in a debug build.
 enum GraphFuzzerPassedPlaceDraw {
 	/// "PassedUp" in ASCII.
 	static let randomSeedMask: UInt64 = 0x5061737365645570

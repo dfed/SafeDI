@@ -31,6 +31,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it, and draws no shape for any
 /// one cause. Its judge is its own (`GraphFuzzerSmallRandomOracle`).
+///
+/// Cost: the ordinary suite draws 200 seeds and judges 16 of them (`SafeDIToolGraphFuzzerSmallRandomDrawTests`), with its
+/// other tests about 55 s of processor time in a debug build.
 enum GraphFuzzerSmallRandomDraw {
 	static let randomSeedMask: UInt64 = 0x736D616C6C526E64
 

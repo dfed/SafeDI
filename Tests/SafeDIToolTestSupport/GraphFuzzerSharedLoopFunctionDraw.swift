@@ -66,6 +66,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerSharedLoopFunctionOracle`): what each probe reads follows from the draw alone.
+///
+/// Cost: the ordinary suite judges 50 seeds (`SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests`), with its other tests
+/// about 80 s of processor time in a debug build.
 enum GraphFuzzerSharedLoopFunctionDraw {
 	/// "ShareLop" in ASCII.
 	static let randomSeedMask: UInt64 = 0x53686172654C6F70

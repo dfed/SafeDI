@@ -77,6 +77,9 @@ import Testing
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerRootLoopMemberOracle`).
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerRootLoopMemberDrawTests`), with its other tests
+/// about 285 s of processor time in a debug build.
 enum GraphFuzzerRootLoopMemberDraw {
 	/// "RootMemb" in ASCII.
 	static let randomSeedMask: UInt64 = 0x526F6F744D656D62

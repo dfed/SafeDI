@@ -78,10 +78,14 @@ import Foundation
 /// - A public mock, and a mock of a library's type: they pass their places' values as a library does, which the production
 ///   graphs draw.
 /// - A name that starts with `__safeDI_`: the macro reserves the prefix.
-/// - Other spellings of the type of the property with the label: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the type of the property with the label: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 260 seeds (`SafeDIToolGraphFuzzerInventedNameDrawTests`), with its other tests
+/// about 175 s of processor time in a debug build.
 enum GraphFuzzerInventedNameDraw {
 	/// "Invented" in ASCII.
 	static let randomSeedMask: UInt64 = 0x496E76656E746564
@@ -415,13 +419,22 @@ enum GraphFuzzerInventedNameDraw {
 		case .twoOnlyIfAvailable:
 			[onlyIfAvailable, Member(attribute: "@Instantiated", label: "badge", type: "\(prefix)Badge")]
 		}
-		let app = [
+		var screensMembers = [Member(attribute: "@Instantiated", label: "rowBuilder", type: "\(sendable)Instantiator<\(prefix)Row>")]
+		if loop.screenDeclaresLabel {
+			screensMembers.insert(token, at: 0)
+		}
+		var rowsMembers = rowsReads
+		rowsMembers.append(screenBuilder)
+		var app = [
 			"import Feature\nimport SafeDI\n",
 			declaration(of: "Token", conformances: conformances),
 			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", conformances: conformances, [token, screenBuilder]),
-			declaration(of: "Screen", conformances: conformances, (loop.screenDeclaresLabel ? [token] : []) + [Member(attribute: "@Instantiated", label: "rowBuilder", type: "\(sendable)Instantiator<\(prefix)Row>")]),
-			declaration(of: "Row", conformances: conformances, rowsReads + [screenBuilder]),
-		] + (loop.readers == .twoOnlyIfAvailable ? [declaration(of: "Badge", conformances: conformances, [onlyIfAvailable])] : [])
+			declaration(of: "Screen", conformances: conformances, screensMembers),
+			declaration(of: "Row", conformances: conformances, rowsMembers),
+		]
+		if loop.readers == .twoOnlyIfAvailable {
+			app.append(declaration(of: "Badge", conformances: conformances, [onlyIfAvailable]))
+		}
 		// `Feature` holds a declaration in every graph, so that one compile takes the graphs of every kind.
 		return fixtures(feature: ["public enum \(prefix)Feature {}\n"], app: app)
 	}

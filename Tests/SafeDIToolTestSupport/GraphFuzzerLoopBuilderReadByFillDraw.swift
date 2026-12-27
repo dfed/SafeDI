@@ -53,6 +53,9 @@ import Foundation
 /// - One parent: `Courier` always has two, `Mixer` and `Cache`.
 ///
 /// Seeds 2, 5, 11, 13, 19 and 22 draw the shape whose generated code didn’t compile, in both orders.
+///
+/// Cost: the ordinary suite judges 24 seeds (`SafeDIToolGraphFuzzerLoopBuilderReadByFillDrawTests`), with its other
+/// tests about 40 s of processor time in a debug build.
 enum GraphFuzzerLoopBuilderReadByFillDraw {
 	/// "LoopRead" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F7052656164

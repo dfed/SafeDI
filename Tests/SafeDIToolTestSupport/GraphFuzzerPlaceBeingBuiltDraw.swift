@@ -56,10 +56,14 @@ import Foundation
 /// - A mock of a graph with a loop: its code doesn't compile yet, as in 2.4.6, since the call that closes the loop leaves the
 ///   argument `logger` out.
 /// - A library type's own mock: it takes the places as parameters, which are made before any type is.
-/// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests`), with its other tests
+/// about 50 s of processor time in a debug build.
 enum GraphFuzzerPlaceBeingBuiltDraw {
 	/// "PlcBeing" in ASCII.
 	static let randomSeedMask: UInt64 = 0x506C634265696E67

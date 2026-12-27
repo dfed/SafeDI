@@ -32,6 +32,9 @@ import Foundation
 ///
 /// The draw takes a stream and seed numbering of its own (`randomSeedMask`), so no corpus graph changes with it. Its test
 /// is `SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests`.
+///
+/// Cost: the ordinary suite judges 100 seeds (`SafeDIToolGraphFuzzerSendableBuilderRenameDrawTests`), with its other
+/// tests about 5 s of processor time in a debug build.
 enum GraphFuzzerSendableBuilderRenameDraw {
 	static let randomSeedMask: UInt64 = 0x53656E6452656E61
 

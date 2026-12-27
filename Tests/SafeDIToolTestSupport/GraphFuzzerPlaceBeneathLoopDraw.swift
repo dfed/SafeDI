@@ -47,6 +47,9 @@ import Foundation
 /// - An integration through a list of source files: whether SafeDI accepts the app is decided from the same facts, and the
 ///   draws of later rounds and forwarded values run both integrations.
 /// - A mock: `mock()` takes a library type’s places as its own parameters.
+///
+/// Cost: the ordinary suite judges 80 seeds (`SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests`), with its other tests
+/// about 100 s of processor time in a debug build.
 enum GraphFuzzerPlaceBeneathLoopDraw {
 	/// "LoopWay" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F70576179

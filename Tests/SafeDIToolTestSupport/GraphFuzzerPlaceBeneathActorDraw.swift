@@ -130,7 +130,7 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 	/// The graph of `draw` for the template's oracle.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
-		GraphFuzzerTemplateOracle.Graph(name: "place beneath actor seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+		GraphFuzzerTemplateOracle.Graph(name: "place beneath actor seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw), keepsRootIsolation: true)
 	}
 
 	static func modules(of draw: Draw) -> [ModuleFixture] {

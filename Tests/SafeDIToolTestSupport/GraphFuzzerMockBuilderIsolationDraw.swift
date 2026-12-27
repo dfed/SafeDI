@@ -63,10 +63,13 @@ import Foundation
 /// - A `Leaf` received only if available: a builder's type takes its attributes from `Leaf`, never from the receive;
 ///   `GraphFuzzerMockValueInTwoFormsDraw` draws a mock's value that is only if available.
 /// - `Leaf` by an existential, a type alias, or as a nested or generic type: `GraphFuzzerSpellingDraw` writes a property in
-///   every spelling at every place, though never beneath a main-actor mock.
+///   each spelling it lists at every place, and says where the others are drawn, though none beneath a main-actor mock.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 60 seeds (`SafeDIToolGraphFuzzerMockBuilderIsolationDrawTests`), with its other
+/// tests about 30 s of processor time in a debug build.
 enum GraphFuzzerMockBuilderIsolationDraw {
 	/// "MockIsol" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4D6F636B49736F6C

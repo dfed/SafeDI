@@ -75,10 +75,14 @@ import Foundation
 ///   actor itself and for one beneath it.
 /// - A mock: its functions keep plain parameters, since a test's override may keep a builder.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
-/// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 160 seeds (`SafeDIToolGraphFuzzerBuilderForActorDrawTests`), with its other tests
+/// about 90 s of processor time in a debug build.
 enum GraphFuzzerBuilderForActorDraw {
 	/// "BldActor" in ASCII.
 	static let randomSeedMask: UInt64 = 0x426C644163746F72

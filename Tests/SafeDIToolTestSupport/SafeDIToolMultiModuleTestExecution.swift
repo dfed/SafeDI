@@ -113,8 +113,8 @@ struct ModuleFixture {
 
 	let name: String
 	let packageName: String
-	let swiftFileContent: [String]
-	let swiftFileContentByFilePath: [String: String]
+	private(set) var swiftFileContent: [String]
+	private(set) var swiftFileContentByFilePath: [String: String]
 	let dependencies: [String]
 	let isCheckoutPackage: Bool
 	let activeCompilationConditions: [String]
@@ -137,6 +137,14 @@ struct ModuleFixture {
 	let runsSafeDI: Bool
 	/// The language mode, upcoming features, and staging of the module's compile.
 	let compilerSettings: VerificationCompilerSettings
+
+	/// The same module with `edit` made to each of its files.
+	func editingSwiftFiles(_ edit: (String) -> String) -> ModuleFixture {
+		var module = self
+		module.swiftFileContent = swiftFileContent.map(edit)
+		module.swiftFileContentByFilePath = swiftFileContentByFilePath.mapValues(edit)
+		return module
+	}
 
 	/// The conditions the tool is given: `activeCompilationConditions`, with `NDEBUG` in place of `DEBUG` in a release
 	/// build.

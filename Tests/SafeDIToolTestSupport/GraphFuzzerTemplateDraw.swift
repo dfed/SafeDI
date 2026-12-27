@@ -80,6 +80,10 @@ import Testing
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is its own
 /// (`GraphFuzzerTemplateOracle`): what each `Leaf` reads follows from the draw alone, as 2.4.5 reads it: the `service`
 /// `Root` built.
+///
+/// Cost: the ordinary suite judges 100 seeds (`SafeDIToolGraphFuzzerTemplateDrawTests`), with its other tests about
+/// 50 s of processor time in a debug build.
+// TEMPLATE: Measure your suite, and write its seeds and cost in the line above.
 // TEMPLATE: Describe your shape here, what each probe reads by the draw in the terms of 2.4.5's output, and each cell of
 // your shape matrix (`test-design.md`) the draw leaves out, with the rejection that rules it out. Argue each of these
 // axes in a line, or draw it: declaration order; a type reached under two parents; the type's own property versus the
@@ -423,6 +427,17 @@ enum GraphFuzzerTemplateOracle {
 		let modules: [ModuleFixture]
 		var integration: MultiModuleIntegration = .moduleInfo
 		let probePaths: [GraphFuzzerTemplateDraw.ProbePath]
+		/// Whether the oracle judges the roots as the draw writes them. A draw of a library’s actor sets it: under a root on the
+		/// main actor, some of its generated code doesn’t compile (“task or actor isolated value cannot be sent”).
+		var keepsRootIsolation = false
+
+		/// The modules as the oracle judges them: every second graph has its roots on the main actor
+		/// (`GraphFuzzerMainActorRoot`), unless `keepsRootIsolation` is set. Which graphs do follows from their names, which carry their seeds, so a seed judged
+		/// alone is judged as it is in its batch.
+		var judgedModules: [ModuleFixture] {
+			guard !keepsRootIsolation, name.utf8.reduce(0, { $0 + Int($1) }).isMultiple(of: 2) else { return modules }
+			return modules.map { $0.editingSwiftFiles(GraphFuzzerMainActorRoot.puttingRootsOnMainActor(in:)) }
+		}
 	}
 
 	/// Judges each of `draws`' graphs, in the order of `draws`, by the probes `probePaths` gives. Where compile
@@ -549,17 +564,24 @@ enum GraphFuzzerTemplateOracle {
 	}
 
 	private static func generation(of graph: Graph, editingGeneratedCode: (String) -> String = { $0 }) async throws -> Generation {
+		let modules = graph.judgedModules
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
 		let output: MultiModuleTestOutput
 		do {
 			// The batched compile check below compiles the generated code as the tool's own would, and the edit of the checks
 			// that it can fail applies before it.
-			output = try await executeSafeDIToolMultiModuleTest(modules: graph.modules, integration: graph.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: graph.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		} catch let error as SafeDIToolMultiModuleTestError {
 			return .rejected(causeLine: causeLine(of: error.description))
 		}
-		return try .accepted(graph.modules.map { module in
+		// A module may import what its dependencies depend on, as the build systems let it, listed or not.
+		var modulesBeneath = [String: [String]]()
+		for module in modules {
+			let beneath = module.dependencies + module.dependencies.flatMap { modulesBeneath[$0, default: []] }
+			modulesBeneath[module.name] = modules.map(\.name).filter(beneath.contains)
+		}
+		return try .accepted(modules.map { module in
 			let sourceDirectory = output.fixtureRoot.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
 			var fixtureFiles = [String: String]()
 			for fileName in try FileManager.default.contentsOfDirectory(atPath: sourceDirectory.path) where fileName.hasSuffix(".swift") {
@@ -568,7 +590,7 @@ enum GraphFuzzerTemplateOracle {
 			return GeneratedModule(
 				name: module.name,
 				packageName: module.packageName,
-				dependencies: module.dependencies,
+				dependencies: modulesBeneath[module.name, default: []],
 				fixtureFiles: fixtureFiles,
 				generatedFiles: (output.modules[module.name]?.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
 			)

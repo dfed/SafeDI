@@ -28,6 +28,9 @@
 /// (`Draw.prefix`, `C6_Root`), so that the graphs of many seeds compile together; the draw names the types without it.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`) and numbers its own seeds, so no corpus graph changes with it.
+///
+/// Cost: the ordinary suite judges 128 seeds (`SafeDIToolGraphFuzzerSendableCloserDrawTests`), with its other tests
+/// about 10 s of processor time in a debug build.
 enum GraphFuzzerSendableCloserDraw {
 	/// "SClosers" in ASCII.
 	static let randomSeedMask: UInt64 = 0x53436C6F73657273

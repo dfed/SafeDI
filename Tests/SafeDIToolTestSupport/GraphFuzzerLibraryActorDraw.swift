@@ -67,6 +67,9 @@ import Foundation
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// Cost: the ordinary suite judges 80 seeds (`SafeDIToolGraphFuzzerLibraryActorDrawTests`), with its other tests in
+/// less than 60 s of processor time in a debug build.
 enum GraphFuzzerLibraryActorDraw {
 	/// "Actr" in ASCII.
 	static let randomSeedMask: UInt64 = 0x41637472
@@ -176,7 +179,7 @@ enum GraphFuzzerLibraryActorDraw {
 	/// The graph of `draw` for the template's oracle.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
-		GraphFuzzerTemplateOracle.Graph(name: "library actor seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+		GraphFuzzerTemplateOracle.Graph(name: "library actor seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw), keepsRootIsolation: true)
 	}
 
 	static func modules(of draw: Draw) -> [ModuleFixture] {

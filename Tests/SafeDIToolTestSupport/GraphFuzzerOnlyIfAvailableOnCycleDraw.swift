@@ -39,6 +39,9 @@ import Testing
 /// reads it. A receive declares nothing new for `target` (the plain form passes on the value it reads), so a `Target`
 /// reads the `target` of the nearest type above it that builds one: `nil` where the path runs through that very
 /// property, still being built, else that instance; `nil` where no type above builds it.
+///
+/// Cost: the ordinary suite judges 200 seeds (`SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests`), with its other
+/// tests about 90 s of processor time in a debug build.
 enum GraphFuzzerOnlyIfAvailableOnCycleDraw {
 	static let randomSeedMask: UInt64 = 0x6F6E6C7949664176
 

@@ -143,6 +143,7 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				modules: GraphFuzzerLibraryActorDraw.modules(of: draw),
 				integration: draw.integration,
 				probePaths: GraphFuzzerLibraryActorDraw.probePaths(of: draw).map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "other values") },
+				keepsRootIsolation: true,
 			)
 		})
 		for (draw, outcome) in zip(draws, outcomes) {
