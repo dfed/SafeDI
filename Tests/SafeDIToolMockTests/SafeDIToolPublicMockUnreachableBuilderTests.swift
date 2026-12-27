@@ -80,7 +80,7 @@ struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 	/// `Commons`, whose types build one another again, and `App`, whose `Planner` generates the mock `generateMock` says.
 	private static func modules(generateMock: String) -> [ModuleFixture] {
 		[
-			ModuleFixture(name: "Commons", packageName: "Shop", swiftFileContentByFilePath: ["Commons.swift": """
+			ModuleFixture(name: "Commons", packageName: "Shop", swiftFileContentByFilePath: ["Gateway.swift": """
 			public protocol Uplanding {}
 
 			public protocol QuartzDetecting: Sendable {}
