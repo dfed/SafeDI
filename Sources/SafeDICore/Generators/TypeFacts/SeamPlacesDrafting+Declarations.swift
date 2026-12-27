@@ -169,8 +169,8 @@ struct SeamPlacesDeclarationDrafter {
 		fileprivate(set) var byUnwrappedProperty = [Property: [Sibling]]()
 	}
 
-	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property, with the places of its
-	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
+	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property. The rows the facts do not
+	/// give yet keep the walk's defaults.
 	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:of:)`), which a caller drafting each binding of
 	///   one scope makes once.
 	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.Declaration {
@@ -180,7 +180,6 @@ struct SeamPlacesDeclarationDrafter {
 		let property = bindsAtPublicMockRoot
 			? DependencyTreeGenerator.mockRootBinding(ofChild: boundProperty, isDependencyOfMockedType: { seamDependencyByProperty[boundProperty] != nil })
 			: boundProperty
-		let buildability = buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let child = childFacts(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let targets = world.edges(from: world.declaration(of: variant))
 		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == boundProperty && $0.alias != nil }
@@ -217,7 +216,7 @@ struct SeamPlacesDeclarationDrafter {
 			isReboundByBuilderFunction: binding.isReboundByBuilderFunction && variant != rootVariant,
 			isFieldOfSeamParameter: false,
 			fillFieldHiding: nil,
-			buildability: buildability,
+			buildability: buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings),
 		)
 		return child.map(declaration.asChild) ?? declaration
 	}
