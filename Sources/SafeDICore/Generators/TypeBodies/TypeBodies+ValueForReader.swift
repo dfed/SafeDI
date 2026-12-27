@@ -323,7 +323,9 @@ extension TypeBodies {
 		let overridesHandedLikeTypesBuiltAlike = overridesHandedLikeTypesBuiltAlike(overridesOfOwnBuilder, handingsByRow: handingsByRow)
 		for (position, handed) in overridesOfOwnBuilder.enumerated() {
 			let called = bodies[handed.body].calls[handed.call]
-			if !valuesCaptured[handed.body, default: []].contains(called.answers[handed.row]), !overridesHandedLikeTypesBuiltAlike.contains(position) {
+			// 2.4.6 writes a reader that two types build alike once for both, except in a public mock.
+			let isHandedLikeTypesBuiltAlike = overridesHandedLikeTypesBuiltAlike.contains(position) && !bodies[handed.body].isPublicMock
+			if !valuesCaptured[handed.body, default: []].contains(called.answers[handed.row]), !isHandedLikeTypesBuiltAlike {
 				answers.append((handed.body, handed.call, handed.row, true))
 			} else if handed.isHiddenFromCalledType {
 				answers.append((handed.body, handed.call, handed.row, false))
