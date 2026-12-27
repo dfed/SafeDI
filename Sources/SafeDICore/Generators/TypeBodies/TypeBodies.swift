@@ -31,7 +31,7 @@ struct TypeBodies: Sendable {
 		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
 		// bodies are then made once more, with the types of the loop making the levels they are handed none of, or reading the
 		// `Sendable` one where a place that fills another library's hands no plain one.
-		let levelsLacking = levelsLackingAtRoots
+		var levelsLacking = levelsLackingAtRoots
 		let levelsInManyOrders = levelsAskedForInManyOrders
 		var formsLevelsInLoops = false
 		if !levelsInManyOrders.isEmpty {
@@ -43,6 +43,10 @@ struct TypeBodies: Sendable {
 				// A root has the levels in the orders asked for and not the innermost one, as where only a member of a called library's
 				// level returns it.
 				try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: [], leavingEmpty: [], handsOnEveryOrder: true)
+				// The first reading lets levels wait that look alike to it, and here all are handed on. A root could then lack one that it
+				// didn't there, where three library types stand in each other's trees and a place of the innermost one leads back to the
+				// middle one (`held.contains(key)` in `settleReads()`). No app is known to do so.
+				levelsLacking = levelsLackingAtRoots
 			}
 		}
 		if !levelsLacking.isEmpty {
