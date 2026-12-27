@@ -668,7 +668,8 @@ extension DependencyTreeGenerator {
 				}
 			})
 			work += unreadableInsideFills.count
-			let labelsBoundInsideFunctions = call.closedOnScopes.map { Set(call.pathDeclarations[$0.firstDeclarationInside...].map(\.property.label)) }
+			// The last declaration of each label on the path tells for every scope whether its function binds the label.
+			let lastPathDeclarations = call.closedOnScopes.isEmpty ? [:] : Dictionary(call.pathDeclarations.enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { _, later in later })
 			for hole in call.passedUpHoles {
 				if takenSites.insert(hole.site).inserted {
 					// The seam that declares the place labels it: its own root enum's builder for the place's hole type and family,
@@ -720,11 +721,11 @@ extension DependencyTreeGenerator {
 					// seam's own is (`fields(of:)`). A label the path binds inside the function is bound again at each level, and
 					// one the called seam's tree binds for the place is the same at every level inline too.
 					let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: call.isInSendableFunction || hole.isSendable ? .sendableLevel : .plainLevel)
-					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) where closedOnScope.handedThroughFill == nil || closedOnScope.handedThroughFill == place {
+					for closedOnScope in call.closedOnScopes where closedOnScope.handedThroughFill == nil || closedOnScope.handedThroughFill == place {
 						work += closedOnScope.declarationsBetween.count
 						additions[index].add(cycleReentryDeclarations: closedOnScope.declarationsBetween.compactMap { between in
 							guard between.property.label != hole.property.label,
-							      !labelsBoundInsideFunction.contains(between.property.label),
+							      lastPathDeclarations[between.property.label, default: -1] < closedOnScope.firstDeclarationInside,
 							      !presentedWay.fieldLabels.contains(between.property.label)
 							else { return nil }
 							return SeamSignature.Hole.CycleReentryDeclaration(

@@ -111,31 +111,57 @@ extension SeamSiteWalk {
 				return declarations
 			}
 		}
+		/// What a route's levels declare: `declarations`, root first, and how many of them the levels before each of its steps
+		/// declare, then how many all do.
+		struct DeclaredAlongRoute {
+			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			var countsBeforeSteps = [0]
+		}
+		/// One level of a route, as far as what it declares goes: its list of declarations, and the type that they are of.
+		struct DeclaringLevel: Equatable {
+			let list: Int
+			let variant: VariantID?
+		}
+		// What the last route declares. The calls that one type makes come one after another, and each leaves the type by a level
+		// with the type’s one list, so they share it.
+		var declaredAlongLastRoute: (levels: [DeclaringLevel], startsAtRoot: Bool, declared: DeclaredAlongRoute)?
 		/// What the levels `route`'s steps leave declare, root first, as `declarationsBound(by:…)` gives them, each with
 		/// reason `.other`; the seam root's parameters left out. `nil` where a level was not assembled.
-		func declarations(boundAlong route: ArraySlice<SeamSiteWalkStep>, startsAtRoot: Bool) -> [SeamSignature.Hole.UncarriedDeclaration]? {
+		func declaredAlong(_ route: ArraySlice<SeamSiteWalkStep>, startsAtRoot: Bool) -> DeclaredAlongRoute? {
 			guard let levels = places.levels(of: Array(route)) else { return nil }
+			var levelCounts = [Int]()
 			// The variant of each level that is a type's own: a `.property` step's, and the first of a `.fill` step's two,
 			// whose second is the fill's entry.
-			var variantByLevelPosition = [Int: VariantID]()
-			var levelPosition = 0
+			var declaringLevels = [DeclaringLevel]()
 			for step in route {
+				let levelsOfStep = levels[declaringLevels.count...]
 				switch step.kind {
 				case .property:
-					variantByLevelPosition[levelPosition] = step.level.variant
-					levelPosition += 1
+					levelCounts.append(1)
 				case .fill:
-					variantByLevelPosition[levelPosition] = step.level.variant
-					levelPosition += 2
+					levelCounts.append(2)
 				case .filled:
-					break
+					levelCounts.append(0)
+				}
+				for (position, level) in levelsOfStep.prefix(levelCounts[levelCounts.count - 1]).enumerated() {
+					declaringLevels.append(DeclaringLevel(list: places.places.levels[level].declarationList, variant: position == 0 ? step.level.variant : nil))
 				}
 			}
-			var onRoute = [SeamSignature.Hole.UncarriedDeclaration]()
-			for (position, level) in levels.enumerated() {
-				onRoute += declarations(boundByLevel: level, of: variantByLevelPosition[position], isRoot: startsAtRoot && position == 0)
+			if let last = declaredAlongLastRoute, last.startsAtRoot == startsAtRoot, last.levels == declaringLevels {
+				return last.declared
+			} else {
+				var declared = DeclaredAlongRoute()
+				var position = 0
+				for levelCount in levelCounts {
+					for level in levels[position..<(position + levelCount)] {
+						declared.declarations += declarations(boundByLevel: level, of: declaringLevels[position].variant, isRoot: startsAtRoot && position == 0)
+						position += 1
+					}
+					declared.countsBeforeSteps.append(declared.declarations.count)
+				}
+				declaredAlongLastRoute = (declaringLevels, startsAtRoot, declared)
+				return declared
 			}
-			return onRoute
 		}
 
 		/// What the types `route`'s steps leave declare themselves, root first, as `declarationsBound(by:…)` gives them, each
@@ -255,7 +281,7 @@ extension SeamSiteWalk {
 				if callStep > fillPosition + 1 {
 					let callingType = instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable
 					let pathRoute = reentry.route[(fillPosition + 2)...]
-					guard let pathDeclarations = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute) else { return nil }
+					guard let pathDeclarations = declaredAlong(pathRoute, startsAtRoot: false)?.declarations ?? typeDeclarations(along: pathRoute) else { return nil }
 					var labelsOfThisPath = Set<String>()
 					for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
@@ -305,7 +331,8 @@ extension SeamSiteWalk {
 					route.append(SeamSignature.Hole.DeclaredProperty(property: filledHole.property, declaringType: filledHole.ownerType, declarationLocation: filledHole.declarationLocation))
 				}
 			}
-			guard let pathDeclarations = declarations(boundAlong: met.route[...], startsAtRoot: true) else { return nil }
+			guard let declaredOnPath = declaredAlong(met.route[...], startsAtRoot: true) else { return nil }
+			let pathDeclarations = declaredOnPath.declarations
 
 			// The fills around the call, outermost first, each with what the scopes from its root down to the call declare
 			// (`FillContext.declaring(by:)`): a scope's bindings, and a fill nested inside it the property it builds and the
@@ -334,12 +361,11 @@ extension SeamSiteWalk {
 			// The scopes on the path that a cycle closes on, each with the path's declarations bound above its function.
 			var closedOnScopes = [DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope]()
 			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, handingOnPlacesOf: .of(node.scope.holeArguments.compactMap { $0.passedUpHole.map(SeamLevelsOfSteps.DeclaredPlace.init) }), memo: &reentryMemo) {
-				guard let declaredAbove = declarations(boundAlong: met.route[..<scope.frame], startsAtRoot: true) else { return nil }
 				closedOnScopes.append(DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope(
 					declarationsBetween: scope.declarationsBetween,
 					builtType: scope.builtType,
 					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
-					firstDeclarationInside: declaredAbove.count,
+					firstDeclarationInside: declaredOnPath.countsBeforeSteps[scope.frame],
 					handedThroughFill: scope.handedThroughFill,
 					leavingNil: scope.leavingNil,
 				))
