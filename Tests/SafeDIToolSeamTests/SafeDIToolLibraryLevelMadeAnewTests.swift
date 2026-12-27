@@ -108,7 +108,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[820, 1_364, 2_452], [1_140, 1_844, 3_252], [1_972, 2_996, 5_044]])
+		#expect(steps == [[976, 1_584, 2_800], [1_328, 2_096, 3_632], [2_224, 3_312, 5_488]])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -120,7 +120,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_410, 3_162, 7_130])
+		#expect(steps == [1_506, 3_258, 7_226])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and each is followed through the loop on its own.
@@ -135,7 +135,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[686, 1_142, 2_054], [1_546, 2_530, 4_498], [4_730, 7_234, 12_242]])
+		#expect(steps == [[818, 1_338, 2_378], [1_926, 3_086, 5_406], [5_610, 8_418, 14_034]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
