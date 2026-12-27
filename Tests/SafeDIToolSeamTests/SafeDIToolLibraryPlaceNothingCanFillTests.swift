@@ -235,6 +235,49 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// `Square` asks its caller for nothing, since the place whose `Pane1` reads the `Lamp2` stays `nil`. So it is whether or not
+	/// one task works out a `Yard` with it, which names `Pane1` where `Square` reaches it as `any Window1` alone.
+	@Test(arguments: [false, true], [1, 2])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksCallerForNothing_whenAnotherLibraryTypeNamesWhatFillsPlaceLeftNil(paneIsNamedByYard: Bool, taskCount: Int) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let modules = Self.appWhosePanesBuildTownAgain(townIsBuiltByLibrary: true, paneIsNamedByYard: paneIsNamedByYard).modules(reversed: false)
+		let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
+		}
+		let code = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+		let extensionsOfSquare = code.components(separatedBy: "\n\nextension ").filter { $0.hasPrefix("Square {") }
+		#expect(extensionsOfSquare.first == """
+		Square {
+		    /// Code you write and code SafeDI generates can both call this initializer.
+		    public convenience init() {
+		        @inline(never) func __safeDI_window1OptionalBuilder() -> Street1.SafeDIScope_Window1Optional.__safeDI_Builder<(any Window1)?> {
+		            .init(block_house1_Home1Builder: { _ in __safeDI_level_Block1_46EED9F8996B4957(__safeDI_placeBuilder: { __safeDI_block_house1_Home1Builder() }) })
+		        }
+		        @inline(never) func __safeDI_block_house1_Home1Builder() -> Street1.SafeDIScope_Window1Optional.House1_Scope.__safeDI_Builder<(any Window1)?> {
+		            .init(houseBuilder_den1Builder: { _ in __safeDI_level_House1_72243AEDE7B946C5(__safeDI_placeBuilder: { __safeDI_houseBuilder_den1Builder() }) })
+		        }
+		        @inline(never) func __safeDI_houseBuilder_den1Builder() -> Room1.__safeDI_Window1OptionalCarrier<(any Window1)?> {
+		            // `window` of `Room1` is `nil`: `Pane1` leads back to a library type whose own places, once filled, read a value that isn’t handed to it here.
+		            .init(window: { nil })
+		        }
+		        @inline(never) func __safeDI_street1() -> Street1 {
+		            _ = Street1.__safeDI_Street1_DF44327E6C0BEC38.self // If this line does not compile, compile the code SafeDI generates for module Streets into Streets: under Bazel, add Streets’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Street1(__safeDI_window1OptionalBuilder: __safeDI_window1OptionalBuilder())
+		        }
+		        let street1: Street1 = __safeDI_street1()
+		        @inline(never) func __safeDI_town() -> Town {
+		            _ = Town.__safeDI_Town_CBF29CE484222325.self
+		            return Town()
+		        }
+		        let town: Town = __safeDI_town()
+		        self.init(street1: street1, town: town)
+		    }
+		}
+		""")
+	}
+
 	/// The same with other library types on the way back to the `Town`, whose places stay `nil` for the same known reason. They would hand what the panes asked for round the ring for
 	/// good, though both places stay `nil`, so SafeDI works out the ring’s initializers from the beginning.
 	@Test(arguments: [(towns: 1, quietTowns: 1), (towns: 1, quietTowns: 2), (towns: 2, quietTowns: 0), (towns: 3, quietTowns: 2)], [false, true])
@@ -1055,9 +1098,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	///   - panesReadNextLamp: Whether each pane but the last reads the lamp that the next pane’s place isn’t handed, and the first
 	///     its own place’s too, instead of its neighbor’s.
 	///   - secondPaneReadsHiddenLamp: Whether `Pane2` reads the `Lamp2` of its own `House2` too, which its place isn’t handed.
+	///   - paneIsNamedByYard: Whether a library type `Yard` builds the `Pane1` by its own name, beside a `Town`.
 	///   - rootFillsLastWindow: Whether the ring is in a module of its own, and the first `Town` builds a street more, whose window
 	///     only the module of the `Root` fills.
-	private static func appWhosePanesBuildTownAgain(towns: Int = 1, panesOfEachTown: Int = 2, quietTowns: Int = 0, panesReadNextLamp: Bool = false, townIsBuiltByLibrary: Bool = false, secondPaneReadsHiddenLamp: Bool = false, rootFillsLastWindow: Bool = false) -> LibraryOwnTreeApp {
+	private static func appWhosePanesBuildTownAgain(towns: Int = 1, panesOfEachTown: Int = 2, quietTowns: Int = 0, panesReadNextLamp: Bool = false, townIsBuiltByLibrary: Bool = false, secondPaneReadsHiddenLamp: Bool = false, paneIsNamedByYard: Bool = false, rootFillsLastWindow: Bool = false) -> LibraryOwnTreeApp {
 		let numbers = 1...(panesOfEachTown * towns)
 		let lastWindow = numbers.upperBound + 1
 		func town(_ index: Int) -> String {
@@ -1067,6 +1111,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			index == quietTowns ? "Town" : "QuietTown\(index)"
 		}
 		let square = type("Square", isLibraryType: true, ["@Instantiated public let street1: Street1", "@Instantiated public let town: Town"])
+		let yard = type("Yard", isLibraryType: true, ["@Instantiated public let pane1: Pane1", "@Instantiated public let town: Town"])
 		let ringOfTowns = (0..<towns).map { index in
 			let streets = ((1...panesOfEachTown).map { panesOfEachTown * index + $0 } + (index == 0 && rootFillsLastWindow ? [lastWindow] : [])).map { "@Instantiated public let street\($0): Street\($0)" }
 			return type(town(index), isLibraryType: true, streets + (index == 0 && quietTowns > 0 ? ["@Instantiated public let nextBuilder: Instantiator<QuietTown0>"] : []))
@@ -1100,10 +1145,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}.joined(separator: "\n"))
 		\(ringOfTowns.joined(separator: "\n"))
 		\(townIsBuiltByLibrary ? square : "")
+		\(paneIsNamedByYard ? yard : "")
 		\(rootFillsLastWindow ? moduleOfRoot : "")
-		\(type("Root", isRoot: true, numbers.map { "@Instantiated public let lamp\($0): Lamp\($0)" } + [townIsBuiltByLibrary ? "@Instantiated public let square: Square" : "@Instantiated public let town: Town"]))
+		\(type("Root", isRoot: true, numbers.map { "@Instantiated public let lamp\($0): Lamp\($0)" } + [townIsBuiltByLibrary ? "@Instantiated public let square: Square" : "@Instantiated public let town: Town"] + (paneIsNamedByYard ? ["@Instantiated public let yard: Yard"] : [])))
 		"""
-		return LibraryOwnTreeApp(name: "panes-build-town-again-\(towns)-\(panesOfEachTown)-\(quietTowns)\(panesReadNextLamp ? "-next-lamp" : "")\(townIsBuiltByLibrary ? "-in-library" : "")\(rootFillsLastWindow ? "-root-fills" : "")", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		return LibraryOwnTreeApp(name: "panes-build-town-again-\(towns)-\(panesOfEachTown)-\(quietTowns)\(panesReadNextLamp ? "-next-lamp" : "")\(townIsBuiltByLibrary ? "-in-library" : "")\(paneIsNamedByYard ? "-beside-yard" : "")\(rootFillsLastWindow ? "-root-fills" : "")", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// The library modules `Plans`, `Houses`, `Rooms` and `Streets` with `streets` streets, each of which leads to a house that builds
