@@ -651,7 +651,9 @@ public struct GenerationWork: Sendable {
 		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
 		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
-		/// layers; visiting each build along every route to it, it grew with the routes.
+		/// layers; visiting each build along every route to it, it grew with the routes. And then, for each hole type, each
+		/// declaration that builds a type leading to one of its places, once per form of its level (plain, `@Sendable`), when the
+		/// first declaration of the type is reached: read for every declaration reached, it grew with their square.
 		case readingPlacesOfEveryHoleType
 		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
 		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the

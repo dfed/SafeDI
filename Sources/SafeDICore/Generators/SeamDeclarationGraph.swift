@@ -371,6 +371,12 @@ enum SeamDeclarationGraph {
 				}
 			}
 			self.types = types
+			var nodesByType = [TypeDescription: [Int]]()
+			for (node, type) in types.enumerated() {
+				guard let type else { continue }
+				nodesByType[type, default: []].append(node)
+			}
+			self.nodesByType = nodesByType
 			self.predecessorsByLeftEdges = predecessorsByLeftEdges
 			self.placesByHoleType = placesByHoleType
 			self.firstBuildsByType = firstBuildsByType
@@ -389,27 +395,40 @@ enum SeamDeclarationGraph {
 			// `@Sendable` function of its own; the places held in `Sendable` wrappers have no edges out.
 			var reachesPlain = Array(repeating: false, count: types.count)
 			var nodesToVisit = [Int]()
-			for place in places where place.kind == .plainPlace && !reachesPlain[place.source] {
-				reachesPlain[place.source] = true
-				reachedNodes.append(place.source)
-				nodesToVisit.append(place.source)
+			var declarationsRead = 0
+			defer { GenerationWork.record(declarationsRead, by: .readingPlacesOfEveryHoleType) }
+			// A type is reached with all its declarations at once. Where a loop is opened at two of its types, the edges left
+			// lead one declaration of a type to the place and another only back into the loop, but a type has one enum, and the
+			// level that the other declaration makes needs a member too: without one the level of the round before is handed on.
+			func reachPlain(_ node: Int) {
+				guard !reachesPlain[node] else { return }
+				for node in nodes(ofTypeAt: node) {
+					declarationsRead += 1
+					reachesPlain[node] = true
+					reachedNodes.append(node)
+					nodesToVisit.append(node)
+				}
+			}
+			for place in places where place.kind == .plainPlace {
+				reachPlain(place.source)
 			}
 			while let node = nodesToVisit.popLast() {
-				for predecessor in predecessorsByLeftEdges[node] where !reachesPlain[predecessor.source] && !SeamDeclarationGraph.buildsInSendableFunction(predecessor.kind) {
-					reachesPlain[predecessor.source] = true
-					reachedNodes.append(predecessor.source)
-					nodesToVisit.append(predecessor.source)
+				for predecessor in predecessorsByLeftEdges[node] where !SeamDeclarationGraph.buildsInSendableFunction(predecessor.kind) {
+					reachPlain(predecessor.source)
 				}
 			}
 			// The nodes whose type has a `@Sendable` enum: a left edge reaches a place built in a `@Sendable` function.
 			var reachesSendable = Array(repeating: false, count: types.count)
 			func reachSendable(_ node: Int) {
 				guard !reachesSendable[node] else { return }
-				reachesSendable[node] = true
-				if !reachesPlain[node] {
-					reachedNodes.append(node)
+				for node in nodes(ofTypeAt: node) {
+					declarationsRead += 1
+					reachesSendable[node] = true
+					if !reachesPlain[node] {
+						reachedNodes.append(node)
+					}
+					nodesToVisit.append(node)
 				}
-				nodesToVisit.append(node)
 			}
 			for place in places where place.kind != .plainPlace {
 				reachSendable(place.source)
@@ -486,6 +505,13 @@ enum SeamDeclarationGraph {
 			)
 		}
 
+		/// Every declaration that builds the type `node`’s does.
+		private func nodes(ofTypeAt node: Int) -> [Int] {
+			types[node].flatMap { nodesByType[$0] } ?? [node]
+		}
+
+		/// The declarations that build each type, in the order of `types`.
+		private let nodesByType: [TypeDescription: [Int]]
 		/// The type each node's declaration builds, by node, `nil` for the nodes of the places.
 		private let types: [TypeDescription?]
 		/// The left edges into each node from a declaration, the places' aside.
