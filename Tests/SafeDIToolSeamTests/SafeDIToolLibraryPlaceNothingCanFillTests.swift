@@ -740,6 +740,22 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(receiversRead == [582, 2_514, 10_410])
 	}
 
+	/// Each library type that the ring’s module calls leads to every town. The types beneath all of them are read once for a label
+	/// received in two forms, not once for each.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLabelsInTwoFormsInProportionToTheRing_whenEveryCalledLibraryTypeLeadsToEveryTown() async throws {
+		var scopesRead = [Int]()
+		for towns in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesBuildTownAgain(towns: towns, panesOfEachTown: 1, panesReadNextLamp: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			scopesRead.append(work.recorded.reduce(0) { $1.step == .findingLabelsNoParameterCanPass ? $0 + $1.elementCount : $0 })
+		}
+		#expect(scopesRead == [96, 192, 384])
+	}
+
 	enum GrowthOfTownsWithHub: String, CaseIterable, CustomTestStringConvertible {
 		case towns
 		case services
