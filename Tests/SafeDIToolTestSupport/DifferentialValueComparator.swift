@@ -65,7 +65,7 @@ struct DifferentialValueModule {
 	var swiftLanguageMode: String
 
 	/// Everything about the module but its files: the modules of graphs whose paths have one layout compile as one.
-	fileprivate struct Layout: Hashable {
+	struct Layout: Hashable {
 		let name: String
 		let packageName: String?
 		let dependencyModuleNames: [String]
@@ -74,7 +74,7 @@ struct DifferentialValueModule {
 		let swiftLanguageMode: String
 	}
 
-	fileprivate var layout: Layout {
+	var layout: Layout {
 		Layout(
 			name: name,
 			packageName: packageName,
@@ -753,7 +753,8 @@ enum DifferentialValueOracle {
 
 	/// Compares each of `graphs`, exempting its exemptions, compiling the graphs whose paths have one layout into one
 	/// executable per path, so that a batch costs one compile and link of each path beside its graphs' own code, and a
-	/// graph added to a batch costs a fraction of comparing it on its own. Each graph's probes are described as on their
+	/// graph added to a batch costs a fraction of comparing it on its own. Graphs whose generated code declares one type of
+	/// a module's are in batches of their own, since they can't compile together. Each graph's probes are described as on their
 	/// own: numbering and every `(seen …)` mark start afresh at each graph. When a batch does not compile or run, each
 	/// of its graphs is compared on its own, so that a failure is its graph's, at the cost of comparing each alone; a
 	/// graph whose probe spent its traversals fails alone, without the batch being compared again.
@@ -959,27 +960,24 @@ enum DifferentialValueOracle {
 			.map { runtimeDirectory.appendingPathComponent($0) }
 	}
 
-	/// The indices of `graphs`, grouped by the layout of their paths, each group in the order of `graphs` and the
-	/// groups in the order of their first graph.
+	/// The indices of `graphs`, grouped by the layout of their paths, two graphs whose generated code declares one type
+	/// of a module's apart, since their modules can't compile as one (`GraphFuzzerCompileBatches`): each group in the order
+	/// of `graphs` and the groups in the order of their first graph.
 	private static func batchesByLayout(of graphs: [DifferentialValueGraph]) -> [[Int]] {
-		var batches = [[Int]]()
-		var batchIndexByLayout = [GraphLayout: Int]()
-		for (index, graph) in graphs.enumerated() {
-			let layout = GraphLayout(
-				feature: graph.feature.modules.map(\.layout),
-				knownRight: graph.knownRight.modules.map(\.layout),
-				featureRuntimeSource: graph.feature.runtimeSource,
-				knownRightRuntimeSource: graph.knownRight.runtimeSource,
-				isPaired: graph.isPaired,
-			)
-			if let batchIndex = batchIndexByLayout[layout] {
-				batches[batchIndex].append(index)
-			} else {
-				batchIndexByLayout[layout] = batches.count
-				batches.append([index])
-			}
-		}
-		return batches
+		GraphFuzzerCompileBatches.batches(
+			ofLayouts: graphs.map { graph in
+				GraphLayout(
+					feature: graph.feature.modules.map(\.layout),
+					knownRight: graph.knownRight.modules.map(\.layout),
+					featureRuntimeSource: graph.feature.runtimeSource,
+					knownRightRuntimeSource: graph.knownRight.runtimeSource,
+					isPaired: graph.isPaired,
+				)
+			},
+			moduleTypeNames: graphs.map { graph in
+				GraphFuzzerCompileBatches.moduleTypeNames(in: graph.feature.modules).union(GraphFuzzerCompileBatches.moduleTypeNames(in: graph.knownRight.modules))
+			},
+		)
 	}
 
 	/// What work done beside other work returned or threw, with the files it left to delete.
@@ -1295,7 +1293,7 @@ enum DifferentialValueOracle {
 		linkArguments.append(contentsOf: objectFiles.map(\.path))
 		linkArguments.append(runtime.directory.appendingPathComponent("SafeDI.o").path)
 		linkArguments.append(runtime.directory.appendingPathComponent("\(describerModuleName).o").path)
-		let link = try await runProcess(swiftCompilerCommand.executable, arguments: linkArguments)
+		let link = try await runSwiftCompiler(arguments: linkArguments, compiling: "the \(pathName)'s probes")
 		guard link.exitCode == 0 else {
 			throw DifferentialValueOracleError(
 				path: role,
