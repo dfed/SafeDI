@@ -123,8 +123,10 @@ struct TypeBodies: Sendable {
 		func isOptionalLevel(_ row: RowOfBody) -> Bool {
 			values[Int(bodies[row.body].rows[row.row].value)].level?.isOfPlacesBuiltOnlyIfAvailable == true
 		}
-		/// The row of the body `index` that `answer` takes a level from, and whether it takes one at all.
-		func source(of answer: TypeBody.Answer, in index: Int) -> (row: RowOfBody?, exists: Bool) {
+		/// The row of the body `index` that `answer` takes a level from, or `nil` where the body makes or holds the level itself.
+		/// Each use of a level is answered by the time this is asked: nothing but the walk below leaves one without an answer,
+		/// each once it has read it.
+		func source(of answer: TypeBody.Answer, in index: Int) -> RowOfBody? {
 			let handed = if case let .level(use) = answer {
 				bodies[index].levelUses[Int(use)].answer
 			} else {
@@ -133,11 +135,9 @@ struct TypeBodies: Sendable {
 			switch handed {
 			case let .row(row):
 				let row = RowOfBody(body: index, row: Int(row))
-				return (isOptionalLevel(row) ? row : nil, true)
-			case .nothing:
-				return (nil, false)
-			case .item, .made, .forwarded, .field, .handed, .level, .notBoundYet:
-				return (nil, true)
+				return isOptionalLevel(row) ? row : nil
+			case .item, .made, .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
+				return nil
 			}
 		}
 		var steps = 0
@@ -153,18 +153,17 @@ struct TypeBodies: Sendable {
 				for (position, answer) in call.answers.enumerated() {
 					let called = RowOfBody(body: Int(call.body), row: position)
 					guard isOptionalLevel(called) else { continue }
-					let source = source(of: answer, in: index)
-					if let row = source.row {
+					if let row = source(of: answer, in: index) {
 						readers[row, default: []].append(called)
 						sources[called, default: []].append(row)
-					} else if source.exists, handedRows.insert(called).inserted {
+					} else if handedRows.insert(called).inserted {
 						toVisit.append(called)
 					}
 				}
 			}
 			guard case .type = bodies[index].kind else { continue }
 			for item in bodies[index].items {
-				if case let .place(use) = item.kind, let row = source(of: .level(use), in: index).row, rowsReadByTypes.insert(row).inserted {
+				if case let .place(use) = item.kind, let row = source(of: .level(use), in: index), rowsReadByTypes.insert(row).inserted {
 					typesToVisit.append(row)
 				}
 			}
@@ -187,8 +186,7 @@ struct TypeBodies: Sendable {
 		}
 		/// Whether what `answer` takes a level from is handed one.
 		func isHanded(_ answer: TypeBody.Answer, in index: Int) -> Bool {
-			let source = source(of: answer, in: index)
-			return source.row.map { handedRows.contains($0) || !bodies[index].isRoot && rowsReadByTypes.contains($0) } ?? source.exists
+			source(of: answer, in: index).map { handedRows.contains($0) || !bodies[index].isRoot && rowsReadByTypes.contains($0) } ?? true
 		}
 		for index in bodies.indices where bodies[index].library != nil {
 			for call in bodies[index].calls.indices {
