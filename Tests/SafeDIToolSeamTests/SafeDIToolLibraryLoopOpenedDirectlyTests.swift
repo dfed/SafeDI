@@ -257,8 +257,10 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_post(up: SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Pole {
 		            let lamp = Lamp()
+		            let up_above_porch_postBuilder = up_above.porch_postBuilder
+		            let up_above_porch_postBuilder_Sendable = up_above.porch_postBuilder_Sendable
 		            let porch = SendableInstantiator<Porch> {
-		                __safeDI_porch_(up: up_above.porch_postBuilder(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Values()), up_above: up_above.porch_postBuilder_Sendable(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Sendable_Values()))
+		                __safeDI_porch_(up: up_above_porch_postBuilder(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Values()), up_above: up_above_porch_postBuilder_Sendable(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Sendable_Values()))
 		            }
 		            let up_above_hall_Sendable = up_above.hall_Sendable(SafeDISendableScope_WindowOptional.Pole_Scope.hall_Sendable_Values())
 		            let up_hall = up.hall(SafeDIScope_WindowOptional.Pole_Scope.hall_Values(lamp: lamp, porch: porch))
@@ -277,8 +279,10 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_post_(up: SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Pole {
 		            let lamp = Lamp()
+		            let up_above_porch_postBuilder = up_above.porch_postBuilder
+		            let up_above_porch_postBuilder_Sendable = up_above.porch_postBuilder_Sendable
 		            let porch = SendableInstantiator<Porch> {
-		                __safeDI_porch_(up: up_above.porch_postBuilder(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Values()), up_above: up_above.porch_postBuilder_Sendable(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Sendable_Values()))
+		                __safeDI_porch_(up: up_above_porch_postBuilder(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Values()), up_above: up_above_porch_postBuilder_Sendable(SafeDISendableScope_WindowOptional.Pole_Scope.porch_postBuilder_Sendable_Values()))
 		            }
 		            let up_above_hall_Sendable = up_above.hall_Sendable(SafeDISendableScope_WindowOptional.Pole_Scope.hall_Sendable_Values())
 		            let hall = Instantiator<Hall> {
