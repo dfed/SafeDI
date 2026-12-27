@@ -1202,6 +1202,50 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// In a loop that a `SendableInstantiator` is part of, a test’s `Sendable` builder also builds the shade of the first round,
+	/// outside every `@Sendable` function, where 2.4.6 built the real one. A test that passes the plain builder too gets that one
+	/// there, and the plain builder alone never reaches a `@Sendable` function, both as in 2.4.6.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsFirstRoundWithSendableBuilder_unlessPlainOneIsPassedToo_whenPageOpensItselfThroughSendableBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .pageOpensItselfThroughSendableBuilder,
+			order: order,
+			printed: #"""
+			House.mock, sendable shade: House 1
+			  page: Page 2
+			    lamp: Lamp 3
+			      shade: Note 4 text=sendable
+			    nextPageBuilder(): Page 5
+			      lamp: Lamp 6
+			        shade: Note 7 text=sendable
+			      nextPageBuilder(): Page 8
+			        lamp: Lamp 9
+			          shade: Note 10 text=sendable
+			House.mock, plain shade: House 1
+			  page: Page 2
+			    lamp: Lamp 3
+			      shade: Note 4 text=plain
+			    nextPageBuilder(): Page 5
+			      lamp: Lamp 6
+			        shade: Shade 7
+			      nextPageBuilder(): Page 8
+			        lamp: Lamp 9
+			          shade: Shade 10
+			House.mock, both: House 1
+			  page: Page 2
+			    lamp: Lamp 3
+			      shade: Note 4 text=plain
+			    nextPageBuilder(): Page 5
+			      lamp: Lamp 6
+			        shade: Note 7 text=sendable
+			      nextPageBuilder(): Page 8
+			        lamp: Lamp 9
+			          shade: Note 10 text=sendable
+			"""#,
+		)
+	}
+
 	/// The entry of a called public mock’s own builder also counts there where the called type receives its own builder only if available. 2.4.6 followed only one of the two entries there too, by the order of the properties.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

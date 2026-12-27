@@ -1940,6 +1940,57 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// The manual’s case for a loop that a `SendableInstantiator` is part of: a page holds a public type with a place, and
+	/// builds itself again. The first round builds the place outside every `@Sendable` function, the later ones inside.
+	static let pageOpensItselfThroughSendableBuilder = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Shading { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(lamp: Lamp, nextPageBuilder: SendableInstantiator<Page>) {
+			        self.lamp = lamp
+			        self.nextPageBuilder = nextPageBuilder
+			    }
+			    @Instantiated let lamp: Lamp
+			    @Instantiated let nextPageBuilder: SendableInstantiator<Page>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(page: Page) {
+			        self.page = page
+			    }
+			    @Instantiated let page: Page
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock, sendable shade", House.mock(shadingSendableBuilder: { Note(text: "sendable") }), rounds: 2)
+		describe("House.mock, plain shade", House.mock(shadingBuilder: { Note(text: "plain") }), rounds: 2)
+		describe("House.mock, both", House.mock(shadingBuilder: { Note(text: "plain") }, shadingSendableBuilder: { Note(text: "sendable") }), rounds: 2)
+		"""# },
+	)
+
 	/// A module’s mock hands a public mock a sibling’s builder, in a loop that the called mock closes only where a caller
 	/// builds both, since its type receives its own builder only if available.
 	static let siblingBuilderReachesPublicMockThatReceivesItselfIfAvailable = Self(
