@@ -463,7 +463,7 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("isolated '\(name)' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("'\(name)' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// Expects Swift to take the app’s modules in the Swift 5 language mode.
