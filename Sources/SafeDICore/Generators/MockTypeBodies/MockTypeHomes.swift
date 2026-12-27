@@ -38,12 +38,16 @@ struct MockTypeHomes: Sendable {
 		let staysLocal = Self.bodiesEachMockWrites(in: module, inlinePlaces: inlinePlaces, callers: callers)
 		let reachesLoop = Self.reaching(module.bodies.indices.filter { places.takesPlaces[$0] || module.bodies[$0].isInLoopOfCalls }, callers: callers)
 		let mockedTypes = Set(roots.map(\.mockedType))
-		let homes = module.bodies.indices.filter { index in
+		let candidates = module.bodies.indices.filter { index in
 			let body = module.bodies[index]
 			return !staysLocal[index] && !reachesLoop[index] && !body.isRoot && !body.isSendable && body.mockConstruction.hasConfiguration
 				&& shared.contains(ObjectIdentifier(body.scope.identity))
 				&& Self.mayDeclareHome(body.scope.instantiable, mockedTypes: mockedTypes, isDeclaredInModule: isDeclaredInModule)
 		}
+		// The home’s name is the type’s alone, so two of one type, such as one built with its hand-written mock and one without,
+		// would be ambiguous. Each mock writes both itself, and with them what builds them.
+		let typesWithHomes = candidates.reduce(into: [TypeDescription: Int]()) { $0[module.bodies[$1].scope.instantiable.concreteInstantiable, default: 0] += 1 }
+		let homes = candidates.filter { typesWithHomes[module.bodies[$0].scope.instantiable.concreteInstantiable] == 1 }
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
 		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
