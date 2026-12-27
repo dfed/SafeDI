@@ -811,6 +811,10 @@ public struct GenerationWork: Sendable {
 		/// again only where a further way hands on fewer labels, once for a library type with a `Sendable` level and once for each
 		/// library type that another one calls. No other step where a library fills no other's place.
 		case findingValuesMadeAnew
+		/// Finding the types that each round of a loop builds in line in a library's own tree
+		/// (`TypeFactsGraph.variantsBuiltInEachRound(among:of:graph:edgeOpens:oneFunctionGroups:)`): each call of the tree once. No
+		/// step where the tree fills no library's place or no closing call makes a type `@Sendable`.
+		case findingVariantsBuiltInEachRound
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
 		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.

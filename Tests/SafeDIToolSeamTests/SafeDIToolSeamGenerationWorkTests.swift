@@ -296,6 +296,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
 			.findingValuesMadeAnew,
+			.findingVariantsBuiltInEachRound,
 			.findingValuesOfLaterRounds,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
