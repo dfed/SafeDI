@@ -79,7 +79,8 @@ extension SeamSignature.Places {
 			let lastOpeningIsOfFill = lastOpening.map { fillEntriesOpenedByClosingCalls[$0] != nil } ?? false
 			levelOfLastFillOpened = lastOpeningIsOfFill ? lastOpening.map { route.levels[$0] } : nil
 			// A closing call opens a fill's function inside the fill's closure, which binds the fill's fields: the function of the
-			// level of what the fill builds, next on the route. A route to a call that builds nothing of its own can end at the entry.
+			// level of what the fill builds, next on the route. The bound keeps a route that ends at the entry from trapping; no
+			// route of a test does.
 			let functionLevelOfLastOpening = lastOpening.map { route.levels[lastOpeningIsOfFill && $0 + 1 < route.levels.count ? $0 + 1 : $0] }
 			for label in labelsInBindingOrder {
 				guard let (position, index) = nearest[label] else { continue }
