@@ -532,7 +532,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 					swiftFileContent: Self.mockedChainAboveSendableLazyLoop(chainLength: chainLength),
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
-					// The code is what the type key's other tests compare; this one counts how it is laid out.
+					// The app reads a `LazilyInstantiated` beneath a `SendableInstantiator`, which Swift refuses.
 					skipCompileVerification: true,
 				)
 			}
