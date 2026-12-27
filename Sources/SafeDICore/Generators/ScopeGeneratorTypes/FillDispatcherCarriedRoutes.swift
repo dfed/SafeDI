@@ -82,7 +82,7 @@ extension ScopeGenerator.FillDispatcher {
 		/// The labels some level carries from a deferred parameter.
 		let labelsOfDeferredParameters: Set<String>
 		/// The levels some way through which ends at a place.
-		let keysThatLeadToPlaces: Set<SeamSignature.ScopeEnum.Key>
+		private let keysThatLeadToPlaces: Set<SeamSignature.ScopeEnum.Key>
 		/// The levels some way through which ends at a place and passes a level of the `@Sendable` family, itself included.
 		let keysThatLeadToPlacesPastSendableLevel: Set<SeamSignature.ScopeEnum.Key>
 
@@ -148,7 +148,9 @@ extension ScopeGenerator.FillDispatcher {
 				changed = false
 				for (key, steps) in stepsOfLevels {
 					GenerationWork.record(steps.count, by: .findingFunctionsOfCarriedLevels)
-					var handedThrough = HandedThrough()
+					// Adds to what an earlier pass found. A level that started over could take the seams of `memoSeamTypes` in another
+					// order on every pass, where levels lead to one another in more than one loop, and the passes would never end.
+					var handedThrough = handedThroughByKey[key] ?? HandedThrough()
 					for step in steps {
 						var handedByStep = step.carried.map { HandedThrough(ownForms: $0) } ?? HandedThrough(handsOnWhatItIsHanded: true)
 						for levelKey in step.levelKeys {
@@ -189,7 +191,7 @@ extension ScopeGenerator.FillDispatcher {
 	}
 
 	/// Gives each case of `dispatchers` for a builder the called seam fills with a type whose tree leads to a place the
-	/// levels a way through it passes (`Case.carriedRoute`), and no target where no way through them ends at a place.
+	/// levels a way through it passes (`Case.carriedRoute`).
 	/// - Parameter dispatcherKeys: The enum of each dispatcher, by the dispatcher's key.
 	static func passCarriedLevels(
 		in dispatchers: inout [ScopeGenerator.FillDispatcher],
@@ -219,13 +221,9 @@ extension ScopeGenerator.FillDispatcher {
 		guard !carriedCases.isEmpty else { return }
 		let levels = CarriedLevels(entered: carriedCases.map(\.enteredKey), enumsByKey: enumsByKey)
 		for (index, caseIndex, enteredKey, fillLevelIndex) in carriedCases {
-			if levels.keysThatLeadToPlaces.contains(enteredKey) {
-				dispatchers[index].cases[caseIndex].carriedRoute = CarriedRoute(enteredKey: enteredKey, levels: levels)
-				if levels.keysThatLeadToPlacesPastSendableLevel.contains(enteredKey) {
-					dispatchers[fillLevelIndex].isReachedPastSendableCarriedLevel = true
-				}
-			} else {
-				dispatchers[index].cases[caseIndex].target = nil
+			dispatchers[index].cases[caseIndex].carriedRoute = CarriedRoute(enteredKey: enteredKey, levels: levels)
+			if levels.keysThatLeadToPlacesPastSendableLevel.contains(enteredKey) {
+				dispatchers[fillLevelIndex].isReachedPastSendableCarriedLevel = true
 			}
 		}
 	}
