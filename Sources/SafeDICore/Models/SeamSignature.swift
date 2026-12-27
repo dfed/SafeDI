@@ -1808,6 +1808,7 @@ public struct SeamSignature: Sendable {
 	/// place and is filled itself (`SitesBefore.beneathFulfillersLevels`).
 	var hasRequiredPlaceBeneathFulfillersLevel: Bool {
 		// Read of every seam a run computes, so the places are found only for one that has such a level at all, which few do.
+		GenerationWork.record(scopeEnums.reduce(0) { $0 + $1.cases.count }, by: .lookingForFulfillersLevels)
 		guard scopeEnums.contains(where: { !$0.keysOfFulfillersOwnLevels.isEmpty }) else { return false }
 		let requiredSites = Set(holes.lazy.filter { !$0.builtType.isOptional }.map(\.site))
 		return !requiredSites.isEmpty && !sitesBefore().beneathFulfillersLevels.isDisjoint(with: requiredSites)

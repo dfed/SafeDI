@@ -418,6 +418,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		var joined = [Int]()
 		var listed = [Int]()
 		var fieldsOfEveryWay = [Int]()
+		var casesOfLevels = [Int]()
 		for places in [3, 4, 5, 6] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -425,10 +426,11 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay && $0.step != .lookingForFulfillersLevels }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 			fieldsOfEveryWay.append(work.recorded.filter { $0.step == .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
 			listed.append(work.recorded.filter { $0.step == .listingPlacesInTrees }.reduce(0) { $0 + $1.elementCount })
+			casesOfLevels.append(work.recorded.filter { $0.step == .lookingForFulfillersLevels }.reduce(0) { $0 + $1.elementCount })
 		}
 		// Of these, 28, 70, 126 and 196 look up the struct of each case that hands on values, `7 * (n * n - n - 2)`. They came with
 		// the structs that libraries share by the values they are handed. They grow with the square of the places on each library
@@ -442,6 +444,9 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		#expect(listed == [30, 46, 66, 90])
 		// Each field that the ways to a place carry, once for each of its three readers, for the same reason.
 		#expect(fieldsOfEveryWay == [36, 90, 180, 315])
+		// Each case of a library type's levels, gone through once per call of the type for one that a fulfiller of a place has of
+		// its own, counted by itself for the same reason.
+		#expect(casesOfLevels == [15, 23, 33, 45])
 	}
 
 	@Test
