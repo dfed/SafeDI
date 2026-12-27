@@ -64,11 +64,17 @@ struct InventedName {
 
 	/// The first of the name's spellings that is not taken, tried in a fixed order.
 	func free(where isTaken: (String) -> Bool) -> String {
-		var attempt = 0
-		while isTaken(spelling(attempt)) {
-			attempt += 1
+		var attempts = 0
+		return free(after: &attempts, where: isTaken)
+	}
+
+	/// The first of the name's spellings after `attempts` ones, all taken, that is not taken. `attempts` is then how many come
+	/// before it, so that a search for another name of the same label goes on from there.
+	func free(after attempts: inout Int, where isTaken: (String) -> Bool) -> String {
+		while isTaken(spelling(attempts)) {
+			attempts += 1
 		}
-		return spelling(attempt)
+		return spelling(attempts)
 	}
 
 	/// The name's spelling after `attempt` spellings were taken.
