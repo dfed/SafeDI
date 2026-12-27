@@ -75,7 +75,7 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 							panelBuilderIsSendable: panelBuilderIsSendable,
 							pageBuilderIsSendable: pageBuilderIsSendable,
 							twinReadsTokenOnlyIfAvailable: twinReadsTokenOnlyIfAvailable,
-							members: [first, second] + Member.allCases.filter { $0 != first && $0 != second }
+							members: [first, second] + Member.allCases.filter { $0 != first && $0 != second },
 						)
 					}
 				}
