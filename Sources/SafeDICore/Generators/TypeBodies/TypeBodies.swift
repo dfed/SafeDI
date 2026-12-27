@@ -485,8 +485,10 @@ struct TypeBodies: Sendable {
 	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. Where the library’s signature lists the
 	/// values as handed on at each such place, no module that fills it could tell, so the library itself is refused.
 	private var holeTypesReadWithoutValues = [TypeDescription: Set<SeamSignature.HoleType>]()
-	/// `TypeBody.Library.plainLevels(readingFromAbove:forPlacesOf:)`, by what it is asked.
+	/// `TypeBody.Library.plainLevels(readingFromAbove:among:)`, by what it is asked.
 	private var levelsReadingFromAbove = [ReadFromAbove: Set<SeamSignature.ScopeEnum.Key>]()
+	/// `TypeBody.Library.casesOfPlainLevels()`, by the library.
+	private var casesOfPlainLevels = [TypeDescription: [SeamSignature.HoleType: [TypeBody.Library.PlainCase]]]()
 	/// `TypeBody.Library.labelsRefusedByHoleType()`, by the library.
 	private var labelsRefusedByHoleType = [TypeDescription: [SeamSignature.HoleType: Set<String>]]()
 
@@ -786,7 +788,9 @@ struct TypeBodies: Sendable {
 			guard labelsRefused[holeType]?.contains(field.property.label) != true else { continue }
 			if let levelReturned = returned?.keys.last {
 				let read = ReadFromAbove(library: library.type, holeType: holeType, label: field.property.label)
-				let levels = levelsReadingFromAbove[read] ?? library.plainLevels(readingFromAbove: read.label, forPlacesOf: holeType)
+				let cases = casesOfPlainLevels[library.type] ?? library.casesOfPlainLevels()
+				casesOfPlainLevels[library.type] = cases
+				let levels = levelsReadingFromAbove[read] ?? TypeBody.Library.plainLevels(readingFromAbove: read.label, among: cases[holeType] ?? [])
 				levelsReadingFromAbove[read] = levels
 				guard levels.contains(levelReturned) else { continue }
 			}
