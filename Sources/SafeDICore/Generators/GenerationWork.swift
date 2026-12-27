@@ -698,7 +698,9 @@ public struct GenerationWork: Sendable {
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markLevelsSentToActors()`).
+		/// (`TypeBodies.markLevelsSentToActors()`), and each read, each value a level carries and each call that hands a row
+		/// on, looked at for a builder that only levels read across a `@Sendable` function
+		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
 		case answeringReadsFromAbove
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
