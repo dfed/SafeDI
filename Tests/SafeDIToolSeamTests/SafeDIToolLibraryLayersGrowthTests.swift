@@ -57,7 +57,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == library.stepsThatGrowFasterThanTheLayers)
 		for step in stepsThatGrowFaster {
 			let counts = work.map { $0[step, default: 0] }
-			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
+			if let mostElements = library.mostElementsByStep[step] {
+				#expect(zip(counts, mostElements).allSatisfy(<=), "\(step.rawValue): \(counts)")
+			} else {
+				#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
+			}
 		}
 	}
 
@@ -356,6 +360,19 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .leadingBackToTheFirstLayer:
 			// Each layer adds labels, and forms of the labels of the layers above it.
 			2.4
+		}
+	}
+
+	/// The most elements at each of `layerCounts` that a step may read whose growth `mostGrowthForTwoFurtherLayers` doesn’t limit:
+	/// it reads so much less at the smallest size that the growth to the next ones looks steeper.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	var mostElementsByStep: [GenerationWork.Step: [Int]] {
+		switch self {
+		case .underTwoLibraryTypes:
+			[:]
+		case .leadingBackToTheFirstLayer:
+			// Each set of the loop’s types above a type is walked by itself, and the sets double with every two layers.
+			[.collectingCycleReentriesFromFacts: [386, 1_082, 2_778]]
 		}
 	}
 

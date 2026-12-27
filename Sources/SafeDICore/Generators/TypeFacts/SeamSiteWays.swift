@@ -318,7 +318,10 @@ struct SeamSiteWays {
 		private(set) var visitsByScope: [[Int]]
 		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
 		/// earlier visit again.
-		private var broughtByScope = [Int: Set<Brought>]()
+		private var broughtByScope = [Int: Set<Int>]()
+		/// What visits bring. Routes that each bring every value above a scope bring routes times values, so each thing is
+		/// hashed by its content once and compared by its number from there on.
+		private var thingsBrought = Numbered<Brought>()
 		/// Whether several routes lead to a scope beneath each scope, itself included: only then are the forms its labels take
 		/// on the way to it compared.
 		private let leadsToSharedScope: [Bool]
@@ -333,6 +336,8 @@ struct SeamSiteWays {
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
 		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
+		/// By visit, the labels the function of its scope takes as cycle parameters there, once asked.
+		private var cycleParameterLabelsByVisit = [Int: Set<String>]()
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph
 			self.places = places
@@ -419,7 +424,7 @@ struct SeamSiteWays {
 				} else {
 					let root = graph.scopes[scope]
 					let builtLoopTypes = cycleOfLoop(built: root.key).map { cyclesOnRoutes.adding($0, to: CyclesOnRoutes.none) } ?? CyclesOnRoutes.none
-					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: leadsToSharedScope[scope] ? formsHandedOn(by: root.key.variant, on: [], from: [:]) : [:], fills: Form.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
+					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: [:], fills: Form.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
 				}
 				routesByScope[scope] = []
 				isVisited[scope] = true
@@ -455,27 +460,40 @@ struct SeamSiteWays {
 			case routeRoundNoLoop
 		}
 
-		/// What `visit` brings that `first`, the scope's first visit, does not: with other fills around the scope, every label.
-		private func broughtUnlike(_ first: Visit, by visit: Visit) -> Set<Brought> {
-			var brought = Set<Brought>()
+		/// What `visit` brings that neither `first`, the scope's first visit, nor `broughtBefore` does, each once, by number: with
+		/// other fills around the scope, every label.
+		private mutating func broughtUnlike(_ first: Visit, by visit: Visit, notIn broughtBefore: Set<Int>) -> [Int] {
+			var brought = [Int]()
+			func bring(_ something: Brought, _ builder: inout Self) {
+				let number = builder.thingsBrought.number(of: something)
+				if !broughtBefore.contains(number) {
+					brought.append(number)
+				}
+			}
 			let hasOtherFills = visit.fills != first.fills
 			if hasOtherFills {
-				brought.insert(.fills(visit.fills))
+				bring(.fills(visit.fills), &self)
 			}
 			for (label, form) in visit.forms where hasOtherFills || first.forms[label] != form {
-				brought.insert(.label(label, form: form, fills: visit.fills))
+				bring(.label(label, form: form, fills: visit.fills), &self)
 			}
 			for label in first.forms.keys where visit.forms[label] == nil {
-				brought.insert(.label(label, form: nil, fills: visit.fills))
+				bring(.label(label, form: nil, fills: visit.fills), &self)
 			}
 			if visit.goesRoundNoLoop, !first.goesRoundNoLoop {
-				brought.insert(.routeRoundNoLoop)
+				bring(.routeRoundNoLoop, &self)
 			}
 			if visit.key != first.key {
-				brought.formUnion(first.key.cyclesAbove.filter { !visit.key.cyclesAbove.contains($0) }.map(Brought.absent))
-				brought.formUnion(first.key.fillCyclesAbove.filter { !visit.key.fillCyclesAbove.contains($0) }.map(Brought.absentFromFills))
+				for cycle in first.key.cyclesAbove where !visit.key.cyclesAbove.contains(cycle) {
+					bring(.absent(cycle), &self)
+				}
+				for cycle in first.key.fillCyclesAbove where !visit.key.fillCyclesAbove.contains(cycle) {
+					bring(.absentFromFills(cycle), &self)
+				}
 			}
-			brought.formUnion(visit.typesOfLoopsInSendableFunctions.subtracting(first.typesOfLoopsInSendableFunctions).map(Brought.beneathLoopInSendableFunction))
+			for type in visit.typesOfLoopsInSendableFunctions where !first.typesOfLoopsInSendableFunctions.contains(type) {
+				bring(.beneathLoopInSendableFunction(type), &self)
+			}
 			return brought
 		}
 
@@ -532,9 +550,12 @@ struct SeamSiteWays {
 			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
-			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore) }
+			var brought = [[Int]]()
+			for candidate in candidates {
+				brought.append(broughtUnlike(firstVisit, by: candidate.visit, notIn: broughtBefore))
+			}
 			GenerationWork.record(candidates.reduce(firstVisit.forms.count) { $0 + $1.visit.forms.count }, by: .comparingFormsOfSeamWays)
-			var routesByBrought = [Brought: [Int]]()
+			var routesByBrought = [Int: [Int]]()
 			for (route, brought) in brought.enumerated() {
 				for something in brought {
 					routesByBrought[something, default: []].append(route)
@@ -584,12 +605,12 @@ struct SeamSiteWays {
 			let forms: [String: Form]
 			var typesOfLoopsInSendableFunctions = parent.typesOfLoopsInSendableFunctions
 			if !leadsToSharedScope.indices.contains(scope) || leadsToSharedScope[scope] {
-				let route = steps(to: route.parent) + [step]
-				forms = formsHandedOn(by: child.key.variant, on: route, from: parent.forms)
+				let declarationsAbove = declarationsAbove(scopeOf: route.parent)
+				forms = formsHandedOn(by: child.key.variant, after: step, fromScopeOf: route.parent, beneath: declarationsAbove)
 				if let comingBack = loopsThroughFills(comingBackTo: child.key.variant), comingBack.isInSendableFunction {
 					typesOfLoopsInSendableFunctions.insert(comingBack.type)
 				}
-				GenerationWork.record(forms.count + route.count + typesOfLoopsInSendableFunctions.count, by: .comparingFormsOfSeamWays)
+				GenerationWork.record(forms.count + 1 + declarationsAbove.count + typesOfLoopsInSendableFunctions.count, by: .comparingFormsOfSeamWays)
 			} else {
 				forms = [:]
 			}
@@ -618,24 +639,32 @@ struct SeamSiteWays {
 			return reentryMemo.loopsThroughFills(comingBackTo: world.declaration(of: variant), from: world.declaration(of: graph.scopes[0].key.variant), in: world)
 		}
 
-		private func steps(to visit: Int) -> [SeamSiteWalkStep] {
-			// Only a cycle's parameters and what it hands on read the route above.
-			guard places.variantCycleParameters != nil else { return [] }
-			var steps = [SeamSiteWalkStep]()
-			var visited = visits[visit]
-			while let step = visited.step {
-				steps.append(step)
-				visited = visits[visited.parent]
-			}
-			return steps.reversed()
+		/// What the scope of `visit` builds, or `nil` for a fill's own scope, which builds nothing of the library's.
+		private func declarationBuilt(byScopeOf visit: Int) -> DeclarationID? {
+			let key = visits[visit].key
+			return key.fillEdge < 0 ? places.drafts.world.declaration(of: key.variant) : nil
 		}
 
-		/// The forms the labels reach the scope of `variant` in at the end of `route`, given those they reach the scope its last
-		/// step leaves in: what that scope binds, then what a cycle that closes on the scope of `variant` hands on.
-		private mutating func formsHandedOn(by variant: VariantID, on route: [SeamSiteWalkStep], from above: [String: Form]) -> [String: Form] {
-			var forms = above
-			if let step = route.last, let levels = places.levels(of: [step]) {
-				let labelsTaken = cycleParameterLabelsTaken(atEndOf: route)
+		/// What the scopes above that of `visit` build on its route, outermost first, `nil` for a fill's own scope; empty in a
+		/// tree no call closes a cycle in, since only a cycle's parameters and what it hands on read the route above.
+		private func declarationsAbove(scopeOf visit: Int) -> [DeclarationID?] {
+			guard places.variantCycleParameters != nil else { return [] }
+			var declarations = [DeclarationID?]()
+			var parent = visits[visit].parent
+			while parent >= 0 {
+				declarations.append(declarationBuilt(byScopeOf: parent))
+				parent = visits[parent].parent
+			}
+			return declarations.reversed()
+		}
+
+		/// The forms the labels reach the scope of `variant` in after `step`, given those they reach the scope of `visit` in, which
+		/// the step leaves: what that scope binds, then what a cycle that closes on the scope of `variant` hands on.
+		/// `declarationsAbove` are those above the scope of `visit` (`declarationsAbove(scopeOf:)`).
+		private mutating func formsHandedOn(by variant: VariantID, after step: SeamSiteWalkStep, fromScopeOf visit: Int, beneath declarationsAbove: [DeclarationID?]) -> [String: Form] {
+			var forms = visits[visit].forms
+			if let levels = places.levels(of: [step]) {
+				let labelsTaken = cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove)
 				for (position, level) in levels.enumerated() {
 					if let function = places.places.levels[level].opensSendableFunction {
 						let number = sendableFunctions.number(of: function)
@@ -657,35 +686,36 @@ struct SeamSiteWays {
 					}
 				}
 			}
-			if !route.isEmpty, let comingBack = loopsThroughFills(comingBackTo: variant), !comingBack.labelsBoundOnLoops.isEmpty {
+			if let comingBack = loopsThroughFills(comingBackTo: variant), !comingBack.labelsBoundOnLoops.isEmpty {
 				let type = typesComingBack.number(of: comingBack.type)
 				for label in comingBack.labelsBoundOnLoops where !comingBack.labelsBoundByType.contains(label) && forms[label, default: Form()].reentryThroughFill == Form.none {
 					forms[label, default: Form()].reentryThroughFill = type
 				}
 			}
-			guard places.variantCycleParameters != nil else { return forms }
-			for closedOn in places.scopesClosedOn(along: route, endingAt: variant, handingOnPlacesOf: .any, memo: &reentryMemo) where closedOn.frame == route.count {
-				for between in closedOn.declarationsBetween where forms[between.property.label, default: Form()].reentry == Form.none {
-					forms[between.property.label, default: Form()].reentry = reentries.number(of: Reentry(closedOnType: closedOn.builtType, closedOnDeclaringDeclaration: closedOn.declaringDeclaration, property: between.property, declaringType: between.declaringType, declarationLocation: between.declarationLocation, parameterTakingType: between.parameterTakingType, reenteringType: between.reenteringType))
+			let declaration = places.drafts.world.declaration(of: variant)
+			let declarationsBetween = places.declarationsBetween(closedOn: variant, beneath: declarationsAbove + [declarationBuilt(byScopeOf: visit)], memo: &reentryMemo)
+			if !declarationsBetween.isEmpty {
+				let closedOnType = places.drafts.world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
+				for between in declarationsBetween where forms[between.property.label, default: Form()].reentry == Form.none {
+					forms[between.property.label, default: Form()].reentry = reentries.number(of: Reentry(closedOnType: closedOnType, closedOnDeclaringDeclaration: step.declaringDeclaration, property: between.property, declaringType: between.declaringType, declarationLocation: between.declarationLocation, parameterTakingType: between.parameterTakingType, reenteringType: between.reenteringType))
 					forms[between.property.label]?.isInFunctionBeneathReentry = false
 				}
 			}
 			return forms
 		}
 
-		/// The labels the function the last step of `route` leaves takes as cycle parameters at its place on the route, or `nil`
-		/// where no function takes one.
-		private func cycleParameterLabelsTaken(atEndOf route: [SeamSiteWalkStep]) -> Set<String>? {
+		/// The labels the function of the scope of `visit` takes as cycle parameters at its place beneath `declarationsAbove`, or
+		/// `nil` where no function takes one. A fill's own scope is told of the function that makes its call.
+		private mutating func cycleParameterLabelsTaken(byScopeOf visit: Int, beneath declarationsAbove: [DeclarationID?]) -> Set<String>? {
 			guard let variantCycleParameters = places.variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
-			let world = places.drafts.world
-			let declarations = route.compactMap { step -> DeclarationID? in
-				if case .filled = step.kind {
-					nil
-				} else {
-					world.declaration(of: step.level.variant)
-				}
+			if let known = cycleParameterLabelsByVisit[visit] {
+				return known
+			} else {
+				let route = (declarationsAbove + [declarationBuilt(byScopeOf: visit)]).compactMap(\.self)
+				let labels = Set(variantCycleParameters.parameterLabels(atEndOf: route, in: places.drafts.world))
+				cycleParameterLabelsByVisit[visit] = labels
+				return labels
 			}
-			return Set(variantCycleParameters.parameterLabelsAtEachPlace(along: declarations, in: world).last ?? [])
 		}
 
 		private mutating func declarations(ofList list: Int) -> [ListedDeclaration] {

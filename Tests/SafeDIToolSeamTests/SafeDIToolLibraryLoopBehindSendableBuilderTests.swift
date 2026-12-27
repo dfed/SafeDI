@@ -46,10 +46,10 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		await expectFlagIsReported(form: form, reversed: reversed)
 	}
 
-	/// The `Flag` belongs to the `Mast` of a `Cabin`.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsLeftNilOnCycleReentry_whenAppFillsPlaceBeneathLoopBehindSendableBuilder(reversed: Bool) async {
-		await expectFlagIsReported(form: .value, flagIsBeneathMast: true, reversed: reversed)
+	/// The `Flag` belongs to the `Mast` of a `Cabin`, which has a tree of its own or not.
+	@Test(arguments: [Mast.type, .libraryType], [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenAppFillsPlaceBeneathLoopBehindSendableBuilder(mast: Mast, reversed: Bool) async {
+		await expectFlagIsReported(form: .value, mast: mast, reversed: reversed)
 	}
 
 	/// What the error asks for: the library’s module declares `Pennant`, so its own code builds each `Cabin`’s `Flag`.
@@ -199,19 +199,25 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		case app
 	}
 
+	/// How the `Mast` of a `Cabin` is declared.
+	enum Mast {
+		case type
+		case libraryType
+	}
+
 	/// Expects an error at `Pennant`, which each later `Cabin` would have been without.
-	private mutating func expectFlagIsReported(form: LoopForm, flagIsBeneathMast: Bool = false, reversed: Bool) async {
-		let modules = Self.app(form: form, flagIsBeneathMast: flagIsBeneathMast).modules(reversed: reversed)
+	private mutating func expectFlagIsReported(form: LoopForm, mast: Mast? = nil, reversed: Bool) async {
+		let modules = Self.app(form: form, mast: mast).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(flagIsBeneathMast ? "Mast" : "Cabin")`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(mast != nil ? "Mast" : "Cabin")`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
-	private static func app(form: LoopForm, flagIsRequired: Bool = false, flagIsBeneathMast: Bool = false, pennantModule: PennantModule? = .app) -> LibraryOwnTreeApp {
+	private static func app(form: LoopForm, flagIsRequired: Bool = false, mast: Mast? = nil, pennantModule: PennantModule? = .app) -> LibraryOwnTreeApp {
 		let flag = flagIsRequired ? "@Instantiated public let flag: any Flag" : "@Instantiated(onlyIfAvailable: true) public let flag: (any Flag)?"
 		let pennant = type("Pennant", "(fulfillingAdditionalTypes: [(any Flag).self])", conformances: ", Flag", [])
 		let text = """
@@ -222,8 +228,8 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		// module: Ships package: Port
 		import Plans
 		\(type("Sailor", "(fulfillingAdditionalTypes: [(any Crew).self])", conformances: ", Crew", ["@Instantiated public let cabin: \(form.spelling(of: "Cabin"))"]))
-		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagIsBeneathMast ? "@Instantiated public let mast: Mast" : flag]))
-		\(flagIsBeneathMast ? type("Mast", "", [flag]) : "")
+		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", mast != nil ? "@Instantiated public let mast: Mast" : flag]))
+		\(mast.map { type("Mast", $0 == .libraryType ? "(generateDependencyTree: true)" : "", [flag]) } ?? "")
 		\(type("Ship", "(generateDependencyTree: true)", ["@Instantiated public let cabin: Cabin"]))
 		\(pennantModule == .library ? pennant : "")
 		// module: App package: Port

@@ -299,6 +299,22 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
 	}
 
+	/// A library type that builds each type of a loop itself, so that every type is met from every other one with other types of the
+	/// loop above it: twice as many types make four times as many ways. What the calls beneath a way close the loop on is read
+	/// once for each type above another, never again by each way above it, which grew with the cube of the loop: 448, 3,840 and
+	/// 31,744 reads for these sizes.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatLoopHandsOnInProportionToItsWays_whenLibraryEntersTheLoopAtEveryType() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for size in [8, 16, 32] {
+			try await work.append(countedWork(of: [Self.loopEnteredAtEveryType(size: size)]))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [128, 512, 2_048])
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [144, 544, 2_112])
+		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [240, 992, 4_032])
+	}
+
 	/// Each type of a loop, which goes through a fill of another library’s place, declares a place beside a builder of the next
 	/// type and one of a library type that enters the loop again.
 	/// Finding which builds every way to a place goes through, for the order each builds these in, takes the same work for each
@@ -661,6 +677,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
 			}, dependencies: ["Base"]),
 		]
+	}
+
+	/// `House`, a library type that holds a builder of each of `size` rooms, each of which holds one of the next; the last
+	/// declares a place.
+	private static func loopEnteredAtEveryType(size: Int) -> ModuleFixture {
+		func builder(_ index: Int) -> String {
+			"@Instantiated let room\(index)Builder: Instantiator<Room\(index)>"
+		}
+		return module([
+			placeProtocol("Window"),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<size).map(builder)),
+		] + (0..<size).map { index in
+			finalClass("Room\(index)", [builder((index + 1) % size)] + (index == size - 1 ? ["@Instantiated let window: any Window"] : []))
+		})
 	}
 
 	/// `loopOfPages` in one module, whose last page builds the first.

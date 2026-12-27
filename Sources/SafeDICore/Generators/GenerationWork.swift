@@ -252,8 +252,8 @@ public struct GenerationWork: Sendable {
 		/// once per path.
 		case collectingDeclarationsOfACycle
 		/// Collecting the same from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
-		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
-		/// or the paths through them.
+		/// each build that a way down from a place to a call closing a cycle on it reads, once per place, and each build read once
+		/// for what the calls beneath it close on, so the places count, not the sites or the paths through them.
 		case collectingCycleReentriesFromFacts
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
 		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.

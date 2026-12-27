@@ -1613,6 +1613,27 @@ def shape_loop_of_sendable_library_builders(types):
     ]
 
 
+def shape_loop_opened_at_every_type(types):
+    """Module `Home`: a loop of `types` types, every second one behind an `Instantiator`, whose last builds a place, and `House`,
+    a library type that builds each type of the loop itself. Module `App`: the root and the pane that fills the place."""
+    public = "Instantiable, @unchecked Sendable"
+    indices = range(types)
+    home = "import SafeDI\n\npublic protocol Window: Sendable {}\n\n"
+    held = [(f"room{index}", f"Room{index}" if index % 2 else f"Instantiator<Room{index}>") for index in indices]
+    for index in indices:
+        properties = [("@Instantiated", *held[(index + 1) % types])]
+        if index == types - 1:
+            properties.insert(0, ("@Instantiated", "window", "any Window"))
+        home += declaration("@Instantiable", f"Room{index}", properties, conformances=public)
+    home += declaration("@Instantiable(generateDependencyTree: true)", "House", [("@Instantiated", *room) for room in held], conformances=public)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Window).self])", "Pane", [], conformances=f"{public}, Window")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "house", "House")], conformances=public)
+    return [
+        ("Home", [], home),
+        ("App", ["Home"], "import SafeDI\nimport Home\n\n" + app),
+    ]
+
+
 def shape_library_fills_filled_themselves(fills):
     """Module `Services`: a protocol per fill and `Glow`. One module per library: `Library0`, and `Library1` through
     `Library<fills>`, each fulfilling the place of the one before it and holding a place of its own for the next; the last
@@ -2265,6 +2286,12 @@ GROWTH_ROWS = {
     # one before it is made. Before `FillsRefusedInTurn` it was settled twice for every two of them: 1.8 and 6.8 s on a debug
     # build at 16 and 32 places, 0.7 and 1.5 s since.
     "LPT-library-places-refused-in-turn": (lambda places: shape_library_places_refused_in_turn(places), (16, 32), {}),
+    # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
+    # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6 took
+    # 0.30 and 1.48 s of processor time for `Home` (4.9 times), which read the whole route again for each way; 0.18 and 0.63 s
+    # since. A place is stored with the values bound on each way to it: 2.4.6's file is 35,944 and 134,101 bytes, this one's
+    # 19,182 and 62,739.
+    "LOE-loop-opened-at-every-type": (lambda types: shape_loop_opened_at_every_type(types), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up"}}, lambda types: "Home"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
