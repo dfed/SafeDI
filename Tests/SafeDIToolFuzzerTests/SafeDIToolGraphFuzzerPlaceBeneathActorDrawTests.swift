@@ -49,14 +49,14 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 		for owner in GraphFuzzerPlaceBeneathActorDraw.Owner.allCases {
 			for isInPlace in [false, true] {
 				#expect(draws.contains { !$0.isActor && $0.isInPlace == isInPlace && $0.owner == owner }, "class, in a place \(isInPlace), \(owner)")
-				for holding in owner != .sheet ? GraphFuzzerPlaceBeneathActorDraw.Holding.allCases : isInPlace ? [.builder] : [] {
+				for holding in owner != .sheet || isInPlace ? GraphFuzzerPlaceBeneathActorDraw.Holding.allCases : [] {
 					#expect(draws.contains { $0.isActor && $0.isInPlace == isInPlace && $0.owner == owner && $0.holding == holding }, "actor, in a place \(isInPlace), \(owner), \(holding)")
 				}
 			}
 		}
-		for isPlaceEmpty in [false, true] {
-			for ledger in isPlaceEmpty ? [nil, GraphFuzzerPlaceBeneathActorDraw.Ledger.sendable, .notSendable] : [nil, .sendable] {
-				#expect(draws.contains { $0.isPlaceEmpty == isPlaceEmpty && $0.ledger == ledger }, "empty \(isPlaceEmpty), \(String(describing: ledger))")
+		for isActor in [false, true] {
+			for ledger in isActor ? [nil, .sendable] : [nil, GraphFuzzerPlaceBeneathActorDraw.Ledger.sendable, .notSendable] {
+				#expect(draws.contains { $0.isActor == isActor && $0.ledger == ledger }, "actor \(isActor), \(String(describing: ledger))")
 			}
 		}
 		for integration in MultiModuleIntegration.allCases {
