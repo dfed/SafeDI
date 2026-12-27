@@ -1027,8 +1027,12 @@ struct SeamSiteWalk {
 		// the ways to a place are compared by (`Hole.joining(telling:)`) without a look at its places.
 		var placesByNumber = [SeamSignature.Hole.Site]()
 		var numberByPlace = [SeamSignature.Hole.Site: Int]()
-		let placeNumbersByNode = placeNodes.map { node in
-			node.own.map { place in
+		var placeNumbersByNode = [[Int]?](repeating: nil, count: placeNodes.count)
+		func placeNumbers(ofNode node: Int) -> [Int] {
+			if let known = placeNumbersByNode[node] {
+				return known
+			}
+			let numbers = placeNodes[node].own.map { place in
 				if let number = numberByPlace[place] {
 					return number
 				} else {
@@ -1037,6 +1041,8 @@ struct SeamSiteWalk {
 					return placesByNumber.count - 1
 				}
 			}
+			placeNumbersByNode[node] = numbers
+			return numbers
 		}
 		var placesByNumbers = [[Int]: [SeamSignature.Hole.Site]]()
 		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
@@ -1045,13 +1051,12 @@ struct SeamSiteWalk {
 				return known
 			}
 			var foundNumbers = [Int]()
-			var isFound = [Bool](repeating: false, count: placesByNumber.count)
+			var foundOnce = Set<Int>()
 			var visitedNodes = Set<Int>()
 			var nodesToVisit = nodeByChild[child].map { [$0] } ?? []
 			while let visited = nodesToVisit.popLast() {
 				guard visitedNodes.insert(visited).inserted else { continue }
-				for number in placeNumbersByNode[visited] where !isFound[number] {
-					isFound[number] = true
+				for number in placeNumbers(ofNode: visited) where foundOnce.insert(number).inserted {
 					foundNumbers.append(number)
 				}
 				nodesToVisit += placeNodes[visited].children.sorted { $0.edge < $1.edge }.map(\.node)

@@ -341,7 +341,7 @@ public struct GenerationWork: Sendable {
 		case makingDeclarationsHiddenFromFills
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`),
 		/// for a declaration that a type above the seam could build: each place of each distinct list. Trees with the same
-		/// places share one list, so N types that each lead to the same N places make N² trees and one list of N places.
+		/// places in one order share one list, so N types that each build all of them again have N² trees and N lists of N places.
 		case listingPlacesInTrees
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringsInOrder`): each declaration of each list that is sorted. Places told of the same

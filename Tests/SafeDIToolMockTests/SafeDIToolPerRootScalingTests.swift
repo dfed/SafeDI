@@ -83,6 +83,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
 			"indexingOwnDeclarationsByLabel": 9, // a world’s own declarations numbered by label once per world, with its callers, until the content split
+			"listingPlacesInTrees": 6, // places in trees listed per mock world, as before the work had a step, until the content split
 			"listingVariantsOfFilledCalls": 9, // a world’s variants listed by declaration once per world, for its filled calls, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
@@ -139,6 +140,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
 			"indexingOwnDeclarationsByLabel": 18, // a world’s own declarations numbered by label once per world, with its callers, until the content split
+			"listingPlacesInTrees": 6, // places in trees listed per mock world, as before the work had a step, until the content split
 			"listingVariantsOfFilledCalls": 18, // a world’s variants listed by declaration once per world, for its filled calls, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
