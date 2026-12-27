@@ -748,7 +748,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// Each `Town` of a ring leaves its places `nil`, or one does and the ring leads back to it through the others. Either way each
 	/// type is read as often, whatever the ring’s length.
-	@Test(arguments: [(townsAreQuiet: false, sizes: [2, 4, 8], expectedSteps: [16, 32, 64]), (townsAreQuiet: true, sizes: [8, 16, 32], expectedSteps: [54, 102, 198])])
+	@Test(arguments: [(townsAreQuiet: false, sizes: [2, 4, 8], expectedSteps: [8, 16, 32]), (townsAreQuiet: true, sizes: [8, 16, 32], expectedSteps: [28, 52, 100])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_settlesInProportionToTheRing_whenPanesOfEachTownBuildTheNextOne(ring: (townsAreQuiet: Bool, sizes: [Int], expectedSteps: [Int])) async throws {
 		var steps = [Int]()
@@ -761,6 +761,22 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .settlingLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
 		#expect(steps == ring.expectedSteps)
+	}
+
+	/// The towns of a ring share a hub of services. More towns, more services or both at once add up, and never multiply: a town
+	/// is read without what the hub builds.
+	@Test(arguments: GrowthOfTownsWithHub.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsTypesInProportionToTownsAndServices_whenTownsOfRingShareServices(growth: GrowthOfTownsWithHub) async throws {
+		var typesRead = [Int]()
+		for size in growth.sizes {
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesBuildTownAgain(towns: size.towns, services: size.services).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			typesRead.append(work.recorded.reduce(0) { $1.step == .readingTypesOfLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
+		}
+		#expect(typesRead == growth.typesRead)
 	}
 
 	/// Each town of a ring builds the next one and hands on the lamps that the others ask for. A ring twice as long has twice the
@@ -776,7 +792,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			receiversRead.append(work.recorded.reduce(0) { $1.step == .matchingReceiversToParameters ? $0 + $1.elementCount : $0 })
 		}
-		#expect(receiversRead == [678, 2_886, 11_910])
+		#expect(receiversRead == [423, 1_803, 7_443])
 	}
 
 	/// Each library type that the ring’s module calls leads to every town. The types beneath all of them are read once for a label
@@ -793,6 +809,32 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			scopesRead.append(work.recorded.reduce(0) { $1.step == .findingLabelsNoParameterCanPass ? $0 + $1.elementCount : $0 })
 		}
 		#expect(scopesRead == [96, 192, 384])
+	}
+
+	enum GrowthOfTownsWithHub: String, CaseIterable, CustomTestStringConvertible {
+		case towns
+		case services
+		case both
+
+		var testDescription: String {
+			rawValue
+		}
+
+		var sizes: [(towns: Int, services: Int)] {
+			switch self {
+			case .towns: [(2, 16), (4, 16), (8, 16)]
+			case .services: [(2, 16), (2, 32), (2, 64)]
+			case .both: [(2, 16), (4, 32), (8, 64)]
+			}
+		}
+
+		var typesRead: [Int] {
+			switch self {
+			case .towns: [85, 153, 289]
+			case .services: [85, 101, 133]
+			case .both: [85, 169, 337]
+			}
+		}
 	}
 
 	/// Each fill is an error only while the one before it is made. SafeDI decides them in one go, so it reads the `Town` as often
@@ -829,7 +871,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .settlingLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [24, 48, 96])
+		#expect(steps == [15, 31, 63])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -1216,9 +1258,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	///   - formOfShelf: How that `Shelf` is declared.
 	///   - secondPaneReadsHiddenLamp: Whether `Pane2` reads the `Lamp2` of its own `House2` too, which its place isn’t handed.
 	///   - paneIsNamedByYard: Whether a library type `Yard` builds the `Pane1` by its own name, beside a `Town`.
+	///   - services: How many services the `Hub` builds that each `Town` builds one of. No `Hub` for none.
 	///   - rootFillsLastWindow: Whether the ring is in a module of its own, and the first `Town` builds a street more, whose window
 	///     only the module of the `Root` fills.
-	private static func appWhosePanesBuildTownAgain(towns: Int = 1, panesOfEachTown: Int = 2, quietTowns: Int = 0, panesReadNextLamp: Bool = false, panesWithBarn: Set<Int> = [], formOfShelf: FormOfShelf = .plain, townIsBuiltByLibrary: Bool = false, secondPaneReadsHiddenLamp: Bool = false, paneIsNamedByYard: Bool = false, rootFillsLastWindow: Bool = false) -> LibraryOwnTreeApp {
+	private static func appWhosePanesBuildTownAgain(towns: Int = 1, panesOfEachTown: Int = 2, quietTowns: Int = 0, panesReadNextLamp: Bool = false, panesWithBarn: Set<Int> = [], formOfShelf: FormOfShelf = .plain, townIsBuiltByLibrary: Bool = false, secondPaneReadsHiddenLamp: Bool = false, paneIsNamedByYard: Bool = false, services: Int = 0, rootFillsLastWindow: Bool = false) -> LibraryOwnTreeApp {
 		let numbers = 1...(panesOfEachTown * towns)
 		let lastWindow = numbers.upperBound + 1
 		func town(_ index: Int) -> String {
@@ -1229,9 +1272,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 		let square = type("Square", isLibraryType: true, ["@Instantiated public let street1: Street1", "@Instantiated public let town: Town"])
 		let yard = type("Yard", isLibraryType: true, ["@Instantiated public let pane1: Pane1", "@Instantiated public let town: Town"])
+		let hub = services > 0 ? ["@Instantiated public let hub: Hub"] : []
+		let typesOfHub = services > 0
+			? ([type("Hub", (0..<services).map { "@Instantiated public let service\($0): Service\($0)" })] + (0..<services).map { type("Service\($0)", []) }).joined(separator: "\n")
+			: ""
 		let ringOfTowns = (0..<towns).map { index in
 			let streets = ((1...panesOfEachTown).map { panesOfEachTown * index + $0 } + (index == 0 && rootFillsLastWindow ? [lastWindow] : [])).map { "@Instantiated public let street\($0): Street\($0)" }
-			return type(town(index), isLibraryType: true, streets + (index == 0 && quietTowns > 0 ? ["@Instantiated public let nextBuilder: Instantiator<QuietTown0>"] : []))
+			return type(town(index), isLibraryType: true, hub + streets + (index == 0 && quietTowns > 0 ? ["@Instantiated public let nextBuilder: Instantiator<QuietTown0>"] : []))
 		} + (0..<quietTowns).map { index in
 			type(quietTown(index), isLibraryType: true, ["@Instantiated public let nextBuilder: Instantiator<\(quietTown(index + 1))>"])
 		}
@@ -1276,6 +1323,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			].joined(separator: "\n")
 		}.joined(separator: "\n"))
 		\(ringOfTowns.joined(separator: "\n"))
+		\(typesOfHub)
 		\(townIsBuiltByLibrary ? square : "")
 		\(paneIsNamedByYard ? yard : "")
 		\(rootFillsLastWindow ? moduleOfRoot : "")
