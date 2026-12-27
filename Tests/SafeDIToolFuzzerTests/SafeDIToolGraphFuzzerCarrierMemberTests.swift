@@ -125,6 +125,29 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 		#expect(Self.reads(in: body) == [read])
 	}
 
+	/// A function declared in the initializer takes the member as a parameter that it only calls, or hands on to a function
+	/// that does: itself, in a loop, or another one.
+	@Test(arguments: [
+		"func round(up: @escaping () -> Screen) -> Screen { Screen(above: up()) }",
+		"func round(up: @escaping () -> Screen) -> Screen { Screen(again: Instantiator { round(up: up) }, above: up()) }",
+		"func round(up above: @escaping () -> Screen) -> Screen { room(above: above) }; func room(above: @escaping () -> Screen) -> Screen { Screen(above: above()) }",
+	])
+	func membersReadApart_isEmpty_whenMemberIsHandedToFunctionThatOnlyCallsIt(functions: String) {
+		#expect(Self.reads(in: "\(functions)\nself.screenBuilder = Instantiator { round(up: __safeDI_apiBuilder.screen) }") == [])
+	}
+
+	/// The function that takes the member stores it, returns it, or hands it to code that is not declared around the call.
+	@Test(arguments: [
+		"func round(up: @escaping () -> Screen) -> Screen { Screen(above: up) }",
+		"func round(up: @escaping () -> Screen) -> () -> Screen { up }",
+		"func round(up: @escaping () -> Screen) -> Screen { let above = up; return Screen(above: above()) }",
+		"func round(up: @escaping () -> Screen) -> Screen { room(above: up) }; func room(above: @escaping () -> Screen) -> Screen { Screen(above: above) }",
+		"func room() { func round(up: @escaping () -> Screen) -> Screen { up() } }",
+	])
+	func membersReadApart_reportsRead_whenMemberIsHandedToFunctionThatKeepsItOrIsNotInReach(functions: String) {
+		#expect(Self.reads(in: "\(functions)\nself.screenBuilder = Instantiator { round(up: __safeDI_apiBuilder.screen) }") == ["__safeDI_apiBuilder.screen"])
+	}
+
 	/// A level's struct has the same name in every scope enum, so the enums around it tell which members it has.
 	@Test(arguments: [
 		("func round(up: Room_Scope.__safeDI_Builder<any Api>) { build(up.screen) }", ["up.screen"]),

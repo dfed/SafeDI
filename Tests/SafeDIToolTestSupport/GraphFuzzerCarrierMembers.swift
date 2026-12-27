@@ -26,8 +26,9 @@ import SwiftSyntax
 /// apart from it. A member read and not called – passed as an argument, stored or returned – would let what holds it outlive
 /// the carrier's own lifetime rules, so every read of a closure member of a value whose type is a carrier must be the callee
 /// of a call, or the value of a `let` that is itself only called. A closure that captures such a `let` holds less than one
-/// that captures the carrier, whose other members would live as long as it does. A member that is itself a carrier (a level
-/// that binds nothing) is a carrier, and may be stored.
+/// that captures the carrier, whose other members would live as long as it does. A parameter of a function declared inside
+/// the initializer is such a name too: a member may be handed to one that the function only calls, or hands on to a function
+/// that does. A member that is itself a carrier (a level that binds nothing) is a carrier, and may be stored.
 ///
 /// The type of a value is read from the generated text alone: a parameter, or a `let` with a type annotation, whose type
 /// spells a carrier, and a `let` bound to another carrier, to a call of a carrier's member that returns one, or to a member
@@ -268,11 +269,10 @@ enum GraphFuzzerCarrierMembers {
 			judge(node)
 		}
 
-		/// Reports `node`, which reads a closure member of a carrier, unless it is the callee of a call.
+		/// Reports `node`, which reads a closure member of a carrier, unless it is the callee of a call or an argument that a
+		/// function declared around it only calls.
 		private func judge(_ node: some ExprSyntaxProtocol) {
-			if let call = node.parent?.as(FunctionCallExprSyntax.self), call.calledExpression.id == node.id {
-				return
-			}
+			guard !HandedMember.isOnlyCalled(ExprSyntax(node)) else { return }
 			let statement = node.ancestorOrSelf(mapping: { $0.is(CodeBlockItemSyntax.self) ? $0 : nil }) ?? Syntax(node)
 			findings.append("`\(fileName)` line \(converter.location(for: node.positionAfterSkippingLeadingTrivia).line): `\(node.trimmedDescription)` is read apart from its carrier: \(statement.trimmedDescription)")
 		}
@@ -356,6 +356,68 @@ enum GraphFuzzerCarrierMembers {
 		private var names = Names()
 		/// The names in reach outside each open function, closure and block, the innermost last.
 		private var namesAround = [Names]()
+	}
+}
+
+/// What the functions declared inside generated code do with a member of a carrier that a call hands them.
+private enum HandedMember {
+	/// Whether `read` is the callee of a call, or an argument of a call to a function declared in a block around it that only
+	/// calls the parameter it is handed as, or hands that parameter on in the same way.
+	static func isOnlyCalled(_ read: ExprSyntax) -> Bool {
+		var parametersMet = Set<SyntaxIdentifier>()
+		return isOnlyCalled(read, parametersMet: &parametersMet)
+	}
+
+	private static func isOnlyCalled(_ read: ExprSyntax, parametersMet: inout Set<SyntaxIdentifier>) -> Bool {
+		if let call = read.parent?.as(FunctionCallExprSyntax.self), call.calledExpression.id == read.id {
+			return true
+		}
+		guard let (function, parameter) = parameterHanded(read), let body = function.body else { return false }
+		// A function of a loop hands its parameter to itself.
+		guard parametersMet.insert(parameter.id).inserted else { return true }
+		let reads = ReadsOfName((parameter.secondName ?? parameter.firstName).text)
+		reads.walk(body)
+		return reads.found.allSatisfy { isOnlyCalled($0, parametersMet: &parametersMet) }
+	}
+
+	/// The function that a call hands `argument` to, and the parameter it is handed as, if the function is declared in a block
+	/// around the call.
+	private static func parameterHanded(_ argument: ExprSyntax) -> (function: FunctionDeclSyntax, parameter: FunctionParameterSyntax)? {
+		guard let labeled = argument.parent?.as(LabeledExprSyntax.self),
+		      let call = labeled.parent?.as(LabeledExprListSyntax.self)?.parent?.as(FunctionCallExprSyntax.self),
+		      let name = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
+		      let label = labeled.label?.text
+		else { return nil }
+		var block = call.parent
+		while let around = block {
+			if let statements = around.as(CodeBlockItemListSyntax.self),
+			   let function = statements.lazy.compactMap({ $0.item.as(FunctionDeclSyntax.self) }).first(where: { $0.name.text == name })
+			{
+				return function.signature.parameterClause.parameters.first { $0.firstName.text == label }.map { (function, $0) }
+			}
+			block = around.parent
+		}
+		return nil
+	}
+
+	/// Each read of one name.
+	private final class ReadsOfName: SyntaxVisitor {
+		init(_ name: String) {
+			self.name = name
+			super.init(viewMode: .sourceAccurate)
+		}
+
+		private(set) var found = [ExprSyntax]()
+
+		override func visitPost(_ node: DeclReferenceExprSyntax) {
+			guard node.baseName.text == name else { return }
+			if let access = node.parent?.as(MemberAccessExprSyntax.self), access.declName.id == node.id {
+				return
+			}
+			found.append(ExprSyntax(node))
+		}
+
+		private let name: String
 	}
 }
 
