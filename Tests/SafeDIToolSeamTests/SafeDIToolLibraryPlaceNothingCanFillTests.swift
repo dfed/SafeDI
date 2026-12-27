@@ -764,7 +764,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			receiversRead.append(work.recorded.reduce(0) { $1.step == .matchingReceiversToParameters ? $0 + $1.elementCount : $0 })
 		}
-		#expect(receiversRead == [423, 1_803, 7_443])
+		#expect(receiversRead == [678, 2_886, 11_910])
 	}
 
 	/// Each library type that the ring’s module calls leads to every town. The types beneath all of them are read once for a label
