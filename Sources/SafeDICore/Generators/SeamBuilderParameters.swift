@@ -1417,7 +1417,7 @@ extension DependencyTreeGenerator {
 	) throws {
 		let findings = fillFindings(of: sources, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 		if !findings.isEmpty {
-			throw DependencyTreeGeneratorError.fillFindings(findings)
+			throw DependencyTreeGeneratorError.fillFindings(DependencyTreeGeneratorError.FillFinding.leavingOutUselessAdvice(findings))
 		}
 	}
 
@@ -1964,6 +1964,12 @@ extension DependencyTreeGenerator {
 						findings.append(.init(hole: hole, kind: .declarationBoundAfterSite(reader: reader, declaration: declaration, seamModule: passingUpSeamModule)))
 					}
 				}
+			} else if !onlyIfAvailable, sameLabelFields.contains(where: { $0.provides(property) }),
+			          let field = hole.enumPlace?.values.first(where: { $0.property.label == property.label }), field.holdsOnlyOptionally(property)
+			{
+				// Another way to the place binds the value, but on some way it is still being built where the library asks for what
+				// the fill hands: a builder within which the place stands, say. The fill would be handed `nil` there.
+				findings.append(.init(hole: hole, kind: .fieldHeldOnSomeWaysOnly(reader: reader, field: field, seamModule: seamModule)))
 			} else if let field = sameLabelFields.first(where: { $0.provides(property) }) {
 				if !field.access.satisfies(requirement) {
 					findings.append(.init(hole: hole, kind: .fieldNotReadable(reader: reader, field: field, callerModule: callerModule, seamModule: seamModule, requirement: requirement)))
@@ -2331,6 +2337,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			case fieldNotReadable(reader: Reader, field: SeamSignature.Hole.Field, callerModule: ModuleIdentity, seamModule: ModuleIdentity, requirement: AccessRequirement)
 			/// The scope struct carries the value only as an optional value, which the reader requires.
 			case fieldHeldOnlyOptionally(reader: Reader, field: SeamSignature.Hole.Field, seamModule: ModuleIdentity)
+			/// Only some ways to the place hold the value that the reader requires.
+			case fieldHeldOnSomeWaysOnly(reader: Reader, field: SeamSignature.Hole.Field, seamModule: ModuleIdentity)
 			/// The reader receives a wrapper that `declaration`, which a seam on the route to the place binds above its call, provides
 			/// inline, while the scope struct carries only `field`, a parameter of the seam whose tree receives its instance: the fill
 			/// would read the caller's scope.
@@ -2413,6 +2421,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			switch kind {
 			case .fieldNotReadable,
 			     .fieldHeldOnlyOptionally,
+			     .fieldHeldOnSomeWaysOnly,
 			     .declarationHiddenByField,
 			     .sendableWrapperReadBesidePlainMemo,
 			     .declarationBoundOnCycleReentry,
@@ -2595,6 +2604,28 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			Printed(self).precedesInSourceOrder(Printed(other))
 		}
 
+		/// `findings` without those that advise a reader to receive the value only if available where another place is refused to
+		/// the same reader however it receives the value: the advice would leave the other error standing.
+		static func leavingOutUselessAdvice(_ findings: [FillFinding]) -> [FillFinding] {
+			struct Receive: Hashable {
+				let label: String
+				let type: TypeDescription
+			}
+			var receivesRefusedInAnyForm = Set<Receive>()
+			for finding in findings {
+				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
+					receivesRefusedInAnyForm.insert(Receive(label: reader.property.label, type: reader.type))
+				}
+			}
+			return findings.filter { finding in
+				if case let .fieldHeldOnSomeWaysOnly(reader, _, _) = finding.kind {
+					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
+				} else {
+					true
+				}
+			}
+		}
+
 		/// `findings` in source order (`precedesInSourceOrder`), each printed once at most.
 		static func inSourceOrder(_ findings: [FillFinding]) -> [FillFinding] {
 			findings.map(Printed.init).sorted { $0.precedesInSourceOrder($1) }.map(\.finding)
@@ -2740,6 +2771,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				"fieldNotReadable"
 			case .fieldHeldOnlyOptionally:
 				"fieldHeldOnlyOptionally"
+			case .fieldHeldOnSomeWaysOnly:
+				"fieldHeldOnSomeWaysOnly"
 			case .declarationHiddenByField:
 				"declarationHiddenByField"
 			case .sendableWrapperReadBesidePlainMemo:
@@ -2890,6 +2923,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which SafeDI hands \(namedBuilders) only at \(level) access, and \(reach).\(causeText) \(SeamAccessExplanation.joined(remedies))"),
 				] + SeamAccessExplanation.declarationNotes(for: field.accessCause, neededLevel: neededLevel) + [
 					SourceDiagnostic(severity: .note, location: field.declarationLocation, message: "`\(field.declaringType.asSource)` declares `\(field.property.asSource)` here."),
+				]
+			case let .fieldHeldOnSomeWaysOnly(reader, field, seamModule):
+				return [
+					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which SafeDI hands \(namedBuilders) only on some of the ways on which \(seamName)’s tree builds `\(hole.ownerType.asSource)`. Receive it on `\(reader.type.asSource)` with `@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true) let \(field.property.asSource)`, or \(fulfillRemedy(seamModule))."),
 				]
 			case let .fieldHeldOnlyOptionally(reader, field, seamModule):
 				let readerRemedy = "receive it on `\(reader.type.asSource)` with `@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true) let \(field.property.asSource)`"
