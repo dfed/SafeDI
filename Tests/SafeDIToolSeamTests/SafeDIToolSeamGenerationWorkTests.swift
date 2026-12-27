@@ -552,7 +552,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await spellings.append(Self.work(in: .spellingAnswersMadeAgain, ofModules: modules, under: .moduleInfo))
 		}
 		#expect(spellings == [12, 24, 48, 96])
-		#expect(asks == [248, 1488, 10016, 72768])
+		#expect(asks == [248, 1_488, 10_016, 72_768])
 	}
 
 	@Test
