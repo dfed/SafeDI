@@ -1129,8 +1129,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 		return (output, reports)
 	}
 
-	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`
-	/// (`SafeDIToolPerTypePlanShapesTests`' `generate_laysRootOutWithOneSendableFunctionForBothFamilies_…`).
+	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`.
 	private static let sharedCycleFunctionRecordsText = """
 	extension Root {
 	    public convenience init() {

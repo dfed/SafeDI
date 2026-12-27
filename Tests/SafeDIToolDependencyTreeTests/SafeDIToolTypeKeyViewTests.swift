@@ -542,6 +542,219 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		#expect(totals[2] - totals[1] == 2 * (totals[1] - totals[0]))
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsRootFunctionsReadingLevelsThatDoNotGrowWithThePaths_whenScreensOpenTheNextLayerInline() async throws {
+		// The layered screens above, whose last layer's places grow three times with each layer. No place holds a root
+		// function, and each place records so as it is built, so the walk for root functions reads the root's own levels
+		// and no place's tree: its levels are the same at four and six layers. A walk of every place's tree read 3^layers.
+		// A root laid out from its node records finds its root functions twice, once to hoist them and once to ask whether
+		// two fills write one body (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`), and a tree once:
+		// each walk reads four levels at either size.
+		var counts = [[Int]]()
+		for layerCount in [4, 6] {
+			try await counts.append(workCounts(of: Self.screensOpeningTheNextLayer(layerCount: layerCount).mockingRoots(), by: .findingRootFunctions))
+		}
+		#expect(counts[0] == counts[1] && !counts[0].isEmpty && counts[0].allSatisfy { $0 == 4 }, "\(counts)")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsSendableCapturesInEqualWorkForEachRoot_whenRootsOpeningScreensDouble() async throws {
+		// The eight screens of `screensReadingLazyLeaf(screenCount:)`, opened by four and then eight roots that each declare
+		// a lazily instantiated `leaf`. Each root's layout checks whether a call captures what it reads in the visits of its
+		// own call sites that find the lazy wrappers the calls hold, so the work doubles with the roots and is the same for
+		// each root.
+		var countsByRoots = [[Int]]()
+		for rootCount in [4, 8] {
+			try await countsByRoots.append(workCounts(of: Self.rootsOpeningScreens(rootCount: rootCount).mockingRoots(publicly: true), by: .findingSendableCaptures))
+		}
+		#expect(countsByRoots.map(\.count) == [4, 8])
+		#expect(Set(countsByRoots.joined()).count == 1)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutViewsThatGrowWithTheLayers_whenScreensOpenTheNextLayerInline() async throws {
+		// N5's screens without seams, as 2.2.0 builds them: layers of four screens, each opening three of the next layer's
+		// through an `Instantiator`, so the places of the last layer grow three times with each layer. Every screen's places
+		// read the same `service` and their own `id`, so each screen and its model is one view whatever the paths: the views
+		// grow by four with each two layers' eight screens and models apart from the last layer's, which build in place.
+		var counts = [[Int]]()
+		for layerCount in [4, 6] {
+			try await counts.append(viewCounts(of: Self.screensOpeningTheNextLayer(layerCount: layerCount).mockingRoots()))
+		}
+		#expect(counts == [[21], [29]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutViewsThatGrowWithTheScreens_whenScreensOpenEachOtherAtTwoSizes() async throws {
+		// The reported graph's form at eight and twelve screens, each screen `i` opening screens `i + 1`, `i + 3` and `i + 7`
+		// (modulo the count) and taking the `i`th of the four roles in turn. Laid out from the per-type plan of its cycles, as
+		// above, the views are one per screen: 8 and 12. A tree's body grew with the declarations of `Context` each screen can
+		// be reached beneath, which grow with the screens' cycles: 133 at eight screens and 1,918 at twelve.
+		var counts = [[Int]]()
+		for screenCount in [8, 12] {
+			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
+			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
+			try await counts.append(viewCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets).mockingRoots()))
+		}
+		#expect(counts == [[8], [12]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachCallSiteOnceForSendableClosers_whenScreensOpenEachOtherAtTwoSizes() async throws {
+		// The reported graph's form at eight and twelve screens, as above. Asking whether a `Sendable` wrapper closes a cycle on
+		// a class's function reads each call site of the class at most once, so the work grows with the layout's call sites
+		// (25 and 37: each screen is called at the three screens that open it, and the root calls the first), not with the paths that reach each screen.
+		var totals = [Int]()
+		for screenCount in [8, 12] {
+			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
+			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
+			try await totals.append(workCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets).mockingRoots(), by: .findingSendableCloserCallSites).reduce(0, +))
+		}
+		#expect(totals == [25, 37])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_typesParametersInWorkLinearInTheScreens_whenScreensBeneathOneRootReadingLazyLeafDouble() async throws {
+		// Eight and then sixteen screens beneath one root that declares a lazily instantiated `leaf`, each opening three
+		// others: every fourth declares a lazy `leaf` of its own, every fourth after the second a value of it, and the rest
+		// receive it only if available, beside a reader of `service` renamed. Finding what a `@Sendable` call captures
+		// reads each call site once for each label its function takes, and finding the lazy wrapper a variant's calls hold
+		// reads each call of the class once per pass that types it, so both grow with the screens, not with the paths that
+		// reach them.
+		var totals = [[Int]]()
+		for screenCount in [8, 16] {
+			let fixture = Self.screensReadingLazyLeaf(screenCount: screenCount).mockingRoots()
+			try await totals.append([
+				workCounts(of: fixture, by: .findingSendableCaptures).reduce(0, +),
+				workCounts(of: fixture, by: .findingLazyWrapperPassed).reduce(0, +),
+			])
+		}
+		#expect(totals == [[12, 24], [24, 48]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_checksEachReadAtEveryMemberOncePerClass_whenScreensOpenEachOtherAtTwoSizes() async throws {
+		// The reported graph's form at eight and twelve screens, as above, laid out from the per-type plan of its cycles, one
+		// view and one class per screen: each statement's reads are asked once per class, reading each member's statement
+		// once for all its reads, so the work grows with the views (12 and 17). Over a tree's body, whose views grew from 133
+		// to 1,918, the same work was 152 and 2,127; asking it for each read read each member once per read (766 and
+		// 11,047); asking it for every member read a class's members once per member, growing with the square of a class's
+		// members (15,076 and 2,180,277).
+		var totals = [Int]()
+		for screenCount in [8, 12] {
+			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
+			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
+			try await totals.append(workCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets).mockingRoots(), by: .checkingReadsAtEveryMember).reduce(0, +))
+		}
+		#expect(totals == [12, 17])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheBuilderItsGrandparentDeclares() async throws {
+		// Layers of three screens, each opening the three screens of the next layer through an `Instantiator`, and each below
+		// the second layer receiving the `Instantiator` its grandparent declares, which builds its parent's type: a loop of
+		// builders, whose members' functions wrap one another again. Each rebinding is a place closing a cycle on a sibling's
+		// function, keyed by kind, so each screen is one view, three per layer, where a view per path made three times as
+		// many views at each layer.
+		var counts = [[Int]]()
+		for layerCount in [4, 6] {
+			try await counts.append(viewCounts(of: Self.screensReceivingTheirGrandparentsBuilder(layerCount: layerCount).mockingRoots()))
+		}
+		#expect(counts == [[12], [18]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutOneViewPerScreen_whenEachScreenReceivesTheRouterItsParentDeclares() async throws {
+		// Layers of three screens, each declaring a router of its own, receiving its parent's and opening the three screens of
+		// the next layer through an `Instantiator`. A screen's places read their parent's router, a statement of another place
+		// at each of the three parents, so keyed by where that declaration is they were a view per path (3, 9, 27, ...);
+		// keyed by what it is (a statement of type `Router` outside the screen), each screen is one view at every layer.
+		var counts = [[Int]]()
+		for layerCount in [4, 6] {
+			try await counts.append(viewCounts(of: Self.screensReceivingTheirParentsRouter(layerCount: layerCount).mockingRoots()))
+		}
+		#expect(counts == [[12], [18]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutViewsOfTheReportedGraph_whenTwelveScreensOpenEachOther() async throws {
+		// The graph issue #646 reported, at twelve screens: each opens three others through an `Instantiator`, and each
+		// declares, receives, receives if available, or ignores a `Context`. The per-type facts find every label of its cycles
+		// passable (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), so the root is laid out from the per-type plan of its
+		// cycles, one body per screen: the 12 screens are 12 views. A tree's body, which the root kept while only its tree
+		// could tell, laid them out as 232 views, apart wherever the `Context` a place reads is another declaration.
+		let roles: [ContextRole] = [.receivesIfAvailable, .none, .declares, .none, .receivesIfAvailable, .receivesIfAvailable, .declares, .declares, .none, .receives, .receivesIfAvailable, .declares]
+		let targets = [[2, 3, 10], [2, 8, 10], [4, 7, 11], [0, 7, 8], [0, 8, 10], [1, 3, 10], [0, 10, 11], [3, 6, 11], [3, 7, 9], [3, 5, 8], [3, 7, 11], [0, 6, 8]]
+		let counts = try await viewCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets).mockingRoots())
+		#expect(counts == [12])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutViewsThatGrowWithTheRenames_whenEachTypeOfAChainKeepsTheLabelOfTheRenameAboveIt() async throws {
+		// A chain of `n` types, each renaming the `authToken` the type above it renames, keeping its label and retyping it to
+		// a protocol the one above refines. Each rename reads the one above it, so each type is one view whatever the chain's
+		// length: the views grow by one with each rename.
+		var counts = [[Int]]()
+		for renameCount in [2, 4, 8] {
+			try await counts.append(viewCounts(of: Self.typesRenamingTheRenameAboveThem(renameCount: renameCount).mockingRoots()))
+		}
+		#expect(counts == [[2], [4], [8]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutOneViewPerType_whenTreeReachesEachTypeOnManyPaths() async throws {
+		// Four layers of three types, each instantiating the three of the layer beneath. The 81 places of the last layer build
+		// constants in place, so 3 + 9 + 27 = 39 places have a builder function; the places of each type read nothing, so
+		// they agree, and each type is one view.
+		let letters = ["A", "B", "C"]
+		var fixture = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: letters.map { "@Instantiated let l1\($0.lowercased()): L1\($0)" })]
+		for layer in 1...4 {
+			for letter in letters {
+				let declarations = layer < 4 ? letters.map { "@Instantiated let l\(layer + 1)\($0.lowercased()): L\(layer + 1)\($0)" } : []
+				fixture.append(seamFixtureType(named: "L\(layer)\(letter)", isFinalClass: true, declarations: declarations))
+			}
+		}
+		#expect(try await viewCounts(of: fixture.mockingRoots()) == [9])
+	}
+
+	/// The work `step` did each time it ran while `fixture` was generated, in the order it ran.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workCounts(of fixture: [String], by step: GenerationWork.Step) async throws -> [Int] {
+		let workLog = GenerationWorkLog(of: [step])
+		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: fixture + [unrelatedLibraryType],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The code is what the type key's other tests compare; this one counts how it is laid out.
+				skipCompileVerification: true,
+			)
+		}
+		var counts = [Int]()
+		for work in workLog.recorded where work.step == step {
+			counts.append(work.elementCount)
+		}
+		return counts
+	}
+
+	/// The views each production root of `fixture` is laid out over, in the order the roots are laid out.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func viewCounts(of fixture: [String]) async throws -> [Int] {
+		try await workCounts(of: fixture, by: .layingOutTypeKeyViews)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

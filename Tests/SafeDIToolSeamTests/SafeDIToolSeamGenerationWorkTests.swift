@@ -60,7 +60,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// shape to. A seam's own layout looks for the `@Sendable` calls that capture a label only where a call holds a lazy
 		// wrapper, which none of these shapes' does: `generate_findsSendableCapturesFlatPerSeam_…` below counts it per seam.
 		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
-		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
+		// `SafeDIToolPerRootScalingTests` judges it, and the filing of its entries, on mock roots.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with
 		// holes share none: `SafeDIToolFulfillerImportTests` counts it on a production root whose places share generators.
 		// Finding the carrier a sibling requires grows with the children of one scope, which shape E does not grow: the test
@@ -91,7 +91,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// mock scope map, run for mock roots alone: `SafeDIToolMockRootPromotionRecordsTests` counts both on mock roots over a
 		// growing chain.
 		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
-		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
+		// `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// The steps of the loop over a module's mock roots count what each mock root added to a module costs, which grows
 		// with the trees the roots share, not with a seam's paths: `SafeDIToolMockRootLoopWorkTests` counts them.
 		// Ordering a cycle function's parameters runs only in a world that holds a cycle, which no shape does, since only such a
@@ -106,8 +106,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
 		// Joining what called functions capture grows with a type key layout's classes, not with a seam's places:
 		// `SafeDIToolNodeRecordsCycleTests` counts it on a chain above a loop member's `_received` function.
-		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
-		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
 		// Collecting a cycle's declarations from the facts runs only in a world that holds a lazy cycle, which no shape does:
 		// the test of layers of screens below counts it beside the tree's.
 		// Folding the parameters of a cycle member built two ways, and joining to them the labels a variant takes that no call
@@ -132,7 +130,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Making a record's facts missing from the module's store, and building a mock world's top graph in a task, run only
 		// in the mock driver's lowering and top-graph tasks: `SafeDIToolMockRootTreeSkipTests` counts the first in
 		// `mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall` and the second in
-		// `mock_buildsOnlyTheWorldsAskedForEachInATaskOfItsOwn_whenManyRootsMakeOneCall`.
+		// `mock_buildsOnlyTheWorldsAskedForInOneBatchEachInATaskOfItsOwn_whenManyRootsMakeOneCall`.
 		// Reading the memos handed a filled call's fills runs only where records of filled calls are made, which no run of
 		// `generate` here makes: `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// Finding the callers of a world's variants, counting the routes to its declarations and finding their first variants run
@@ -147,8 +145,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Making the record-facts store of a run no module store serves runs only where a module computes another module's
 		// public mock plans, or for `query needs`: `SafeDIToolPublicMockPlanWorldTests` and `SafeDIToolQueryTests` count it.
 		// Finding a world's cycle entries runs only where a hole sits beside a call on a cycle, which no seam shape here
-		// draws: `SafeDIToolSeamHoleNodeRecordsTests` counts it on a ring whose every member declares such a hole
-		// (`generate_findsCycleEntriesOncePerWorld_whenEveryMemberOfARingDeclaresAHoleBesideACall`).
+		// draws: `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// Reading an override's local parent chain runs only while a mock is built, which no seam shape counts:
 		// `SafeDIToolDeepTreeTests` counts it once per node on a chain of features under a type whose mock is generated
 		// (`run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext`),
@@ -169,8 +166,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// draws: `SafeDIToolLazyCycleNearestDeclarationTests` counts it. Finding a record's receives of its own label runs once per
 		// record of the module, however many paths reach it: `SafeDIToolNodeRecordsCycleTests` counts it.
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
-		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
-		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// no seam shape here draws: `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// Finding the values made anew on the way round runs only where a library's loop comes back through another library type,
 		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
 		// Finding what a later round finds outside its thread-safe function runs only where a loop comes back to a place or to
@@ -704,6 +700,163 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			countsBySeams.append(counts)
 		}
 		#expect(countsBySeams == [[4], [4, 4], [4, 4, 4, 4]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
+		// Seams `Home0` to `Home{depth - 1}` each hold a place `App`'s `Fill{index}` fills, and each fill but the last calls
+		// the next seam, so the call to each seam is nested in every fill before it. Each call's place lists the root
+		// functions its plan reaches, and that search read the plan of every call nested in it, so it read the calls nested
+		// k deep k times: work that grew with the square of the depth, 1,279, 4,691 and 17,851 at depths 8, 16 and 32.
+		var work = [Int]()
+		for depth in [8, 16, 32] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"]), unrelatedLibraryType]
+			for index in 0..<depth {
+				feature.append("public protocol Held\(index) {}")
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
+				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
+			}
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature.publiclyMockingLibraryTypes(), app: app.publiclyMockingLibraryTypes().mockingRoots()),
+					integration: .moduleInfo,
+					compileVerification: depth == 8 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			var count = 0
+			for generationWork in workTotals.recorded where generationWork.step == .findingRootFunctions {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+		}
+		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
+		// level adds what its own call and fill hold, and the root's hoisting reads every level once. The last fill builds one
+		// constant in line, which is spelled without a layout and read for none (`TypeKeyBody.statementBuiltInLineReadingNothing(_:)`).
+		#expect(work == [22, 38, 70])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenRecordsLayOutFillsThatNestDeep() async throws {
+		// The shape above, laid out from node records. A filled call's record lists the root functions its statements hold,
+		// and the record of a fill the root declares lists those of its code, so a fill around the call reads the lists, not
+		// the calls nested in it again: each level adds the same work.
+		var work = [Int]()
+		for depth in [32, 64, 128] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"]), unrelatedLibraryType]
+			for index in 0..<depth {
+				feature.append("public protocol Held\(index) {}")
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
+				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
+			}
+			let workTotals = GenerationWorkTotals()
+			let (reports, reportsContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportsContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(workTotals.observer) {
+							_ = try await executeSafeDIToolMultiModuleTest(
+								modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature.publiclyMockingLibraryTypes(), app: app.publiclyMockingLibraryTypes().mockingRoots()),
+								integration: .moduleInfo,
+								compileVerification: .skipped,
+								filesToDelete: &filesToDelete,
+							)
+						}
+					}
+				}
+			}
+			reportsContinuation.finish()
+			var count = 0
+			for generationWork in workTotals.recorded where generationWork.step == .findingRootFunctions {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+			var rootReports = [NodeRecordsReport]()
+			for await report in reports where report.root == "Root" {
+				rootReports.append(report)
+			}
+			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		}
+		// As above, the last fill's one constant built in line is read for none.
+		#expect(work == [70, 134, 262])
+	}
+
+	/// `seamCount` seams that each declare `tag` beside a hole, in one module, and `rootCount` roots that each build every seam, in
+	/// another, whose one fill of the holes builds a loop that receives `tag` as a lazy wrapper only if available.
+	private static func seamsWhoseFillBuildsLoop(seamCount: Int, rootCount: Int) -> [ModuleFixture] {
+		let seams = (0..<seamCount).map { seam in
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Seam\(seam): Instantiable {
+			    public init(tag: Tag, api: any Api) { self.tag = tag; self.api = api }
+			    @Instantiated let tag: Tag
+			    @Instantiated let api: any Api
+			}
+			"""
+		}
+		let roots = (0..<rootCount).map { root in
+			let labels = (0..<seamCount).map { "seam\($0)" }
+			return """
+			import Feature
+
+			@Instantiable(isRoot: true)
+			public final class Root\(root): Instantiable {
+			    public init(\(labels.map { "\($0): \($0.capitalized)" }.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
+			\(labels.map { "    @Instantiated let \($0): \($0.capitalized)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "shop", swiftFileContent: [
+				"""
+				public protocol Api {}
+				""",
+				"""
+				@Instantiable
+				public struct Tag: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+			] + seams),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class Live: Instantiable, Api {
+				    public init(model: Model) { self.model = model }
+				    @Instantiated let model: Model
+				}
+				""",
+				"""
+				import Feature
+
+				@Instantiable
+				public final class Model: Instantiable {
+				    public init(tag: LazilyInstantiated<Tag>?, yBuilder: Instantiator<Y>) { self.tag = tag; self.yBuilder = yBuilder }
+				    @Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?
+				    @Instantiated let yBuilder: Instantiator<Y>
+				}
+				""",
+				"""
+				import Feature
+
+				@Instantiable
+				public final class Y: Instantiable {
+				    public init(tag: LazilyInstantiated<Tag>, model: Model) { self.tag = tag; self.model = model }
+				    @Instantiated let tag: LazilyInstantiated<Tag>
+				    @Instantiated let model: Model
+				}
+				""",
+			] + roots + [unrelatedLibraryType], dependencies: ["Feature"]),
+		]
 	}
 
 	// MARK: Private

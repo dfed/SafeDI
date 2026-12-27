@@ -156,7 +156,6 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				"""#,
 			], swiftFileContentByFilePath: [:], dependencies: ["Feature", "Mid"]),
 		]),
-		// From `generate_buildsFillOfItsOwnForPlace_whenOnlyItsPathHoldsDeclarationItsFillClosesCycleOn`.
 		Template(kind: "closesCycleInSeamTree", modules: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				#"""
@@ -1106,7 +1105,6 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				"""#,
 			], swiftFileContentByFilePath: [:], dependencies: ["Feature", "Middle"]),
 		]),
-		// From `generate_throwsFindingOfOnePlace_whenAnotherPlacesFillStandsForPlaceThatBindsValueAfterIt`.
 		Template(kind: "declarationBoundAfterSite", modules: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				#"""

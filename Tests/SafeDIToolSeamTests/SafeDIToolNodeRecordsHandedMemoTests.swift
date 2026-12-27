@@ -1008,6 +1008,87 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		Self.expectLaidOut(reports, root: "Root0")
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsCallersInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
+		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers once
+		// for all of its filled calls, for the sources of their fills' caller reads and for the calls enclosing each, and
+		// numbers the labels each declaration declares itself once beside it, so each step's work per call stays the same
+		// from 10 calls to 20 and 40. Made for each call, either grew with the calls times the world.
+		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .indexingOwnDeclarationsByLabel]
+		var workPerCallByStep = [GenerationWork.Step: [Double]]()
+		for callCount in [10, 20, 40] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
+						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+					}
+				}
+			}
+			filesToDelete += filesMade
+			var workByStep = [GenerationWork.Step: Int]()
+			for counted in workTotals.recorded where steps.contains(counted.step) {
+				workByStep[counted.step, default: 0] += counted.elementCount
+			}
+			for step in steps {
+				workPerCallByStep[step, default: []].append(Double(workByStep[step, default: 0]) / Double(callCount))
+			}
+		}
+		for step in steps {
+			let workPerCall = workPerCallByStep[step, default: []]
+			#expect(workPerCall.count == 3 && workPerCall.allSatisfy { $0 > 0 }, "\(step.rawValue): \(workPerCall)")
+			#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "\(step.rawValue) work per call at 10, 20 and 40 calls: \(workPerCall)")
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsHandedMemosInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
+		// `Root` makes n calls of the seam `S`, each filling its place `api`: the records of each filled call read the memos
+		// handed each of its fills once, so the work per call stays the same from 10 calls to 20 and 40.
+		var workPerCall = [Double]()
+		for callCount in [10, 20, 40] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await GenerationWork.$observer.withValue(workTotals.observer) {
+						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+					}
+				}
+			}
+			filesToDelete += filesMade
+			var work = 0
+			for counted in workTotals.recorded where counted.step == .readingHandedMemosOfFilledCall {
+				work += counted.elementCount
+			}
+			workPerCall.append(Double(work) / Double(callCount))
+		}
+		#expect(workPerCall.allSatisfy { $0 > 0 })
+		#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "work per call at 10, 20 and 40 calls: \(workPerCall)")
+	}
+
+	/// `S`, a seam of module `Feature` whose place `api` the calling module fills, and `Root`, of module `App`, which makes
+	/// `count` calls of it.
+	private static func modulesOfRootMakingFilledCalls(count: Int) -> [ModuleFixture] {
+		let calls = 0..<count
+		let parameters = calls.map { "s\($0): S" }.joined(separator: ", ")
+		let assignments = calls.map { "self.s\($0) = s\($0)" }.joined(separator: "; ")
+		let properties = calls.map { "\n    @Instantiated let s\($0): S" }.joined()
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}\n\n@Instantiable(generateDependencyTree: true, generateMock: .public)\npublic final class S: Instantiable {\n    init(api: any Api) { self.api = api }\n    @Instantiated public let api: any Api\n}",
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n@Instantiable(fulfillingAdditionalTypes: [Api.self])\npublic final class LiveApi: Api, Instantiable {\n    public init() {}\n}",
+				"import Feature\n\n@Instantiable(generateMock: true)\npublic final class Root: Instantiable {\n    public init(\(parameters)) { \(assignments) }\(properties)\n}",
+				unrelatedLibraryType,
+			], dependencies: ["Feature"]),
+		]
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
