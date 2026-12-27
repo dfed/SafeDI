@@ -203,13 +203,15 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// The library type’s own place carries a value of the `Pane`’s label, but in a form that can’t give the `Pane` what it reads,
 	/// so the fill is as much an error as where the place carries none.
-	@Test(arguments: FormOfLamp.allCases, [false, true])
+	/// Under the SwiftPM plugin, the calling module works out the signature itself.
+	@Test(arguments: FormOfLamp.allCases.flatMap { form in [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin].map { (form, $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_asksCallerForNothing_whenFillLeftNilReadsLabelInAnotherFormThanItsPlaceCarries(form: FormOfLamp, reversed: Bool) async throws {
+	mutating func generate_asksCallerForNothing_whenFillLeftNilReadsLabelInAnotherFormThanItsPlaceCarries(formAndIntegration: (FormOfLamp, MultiModuleIntegration), reversed: Bool) async throws {
+		let (form, integration) = formAndIntegration
 		let app = Self.app(lampReadAs: form)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: Self.windowIsBuilt(lampMadeBy: .house, street: "Root().hall.street"), filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), integration: integration, oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: Self.windowIsBuilt(lampMadeBy: .house, street: "Root().hall.street"), filesToDelete: &files)
 	}
 
 	/// Each of `Town`’s two panes reads what the other’s place isn’t handed, and builds a `Town` again. So each fill is an error
