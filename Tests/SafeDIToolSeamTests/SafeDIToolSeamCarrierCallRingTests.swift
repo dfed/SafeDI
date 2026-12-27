@@ -113,8 +113,9 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		            _ = First.__safeDI_First_65EDB0DFB850B578.self
 		            return First(__safeDI_apiBuilder: up)
 		        }
+		        let __safeDI_apiBuilder_firstBuilder = __safeDI_apiBuilder.firstBuilder
 		        let firstBuilder = Instantiator<First> {
-		            __safeDI_firstBuilder(up: __safeDI_apiBuilder.firstBuilder())
+		            __safeDI_firstBuilder(up: __safeDI_apiBuilder_firstBuilder())
 		        }
 		        let api: any Api = __safeDI_apiBuilder.api(firstBuilder)
 		        self.init(api: api, firstBuilder: firstBuilder)
@@ -166,8 +167,10 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		            return Second(__safeDI_apiBuilder: up, __safeDI_apiSendableBuilder: up_above)
 		        }
 		        @inline(never) func __safeDI_mid(up: __safeDI_ApiSendableCarrier_Mid<any Api>) -> Mid {
+		            let up_secondBuilder_Sendable = up.secondBuilder_Sendable
+		            let up_secondBuilder = up.secondBuilder
 		            let secondBuilder = SendableInstantiator<Second> {
-		                __safeDI_secondBuilder(up: up.secondBuilder(), up_above: up.secondBuilder_Sendable())
+		                __safeDI_secondBuilder(up: up_secondBuilder(), up_above: up_secondBuilder_Sendable())
 		            }
 		            return Mid(secondBuilder: secondBuilder)
 		        }

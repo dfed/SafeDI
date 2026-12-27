@@ -1692,8 +1692,9 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				            }
 				            return Screen(homeBuilder: homeBuilder)
 				        }
+				        let __safeDI_apiBuilder_screenBuilder = __safeDI_apiBuilder.screenBuilder
 				        let screenBuilder = Instantiator<Screen> {
-				            __safeDI_screenBuilder(up: __safeDI_apiBuilder.screenBuilder())
+				            __safeDI_screenBuilder(up: __safeDI_apiBuilder_screenBuilder())
 				        }
 				        let api: any Api = __safeDI_apiBuilder.api(screenBuilder)
 				        self.init(api: api, screenBuilder: screenBuilder)

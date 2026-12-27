@@ -2247,15 +2247,17 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		            _ = D.__safeDI_D_D740AF79FDC059A7.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return D(__safeDI_apiBuilder: up)
 		        }
+		        let __safeDI_apiSendableBuilder_dBuilder = __safeDI_apiSendableBuilder.dBuilder
 		        let dBuilder = SendableInstantiator<D> {
-		            __safeDI_dBuilder(up: __safeDI_apiSendableBuilder.dBuilder())
+		            __safeDI_dBuilder(up: __safeDI_apiSendableBuilder_dBuilder())
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_gadgetBuilder(up: __safeDI_ApiCarrier_Gadget<any Api>) -> Gadget {
 		            let api: any Api = up.api()
 		            return Gadget(api: api)
 		        }
+		        let __safeDI_apiSendableBuilder_gadgetBuilder = __safeDI_apiSendableBuilder.gadgetBuilder
 		        let gadgetBuilder = SendableInstantiator<Gadget> {
-		            __safeDI_gadgetBuilder(up: __safeDI_apiSendableBuilder.gadgetBuilder())
+		            __safeDI_gadgetBuilder(up: __safeDI_apiSendableBuilder_gadgetBuilder())
 		        }
 		        self.init(dBuilder: dBuilder, gadgetBuilder: gadgetBuilder)
 		    }
