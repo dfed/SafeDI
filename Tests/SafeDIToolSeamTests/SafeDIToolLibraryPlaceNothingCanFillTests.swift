@@ -411,8 +411,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	mutating func generate_throwsFillFinding_whenRequiredPlaceIsAlsoReachedOnAWayNeverAskedForBefore(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "Towns", diagnostics: { fixtures in
 			"""
-			\(Self.path(of: "Towns", in: fixtures, .moduleInfo)):14:2: error: `Pane2` receives `lamp: Lamp`, which `\(reversed ? "House2" : "Yard2")` builds above `Street2`’s call of `Room2`, but `Street2` passes the builder for `Room2`’s `window: any Window2` (`window` of `window2Builder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room2`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window2` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street2` fills the builder itself.
-			\(Self.path(of: reversed ? "Houses" : "Streets", in: fixtures, .moduleInfo)):\(reversed ? 11 : 12):2: note: `\(reversed ? "House2" : "Yard2")` declares `lamp: Lamp` here.
+			\(Self.path(of: "Towns", in: fixtures, .moduleInfo)):14:2: error: `Pane2` receives `lamp: Lamp`, which `Yard2` builds above `Street2`’s call of `Room2`, but `Street2` passes the builder for `Room2`’s `window: any Window2` (`window` of `window2Builder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room2`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window2` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street2` fills the builder itself.
+			\(Self.path(of: "Streets", in: fixtures, .moduleInfo)):\(reversed ? 13 : 12):2: note: `Yard2` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(.requiredPlaceAlsoAskedForBefore).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
