@@ -628,17 +628,19 @@ struct RootReads {
 	/// A function whose own type is no `actor`, and that hands the builder to none of the actors it constructs in place, keeps
 	/// it as a parameter. Swift ties what a function returns to the functions it takes, so an `actor` that takes the result
 	/// would be refused: "sending 'holder' risks causing data races". An actor can’t take the builder in anything else such a
-	/// function makes either, since the function's own type holds that too.
+	/// function makes either, since the function's own type holds that too. But it takes the function for a builder that another
+	/// value is made of together with one an actor takes (`rowsTiedToActors(in:)`).
 	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
 		var toVisit = [(function: Int, row: Int32)]()
 		for index in constructingActors {
 			let body = bodies[functions[index].body]
 			let isActor = body.scope.instantiable.declarationType == .actorType
-			for (row, held) in body.rows.enumerated() {
+			let builders = body.rows.indices.filter { row in
 				let taken = rows[functions[index].firstRow + row]
-				guard taken.isParameter, !taken.isHandedOtherValue, values[Int(held.value)].property.propertyType.isNonSendableWrapper, isActor || isTakenByActor(Int32(row), of: index) else { continue }
-				toVisit.append((index, Int32(row)))
-			}
+				return taken.isParameter && !taken.isHandedOtherValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper
+			}.map(Int32.init)
+			let takenByActors = isActor ? builders : rowsTiedToActors(among: builders, in: index)
+			toVisit += takenByActors.map { (index, $0) }
 		}
 		guard !toVisit.isEmpty else { return }
 		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
@@ -673,6 +675,32 @@ struct RootReads {
 				}
 			}
 		}
+	}
+
+	/// The rows `builders` of the function `function` whose value an `actor` takes that the function constructs in place, and those
+	/// that stand beside one of them in a call. Swift counts all that one call takes as one from then on, so a builder that came as
+	/// a parameter would keep the one beside it from the actor, also where what the call makes is `Sendable`: “sending
+	/// 'serviceBuilder' risks causing data races” in Swift 6.2.3.
+	///
+	/// Each call is looked at once.
+	private mutating func rowsTiedToActors(among builders: [Int32], in function: Int) -> [Int32] {
+		var toVisit = builders.filter { isTakenByActor($0, of: function) }
+		guard !toVisit.isEmpty else { return [] }
+		let body = bodies[functions[function].body]
+		var untied = Set(builders).subtracting(toVisit)
+		var callsSeen = Set<Int32>()
+		while !untied.isEmpty, let row = toVisit.popLast() {
+			let uses = body.uses(ofRow: Int(row))
+			rowSteps += uses.count
+			for use in uses where callsSeen.insert(use.call).inserted {
+				let answers = body.calls[Int(use.call)].answers
+				rowSteps += answers.count
+				for case let .row(other) in answers where untied.remove(other) != nil {
+					toVisit.append(other)
+				}
+			}
+		}
+		return builders.filter { !untied.contains($0) }
 	}
 
 	/// Finds the functions that take what makes a value and need the value too: they read it, or hand it to a function that
