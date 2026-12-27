@@ -69,6 +69,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
+	/// `Pole` opens `Bolt` in a `@Sendable` function, whose level is made anew. Every way from `Bolt` to `Attic` leads through
+	/// `Hall`, which makes a lamp of its own, so no view is handed the lamp of an earlier round.
+	@Test(arguments: Loop.makingLampOnEveryWayBack, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenTypeOnEveryWayBackMakesIt(loop: Loop, reversed: Bool) async throws {
+		try await compareWithOneModule(loop.app, reversed: reversed)
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -490,6 +498,35 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			)
 		}
 
+		static let makingLampOnEveryWayBack = [
+			Loop(
+				testDescription: "Attic declares its window after the way on",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let gate: LazilyInstantiated<Gate>", "@Instantiated let window: any Window"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let bolt: SendableInstantiator<Bolt>"]),
+					("Bolt", ["@Instantiated let hall: Instantiator<Hall>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+			Loop(
+				testDescription: "Attic declares its window before the way on, and House makes a lamp too",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let window: any Window", "@Instantiated let gate: LazilyInstantiated<Gate>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let bolt: SendableInstantiator<Bolt>"]),
+					("Bolt", ["@Instantiated let hall: Instantiator<Hall>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let lamp: Lamp"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+		]
+
 		static let losingLamp = [
 			Loop(
 				testDescription: "Pole’s lamp",
@@ -535,38 +572,6 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				loss: "`Pole` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Passage` instantiates it again. Inline, the `Hall` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
 				makerOfLamp: "Pole",
 				lampLines: (asWritten: 24, reversed: 24),
-			),
-			Loop(
-				testDescription: "Hall’s lamp, which Attic’s window misses from the third round on",
-				types: [
-					("Lamp", []),
-					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
-					("Attic", ["@Instantiated let gate: LazilyInstantiated<Gate>", "@Instantiated let window: any Window"]),
-					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
-					("Pole", ["@Instantiated let bolt: SendableInstantiator<Bolt>"]),
-					("Bolt", ["@Instantiated let hall: Instantiator<Hall>"]),
-					("House", ["@Instantiated let room: Instantiator<Room>"]),
-				],
-				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Hall` declares between where `Hall` instantiates `next: LazilyInstantiated<Room>` and where `Hall` instantiates it again. Inline, the `Room` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
-				makerOfLamp: "Hall",
-				lampLines: (asWritten: 23, reversed: 25),
-			),
-			Loop(
-				testDescription: "Hall’s lamp, which Attic’s window misses from the third round on, beside one of House",
-				types: [
-					("Lamp", []),
-					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
-					("Attic", ["@Instantiated let gate: LazilyInstantiated<Gate>", "@Instantiated let window: any Window"]),
-					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
-					("Pole", ["@Instantiated let bolt: SendableInstantiator<Bolt>"]),
-					("Bolt", ["@Instantiated let hall: Instantiator<Hall>"]),
-					("House", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let lamp: Lamp"]),
-				],
-				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Hall` declares between where `Hall` instantiates `next: LazilyInstantiated<Room>` and where `Hall` instantiates it again. Inline, the `Room` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
-				makerOfLamp: "Hall",
-				lampLines: (asWritten: 23, reversed: 25),
 			),
 			Loop(
 				testDescription: "Hall’s lamp, which Attic’s window misses where Pole builds Bolt again",

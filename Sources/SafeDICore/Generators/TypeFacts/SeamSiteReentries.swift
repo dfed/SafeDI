@@ -269,6 +269,22 @@ struct SeamCycleReentryMemo {
 			labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .plainLevel))[keyPath: labels].contains(label)
 				|| hole.isSendable && labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .sendableLevel))[keyPath: labels].contains(label)
 		}
+		var typesHandedEarlierValueByPlace = [SeamLevelsOfSteps.Place: [String: Set<TypeDescription>]]()
+		/// Whether a level of an earlier round leads to the place with its own value of the label, past no type that binds it anew.
+		func isValueOfEarlierRound(_ label: String, at hole: SeamSignature.Hole) -> Bool {
+			(hole.isSendable ? [.plainLevel, .sendableLevel] : [SeamLoopsThroughFills.Handing.plainLevel]).contains { handing in
+				let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: handing)
+				let labels = labelsOfEarlierRounds(leadingTo: place)
+				guard labels.labels.contains(label) else { return false }
+				if let known = typesHandedEarlierValueByPlace[place]?[label] {
+					return known.contains(hole.ownerType)
+				} else {
+					let types = loopsHandingSendableLevel.typesHandedEarlierValue(of: label, in: labels)
+					typesHandedEarlierValueByPlace[place, default: [:]][label] = types
+					return types.contains(hole.ownerType)
+				}
+			}
+		}
 		var typesWithoutLabelByPlace = [SeamLevelsOfSteps.Place: [String: Set<TypeDescription>]]()
 		/// Whether a type of a loop binds the label only after what leads to the place, which then hands on an earlier one.
 		func isBoundTooLate(_ label: String, at hole: SeamSignature.Hole) -> Bool {
@@ -304,7 +320,7 @@ struct SeamCycleReentryMemo {
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isHandedByEarlierRound(label, at: hole, among: \.labelsOfLevelsNoRoundOpened)
 				} else {
-					!labelsHeld.contains(label) || isHandedByEarlierRound(label, at: hole, among: \.labels) || isBoundTooLate(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
+					!labelsHeld.contains(label) || isValueOfEarlierRound(label, at: hole) || isBoundTooLate(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
 				}
 			}
 		}

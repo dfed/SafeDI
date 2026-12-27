@@ -385,6 +385,8 @@ struct SeamLoopsThroughFills {
 	struct LabelsOfEarlierRounds {
 		/// Those that a level of an earlier round is handed on past.
 		fileprivate(set) var labels = Set<String>()
+		/// The parts that a step hands a level of an earlier round.
+		fileprivate(set) var partsHandedEarlierLevel = Set<Int>()
 		/// Those of `labels` whose loop some way enters without the type that a step comes back to, so that the step hands the
 		/// type a level that no round of it opened.
 		fileprivate(set) var labelsOfLevelsNoRoundOpened = Set<String>()
@@ -447,6 +449,7 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		labels.partsHandedEarlierLevel = partsComingBack
 		labels.partsWithoutLabelBoundLater = partsWithoutLabelBoundLater(leadingTo: place, levels: levels)
 		return labels
 	}
@@ -479,14 +482,24 @@ struct SeamLoopsThroughFills {
 	/// Each step of the tree is taken once at most for the label, so for a whole library this grows with its types times the
 	/// labels that its types bind too late.
 	mutating func typesHandedLevel(without label: String, in labels: LabelsOfEarlierRounds) -> Set<TypeDescription> {
-		guard let firstParts = labels.partsWithoutLabelBoundLater[label] else { return [] }
+		typesReached(from: labels.partsWithoutLabelBoundLater[label, default: []], withoutBinding: label, bindingStartsAnew: true)
+	}
+
+	/// The types that a level of an earlier round leads to with its own value of `label`: those that a step hands such a level,
+	/// and what these lead to until a type binds the label anew. What the type handed the level binds itself, that level lacks.
+	mutating func typesHandedEarlierValue(of label: String, in labels: LabelsOfEarlierRounds) -> Set<TypeDescription> {
+		typesReached(from: labels.partsHandedEarlierLevel, withoutBinding: label, bindingStartsAnew: false)
+	}
+
+	private mutating func typesReached(from firstParts: Set<Int>, withoutBinding label: String, bindingStartsAnew: Bool) -> Set<TypeDescription> {
+		guard !firstParts.isEmpty else { return [] }
 		var steps = 0
 		var partsWithoutLabel = firstParts
 		var toVisit = Array(firstParts)
 		while let part = toVisit.popLast() {
 			let bound = bound(byPart: part)
 			steps += bound.count
-			guard !bound.contains(where: { $0.property.label == label }) else { continue }
+			guard !bindingStartsAnew && firstParts.contains(part) || !bound.contains(where: { $0.property.label == label }) else { continue }
 			for target in parts[part].beneath {
 				steps += 1
 				if partsWithoutLabel.insert(target).inserted {
