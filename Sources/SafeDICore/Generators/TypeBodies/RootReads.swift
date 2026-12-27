@@ -580,7 +580,11 @@ struct RootReads {
 			let isCapturedAlready = !reads.isSendable(function: function) || callerBody.captures(call.answers[row], for: call) || mayCapture[caller] && reads.isSendable(function: caller)
 			let item: ItemOfCaller = switch call.answers[row] {
 			case let .item(item) where mayCapture[function] && isCapturedAlready && caller > 0 && !mayCapture[caller]:
-				if case .type = callerBody.kind { .item(LoopMember(function: caller, item: Int(item))) } else { .other }
+				if case .type = callerBody.kind {
+					.item(LoopMember(function: caller, item: Int(item)))
+				} else {
+					.other
+				}
 			case let .row(above) where mayCapture[function] && isCapturedAlready && mayCapture[caller]:
 				reads.rows[reads.index(ofRow: above, in: caller)].itemOfCaller
 			case .item, .row, .forwarded, .made, .nothing, .field, .handed, .level, .notBoundYet:
