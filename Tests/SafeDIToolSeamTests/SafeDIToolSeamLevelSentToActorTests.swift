@@ -558,10 +558,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsActorsOfEachPage_whenActorBuildsThePageAgainAndPinReadsNothingOfThePage(loop: LoopThroughPage, reversed: Bool) async throws {
-		for isRootOnMainActor in [false, true] {
-			var app = Self.appWhoseActorBuildsThePageAgain(loop, ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: isRootOnMainActor)
+		for (sheet, isRootOnMainActor) in [("Sheet", false), ("Sheet", true), ("Instantiator<Sheet>", false), ("LazilyInstantiated<Sheet>", false)] {
+			var app = Self.appWhoseActorBuildsThePageAgain(loop, sheet: sheet, ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: isRootOnMainActor)
 			app.openedValues = "Root().pageBuilder.instantiate(Ledger())"
-			var plainApp = Self.appWhoseActorBuildsThePageAgain(loop, ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: false)
+			var plainApp = Self.appWhoseActorBuildsThePageAgain(loop, sheet: sheet, ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: false)
 			plainApp.openedValues = app.openedValues
 			try await expectSameValuesAsInOneModule(app, oneModuleOf: plainApp, reversed: reversed)
 		}
