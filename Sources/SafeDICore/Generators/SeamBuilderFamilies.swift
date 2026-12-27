@@ -112,9 +112,16 @@ extension DependencyTreeGenerator {
 		/// (`SeamSignature.Builder.leadsOnlyThroughFulfillersLevels`), or `nil` where no builder is one of those, or where
 		/// one builds a value the tree requires.
 		var buildersBesideFulfillersLevels: [ScopeGenerator.SeamRoot.BuilderBesideFulfillersLevels]?
+
 		/// The places beneath such a level that the seam's widest initializer can't take a builder for, since what builds them
 		/// is less visible than it is. The tree gives them `nil`.
 		var placesLeftNil = [PlaceLeftNil]()
+
+		/// The places that something has to build whose hole type has no `Sendable` level among those of `seamType`'s tree.
+		func requiredPlacesWithoutSendableLevel(of seamType: TypeDescription) -> Set<Property> {
+			let holeTypesWithSendableLevel = Set(scopeEnums.lazy.map(\.key).filter { $0.seamType == seamType && $0.isSendable }.map(\.holeType))
+			return Set(holes.lazy.filter { !$0.property.typeDescription.isOptional && !holeTypesWithSendableLevel.contains($0.holeType) }.map(\.property))
+		}
 
 		/// Whether parameters labeled `labels`, of any access, would leave every name of these builders as it is: none equals
 		/// a label a builder starts from, so no tier that takes them relabels a builder.

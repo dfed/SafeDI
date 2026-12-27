@@ -729,6 +729,10 @@ public struct GenerationWork: Sendable {
 		/// other's places. It grows with a chain of places built only if available, each of whose fills is an error only while
 		/// the next one is made: `settleLoop` settles two of them each time round.
 		case settlingLoopsOfLibraryTypes
+		/// Finding which declarations of library types' trees need a `Sendable` level that nothing else asks for
+		/// (`TypeFactsGraph.publishingSendableLevels(ofRequiredPlaces:)`): each variant of the world, once each time that a pass
+		/// reads library types that fill places and lack such a level for a required place.
+		case publishingSendableLevels
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.

@@ -1565,15 +1565,17 @@ extension DependencyTreeGenerator {
 		}
 		// The seam's facts, and the place graph its drafts assemble: the holes of the seam's own sites and the places its
 		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`, `ownHolesFromFacts`).
-		step { reading in
+		func assemblePlaces(of reading: inout SeamReading) {
 			guard reading.readsPlaces, let world = reading.world, let parameters = reading.parameters else { return }
 			reading.assembledPlaces = SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters)
 		}
+		step { assemblePlaces(of: &$0) }
 		// Made once for the holes of the seam's own sites and its builders.
-		step { reading in
+		func startSiteWalk(of reading: inout SeamReading) {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces else { return }
 			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
+		step { startSiteWalk(of: &$0) }
 		// The holes of the seam's own sites and the places its calls pass up.
 		func readHoles(of reading: inout SeamReading) throws {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, var siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
@@ -1625,7 +1627,7 @@ extension DependencyTreeGenerator {
 			}
 			reading.siteWalk = siteWalk
 		}
-		step { reading in
+		func readHolesAndShapeBuilders(of reading: inout SeamReading) throws {
 			try readHoles(of: &reading)
 			shapeBuilders(of: &reading)
 			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
@@ -1636,12 +1638,39 @@ extension DependencyTreeGenerator {
 				try readHoles(of: &reading)
 				shapeBuilders(of: &reading)
 			}
+		}
+		func finishBuilders(of reading: inout SeamReading) {
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
 			}
 			reading.world = nil
 			reading.siteWalk = nil
 			reading.assembledPlaces = nil
+		}
+		// A library type whose builders have no `Sendable` level for a required place is read once more where a declaration that
+		// leads to the place is built again inside a `@Sendable` function: nothing else could hand it what builds the place.
+		var requiredPlacesByTree = [Int32: Set<Property>]()
+		step { reading in
+			try readHolesAndShapeBuilders(of: &reading)
+			let requiredPlaces = reading.shapedBuilders.requiredPlacesWithoutSendableLevel(of: reading.seam.concreteInstantiable)
+			if let world = reading.world, world.tree.fills.count > 0, !requiredPlaces.isEmpty {
+				requiredPlacesByTree[world.treeNumber] = requiredPlaces
+			} else {
+				finishBuilders(of: &reading)
+			}
+		}
+		let publishing = readings.lazy.compactMap(\.world).first?.world.publishingSendableLevels(ofRequiredPlaces: requiredPlacesByTree)
+		step { reading in
+			if let view = reading.world, let publishing, publishing.trees.contains(view.treeNumber) {
+				reading.world = SeamFactsView(world: publishing.world, tree: view.tree)
+				reading.holesAndPlaces = HolesAndPlaces()
+				reading.shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
+				reading.placesLeftNil = []
+				assemblePlaces(of: &reading)
+				startSiteWalk(of: &reading)
+				try readHolesAndShapeBuilders(of: &reading)
+			}
+			finishBuilders(of: &reading)
 		}
 		step { reading in
 			guard let reads = reading.reads, let parameters = reading.parameters else { return }

@@ -41,6 +41,11 @@ struct SeamFactsView: Sendable {
 	var rootVariant: VariantID {
 		tree.rootVariant
 	}
+
+	/// The number that `world`'s declarations carry of the seam's tree (`TypeFactsDeclaration.Key.tree`).
+	var treeNumber: Int32 {
+		world.graph.nodes[Int(seam)].key.tree
+	}
 }
 
 /// One step of a route: the edge from the scope the route has reached to the next, as the tree takes it.

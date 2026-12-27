@@ -342,6 +342,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.printingFillFindingsToOrder,
 			.printingLostValues,
 			.promotingMockRoot,
+			.publishingSendableLevels,
 			.readingFillTrees,
 			.readingFormsWhereAvailable,
 			.readingFormsWhereCallsMerge,

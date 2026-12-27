@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -64,8 +65,14 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 	/// The `@Sendable` functions of the loops can’t capture a plain level, so what they hand on has to be published `Sendable`.
 	@Test(arguments: [
 		Loops(meeting: .atTypeOutsideWindow, numberOfLibraries: 2, sendableLoops: [.first]),
+		Loops(meeting: .atTypeOutsideWindow, numberOfLibraries: 2, sendableLoops: [.second]),
 		Loops(meeting: .atTypeOutsideWindow, numberOfLibraries: 2, sendableLoops: [.first, .second]),
+		Loops(meeting: .atTypeWithWindow, numberOfLibraries: 2, sendableLoops: [.second]),
 		Loops(meeting: .atTypeWithWindow, numberOfLibraries: 2, sendableLoops: [.first, .second]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 1, sendableLoops: [.first]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 1, sendableLoops: [.second]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 1, sendableLoops: [.first, .second]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 2, sendableLoops: [.first]),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundOfBothLoopsItsPlace_whenBuilderOfOneLoopOrBothIsSendable(loops: Loops, reversed: Bool) async throws {
@@ -82,6 +89,31 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		try await compareWithOneModule(app.ring.app, reversed: app.reversed)
 	}
 
+	/// A round is built again beneath `Board`’s fill, inside a `@Sendable` function, and only a `Sendable` level can hand it what
+	/// builds its mark. No other place of `Home` asks for such a level, so `Home` publishes it for that round.
+	@Test(arguments: Ring.allWhoseLastRoundNeedsASendableLevel, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenOnlyARoundBeneathAFillNeedsASendableLevel(ring: Ring, reversed: Bool) async throws {
+		try await compareWithOneModule(ring.app, reversed: reversed)
+	}
+
+	/// Each `Home` of the module holds the ring in a tree of its own, and all of them are looked at together.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsSendableLevelsInProportionToLibraryTypes_whenEachHoldsARoundThatNeedsOne() async throws {
+		var steps = [Int]()
+		for homes in [2, 4, 8] {
+			var ring = Ring.allWhoseLastRoundNeedsASendableLevel[0]
+			ring.numberOfHomes = homes
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: ring.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .publishingSendableLevels ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [64, 128, 256])
+	}
+
 	// MARK: Rings
 
 	/// A loop of `Home`’s tree whose types also come back to it through `Board`, a library type of another module.
@@ -93,6 +125,8 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		var readsTitleOnlyIfAvailable = true
 		/// Whether `generate` refuses the app with every type’s properties in reverse, as the release before did.
 		var isRefusedReversed = false
+		/// How many library types like `Home` stand in its module, each with the same declarations.
+		var numberOfHomes = 1
 
 		static let all = [
 			Ring(
@@ -174,6 +208,52 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 			),
 		]
 
+		static let allWhoseLastRoundNeedsASendableLevel = [
+			Ring(
+				testDescription: "a page that opens the type where the loop is entered",
+				types: [
+					("Ring0", ["@Instantiated let next: Instantiator<Ring1>"]),
+					("Ring1", ["@Instantiated let mark: any Mark", "@Instantiated let title: Title", "@Instantiated let round: LazilyInstantiated<Ring0>", "@Instantiated let board: Instantiator<Board>"]),
+					("Page", ["@Instantiated let back: SendableInstantiator<Ring0>"]),
+					("Home", ["@Instantiated let ring: Ring0", "@Instantiated let title: Title"]),
+				],
+			),
+			Ring(
+				testDescription: "a page that opens the type before the board",
+				board: ["@Received let title: Title"],
+				types: [
+					("Ring0", ["@Instantiated let title: Title", "@Instantiated let next: LazilyInstantiated<Ring1>", "@Instantiated let board: LazilyInstantiated<Board>"]),
+					("Ring1", ["@Instantiated let mark: any Mark", "@Instantiated let next: LazilyInstantiated<Ring2>"]),
+					("Ring2", ["@Instantiated let round: Instantiator<Ring0>"]),
+					("Page", ["@Instantiated let back: SendableInstantiator<Ring2>"]),
+					("Home", ["@Instantiated let ring: Ring2", "@Instantiated let title: Title"]),
+				],
+				readsTitleOnlyIfAvailable: false,
+			),
+			Ring(
+				testDescription: "a title beside the mark",
+				types: [
+					("Ring0", ["@Instantiated let next: LazilyInstantiated<Ring1>", "@Instantiated let board: LazilyInstantiated<Board>"]),
+					("Ring1", ["@Instantiated let mark: any Mark", "@Instantiated let title: Title", "@Instantiated let next: LazilyInstantiated<Ring2>"]),
+					("Ring2", ["@Instantiated let round: Instantiator<Ring0>"]),
+					("Page", ["@Instantiated let back: SendableInstantiator<Ring2>"]),
+					("Home", ["@Instantiated let ring: Ring2", "@Instantiated let title: Title"]),
+				],
+				readsTitleOnlyIfAvailable: false,
+			),
+			Ring(
+				testDescription: "a Sendable board and a plain page",
+				board: ["@Received let title: Title"],
+				types: [
+					("Ring0", ["@Received let title: Title", "@Instantiated let next: Instantiator<Ring1>"]),
+					("Ring1", ["@Instantiated let mark: any Mark", "@Instantiated let title: Title", "@Instantiated let next: Instantiator<Ring2>", "@Instantiated let board: SendableInstantiator<Board>"]),
+					("Ring2", ["@Received let title: Title", "@Instantiated let round: Ring0", "@Instantiated let open: Ring1"]),
+					("Page", ["@Received let title: Title", "@Instantiated let back: Instantiator<Ring0>"]),
+					("Home", ["@Instantiated let ring: LazilyInstantiated<Ring0>", "@Instantiated let title: Title"]),
+				],
+			),
+		]
+
 		var app: LibraryOwnTreeApp {
 			LibraryOwnTreeApp(name: "ring-with-sendable-builder", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
@@ -187,15 +267,19 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 			// module: Homes package: shop
 			import Boards
 			public protocol Mark: Sendable {}
-			\(types.map { name, declarations in
-				Loops.type(name, isLibraryType: name == "Home", conformance: name == "Page" ? "Row" : nil, fulfilling: name == "Page" ? "Row" : nil, declarations)
+			\((types + namesOfFurtherHomes.map { (name: $0, declarations: types[types.count - 1].declarations) }).map { name, declarations in
+				Loops.type(name, isLibraryType: name.hasPrefix("Home"), conformance: name == "Page" ? "Row" : nil, fulfilling: name == "Page" ? "Row" : nil, declarations)
 			}.joined(separator: "\n"))
 			// module: App package: shop
 			import Boards
 			import Homes
 			\(Loops.type("RealMark", conformance: "Mark", fulfilling: "Mark", [readsTitleOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let title: Title?" : "@Received let title: Title"]))
-			\(Loops.type("Root", isRoot: true, ["@Instantiated let home: Home"]))
+			\(Loops.type("Root", isRoot: true, ["@Instantiated let home: Home"] + namesOfFurtherHomes.map { "@Instantiated let \($0.lowercased()): \($0)" }))
 			"""
+		}
+
+		private var namesOfFurtherHomes: [String] {
+			(1..<numberOfHomes).map { "Home\($0)" }
 		}
 	}
 
