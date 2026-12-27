@@ -2907,7 +2907,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// (`token_Token_`), and `Inner` declares the `Token` `mock()` cannot build (`token_Token`) that the inner call passes.
 	/// No name can bind both at the top, so each call passes its own name apart for `Middle`’s cycle parameter, as 2.4.5
 	/// passes `token_Token_` from the top and `token_Token` from inside `Inner`. `Other`, which the mock builds outside `Inner`,
-	/// reads the override of the `Token` too, where 2.4.6 passes `nil`.
+	/// gets `nil` for the `Token`, as from 2.4.6.
 	@Test
 	mutating func mock_passesEachCallsNameApartAsCycleArgument_whenLabelIsBoundToAnotherTypeAtTheMocksTop() async throws {
 		let fixture = [
@@ -3039,7 +3039,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Badge() }
 		        func __safeDI_other(safeDIOverrides: Other.SafeDIMockConfiguration) -> Other {
 		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token_Token_, reader) } else { Other(token: token_Token_, reader: reader) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, reader) } else { Other(token: nil, reader: reader) }
 		        }
 		        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
 		        func __safeDI_middleBuilder(token: Token?, __safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>) -> Middle {
@@ -3253,7 +3253,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Badge() }
 		        func __safeDI_other(safeDIOverrides: Other.SafeDIMockConfiguration) -> Other {
 		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token_Token_, reader) } else { Other(token: token_Token_, reader: reader) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, reader) } else { Other(token: nil, reader: reader) }
 		        }
 		        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
 		        func __safeDI_middleBuilder(token: Token?, __safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>) -> Middle {
