@@ -191,6 +191,56 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [502, 1_126, 2_228, 4_010])
 	}
 
+	/// Each library's screen opens the library's before it and fills both of its places with types that hold two places of
+	/// their own, so the ways to the last places double with each library. An app that builds the last screen reads each
+	/// library's levels a fixed number of times.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLevelsOfAppsCallInProportionToTheLibraries_whenEachLibraryFillsTwoPlacesWithTypesThatHoldTwoMore() async throws {
+		var steps = [Int]()
+		for libraries in [4, 6, 8] {
+			let modules = chainOfLibraries(libraries)
+			let workOfLibraries = try await countedWork(of: Array(modules.dropLast()))[.findingFunctionsOfCarriedLevels, default: 0]
+			try await steps.append(countedWork(of: modules)[.findingFunctionsOfCarriedLevels, default: 0] - workOfLibraries)
+		}
+		#expect(steps == [0, 0, 0])
+	}
+
+	/// `count` libraries and an app that builds the last one's screen. Each library's `Screen` holds the screen of the library
+	/// before it, whose two places its own two panes fill, each of which holds a place for each of the library's two protocols.
+	private func chainOfLibraries(_ count: Int) -> [ModuleFixture] {
+		func imports(_ libraries: Int) -> String {
+			(0..<libraries).map { "import Library\($0)\n" }.joined() + "\n"
+		}
+		func places(of library: Int) -> [String] {
+			["Left", "Right"].map { "@Instantiated let \($0.lowercased())Place\(library): any \($0)Place\(library)" }
+		}
+		func fillers(named name: String, ofPlacesIn library: Int, imports: String, declarations: [String]) -> [String] {
+			["Left", "Right"].map { side in
+				imports + seamFixtureType(named: "\(side)\(name)", isFinalClass: true, declarations: declarations, conformances: ", \(side)Place\(library)")
+					.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any \(side)Place\(library)).self])")
+			}
+		}
+		let libraries = (0..<count).map { index in
+			let screen = seamFixtureType(named: "Screen\(index)", isSeam: true, isFinalClass: true, declarations: index == 0 ? places(of: 0) : ["@Instantiated let screen\(index - 1): Screen\(index - 1)"])
+			return ModuleFixture(
+				name: "Library\(index)",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol LeftPlace\(index): AnyObject {}\npublic protocol RightPlace\(index): AnyObject {}", imports(index) + screen]
+					+ (index == 0 ? [] : fillers(named: "Pane\(index)", ofPlacesIn: index - 1, imports: imports(index), declarations: places(of: index))),
+				dependencies: (0..<index).map { "Library\($0)" },
+			)
+		}
+		let root = seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen\(count - 1): Screen\(count - 1)"])
+		let app = ModuleFixture(
+			name: "App",
+			packageName: "Shop",
+			swiftFileContent: [imports(count) + root] + fillers(named: "Leaf", ofPlacesIn: count - 1, imports: imports(count), declarations: []),
+			dependencies: (0..<count).map { "Library\($0)" },
+		)
+		return libraries + [app]
+	}
+
 	/// A library whose `Home` opens the first of `count` screens. Each opens the screens that `opened` gives for it and builds a
 	/// title of its own, and the last one holds the place.
 	private func libraryOfScreens(_ count: Int, opened: (Int) -> [Int]) -> ModuleFixture {
