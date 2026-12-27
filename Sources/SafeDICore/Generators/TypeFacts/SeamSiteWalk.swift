@@ -741,6 +741,12 @@ struct SeamSiteWalk {
 	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: inout SeamSiteWalk, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
 		let world = view.world
 		let query = SeamSignature.Places.Query(of: places.places)
+		// What the first reading found. Its lists are handed to the sites as they are reached, so that no site holds two of them.
+		var firstReading = [SiteRead?]()
+		if case let .read(sitesRead) = givenWalk.sitesRead {
+			firstReading = sitesRead
+			givenWalk.sitesRead = .readOnce
+		}
 		var walk = givenWalk
 		typealias FillContext = FillAroundSite
 		var sites = [(placed: PlacedSite, contents: HoleContents?, fillContexts: [FillContext])]()
@@ -964,11 +970,7 @@ struct SeamSiteWalk {
 			boundInDeclarationOrder[key] = ordered
 			return ordered
 		}
-		// What the first reading found, and what this one keeps where it is the first of two.
-		var firstReading = [SiteRead?]()
-		if case let .read(sitesRead) = givenWalk.sitesRead {
-			firstReading = sitesRead
-		}
+		// What this reading keeps where it is the first of two.
 		var sitesReadNow = [SiteRead?]()
 		/// What is bound above a scope that a loop comes back to in a `@Sendable` function, for the sites beneath it.
 		struct AboveLoop {
@@ -1079,7 +1081,8 @@ struct SeamSiteWalk {
 				}
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				// The walk reaches the sites in one order both times.
-				let siteRead = firstReading.dropFirst(sites.count).first.flatMap(\.self) ?? route.map { (route: SeamSignature.Places.Route) in
+				let siteReadBefore = firstReading.indices.contains(sites.count) ? firstReading[sites.count].take() : nil
+				let siteRead = siteReadBefore ?? route.map { (route: SeamSignature.Places.Route) in
 					var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, labels: &labelNumbers, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
 					lazy var positionByLevel: [Int: Int] = route.lastPositionByLevel
