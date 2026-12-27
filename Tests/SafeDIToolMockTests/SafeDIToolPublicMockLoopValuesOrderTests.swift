@@ -96,7 +96,260 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		)
 
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
-		PLACEHOLDER
+		#if DEBUG
+		extension Page {
+		    nonisolated public enum SafeDIMockScope_Engine {
+		        nonisolated public struct panelBuilder_Values {
+		            public let token: Token
+		            public let twin: Twin
+		        }
+
+		        nonisolated public enum Panel_Scope {
+		            nonisolated public struct engine_Values {
+		                public let pageBuilder: Instantiator<Page>
+		                public let token: Token
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let engine: (engine_Values) -> __safeDI_Built
+
+		                public init(engine: @escaping (engine_Values) -> __safeDI_Built) {
+		                    self.engine = engine
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(engine: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let panelBuilder: (panelBuilder_Values) -> SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(panelBuilder: @escaping (panelBuilder_Values) -> SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(panelBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            token: (() -> Token)? = nil,
+		            twin: ((Token) -> Twin)? = nil,
+		            panelBuilder: __safeDI_App_Panel_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                twin: twin,
+		                panelBuilder: panelBuilder
+		            )
+		        }
+
+		        public var token: (() -> Token)? { __safeDI_storage.token }
+		        public var twin: ((Token) -> Twin)? { __safeDI_storage.twin }
+		        public var panelBuilder: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panelBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                twin: ((Token) -> Twin)?,
+		                panelBuilder: __safeDI_App_Panel_MockConfiguration
+		            ) {
+		                self.token = token
+		                self.twin = twin
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            let token: (() -> Token)?
+		            let twin: ((Token) -> Twin)?
+		            let panelBuilder: __safeDI_App_Panel_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        engineBuilder: @escaping () -> Engine,
+		        token: Token? = nil,
+		        twin: Twin? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        Page.__safeDI_mock(engineBuilder: .init(__safeDI_noScope: engineBuilder), token: token, twin: twin, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        engineBuilder __safeDI_engineBuilder: Page.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
+		        token: Token? = nil,
+		        twin: Twin? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
+		        let twin = if let twin { twin } else { if let safeDIBuilder = safeDIOverrides.twin { safeDIBuilder(token) } else { Twin(token: token) } }
+		        func __safeDI_panelBuilder(up: SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
+		            let token = if let safeDIBuilder = __safeDI_entered.configuration.token { safeDIBuilder() } else { Token() }
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder(token: token, up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Page_MockConfiguration()))
+		            }
+		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Panel_Scope.engine_Values(pageBuilder: pageBuilder, token: token))
+		            return Panel.__safeDI_init(pageBuilder: pageBuilder, token: token, engine: engine, twin: twin, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_pageBuilder(token: Token, up: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Page_MockConfiguration>) -> Page {
+		            let up_panelBuilder = up.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
+		            let panelBuilder = Instantiator<Panel> {
+		                __safeDI_panelBuilder(up: up_panelBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.panelBuilder))
+		            }
+		            return Page.__safeDI_init(panelBuilder: panelBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        let __safeDI_engineBuilder_panelBuilder = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
+		        let __safeDI_engineBuilder_panelBuilder2 = SafeDIMockScope_Engine.__safeDI_Builder<Engine>(panelBuilder: { [level = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))] _ in level })
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panelBuilder(up: __safeDI_engineBuilder_panelBuilder, up_above: __safeDI_engineBuilder_panelBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder))
+		        }
+		        return Page(panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_mock_6AC985C02427FE1B {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Panel` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Panel_MockConfiguration {
+		    public init(
+		        token: (() -> Token)? = nil,
+		        _ safeDIBuilder: ((Instantiator<Page>, Token, Engine, Twin) -> Panel)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            token: token,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var token: (() -> Token)? { __safeDI_storage.token }
+		    /// Overrides how `Panel` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Page>, Token, Engine, Twin) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            token: (() -> Token)?,
+		            safeDIBuilder: ((Instantiator<Page>, Token, Engine, Twin) -> Panel)?
+		        ) {
+		            self.token = token
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let token: (() -> Token)?
+		        let safeDIBuilder: ((Instantiator<Page>, Token, Engine, Twin) -> Panel)?
+		    }
+		}
+
+		extension Panel {
+		    static func __safeDI_init(pageBuilder: Instantiator<Page>, token: Token, engine: Engine, twin: Twin, safeDIBuilder: ((Instantiator<Page>, Token, Engine, Twin) -> Panel)?) -> Panel {
+		        if let safeDIBuilder { safeDIBuilder(pageBuilder, token, engine, twin) } else { Panel(pageBuilder: pageBuilder, token: token, engine: engine, twin: twin) }
+		    }
+		}
+
+		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Page_MockConfiguration {
+		    public init(
+		        panelBuilder: __safeDI_App_Panel_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Instantiator<Panel>) -> Page)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            panelBuilder: panelBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var panelBuilder: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panelBuilder }
+		    /// Overrides how `Page` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Panel>) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            panelBuilder: __safeDI_App_Panel_MockConfiguration,
+		            safeDIBuilder: ((Instantiator<Panel>) -> Page)?
+		        ) {
+		            self.panelBuilder = panelBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let panelBuilder: __safeDI_App_Panel_MockConfiguration
+		        let safeDIBuilder: ((Instantiator<Panel>) -> Page)?
+		    }
+		}
+
+		extension Page {
+		    static func __safeDI_init(panelBuilder: Instantiator<Panel>, safeDIBuilder: ((Instantiator<Panel>) -> Page)?) -> Page {
+		        if let safeDIBuilder { safeDIBuilder(panelBuilder) } else { Page(panelBuilder: panelBuilder) }
+		    }
+		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
+		    }
+		}
+		#endif
 		""")
 	}
 
@@ -164,7 +417,323 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		)
 
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
-		PLACEHOLDER
+		#if DEBUG
+		extension Page {
+		    nonisolated public enum SafeDIMockScope_Engine {
+		        nonisolated public struct panelBuilder_Values {
+		            public let token: Token?
+		            public let twin: Twin
+		        }
+
+		        nonisolated public struct gate_Values {
+		            public let token: Token?
+		            public let twin: Twin
+		            public let panelBuilder: Instantiator<Panel>
+		        }
+
+		        nonisolated public enum Panel_Scope {
+		            nonisolated public struct pageBuilder_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let pageBuilder: (pageBuilder_Values) -> SafeDIMockScope_Engine.__safeDI_Builder<__safeDI_Built>
+
+		                public init(pageBuilder: @escaping (pageBuilder_Values) -> SafeDIMockScope_Engine.__safeDI_Builder<__safeDI_Built>) {
+		                    self.pageBuilder = pageBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let panelBuilder: (panelBuilder_Values) -> SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let gate: (gate_Values) -> __safeDI_Built
+
+		            public init(panelBuilder: @escaping (panelBuilder_Values) -> SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<__safeDI_Built>, gate: @escaping (gate_Values) -> __safeDI_Built) {
+		                self.panelBuilder = panelBuilder
+		                self.gate = gate
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(panelBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, gate: { _ in __safeDI_builder() })
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDIMockScope_Gear {
+		        nonisolated public struct panelBuilder_Values {
+		            public let token: Token?
+		            public let twin: Twin
+		        }
+
+		        nonisolated public enum Panel_Scope {
+		            nonisolated public struct token_Values {
+		                public let pageBuilder: Instantiator<Page>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let token: (token_Values) -> SafeDIMockScope_Gear.Token_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(token: @escaping (token_Values) -> SafeDIMockScope_Gear.Token_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.token = token
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(token: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Token_Scope {
+		            nonisolated public struct gear_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let gear: (gear_Values) -> __safeDI_Built
+
+		                public init(gear: @escaping (gear_Values) -> __safeDI_Built) {
+		                    self.gear = gear
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(gear: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let panelBuilder: (panelBuilder_Values) -> SafeDIMockScope_Gear.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(panelBuilder: @escaping (panelBuilder_Values) -> SafeDIMockScope_Gear.Panel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(panelBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            twin: ((Token?) -> Twin)? = nil,
+		            panelBuilder: __safeDI_App_Panel_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                twin: twin,
+		                panelBuilder: panelBuilder
+		            )
+		        }
+
+		        public var twin: ((Token?) -> Twin)? { __safeDI_storage.twin }
+		        public var panelBuilder: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panelBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                twin: ((Token?) -> Twin)?,
+		                panelBuilder: __safeDI_App_Panel_MockConfiguration
+		            ) {
+		                self.twin = twin
+		                self.panelBuilder = panelBuilder
+		            }
+
+		            let twin: ((Token?) -> Twin)?
+		            let panelBuilder: __safeDI_App_Panel_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        engineBuilder: @escaping () -> Engine,
+		        gearBuilder: @escaping () -> Gear,
+		        token: Token? = nil,
+		        twin: Twin? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        Page.__safeDI_mock(engineBuilder: .init(__safeDI_noScope: engineBuilder), gearBuilder: .init(__safeDI_noScope: gearBuilder), token: token, twin: twin, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        engineBuilder __safeDI_engineBuilder: Page.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
+		        gearBuilder __safeDI_gearBuilder: Page.SafeDIMockScope_Gear.__safeDI_Builder<Gear>,
+		        token: Token? = nil,
+		        twin: Twin? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let twin = if let twin { twin } else { if let safeDIBuilder = safeDIOverrides.twin { safeDIBuilder(token) } else { Twin(token: token) } }
+		        func __safeDI_panelBuilder(up: SafeDIMockScope_Gear.Panel_Scope.__safeDI_Builder<Gear>, token_above: Token?, up_above: SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<Engine>, up_above2: SafeDIMockScope_Gear.__safeDI_Builder<Gear>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder(up: up_above.pageBuilder(SafeDIMockScope_Engine.Panel_Scope.pageBuilder_Values()), up_above: up_above2, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Page_MockConfiguration()))
+		            }
+		            let token: Token = __safeDI_token(up: up.token(SafeDIMockScope_Gear.Panel_Scope.token_Values(pageBuilder: pageBuilder)), safeDIBuilder: __safeDI_entered.configuration.token)
+		            return Panel.__safeDI_init(pageBuilder: pageBuilder, token: token, twin: twin, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_pageBuilder(up: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Gear.__safeDI_Builder<Gear>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Page_MockConfiguration>) -> Page {
+		            let up_above_panelBuilder = up_above.panelBuilder(SafeDIMockScope_Gear.panelBuilder_Values(token: token, twin: twin))
+		            let up_panelBuilder = up.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
+		            let panelBuilder = Instantiator<Panel> {
+		                __safeDI_panelBuilder(up: up_above_panelBuilder, token_above: token, up_above: up_panelBuilder, up_above2: up_above, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.panelBuilder))
+		            }
+		            let gate: Engine = up.gate(SafeDIMockScope_Engine.gate_Values(token: token, twin: twin, panelBuilder: panelBuilder))
+		            return Page.__safeDI_init(panelBuilder: panelBuilder, gate: gate, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        func __safeDI_token(up: SafeDIMockScope_Gear.Token_Scope.__safeDI_Builder<Gear>, safeDIBuilder: ((Gear) -> Token)?) -> Token {
+		            let gear: Gear = up.gear(SafeDIMockScope_Gear.Token_Scope.gear_Values())
+		            return if let safeDIBuilder { safeDIBuilder(gear) } else { Token(gear: gear) }
+		        }
+		        let __safeDI_gearBuilder_panelBuilder = __safeDI_gearBuilder.panelBuilder(SafeDIMockScope_Gear.panelBuilder_Values(token: token, twin: twin))
+		        let __safeDI_gearBuilder_panelBuilder2 = SafeDIMockScope_Gear.__safeDI_Builder<Gear>(panelBuilder: { [level = __safeDI_gearBuilder.panelBuilder(SafeDIMockScope_Gear.panelBuilder_Values(token: token, twin: twin))] _ in level })
+		        let __safeDI_engineBuilder_panelBuilder = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panelBuilder(up: __safeDI_gearBuilder_panelBuilder, token_above: token, up_above: __safeDI_engineBuilder_panelBuilder, up_above2: __safeDI_gearBuilder_panelBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder))
+		        }
+		        let gate: Engine = __safeDI_engineBuilder.gate(SafeDIMockScope_Engine.gate_Values(token: token, twin: twin, panelBuilder: panelBuilder))
+		        return Page(panelBuilder: panelBuilder, gate: gate)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_mock_197C311620DFE35C {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Panel` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Panel_MockConfiguration {
+		    public init(
+		        token: ((Gear) -> Token)? = nil,
+		        _ safeDIBuilder: ((Instantiator<Page>, Token, Twin) -> Panel)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            token: token,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var token: ((Gear) -> Token)? { __safeDI_storage.token }
+		    /// Overrides how `Panel` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Page>, Token, Twin) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            token: ((Gear) -> Token)?,
+		            safeDIBuilder: ((Instantiator<Page>, Token, Twin) -> Panel)?
+		        ) {
+		            self.token = token
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let token: ((Gear) -> Token)?
+		        let safeDIBuilder: ((Instantiator<Page>, Token, Twin) -> Panel)?
+		    }
+		}
+
+		extension Panel {
+		    static func __safeDI_init(pageBuilder: Instantiator<Page>, token: Token, twin: Twin, safeDIBuilder: ((Instantiator<Page>, Token, Twin) -> Panel)?) -> Panel {
+		        if let safeDIBuilder { safeDIBuilder(pageBuilder, token, twin) } else { Panel(pageBuilder: pageBuilder, token: token, twin: twin) }
+		    }
+		}
+
+		/// Configuration for how `Page` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Page_MockConfiguration {
+		    public init(
+		        panelBuilder: __safeDI_App_Panel_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Instantiator<Panel>, Engine) -> Page)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            panelBuilder: panelBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var panelBuilder: __safeDI_App_Panel_MockConfiguration { __safeDI_storage.panelBuilder }
+		    /// Overrides how `Page` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Panel>, Engine) -> Page)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            panelBuilder: __safeDI_App_Panel_MockConfiguration,
+		            safeDIBuilder: ((Instantiator<Panel>, Engine) -> Page)?
+		        ) {
+		            self.panelBuilder = panelBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let panelBuilder: __safeDI_App_Panel_MockConfiguration
+		        let safeDIBuilder: ((Instantiator<Panel>, Engine) -> Page)?
+		    }
+		}
+
+		extension Page {
+		    static func __safeDI_init(panelBuilder: Instantiator<Panel>, gate: Engine, safeDIBuilder: ((Instantiator<Panel>, Engine) -> Page)?) -> Page {
+		        if let safeDIBuilder { safeDIBuilder(panelBuilder, gate) } else { Page(panelBuilder: panelBuilder, gate: gate) }
+		    }
+		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
+		    }
+		}
+		#endif
 		""")
 	}
 
