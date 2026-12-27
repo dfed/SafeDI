@@ -159,8 +159,9 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			case .placeOnSeveralPaths:
 				[
 					// Each layer tells which places are in the trees it builds, and every layer beneath it holds one: the square of the layers
-					// (`Documentation/Design/growth-debt.md`).
-					.listingPlacesInTrees: [159, 753, 3_237],
+					// (`Documentation/Design/growth-debt.md`). The step counts all that is read to list them. A walk through each tree, of
+					// which only the lists it found were counted, read 812, 11,540 and 79,652.
+					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above.
 					.readingLevelsRecords: [516, 1_224, 2_928],
 				]
