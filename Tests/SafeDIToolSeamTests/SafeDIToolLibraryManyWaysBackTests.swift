@@ -41,7 +41,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [ManyWaysBack.layersWithValuesOfTheirOwn, .layersThatMakeTheLampAgain, .loopBesideTheWayBack, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack], [false, true])
+	@Test(arguments: [ManyWaysBack.layersWithValuesOfTheirOwn, .layersThatMakeTheLampAgain, .loopBesideTheWayBack, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack, .loopsInsideTheWayBack], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsOwnLamp_whenManyWaysLeadBack(library: ManyWaysBack, reversed: Bool) async throws {
 		var files = [URL]()
@@ -98,6 +98,8 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		case twoTypesPerLayer
 		/// Two types per layer, each with a value of its own, and the last layer leads back to every layer.
 		case valuesOfTheirOwn
+		/// The last layer leads back into the middle too, so that loops lie inside loops.
+		case loopsInsideTheWayBack
 
 		/// The reads of 5, 7 and 9 layers.
 		var reads: [Int] {
@@ -105,6 +107,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			case .oneTypePerLayer: [78, 94, 110]
 			case .twoTypesPerLayer: [5_488, 16_516, 37_240]
 			case .valuesOfTheirOwn: [6_010, 24_992, 65_374]
+			case .loopsInsideTheWayBack: [0, 0, 0]
 			}
 		}
 
@@ -113,6 +116,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			case .oneTypePerLayer: ManyWaysBack.filledPlaceInLayers(layers: layers, typesPerLayer: 1)
 			case .twoTypesPerLayer: ManyWaysBack.filledPlaceInLayers(layers: layers, typesPerLayer: 2)
 			case .valuesOfTheirOwn: ManyWaysBack.valuesOfTheirOwn(layers: layers, pane: [])
+			case .loopsInsideTheWayBack: ManyWaysBack.loopsInsideTheWayBack(layers: layers)
 			}
 		}
 	}
@@ -133,6 +137,9 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		case loopEnteredAtTwoTypes
 		/// Another library's type leads back to its room through what fills its place, on 128 ways.
 		case placeOfAnotherLibraryLeadsBack
+		/// The same, and one type of the last layer leads back to a layer in the middle and to the other type of its own, so that
+		/// loops lie inside loops.
+		case loopsInsideTheWayBack
 
 		var testDescription: String {
 			switch self {
@@ -143,6 +150,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			case .everyTypeLeadsToEveryType: "every type leads to every type"
 			case .loopEnteredAtTwoTypes: "a loop entered at two types"
 			case .placeOfAnotherLibraryLeadsBack: "a place of another library leads back"
+			case .loopsInsideTheWayBack: "loops inside the way back"
 			}
 		}
 
@@ -153,7 +161,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		/// A label that a type of the loop declares beneath the place on some way.
 		var labelOfEarlierRound: String {
 			switch self {
-			case .fewWays, .layersThatMakeTheLampAgain, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack: "lampOfB"
+			case .fewWays, .layersThatMakeTheLampAgain, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack, .loopsInsideTheWayBack: "lampOfB"
 			case .layersWithValuesOfTheirOwn: "lamp1x0"
 			case .loopBesideTheWayBack: "lampOfSide"
 			case .everyTypeLeadsToEveryType: "lamp1"
@@ -189,20 +197,41 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 				], entries: ["A", "B"], pane: pane)
 			case .placeOfAnotherLibraryLeadsBack:
 				Self.filledPlaceInLayers(layers: 7, typesPerLayer: 2)
+			case .loopsInsideTheWayBack:
+				Self.loopsInsideTheWayBack(layers: 6)
 			}
 		}
 
 		/// `Room` of one library holds a place, which `Lantern` of a second fills. `Lantern` holds a place for an app and opens
 		/// the first of `layers`, and the last leads back to `Room` and to the first layer.
 		static func filledPlaceInLayers(layers: Int, typesPerLayer: Int) -> LibraryOwnTreeApp {
+			filledPlace(inLayers: layers, typesPerLayer: typesPerLayer) { _, _ in [] }
+		}
+
+		/// The same with two types per layer, a lamp that `Shop` makes and one that the second layer makes, and calls of the last
+		/// layer back into the middle.
+		static func loopsInsideTheWayBack(layers: Int) -> LibraryOwnTreeApp {
+			filledPlace(inLayers: layers, typesPerLayer: 2, declarationsOfShop: ["@Instantiated let lamp: Lamp"]) { layer, position in
+				switch (layer, position) {
+				case (1, 0): ["@Instantiated let lampOfB: Lamp"]
+				case (2, 0): ["@Received(onlyIfAvailable: true) let lampOfB: Lamp?"]
+				case (layers - 3, 0): ["@Received let lamp: Lamp"]
+				case (layers - 1, 1): ["@Instantiated let screen\(layers - 1)x0Builder: Instantiator<Screen\(layers - 1)x0>", "@Instantiated let screen\(layers - 4)x0Builder: Instantiator<Screen\(layers - 4)x0>"]
+				case (_, _): []
+				}
+			}
+		}
+
+		private static func filledPlace(inLayers layers: Int, typesPerLayer: Int, declarationsOfShop: [String] = [], declarations: (_ layer: Int, _ position: Int) -> [String]) -> LibraryOwnTreeApp {
 			typealias Loops = SafeDIToolLibraryLoopInsideLoopTests.Loops
 			let builders = { (layer: Int) in (0..<typesPerLayer).map { "@Instantiated let screen\(layer)x\($0)Builder: Instantiator<Screen\(layer)x\($0)>" } }
 			let screens = (0..<layers).flatMap { layer in
-				(0..<typesPerLayer).map { Loops.type("Screen\(layer)x\($0)", layer + 1 < layers ? builders(layer + 1) : builders(0) + ["@Instantiated let wayBackBuilder: SendableInstantiator<Room>"]) }
+				(0..<typesPerLayer).map { Loops.type("Screen\(layer)x\($0)", declarations(layer, $0) + (layer + 1 < layers ? builders(layer + 1) : builders(0) + ["@Instantiated let wayBackBuilder: SendableInstantiator<Room>"])) }
 			}
 			return LibraryOwnTreeApp(name: "filled-place-in-layers", text: """
 			// module: Rooms package: shop
 			public protocol Light: Sendable {}
+			\(Loops.type("Lamp", []))
 			\(Loops.type("Room", ["@Instantiated(fulfilledByType: \"Lantern\") let light: LazilyInstantiated<any Light>"]))
 			\(Loops.type("House", isLibraryType: true, ["@Instantiated let roomBuilder: Instantiator<Room>"]))
 			// module: Shops package: shop
@@ -210,7 +239,7 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			public protocol Window: Sendable {}
 			\(Loops.type("Lantern", conformance: "Light", ["@Instantiated let roomBuilder: SendableInstantiator<Room>", "@Instantiated let window: any Window"] + builders(0)))
 			\(screens.joined(separator: "\n"))
-			\(Loops.type("Shop", isLibraryType: true, ["@Instantiated let houseBuilder: Instantiator<House>"]))
+			\(Loops.type("Shop", isLibraryType: true, ["@Instantiated let houseBuilder: Instantiator<House>"] + declarationsOfShop))
 			// module: App package: shop
 			import Rooms
 			import Shops
