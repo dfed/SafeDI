@@ -251,6 +251,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
 			.findingFillsThatReadForwardedValues,
+			.findingPlacesBuiltWithActors,
 			.findingFillThatStandsForPlace,
 			.findingHomesOfMockTypes,
 			.findingInlinePlaceBuildersOfMockRoot,
