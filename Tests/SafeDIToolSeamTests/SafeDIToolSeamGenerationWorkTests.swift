@@ -203,6 +203,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the values that later rounds read runs only where a call enters again a fill that it stands beneath, which no
 		// seam shape here holds: `SafeDIToolLibraryFillInSendableLoopTests` counts it as the layers and as the fills grow, and
 		// `SafeDIToolLibraryLayersGrowthTests` where every screen opens every other.
+		// A fill’s reads of what its call is forwarded are looked for only where a call with a fill is forwarded a value, which no
+		// seam shape here holds: `SafeDIToolMockCallsPublicMockGrowthTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -245,6 +247,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingEscapingTypeNames,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
+			.findingFillsThatReadForwardedValues,
 			.findingFillThatStandsForPlace,
 			.findingHomesOfMockTypes,
 			.findingInlinePlaceBuildersOfMockRoot,
