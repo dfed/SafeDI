@@ -55,7 +55,8 @@ import Foundation
 ///   `SafeDIToolSeamLevelSentToActorTests` holds the levels.
 /// - An actor that stands only in a place of `Frame` that holds an instance or a lazy value: `Frame`'s carrier can't say that it
 ///   gives the actor's level away, so Swift refuses the library's code, as it refuses SafeDI 2.4.6's
-///   (`SafeDIToolSeamLevelSentToActorTests`).
+///   (`SafeDIToolSeamLevelSentToActorTests`). Beneath a `Sendable` builder it builds where every value handed on is
+///   `Sendable`: `SafeDIToolLibraryNestedFillValueTests` holds that.
 /// - A mock: it hands the place's value on, and no level.
 /// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
 ///   library's code, as it refuses SafeDI 2.4.6's.
@@ -142,7 +143,8 @@ enum GraphFuzzerLibraryActorDraw {
 		// A place that holds an instance or a lazy value has no note to forward.
 		let isActor = random.percentChance(75)
 		let isDrawnBuiltByPage = place == nil || random.percentChance(50)
-		// The code of a library whose actor stands only in a place that holds it itself, or lazily, isn’t valid Swift.
+		// The code of a library whose actor stands only in a place that holds it itself, or lazily, isn’t valid Swift without a
+		// `Sendable` builder above, which not every draw has.
 		let isBuiltByPage = isDrawnBuiltByPage || isActor && place?.isBuilder == false
 		let forwardsNote = place?.isBuilder != false && random.percentChance(65)
 		return Draw(
