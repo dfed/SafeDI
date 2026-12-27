@@ -1215,9 +1215,22 @@ extension DependencyTreeGenerator {
 	/// checks it. Where it isn’t right, the first step is repeated with the places `nil` that are errors in any case and finds
 	/// fewer, until both agree. A place that is still in doubt then stays `nil`, as SafeDI 2.4.6 left it: its fill is an error only
 	/// while another one in doubt is made. Each step only adds parameters, so what it finds depends on no order.
+	///
+	/// A seam with an error keeps the signature it had, so where the seams are read one at a time, which of them have an error
+	/// depends on which was read first. A loop with an error is therefore settled again, each pass reading all of its seams from
+	/// what the pass before found.
 	private static func settleLoop(_ input: SeamComponentInput, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
+		let settled = try settleLoop(input, readingSeamsTogether: false, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
+		return if settled.errors.isEmpty {
+			settled
+		} else {
+			try settleLoop(input, readingSeamsTogether: true, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
+		}
+	}
+
+	private static func settleLoop(_ input: SeamComponentInput, readingSeamsTogether: Bool, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
 		func settle(makingRefusedFills: Bool, startingFrom settledBefore: SettledSeamComponent? = nil, leavingNil placesLeftNil: [PlaceOfCallLeftNil] = []) throws -> SettledSeamComponent {
-			try Self.settle(together: [input], isLoop: true, makingRefusedFills: makingRefusedFills, startingFrom: settledBefore, leavingNil: placesLeftNil, context: context, baseFrozenScopeMap: baseFrozenScopeMap)[0]
+			try Self.settle(together: [input], isLoop: true, readsSeamsOneByOne: !readingSeamsTogether && settledBefore == nil, makingRefusedFills: makingRefusedFills, startingFrom: settledBefore, leavingNil: placesLeftNil, context: context, baseFrozenScopeMap: baseFrozenScopeMap)[0]
 		}
 		func placesInDoubt(leavingNil refusedPlaces: [PlaceOfCallLeftNil]) throws -> [PlaceOfCallLeftNil] {
 			refusedPlaces + (try settle(makingRefusedFills: true, leavingNil: refusedPlaces)).placesFoundNil
@@ -1282,10 +1295,11 @@ extension DependencyTreeGenerator {
 	///
 	/// - Parameters:
 	///   - isLoop: Whether `inputs` is one component whose seams call one another (`settleLoop`).
+	///   - readsSeamsOneByOne: Whether a pass reads each seam of that component after those it calls, from what it found of them.
 	///   - makingRefusedFills: Whether what a fill reads that is an error is asked for too, though its place stays `nil`.
 	///   - settledBefore: What was settled before, from which every seam is read once more.
 	///   - placesLeftNil: The places that stay `nil` whether or not their fills are errors.
-	private static func settle(together inputs: [SeamComponentInput], isLoop: Bool = false, makingRefusedFills: Bool = false, startingFrom settledBefore: SettledSeamComponent? = nil, leavingNil placesLeftNil: [PlaceOfCallLeftNil] = [], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
+	private static func settle(together inputs: [SeamComponentInput], isLoop: Bool = false, readsSeamsOneByOne: Bool = false, makingRefusedFills: Bool = false, startingFrom settledBefore: SettledSeamComponent? = nil, leavingNil placesLeftNil: [PlaceOfCallLeftNil] = [], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
 		var knownSeamRoots = [TypeDescription: ScopeGenerator.SeamRoot?]()
 		var ownScopeEnums = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
 		for input in inputs {
@@ -1340,7 +1354,7 @@ extension DependencyTreeGenerator {
 		// The places that the last pass left `nil` beside those, each once.
 		var placesLeftNilByLastPass = [PlaceOfCallLeftNil]()
 		// What the trees of a component that is read one seam at a time can build.
-		let typesOfComponent = isLoop ? Set(components[0].plan.reachableTypeDescriptions.compactMap { productionInstantiable(fulfilling: $0, in: context.instantiables)?.concreteInstantiable }) : []
+		let typesOfComponent = readsSeamsOneByOne ? Set(components[0].plan.reachableTypeDescriptions.compactMap { productionInstantiable(fulfilling: $0, in: context.instantiables)?.concreteInstantiable }) : []
 		while true {
 			for index in components.indices where !components[index].isSettled && pass == Self.seamSignatureComputationLimit(forComponentOf: components[index].plan.component.count) {
 				// A component holds at least one seam, so the first by location exists.
@@ -1361,8 +1375,9 @@ extension DependencyTreeGenerator {
 			}
 			// Seams that call one another are read one at a time, each after those it calls, so that a pass takes what a seam asks
 			// for all the way round their loop, not one call further. Each such component settles alone (`groups(of:context:)`). The
-			// pass after `settledBefore` reads all of them from what was settled, so that its answer depends on no order.
-			let seamsReadTogether: [[(component: Int, seam: Instantiable)]] = if isLoop, settledBefore == nil {
+			// pass after `settledBefore` reads all of them from what was settled, as every pass of a loop with an error reads them
+			// from what the pass before found, so that the answer depends on no order.
+			let seamsReadTogether: [[(component: Int, seam: Instantiable)]] = if readsSeamsOneByOne {
 				components[0].plan.seamsCalledFirst.map { [(0, $0)] }
 			} else {
 				[componentsOfPass.flatMap { index in components[index].plan.seams.map { (component: index, seam: $0) } }]
@@ -1372,7 +1387,7 @@ extension DependencyTreeGenerator {
 			for seamsRead in seamsReadTogether {
 				let (readings, placesLeftNilByPass) = Self.seamReadings(
 					of: seamsRead,
-					reaching: isLoop && settledBefore == nil
+					reaching: readsSeamsOneByOne
 						? Self.typesBuilt(beneath: seamsRead[0].seam, calling: knownSeamRoots, among: typesOfComponent, in: context.instantiables)
 						: componentsOfPass.dropFirst().reduce(into: components[componentsOfPass[0]].plan.reachableTypeDescriptions) { $0.formUnion(components[$1].plan.reachableTypeDescriptions) },
 					knownSeamRoots: knownSeamRoots,
