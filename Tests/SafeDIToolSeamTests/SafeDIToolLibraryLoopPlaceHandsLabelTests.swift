@@ -153,7 +153,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
-		#expect(steps == [395, 615, 1055])
+		#expect(steps == [395, 615, 1_055])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
