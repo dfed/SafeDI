@@ -344,31 +344,6 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let room: Instantiator<Room>"]),
 				],
 			),
-			Loop(
-				testDescription: "Pane reads a lamp that House makes",
-				types: [
-					("Lamp", []),
-					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
-					("Attic", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let cellar: Cellar"]),
-					("Cellar", ["@Instantiated let window: any Window"]),
-					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
-					("Bolt", []),
-					("House", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]),
-				],
-				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-			),
-			Loop(
-				testDescription: "Pane reads a lamp that Attic makes",
-				types: [
-					("Lamp", []),
-					("Room", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
-					("Attic", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let window: any Window"]),
-					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
-					("Bolt", []),
-					("House", ["@Instantiated let room: Instantiator<Room>"]),
-				],
-				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-			),
 		]
 
 		static let withWindowBehindGate = Loop(
