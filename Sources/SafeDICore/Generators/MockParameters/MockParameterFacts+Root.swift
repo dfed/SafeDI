@@ -113,6 +113,7 @@ extension MockParameterFacts {
 		let inside = Set(reach.instantiatedInsideSendableFunctions(from: states).map { reach.propertyValues[Int($0)] })
 		let hidden = reach.hidden(from: states)
 		let hiddenProperties = Set(hidden.instantiated.map { reach.propertyValues[Int($0)] })
+		let unsettledProperties = Set(hidden.unsettled.map { reach.propertyValues[Int($0)] })
 		let reservedNames = reach.reservedNames(from: states)
 		var names = ScopeGenerator.MockTreeNames(
 			rootProperties: rootChildren.built.map(\.property),
@@ -121,6 +122,7 @@ extension MockParameterFacts {
 				ScopeGenerator.MockTreeNames.UncoveredDependency(
 					dependency: dependency,
 					isHiddenWhereReferenced: hiddenProperties.contains(dependency.property),
+					mayBeReadUnderItsLabel: unsettledProperties.contains(dependency.property),
 					isInstantiatedInSendableFunction: inside.contains(dependency.property),
 					creatingTypes: creatingTypes[dependency.property] ?? [],
 				)

@@ -592,6 +592,7 @@ enum MockTreeNamesFromWorld {
 			uncoveredDependencies.append(ScopeGenerator.MockTreeNames.UncoveredDependency(
 				dependency: dependency,
 				isHiddenWhereReferenced: hiddenProperties.contains(property),
+				mayBeReadUnderItsLabel: false,
 				isInstantiatedInSendableFunction: propertiesInstantiatedInSendableFunction.contains(property),
 				creatingTypes: creatingTypesByProperty[property] ?? [],
 			))

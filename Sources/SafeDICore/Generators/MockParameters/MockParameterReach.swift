@@ -250,20 +250,21 @@ struct MockParameterReach {
 		insideRows.union(of: states)
 	}
 
-	/// Of the values the trees of `states` instantiate, those a declaration above hides where they are, and of those they
-	/// instantiate only if available, the same.
-	func hidden(from states: [Int32]) -> (instantiated: Set<Int32>, unavailable: Set<Int32>) {
+	/// Of the values the trees of `states` instantiate, those a declaration above hides where they are, or may, and of those
+	/// they instantiate only if available, the same; and of the first, those of which SafeDI knows only that one may.
+	func hidden(from states: [Int32]) -> (instantiated: Set<Int32>, unavailable: Set<Int32>, unsettled: Set<Int32>) {
 		var instantiated = Set<Int32>()
 		var unavailable = Set<Int32>()
 		let propertyCount = Int32(propertyValues.count)
-		for column in hiding.hidden(from: states) {
+		let hidden = hiding.hidden(from: states)
+		for column in hidden.known.union(hidden.unsettled) {
 			if column < propertyCount {
 				instantiated.insert(column)
 			} else {
 				unavailable.insert(column - propertyCount)
 			}
 		}
-		return (instantiated, unavailable)
+		return (instantiated, unavailable, hidden.unsettled.filter { $0 < propertyCount })
 	}
 
 	/// The names the trees of `states` bind that a name `mock()` gives can equal: those their types declare, and those

@@ -1408,8 +1408,11 @@ actor ScopeGenerator: Sendable {
 		struct UncoveredDependency {
 			/// The dependency, as the first type to instantiate it declares it.
 			let dependency: Dependency
-			/// Whether a builder function around a type passed it declares its label.
+			/// Whether a builder function around a type passed it declares its label, or may.
 			let isHiddenWhereReferenced: Bool
+			/// Whether no such function was found, in a loop with too many ways round to follow them all
+			/// (`MockParameterHiding`).
+			let mayBeReadUnderItsLabel: Bool
 			/// Whether a type built inside a `@Sendable` builder function instantiates it.
 			let isInstantiatedInSendableFunction: Bool
 			/// The types that create it: the mocked type, then the types of its tree depth first, each type's children in the
@@ -1770,6 +1773,7 @@ actor ScopeGenerator: Sendable {
 				instantiatedType: uncoveredDependencies.instantiatedTypes[index],
 				isSendableAutoclosure: isSendableAutoclosure,
 				creatingTypes: creatingTypesByProperty[property] ?? [],
+				mayBeReadUnderItsPropertysLabel: treeNames.uncoveredDependencies[index].mayBeReadUnderItsLabel,
 			)
 		}
 		// A type that generates its dependency tree takes, in its internal mock, a builder for each hole type and family, in
