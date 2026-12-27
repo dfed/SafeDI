@@ -649,6 +649,18 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_holdNothing_whenATypeTakesItselfThroughAnExtensionsInstantiate() {
+		let fixture = Self.fixture([
+			Self.type("S1_Session", properties: ["@Instantiated let ext: S1_Ext"]),
+			"@Instantiable\nextension S1_Ext: Instantiable {\n\tpublic static func instantiate(session: S1_Session) -> S1_Ext {\n\t\tS1_Ext()\n\t}\n}\n",
+			"public final class S1_Ext: Sendable {\n\tpublic init() {}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Session") == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func sampleValues_holdNothing_whenTheTypesInitializerIsPackage() {
 		let fixture = Self.fixture([Self.type("S1_Store", properties: []).replacingOccurrences(of: "public init()", with: "package init()")])
 
