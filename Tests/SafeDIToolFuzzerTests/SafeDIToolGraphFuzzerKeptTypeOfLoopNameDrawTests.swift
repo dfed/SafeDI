@@ -24,6 +24,20 @@ import Testing
 
 /// The "kept type of a loop's name" draw (`GraphFuzzerKeptTypeOfLoopNameDraw`): a library above another keeps a type of the
 /// name of one that the other's loop builds.
+///
+/// The draw's own oracle compares the app's code under two names and reads no value, so these tests of the template
+/// (`SafeDIToolGraphFuzzerTemplateDrawTests`) aren't kept:
+/// - Of probes and values, which the draw has none of: `outcomes_sayNoProbes…`, `isJudged_isFalse…`,
+///   `outcomes_readOtherValues…` and `outcomes_sayValuesWereNotJudged…`.
+/// - Of outcomes that `GraphFuzzerTemplateOracle` alone tells apart: `outcomes_sayGeneratedCodeDoesNotCompile…`,
+///   `outcomes_failOnlyTheBrokenGraph…` and `outcomes_sayGeneratedCodeDrawsWarning…`. Here a graph that doesn't compile fails
+///   `outcomes_pass_forTheSeedsThatReFindTheFix` itself.
+/// - Of known issues, of which the draw has none: `knownIssues_areAmongTheFloorsSeeds…` and `outcomes_failOnlyAsKnownIssues…`.
+/// - `isAccepted_acceptsAtLeastTheFloor…`, `outcomes_judgeAtLeastTheFloor…` and `draw_drawsTheFixShapeAtLeastTheJudgedFloor…`:
+///   `outcomes_neverFollowTheName_inTheFloorsSeeds` counts the accepted graphs of the fix's shape against one floor.
+/// - `reFindingSeeds_areOfTheFixShape…`: with the fix reverted each of those seeds fails, which only a graph of that shape does.
+/// - `draw_isTheSameGraph…`: the draw is a struct of values read one after another from one seeded generator, with no set or
+///   dictionary between.
 struct SafeDIToolGraphFuzzerKeptTypeOfLoopNameDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {

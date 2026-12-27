@@ -98,7 +98,7 @@ extension DependencyTreeGenerator {
 	/// order the builders reach the places and carrying the names the builders settle; the builders; the enums they are
 	/// handed; and the first builder, in builder order, that reaches each place, which a diagnostic about the place names.
 	struct ShapedBuilders: Sendable {
-		let holes: [SeamSignature.Hole]
+		var holes: [SeamSignature.Hole]
 		let builders: [SeamSignature.Builder]
 		let scopeEnums: [SeamSignature.ScopeEnum]
 		let builderBySite: [SeamSignature.Hole.Site: SeamSignature.Builder]
@@ -739,7 +739,12 @@ extension DependencyTreeGenerator {
 			shapedBuilders.placesLeftNil = placesLeftNil.filter { placesListed.insert($0.leftOutPlace).inserted }
 		}
 		let buildersThroughLevels = builders.filter(\.leadsOnlyThroughFulfillersLevels)
-		if !buildersThroughLevels.isEmpty, buildersThroughLevels.allSatisfy(\.enumKey.holeType.builtType.isOptional) {
+		let keysAskedForBefore = Set(builders.lazy.filter { !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey))
+		// Without one of the others, the initializer hands on the `@Sendable` builder of its hole type as the plain one, which
+		// code that isn't `@Sendable` can call too, or gives `nil`. A place that is required has to be given something.
+		if !buildersThroughLevels.isEmpty, buildersThroughLevels.allSatisfy({ builder in
+			builder.enumKey.holeType.builtType.isOptional || keysAskedForBefore.contains(builder.enumKey.ofSendableFamily)
+		}) {
 			// Their labels are those of a tree that names no other hole type, which may have renamed them (`stems(of:)`).
 			let stems = stems(of: namedHoleTypes.filter(holeTypesNamedBesideFulfillersLevels.contains))
 			shapedBuilders.buildersBesideFulfillersLevels = builders.filter { !$0.leadsOnlyThroughFulfillersLevels }.map { builder in
@@ -1452,17 +1457,24 @@ extension DependencyTreeGenerator {
 			ownEnums += seamRoot.signature.scopeEnums.filter { $0.key.seamType == seamRoot.signature.seamType }
 		}
 		let componentByKey = componentByKey(of: ownEnums)
+		// The library types whose own levels each loop holds. A type's own level is the one that describes no type beneath it.
+		var libraryTypesByComponent = [Int: Set<TypeDescription>]()
+		for ownEnum in ownEnums where ownEnum.key.describedType == nil {
+			guard let component = componentByKey[ownEnum.key] else { continue }
+			libraryTypesByComponent[component, default: []].insert(ownEnum.key.seamType)
+		}
+		GenerationWork.record(ownEnums.count, by: .declaringLevelsOfHoleTypes)
 		return seamRoots.map { seamRoot in
 			guard let seamRoot else { return nil }
 			// A seam none of whose enums is in a cycle keeps its signature, whose call shape assigning the enums computes again.
 			guard seamRoot.signature.scopeEnums.contains(where: { componentByKey[$0.key] != nil }) else { return seamRoot }
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
-			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			var marked = ScopeGenerator.SeamRoot(signature: signature, unreadTypeComment: seamRoot.unreadTypeComment)
-			marked.buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels
-			marked.placesLeftNil = seamRoot.placesLeftNil
-			return marked
+			signature.scopeEnums = unmarkingLevelsSentInLoops(
+				of: markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey),
+				libraryTypesOfLoop: { componentByKey[$0].flatMap { libraryTypesByComponent[$0] } ?? [] },
+			)
+			return seamRoot.with(signature: signature)
 		}
 	}
 
@@ -1504,6 +1516,60 @@ extension DependencyTreeGenerator {
 					scopeEnums[enumIndex].cases[caseIndex].kind = .inner(enumKey: innerKey, enumType: enumType, isIndirect: true)
 				} else if case let .fill(innerKey, innerEnumType, heldKey, heldEnumType, _) = scopeEnums[enumIndex].cases[caseIndex].kind, componentByKey[heldKey] == component {
 					scopeEnums[enumIndex].cases[caseIndex].kind = .fill(innerKey: innerKey, innerEnumType: innerEnumType, enumKey: heldKey, enumType: heldEnumType, isIndirect: true)
+				}
+			}
+		}
+		return scopeEnums
+	}
+
+	/// `scopeEnums`, whose loops are marked (`markingIndirectCases(of:componentByKey:)`), with no level marked as sent to an
+	/// actor (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`) where the loop leads from the actor back through a library
+	/// type that builds it.
+	///
+	/// SafeDI 2.4.6 handed such a level as a closure’s result, and Swift 6.2.3 lets an actor take that whatever it holds. With
+	/// `sending`, Swift refuses the app whose own object the actor would share, and also every app whose root is on the main
+	/// actor (“task or actor isolated value cannot be sent”), which 2.4.6 builds and which may be safe. So for now an unsafe
+	/// app with such a loop builds, as with 2.4.6, which refused some of them in one order of the actor’s properties and built
+	/// them in the other (item 141 of the list for 2.4.8).
+	///
+	/// A level stays marked where an actor that isn’t a library type builds a library type too, held in a builder, lazily or
+	/// as an instance: the level then holds that type’s level as well. That goes for the actor’s levels of every hole type, also
+	/// of one that the other library type leaves no place of: an object in the actor’s own place may share a value too. Swift
+	/// refused 2.4.6’s code for such a library, so no app relies on it. It took the code where the actor holds the library
+	/// type only in a `Sendable` builder, whose level is `Sendable`: there the actor’s own places lose the mark.
+	///
+	/// It reads each case twice, whatever the loop holds.
+	private static func unmarkingLevelsSentInLoops(of scopeEnums: [SeamSignature.ScopeEnum], libraryTypesOfLoop: (SeamSignature.ScopeEnum.Key) -> Set<TypeDescription>) -> [SeamSignature.ScopeEnum] {
+		var scopeEnums = scopeEnums
+		GenerationWork.record(2 * scopeEnums.reduce(0) { $0 + $1.cases.count }, by: .declaringLevelsOfHoleTypes)
+		var keysOfLevelsHoldingLibraryTypes = Set<SeamSignature.ScopeEnum.Key>()
+		var declarationsHoldingLibraryTypes = Set<SeamSignature.ScopeEnum.LevelDeclaration>()
+		for scopeEnum in scopeEnums {
+			for enumCase in scopeEnum.cases {
+				guard case .inner = enumCase.kind else { continue }
+				keysOfLevelsHoldingLibraryTypes.insert(scopeEnum.key)
+				if !scopeEnum.key.isSendable, scopeEnum.key.describedType != nil {
+					declarationsHoldingLibraryTypes.insert(scopeEnum.key.declaration)
+				}
+			}
+		}
+		for enumIndex in scopeEnums.indices {
+			for caseIndex in scopeEnums[enumIndex].cases.indices where scopeEnums[enumIndex].cases[caseIndex].isLevelSentToActor {
+				let (actorsLevel, holdsLibraryType): (SeamSignature.ScopeEnum.Key, Bool)
+				switch scopeEnums[enumIndex].cases[caseIndex].kind {
+				case let .nested(enumKey, _, isIndirect):
+					guard isIndirect else { continue }
+					(actorsLevel, holdsLibraryType) = (enumKey, keysOfLevelsHoldingLibraryTypes.contains(enumKey) || declarationsHoldingLibraryTypes.contains(enumKey.declaration))
+				case let .inner(enumKey, _, isIndirect):
+					guard isIndirect else { continue }
+					(actorsLevel, holdsLibraryType) = (enumKey, false)
+				case .place, .fill:
+					continue
+				}
+				let actorType = actorsLevel.describedType ?? actorsLevel.seamType
+				if !holdsLibraryType, libraryTypesOfLoop(actorsLevel).contains(where: { $0 != actorType }) {
+					scopeEnums[enumIndex].cases[caseIndex].isLevelSentToActor = false
+					scopeEnums[enumIndex].cases[caseIndex].isLevelOfLoopTakenByActor = true
 				}
 			}
 		}

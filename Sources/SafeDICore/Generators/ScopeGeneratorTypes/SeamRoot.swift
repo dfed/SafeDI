@@ -65,6 +65,27 @@ struct SeamRoot: Sendable {
 		self.generatesPlainInitializers = generatesPlainInitializers
 	}
 
+	/// This root with another signature of its seam.
+	func with(signature: SeamSignature) -> SeamRoot {
+		var seamRoot = SeamRoot(signature: signature, unreadTypeComment: unreadTypeComment, generatesPlainInitializers: generatesPlainInitializers)
+		seamRoot.buildersBesideFulfillersLevels = buildersBesideFulfillersLevels
+		seamRoot.placesLeftNil = placesLeftNil
+		return seamRoot
+	}
+
+	/// This root, where no member of `membersLeftUnread` returns its level as `sending`: no actor takes what nothing reads,
+	/// and Swift would still refuse a caller whose value the level holds.
+	func takingNoLevelAway(returnedBy membersLeftUnread: Set<TypeBodies.LevelMember>) -> SeamRoot {
+		guard !membersLeftUnread.isEmpty else { return self }
+		var signature = signature
+		for index in signature.scopeEnums.indices {
+			for position in signature.scopeEnums[index].cases.indices where membersLeftUnread.contains(TypeBodies.LevelMember((signature.scopeEnums[index], position))) {
+				signature.scopeEnums[index].cases[position].isLevelSentToActor = false
+			}
+		}
+		return with(signature: signature)
+	}
+
 	/// The parts of a seam root fixed once it is made (`signature`).
 	private final class Fixed: Sendable {
 		let signature: SeamSignature

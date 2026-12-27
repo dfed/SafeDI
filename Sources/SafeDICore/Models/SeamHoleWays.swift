@@ -52,7 +52,7 @@ extension SeamSignature.Hole {
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]
-		public fileprivate(set) var cycleReentryDeclarations: [CycleReentryDeclaration]
+		public internal(set) var cycleReentryDeclarations: [CycleReentryDeclaration]
 		public fileprivate(set) var reenteringCallDeclarations: [ReenteringCallDeclaration]
 		public fileprivate(set) var reenteringPlaceFields: [ReenteringPlaceField]
 		public fileprivate(set) var declarationsHiddenByFields: [DeclarationHiddenByField]
@@ -424,6 +424,25 @@ extension SeamSignature.Hole {
 		typesToOwner + typesTakingParametersOnThisWay + factsOfOtherWays.flatMap(\.typesTakingParameters) + waysFromOtherRoot.flatMap(\.typesOfEveryWay)
 	}
 
+	/// How a loop builds the owner of the place again inside a `@Sendable` function that no caller can hand the place's builder,
+	/// so that the place is `nil` there, on some way to it, or `nil` where no loop does. The place itself is built only if
+	/// available, so a library can leave it so, and only an app that fills it is refused
+	/// (`FillFinding.Kind.leftNilOnCycleReentry`).
+	///
+	/// It is kept among the cycle's declarations as the one of the place's own property, which no cycle rebinds: a place's own
+	/// label is no value that its builder is handed.
+	var declarationLeavingNil: CycleReentryDeclaration? {
+		cycleReentryDeclarations.first { $0.property == property }
+			?? factsOfOtherWays.lazy.flatMap(\.cycleReentryDeclarations).first { $0.property == property }
+			?? waysFromOtherRoot.lazy.compactMap(\.declarationLeavingNil).first
+	}
+
+	/// The declarations that cycles hand the place's owner anew (`cycleReentryDeclarations`), without the one that tells where the
+	/// place is left `nil` (`declarationLeavingNil`).
+	var declarationsReboundByCycles: [CycleReentryDeclaration] {
+		cycleReentryDeclarations.filter { $0.property != property }
+	}
+
 	/// Whether a cycle builds the place again on any way to it (`cycleReentryDeclarations`, `reenteringCallDeclarations`,
 	/// `reenteringPlaceFields`).
 	var isBuiltAgainOnAnyWay: Bool {
@@ -573,5 +592,31 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 			placesInTree: placesInTree,
 			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
 		)
+	}
+}
+
+/// How a field of a place answers what a fill's tree reads of its label: one rule for the judge of the fills
+/// (`DependencyTreeGenerator.fillFindings`) and for the facts, which ask the caller for nothing that a refused fill reads.
+extension SeamSignature.Hole.Field {
+	/// Whether the field gives a receive of `property` its value.
+	func provides(_ property: Property) -> Bool {
+		self.property == property
+			|| (property.typeDescription.isOptional && self.property == property.asUnwrappedProperty)
+			|| self.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == property || (property.typeDescription.isOptional && $0 == property.asUnwrappedProperty) } == true
+	}
+
+	/// Whether the field holds the value of `property`, but may be `nil`.
+	func holdsOnlyOptionally(_ property: Property) -> Bool {
+		self.property.typeDescription.isOptional && self.property.asUnwrappedProperty == property
+	}
+
+	/// The origin of the field where it is a parameter of a seam that can't take the form of `property` too, or `nil`. A
+	/// pass-through takes each form its receivers receive, so where one parameter can take the reader’s form too, the seam would
+	/// take that parameter, which provides the field’s form: inline reads the caller’s declaration, which a deferred field’s fill
+	/// reads too. The seam’s own property is a parameter as declared, and provides only what it provides.
+	func originOfParameter(unableToTake property: Property, onlyIfAvailable: Bool) -> SeamParameterOrigin? {
+		guard !isBoundByPublicMockRoot, let origin = seamParameterOrigin else { return nil }
+		let read = onlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property
+		return !origin.isPassThrough || DependencyTreeGenerator.providingForm(among: [self.property, read]) == nil ? origin : nil
 	}
 }

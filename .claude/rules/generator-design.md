@@ -55,7 +55,7 @@ Production and mock roots share no generator object. Mock fields (`mockInitializ
 
 ## Determinism in the generator
 
-`CLAUDE.md`'s "Determinism" states the principle; these are the places in the generator where it has gone wrong.
+Where "Determinism" in `CLAUDE.md` has gone wrong in the generator:
 
 - `Property.<` sort uses type as tiebreaker (not just label) for stable ordering.
 - `typeDescriptionToFulfillingInstantiableMap` is a dictionary — iterating `.values` has non-deterministic order. Any code that reduces, sorts, or builds state from `.values` must produce the same result regardless of iteration order. CI runs the suite five times on Linux, each in a process of its own, to catch non-determinism (four in the "Repeat Tests on Linux" jobs, without compile verification).

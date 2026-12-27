@@ -32,6 +32,7 @@ extension TypeFactsGraph {
 		let onlyIfAvailableUnwrappedIncludingRequired: BitRows
 		let handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]
 		let aliasHiddenColumnCount: Int
+		let placesLeftNil: [PlaceOfCallLeftNil]
 		let receives: TypeFactsReceives
 		let siblingOrderReceives: TypeFactsReceives
 		let rootLevelReceives: TypeFactsReceives?
@@ -268,6 +269,7 @@ extension TypeFactsGraph {
 		// The labels each seam call's fill binds from the site's struct but reads of the caller's scope on some route, which
 		// hide nothing from the caller (`ScopeGenerator.FillStructBindingLabels.hiddenLabels`), by the fill's edge.
 		var fillCallerReadLabelsByEdge = [Int32: Set<String>]()
+		var placesLeftNil = [PlaceOfCallLeftNil]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 			fillRows = nil

@@ -1732,6 +1732,26 @@ def shape_layers_building_both_of_the_next(layers):
     return [("Library", [], library), ("App", ["Library"], "import SafeDI\nimport Library\n\n" + app)]
 
 
+def shape_layers_beside_a_way_back(layers):
+    """Module `Rooms`: `House`, a seam that opens a `Room`, whose `any Light` only `Shop`'s module fulfills. Module `Shops`:
+    `Shop`, a seam that opens the `House` and fills that place with a `Lamp`, which opens a `Room` again through a
+    `SendableInstantiator`, holds a place of its own that only `App` fulfills, and opens `layers` layers of two types. Each
+    of them opens both types of the next layer, and the last both of the first again. No place lies beneath the layers."""
+    sendable = "Instantiable, @unchecked Sendable"
+    both = lambda layer: [("@Instantiated", f"screen{layer % layers}x{position}Builder", f"Instantiator<Screen{layer % layers}x{position}>") for position in range(2)]
+    rooms = "import SafeDI\n\npublic protocol Light: Sendable {}\n\n"
+    rooms += declaration("@Instantiable", "Room", [('@Instantiated(fulfilledByType: "Lamp")', "light", "LazilyInstantiated<any Light>")], conformances=sendable)
+    rooms += declaration("@Instantiable(generateDependencyTree: true)", "House", [("@Instantiated", "roomBuilder", "Instantiator<Room>")], conformances=sendable)
+    shops = "import SafeDI\nimport Rooms\n\npublic protocol Shading: Sendable {}\n\n"
+    shops += declaration("@Instantiable", "Lamp", both(0) + [("@Instantiated", "roomBuilder", "SendableInstantiator<Room>"), ("@Instantiated", "shade", "any Shading")], conformances=f"{sendable}, Light")
+    for layer in range(layers):
+        shops += "".join(declaration("@Instantiable", f"Screen{layer}x{position}", both(layer + 1), conformances=sendable) for position in range(2))
+    shops += declaration("@Instantiable(generateDependencyTree: true)", "Shop", [("@Instantiated", "houseBuilder", "Instantiator<House>")], conformances=sendable)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])", "Shade", [], conformances=f"{sendable}, Shading")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "shop", "Shop")], conformances=sendable)
+    return [("Rooms", [], rooms), ("Shops", ["Rooms"], shops), ("App", ["Rooms", "Shops"], "import SafeDI\nimport Rooms\nimport Shops\n\n" + app)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -2053,7 +2073,7 @@ GROWTH_ROWS = {
     # 51,564 and 510,273 bytes of `.safedi` (9.90), 51,082 and 73,582 bytes of code (1.44), 0.518 and 2.934 billion
     # instructions (5.67). A tool that solves the loop's parameters twice for each mock root, also where no type of the loop
     # receives a label, grows 12.66 and 6.24 times in time, 20.10 and 8.21 in instructions. The
-    # maintainer allowed this growth for 2.4.7 ("Listed growth debt" in `.claude/rules/generator-design.md`); a public mock
+    # maintainer allowed this growth for 2.4.7 (`Documentation/Design/growth-debt.md`); a public mock
     # that keeps one hole per case removes these limits.
     "DP-public-mock-over-dense-loop": (lambda members: shape_public_mock_over_loop(members), (4, 6), {"time": 10.5, "size": 47.0, "code": 2.3, "instructions": 12.5}),
     "RP-public-mock-over-ring": (lambda members: shape_public_mock_over_loop(members, links=2), (8, 12), {"time": 6.0, "size": 11.0, "instructions": 6.2}),
