@@ -857,7 +857,7 @@ extension SeamAssembledPlaces {
 	/// How many scopes `scopesClosedOnInPostOrder(beneath:cycles:memo:)` enters for each declaration of the group before
 	/// the ways down are read by `firstDeclarationsOfLabels(closingOn:cycles:memo:)` instead.
 	private static var scopesEnteredPerDeclaration: Int {
-		4
+		0
 	}
 
 	/// What `declarationsOfCycles(closingOn:cycles:memo:)` gives for `scope`, found without reading each scope beneath it.
