@@ -94,6 +94,54 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		}
 	}
 
+	/// `Room` forwards a value declared as an optional, which each round’s place then holds as declared. That says nothing about a
+	/// value that only some of the ways to a place bind.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAppsTypeTheForwardedValueOfItsRound_whenTheValueIsDeclaredAsAnOptional(reversed: Bool) async throws {
+		func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: String...) -> String {
+			App.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, declarations)
+		}
+		let app = LibraryOwnTreeApp(
+			name: "loop-forwards-optional-value",
+			text: """
+			// module: Houses package: shop
+			public protocol Window: Sendable {}
+			public final class Note: Sendable {
+				public init() {}
+			}
+			\(type("House", isLibraryType: true, "@Instantiated let roomBuilder: SendableInstantiator<Room>"))
+			\(type("Room", "@Forwarded let note: Note?", "@Instantiated let hall: LazilyInstantiated<Hall>", "@Instantiated let den: LazilyInstantiated<Den>"))
+			\(type("Hall", "@Instantiated let roomBuilder: SendableInstantiator<Room>", "@Received let note: Note?", "@Instantiated let window: any Window"))
+			\(type("Den", "@Instantiated let roomBuilder: SendableInstantiator<Room>"))
+			// module: App package: shop
+			import Houses
+			\(type("Pane", conformance: "Window", "@Received(onlyIfAvailable: true) let note: Note?"))
+			\(type("Root", isRoot: true, "@Instantiated let house: House"))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{ () -> [Bool] in
+				func open(_ builder: SendableInstantiator<Room>, note: Note?) -> (room: Room, isHandedNote: Bool) {
+					let room = builder.instantiate(note)
+					return (room, (room.hall.instance.window as! Pane).note === note)
+				}
+				let first = open(Root().house.roomBuilder, note: Note())
+				let second = open(first.room.hall.instance.roomBuilder, note: Note())
+				let without = open(second.room.den.instance.roomBuilder, note: nil)
+				let last = open(without.room.hall.instance.roomBuilder, note: Note())
+				return [first, second, without, last].map(\\.isHandedNote)
+			}()
+			""",
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func compareWithOneModule(_ app: App, reversed: Bool, openUntil: String? = nil) async throws {
 		let ownTree = LibraryOwnTreeApp(name: "loop-place-hands-label", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
@@ -120,7 +168,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loop(ofHalls: halls)))
 		}
-		#expect(steps == [244, 364, 604])
+		#expect(steps == [260, 380, 620])
 	}
 
 	/// The library writes each type of the loop a level for each kind of place that the type leads to, and the way round is
@@ -133,10 +181,11 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for (halls, kindsOfPlace) in [(4, 1), (4, 2), (4, 4), (4, 8), (8, 1), (8, 2), (8, 4), (8, 8)] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loop(ofHalls: halls, kindsOfPlace: kindsOfPlace)))
 		}
-		#expect(steps == [244, 348, 568, 1_056, 364, 516, 832, 1_512])
+		#expect(steps == [260, 380, 632, 1_184, 380, 548, 896, 1_640])
 	}
 
-	/// Each loop leads to a kind of place of its own, for which only that loop is read.
+	/// Each loop leads to a kind of place of its own, for which only that loop is read: 149 steps. Beside them each place reads what
+	/// `House` binds, which the library’s signature lists for each of its places: three steps for each loop there.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesMadeAnewInProportionToLoops_whenEachLeadsToAKindOfPlaceOfItsOwn() async throws {
@@ -144,7 +193,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for loops in [4, 8, 16] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .separateLoops(loops)))
 		}
-		#expect(steps == [0])
+		#expect(steps == [662, 1_402, 3_170])
 	}
 
 	/// `House` enters the loop at both ends, and `Passage` holds no `Lamp`. What each way into the loop passes is found by
@@ -156,7 +205,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopEnteredAtTwoTypes(ofHalls: halls)))
 		}
-		#expect(steps == [710, 1_170, 2_090])
+		#expect(steps == [705, 1_165, 2_085])
 	}
 
 	/// Each type of the loop hands on a level without the values that it makes later. Only for a value that `House` makes too
@@ -168,7 +217,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
-		#expect(steps == [615, 975, 1_695])
+		#expect(steps == [600, 940, 1_620])
 	}
 
 	/// `House` makes more and more of the values that the loop makes late, for which the older ones are looked up. All of them
@@ -182,7 +231,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values)))
 			}
 		}
-		#expect(steps == [950, 1_010, 1_090, 1_630, 1_690, 1_770, 2_990, 3_050, 3_130])
+		#expect(steps == [955, 1_000, 1_060, 1_635, 1_680, 1_740, 2_995, 3_040, 3_100])
 	}
 
 	/// `Passage` leads to more and more types beneath the loop, whose levels lack the late values too. Each of them adds the same,
@@ -196,7 +245,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: 8, ofWhichHouseMakes: values, leadingTo: nooks)))
 			}
 		}
-		#expect(steps == [0])
+		#expect(steps == [1_380, 1_485, 1_780, 1_885, 2_580, 2_685])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -526,7 +575,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		\(type("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]))
 		"""
 
-		private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: [String]) -> String {
+		fileprivate static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: [String]) -> String {
 			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, fulfilling: conformance, declarations)
 		}
 	}
