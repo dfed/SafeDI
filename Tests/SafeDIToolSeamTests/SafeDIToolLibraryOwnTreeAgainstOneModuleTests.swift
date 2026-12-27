@@ -386,10 +386,10 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	static let limitsOfManyLoops = DifferentialValueLimits.loopsOfBuildersFuzzerGraph.tellingContextsApart(byCalls: 2)
 
 	/// Expects `probe`, or `splitProbe` in `modules`, to build the same values in `modules` as in `oneModule`, and to keep no
-	/// more of them alive. An app whose loops of builders branch passes `limits` that end its probe. `modulesBeneath` is what
-	/// `executeSafeDIToolMultiModuleTest` takes, for modules that list only what they import.
+	/// more of them alive if `judgesRetention`. An app whose loops of builders branch passes `limits` that end its probe.
+	/// `modulesBeneath` is what `executeSafeDIToolMultiModuleTest` takes, for modules that list only what they import.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), judgesRetention: Bool = true, modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: modulesBeneath, filesToDelete: &filesToDelete)
 		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
 		guard compileVerificationIsEnabled else { return }
@@ -399,7 +399,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
 			probes: [DifferentialValueProbe(name: probe, expression: splitProbe ?? probe, knownRightExpression: probe)],
-			judgesRetention: true,
+			judgesRetention: judgesRetention,
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])

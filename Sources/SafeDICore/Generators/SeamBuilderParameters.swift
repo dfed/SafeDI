@@ -870,9 +870,9 @@ extension DependencyTreeGenerator {
 		///   - hole: The hole it fills.
 		///   - fillingModule: The module of the seam whose call the fill is of.
 		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, fillingModule: ModuleIdentity) {
-			var labelsReadElsewhere = Set(hole.fields.map(\.property.label))
-			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
-			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
+			// A label that only some of the ways to the place tell of is hidden on the others.
+			let labelsTold = hole.labelsTold
+			var labelsReadElsewhere = labelsTold.onEveryWay
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
@@ -884,7 +884,12 @@ extension DependencyTreeGenerator {
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
 			let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
-			reenteringPlaceFields = Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsReadElsewhere) {
+			// Where a way holds no field of the label, a plain fill entered again reads the one of the round around it, which it
+			// captures. A `@Sendable` one captures none, and neither does a plain one that a `@Sendable` function opens again.
+			let labelsOfFieldsRead = hole.isSendable
+				? labelsReadElsewhere
+				: labelsReadElsewhere.union(labelsTold.onSomeWay.subtracting(hidden.labelsOfFieldsBehindSendableFunctions))
+			reenteringPlaceFields = Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsOfFieldsRead) {
 				$1.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
 			}
 			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label))
@@ -2295,6 +2300,8 @@ extension DependencyTreeGenerator {
 		/// again sits beneath that place, so a read of the label this fill makes from the caller's scope would find that
 		/// field. Every place's, since which a walk meets first follows the order of the files that declare them.
 		var fieldsOfReenteringPlaces = [String: [SeamSignature.Hole.FieldOfReenteringPlace]]()
+		/// The labels of those fields whose fill makes the call inside a `@Sendable` function.
+		var labelsOfFieldsBehindSendableFunctions = Set<String>()
 	}
 }
 

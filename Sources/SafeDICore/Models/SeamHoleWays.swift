@@ -257,6 +257,33 @@ extension SeamSignature.Hole {
 		} + waysFromOtherRoot.flatMap(\.waysToldAnew)
 	}
 
+	/// The labels the ways to the place hold a field, a declaration its cycles rebind or an uncarried declaration of: those that
+	/// every way does, and those that some way does. What one way holds says nothing of a way that holds none of the label.
+	var labelsTold: (onEveryWay: Set<String>, onSomeWay: Set<String>) {
+		var onEveryWay: Set<String>?
+		var onSomeWay = Set<String>()
+		for (way, labelsTold) in waysToldAnew {
+			let labelsOfWay = Set(
+				way.fields.map(\.property.label)
+					+ way.declarationsReboundByCycles.map(\.property.label)
+					+ way.uncarriedDeclarations.map(\.property.label),
+			)
+			onSomeWay.formUnion(labelsOfWay)
+			if let labelsTold {
+				onEveryWay?.subtract(labelsTold.subtracting(labelsOfWay))
+			} else {
+				onEveryWay = onEveryWay?.intersection(labelsOfWay) ?? labelsOfWay
+			}
+		}
+		return (onEveryWay ?? [], onSomeWay)
+	}
+
+	/// The labels that some way to the place holds a field of and another tells nothing of (`labelsTold`).
+	var labelsOfFieldsSomeWayLacks: Set<String> {
+		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
+		return Set(waysToldAnew.flatMap(\.hole.fields).map(\.property.label)).subtracting(labelsTold.onEveryWay)
+	}
+
 	/// The hole as its own way to the place holds it.
 	private var firstWay: Self {
 		var first = self
