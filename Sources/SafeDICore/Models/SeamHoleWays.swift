@@ -418,17 +418,16 @@ extension SeamSignature.Hole {
 	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
 	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). What a
 	/// module's file tells of a public mock's place by its label alone may give it one: the run works that out again.
+	/// - Parameter values: What the place holds of the label (`valuesByLabel(fieldsBoundByFill:)`).
 	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
-	func bindsNothing(forOnlyIfAvailableReadOf property: Property, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
-		!uncarriedDeclarations.contains { $0.isReadFromRecord && $0.property.label == property.label }
-			&& !(propertiesBound + calledCopyDeclarations.map(\.property)).contains { $0.label == property.label && ScopeGenerator.provides($0, aFormReadBy: property) }
-	}
-
-	/// The declaration that the place leaves uncarried of the label of `property`, which a type receives: the first that would
-	/// give the type a value, or else the first.
-	func uncarriedDeclaration(ofLabelOf property: Property) -> UncarriedDeclaration? {
-		let declarations = uncarriedDeclarations.lazy.filter { $0.property.label == property.label }
-		return declarations.first { ScopeGenerator.provides($0.property, aFormReadBy: property) } ?? declarations.first
+	func bindsNothing(forOnlyIfAvailableReadOf property: Property, among values: ValuesOfLabel, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
+		var propertiesBound = Self.propertiesBound(fields: values.fields, uncarriedDeclarations: values.uncarriedDeclarations + calledCopyDeclarations, cycleReentryDeclarations: values.declarationsReboundByCycles, reenteringCallDeclarations: values.reenteringCallDeclarations, reenteringPlaceFields: values.reenteringPlaceFields)
+		if property.label == self.property.label {
+			// The declaration that tells where the place is left `nil` (`declarationLeavingNil`) isn't among those rebound.
+			propertiesBound += cycleReentryDeclarations.lazy.map(\.property).filter { $0 == self.property }
+		}
+		return !values.uncarriedDeclarations.contains(where: \.isReadFromRecord)
+			&& !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
 	}
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
@@ -485,13 +484,73 @@ extension SeamSignature.Hole {
 			.contains { $0 == property || $0 == property.asUnwrappedProperty }
 	}
 
+	/// What the hole's own lists and its fill hold of one label, each in its list's order.
+	struct ValuesOfLabel {
+		fileprivate(set) var fields = [Field]()
+		/// The fields that the place's own case takes (`enumPlace`).
+		fileprivate(set) var fieldsOfOwnCase = [Field]()
+		fileprivate(set) var uncarriedDeclarations = [UncarriedDeclaration]()
+		fileprivate(set) var declarationsReboundByCycles = [CycleReentryDeclaration]()
+		fileprivate(set) var reenteringCallDeclarations = [ReenteringCallDeclaration]()
+		fileprivate(set) var reenteringPlaceFields = [ReenteringPlaceField]()
+		fileprivate(set) var declarationsHiddenByFields = [DeclarationHiddenByField]()
+		/// The fields that the place's fill binds from what it is handed.
+		fileprivate(set) var fieldsBoundByFill = [Field]()
+
+		/// The declaration that the place leaves uncarried of the label of `property`, which a type receives: the first that would
+		/// give the type a value, or else the first.
+		func uncarriedDeclaration(for property: Property) -> UncarriedDeclaration? {
+			uncarriedDeclarations.first { ScopeGenerator.provides($0.property, aFormReadBy: property) } ?? uncarriedDeclarations.first
+		}
+	}
+
+	/// What the hole's own lists and its fill hold of each label.
+	struct ValuesByLabel {
+		fileprivate var valuesByLabel = [String: ValuesOfLabel]()
+
+		subscript(label: String) -> ValuesOfLabel {
+			valuesByLabel[label] ?? ValuesOfLabel()
+		}
+	}
+
+	/// What the hole's own lists and `fieldsBoundByFill`, those of its fill, hold of each label. Each list is gone through once,
+	/// so a reader that asks for many labels keeps the answer.
+	func valuesByLabel(fieldsBoundByFill: [Field]) -> ValuesByLabel {
+		var byLabel = ValuesByLabel()
+		for field in fields {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fields.append(field)
+		}
+		for field in enumPlace?.values ?? [] {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fieldsOfOwnCase.append(field)
+		}
+		for declaration in uncarriedDeclarations {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].uncarriedDeclarations.append(declaration)
+		}
+		for declaration in declarationsReboundByCycles {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].declarationsReboundByCycles.append(declaration)
+		}
+		for declaration in reenteringCallDeclarations {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].reenteringCallDeclarations.append(declaration)
+		}
+		for field in reenteringPlaceFields {
+			byLabel.valuesByLabel[field.carried.field.property.label, default: .init()].reenteringPlaceFields.append(field)
+		}
+		for declaration in declarationsHiddenByFields {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].declarationsHiddenByFields.append(declaration)
+		}
+		for field in fieldsBoundByFill {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fieldsBoundByFill.append(field)
+		}
+		return byLabel
+	}
+
 	/// The declaration of the wrapper `property` that a field of its label, a parameter of a seam whose struct carries it, hides
 	/// on the place's path, with that field, where `property` is a `LazilyInstantiated` or `SendableLazilyInstantiated` the
 	/// declaration provides: the nearest such declaration a fill's field hides (`declarationsHiddenByFields`), or the nearest a
 	/// passing-up seam binds above its call that presents the place itself, which the place's own field of a parameter of its
 	/// seam hides.
-	func declarationHiddenByField(providing property: Property) -> (declaration: DeclarationHiddenByField, field: Field)? {
-		declarationHiddenByField(providing: property, fields: fields, hidden: declarationsHiddenByFields, uncarried: uncarriedDeclarations)
+	func declarationHiddenByField(providing property: Property, among values: ValuesOfLabel) -> (declaration: DeclarationHiddenByField, field: Field)? {
+		declarationHiddenByField(providing: property, fields: values.fields, hidden: values.declarationsHiddenByFields, uncarried: values.uncarriedDeclarations)
 	}
 
 	private func declarationHiddenByField(providing property: Property, fields: [Field], hidden declarationsHiddenByFields: [DeclarationHiddenByField], uncarried uncarriedDeclarations: [UncarriedDeclaration]) -> (declaration: DeclarationHiddenByField, field: Field)? {
