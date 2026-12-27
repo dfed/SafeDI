@@ -65,6 +65,35 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		}
 	}
 
+	/// `Page`, which `DefaultService` opens, builds `Inner` again, so the fill stands on the loop that it opens, as does the
+	/// type beneath it that builds the place.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnums_whenFillBuildsItsLibraryAgain(reversesInner: Bool, isBuiltBeneathFill: Bool) async {
+		let owner = isBuiltBeneathFill ? "Helper" : "DefaultService"
+		let opensPage = ["@Instantiated public let pageBuilder: SendableInstantiator<Page>", "@Instantiated public let gadget: any Gadget"]
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"""
+			\(fixtures["Middle"]!["\(owner).swift"]):11:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `\(owner)`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or declare an @Instantiable type that fulfills `Service` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(reversesInner: reversesInner, middle: [
+					seamFixtureType(named: "Page", declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+					Self.outer,
+				] + (isBuiltBeneathFill ? [
+					seamFixtureType(named: "Helper", declarations: opensPage, conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
+				] : [
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: opensPage, conformances: ", Sendable"),
+				])),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlaceBeneathFillRoot_whenFillBuildsPlaceInTypeItInstantiates() async {
