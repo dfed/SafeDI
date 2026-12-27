@@ -803,8 +803,8 @@ public struct GenerationWork: Sendable {
 		/// the places that such a loop leaves `nil` (`SeamCycleReentryMemo.loopsWithoutLevel(along:frames:places:in:)`): the steps
 		/// of the loops once, and for each place on a loop with a `@Sendable` function the steps of each route to it. Where a round
 		/// makes a level anew, the steps of the loops once for each type that they come back to so.
-		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
-		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`), and
+		/// Where a place carries a label that a loop binds anew, also each edge that leads to the place, with what the loops there
+		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:of:root:levels:in:)`), and
 		/// each step beneath a type that binds such a label too late, once for all such labels, and in a loop once more for each
 		/// loop around it (`labelsLacking(in:)`).
 		/// And finding what a library type hands its places (`SeamLabelsHandedToPlaces`): each case of the levels that lead to them,

@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: (App.all + App.withLevelOnEachStep + App.whoseBuilderIsHandedTheLamp + [App.makerBuiltForTwoProperties, App.twoLoopsOfWhichOneMakesAnotherValue]).flatMap { [$0, $0.whosePaneRequiresTheLamp] }, [false, true])
+	@Test(arguments: (App.all + App.withLevelOnEachStep + App.whoseBuilderIsHandedTheLamp + [App.makerBuiltForTwoProperties, App.twoLoopsOfWhichOneMakesAnotherValue, App.loopBesideOneThatLeadsToNoPlace, App.separateLoops(2)]).flatMap { [$0, $0.whosePaneRequiresTheLamp] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheValueOfItsRound_whenPlaceOnLoopHandsWhatTheLoopMakesAnew(app: App, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
@@ -136,6 +136,17 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		#expect(steps == [244, 348, 568, 1_056, 364, 516, 832, 1_512])
 	}
 
+	/// Each loop leads to a kind of place of its own, for which only that loop is read.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeAnewInProportionToLoops_whenEachLeadsToAKindOfPlaceOfItsOwn() async throws {
+		var steps = [Int]()
+		for loops in [4, 8, 16] {
+			try await steps.append(stepsOfValuesMadeAnew(in: .separateLoops(loops)))
+		}
+		#expect(steps == [0])
+	}
+
 	/// `House` enters the loop at both ends, and `Passage` holds no `Lamp`. What each way into the loop passes is found by
 	/// reading the library’s tree once.
 	@Test
@@ -172,6 +183,20 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			}
 		}
 		#expect(steps == [950, 1_010, 1_090, 1_630, 1_690, 1_770, 2_990, 3_050, 3_130])
+	}
+
+	/// `Passage` leads to more and more types beneath the loop, whose levels lack the late values too. Each of them adds the same,
+	/// however many of those values `House` makes.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateOncePerType_whenTypesBeneathTheLoopAndValuesGrow() async {
+		var steps = [Int]()
+		for nooks in [8, 16, 32] {
+			for values in [1, 8] {
+				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: 8, ofWhichHouseMakes: values, leadingTo: nooks)))
+			}
+		}
+		#expect(steps == [0])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -408,18 +433,48 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			)
 		}
 
+		/// The types of the second loop make a `Lamp` in each round too, and nothing there leads to a place.
+		static let loopBesideOneThatLeadsToNoPlace = App(
+			testDescription: "a loop beside another that makes the value too and leads to no place",
+			types: [
+				("Hall", nil, [lamp, "@Instantiated let passage: Passage"]),
+				("Passage", nil, [window, "@Instantiated let room: Instantiator<Room>"]),
+				("Room", nil, ["@Instantiated let hall: Hall", "@Instantiated let passage: Passage"]),
+				("Barn", nil, ["@Instantiated let field: Field", lamp]),
+				("Field", nil, ["@Instantiated let barn: Instantiator<Barn>"]),
+				("House", nil, ["@Instantiated let room: Room", "@Instantiated let barn: Barn", "@Instantiated let field: Field", lamp]),
+			],
+		)
+
+		/// `count` loops that share no type, each as `loop(ofHalls:)` with one type that makes a `Lamp` and a kind of place of its own.
+		static func separateLoops(_ count: Int) -> App {
+			App(
+				testDescription: "\(count) loops that each lead to a kind of place of their own",
+				types: (0..<count).flatMap { number -> [(name: String, conformance: String?, declarations: [String])] in
+					[
+						("Passage\(number)", nil, [number == 0 ? window : "@Instantiated let window\(number): any Window\(number)", "@Instantiated let room: Instantiator<Room\(number)>"]),
+						("Room\(number)", nil, ["@Instantiated let hall: Hall\(number)", "@Instantiated let passage: Passage\(number)"]),
+						("Hall\(number)", nil, [lamp, "@Instantiated let passage: Passage\(number)"]),
+					]
+				} + [("House", nil, (0..<count).map { "@Instantiated let room\($0): Room\($0)" } + [lamp])],
+				addedPlaces: count - 1,
+			)
+		}
+
 		/// `RefusedApp.hallBuiltBeforeTheLamp` with `halls` types in place of `Hall`, each of which makes a `Bulb` of its own after
-		/// the next type. `House` makes the first `valuesOfHouse` of those too.
-		static func loopMakingValuesLate(ofHalls halls: Int, ofWhichHouseMakes valuesOfHouse: Int = 0) -> App {
+		/// the next type. `House` makes the first `valuesOfHouse` of those too. `Passage` leads to
+		/// `nooks` types that never lead back, of which the last has a place too.
+		static func loopMakingValuesLate(ofHalls halls: Int, ofWhichHouseMakes valuesOfHouse: Int = 0, leadingTo nooks: Int = 0) -> App {
 			let valuesMadeToo = (0..<valuesOfHouse).map { "@Instantiated let bulb\($0): Lamp" }
 			let loop: [(name: String, conformance: String?, declarations: [String])] = (0..<halls).map { ("Hall\($0)", nil, [$0 == halls - 1 ? "@Instantiated let passage: Passage" : "@Instantiated let hall: Hall\($0 + 1)", "@Instantiated let bulb\($0): Lamp"]) }
+			let beneathTheLoop: [(name: String, conformance: String?, declarations: [String])] = (0..<nooks).map { ("Nook\($0)", nil, [$0 == nooks - 1 ? windowOnlyIfAvailable : "@Instantiated let nook: Nook\($0 + 1)"]) }
 			return App(
 				testDescription: "a way round of \(halls) types that make values after the next type",
 				types: [
-					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", windowOnlyIfAvailable]),
+					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", windowOnlyIfAvailable] + (nooks == 0 ? [] : ["@Instantiated let nook: Nook0"])),
 					("Room", nil, ["@Instantiated let hall: Hall0", lamp]),
 					("House", nil, ["@Instantiated let hall: Instantiator<Hall0>", lamp] + valuesMadeToo),
-				] + loop,
+				] + loop + beneathTheLoop,
 			)
 		}
 
