@@ -2504,8 +2504,10 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
 			            return Top(__safeDI_firstBuilder: __safeDI_firstBuilder(up: up), __safeDI_secondBuilder: __safeDI_secondBuilder_(up: up_above))
 			        }
+			        let __safeDI_gadgetSendableBuilder_topBuilder_firstBuilder = __safeDI_gadgetSendableBuilder.topBuilder_firstBuilder
+			        let __safeDI_gadgetSendableBuilder_topBuilder_secondBuilder = __safeDI_gadgetSendableBuilder.topBuilder_secondBuilder
 			        let topBuilder = SendableInstantiator<Top> {
-			            __safeDI_topBuilder(up: __safeDI_gadgetSendableBuilder.topBuilder_firstBuilder(SafeDISendableScope_Gadget.topBuilder_firstBuilder_Values()), up_above: __safeDI_gadgetSendableBuilder.topBuilder_secondBuilder(SafeDISendableScope_Gadget.topBuilder_secondBuilder_Values()))
+			            __safeDI_topBuilder(up: __safeDI_gadgetSendableBuilder_topBuilder_firstBuilder(SafeDISendableScope_Gadget.topBuilder_firstBuilder_Values()), up_above: __safeDI_gadgetSendableBuilder_topBuilder_secondBuilder(SafeDISendableScope_Gadget.topBuilder_secondBuilder_Values()))
 			        }
 			        self.init(topBuilder: topBuilder)
 			    }

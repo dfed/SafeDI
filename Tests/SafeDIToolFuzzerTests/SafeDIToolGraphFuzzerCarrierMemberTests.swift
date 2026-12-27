@@ -125,6 +125,36 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 		#expect(Self.reads(in: body) == [read])
 	}
 
+	/// A level's struct has the same name in every scope enum, so the enums around it tell which members it has.
+	@Test(arguments: [
+		("func round(up: Room_Scope.__safeDI_Builder<any Api>) { build(up.screen) }", ["up.screen"]),
+		("func round(up: Shop.Home.Room_Scope.__safeDI_Builder<any Api>) { build(up.screen) }", ["up.screen"]),
+		("func round(up: Room_Scope.__safeDI_Builder<any Api>) { let member = up.screen; build(member) }", ["member"]),
+		("func round(up: Room_Scope.__safeDI_Builder<any Api>) { let member = up.screen; let second = member; build(second()) }", ["member"]),
+		("func round(up: Room_Scope.__safeDI_Builder<any Api>) { build(up.screen().screen) }", ["up.screen().screen"]),
+		("func round(up: Room_Scope.__safeDI_Builder<any Api>) { let member = up.screen; build(member()) }", []),
+		("func round(up: Hall_Scope.__safeDI_Builder<any Api>) { build(up.screen) }", []),
+		("func round(up: Hall_Scope.__safeDI_Builder<any Api>) { build(up.above.screen) }", ["up.above.screen"]),
+	])
+	func membersReadApart_reportsReadsOfClosureMembersOnly_whenCarrierIsLevelStruct(body: String, reads: [String]) {
+		#expect(Self.reads(in: body, carriers: """
+		extension Home {
+		    nonisolated public enum Room_Scope {
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let screen: () -> Room_Scope.__safeDI_Builder<__safeDI_Built>
+		        }
+		    }
+
+		    nonisolated public enum Hall_Scope {
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let screen: Room_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let above: Room_Scope.__safeDI_Builder<__safeDI_Built>
+		        }
+		    }
+		}
+		""") == reads)
+	}
+
 	@Test
 	func membersReadApart_reportsRead_whenMemberIsAssignedToProperty() {
 		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
@@ -161,7 +191,7 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 	}
 
 	/// The expressions that the check reports in `body`, in source order.
-	private static func reads(in body: String) -> [String] {
+	private static func reads(in body: String, carriers: String = carriers) -> [String] {
 		GraphFuzzerCarrierMembers.membersReadApart(in: ["Feed/Home+SafeDI.swift": home(body: body), "Feed/Home+SafeDICarrier.swift": carriers])
 			.compactMap { $0.split(separator: "`").dropFirst(2).first.map(String.init) }
 	}

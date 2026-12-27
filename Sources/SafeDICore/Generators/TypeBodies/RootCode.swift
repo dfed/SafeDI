@@ -1251,10 +1251,16 @@ struct RootCode {
 		let actor = body.isLevelOfActor ? "The actor `\((key.describedType ?? key.seamType).asSource)`" : "An actor"
 		var seen = Set<String>()
 		return body.items.indices.compactMap { spot in
-			guard case let .built(built, _, _) = body.items[spot].kind, !Self.rowsShared(at: spot, of: function, in: module, reads).isEmpty else { return nil }
+			guard case let .built(built, index, _) = body.items[spot].kind else { return nil }
+			let rowsShared = Self.rowsShared(at: spot, of: function, in: module, reads)
 			let object = module.bodies[Int(built)].scope.instantiable.concreteInstantiable.asSource
-			guard seen.insert(object).inserted else { return nil }
-			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `\(object)` instantiate its own."
+			guard !rowsShared.isEmpty, seen.insert(object).inserted else { return nil }
+			let call = body.calls[Int(index)]
+			let keepsPlainWrapper = rowsShared.contains { row in
+				source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isNotSendableWrapper])
+					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
+			}
+			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`\(keepsPlainWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : ""), or have `\(object)` instantiate its own."
 		}
 	}
 
@@ -1350,9 +1356,11 @@ struct RootCode {
 		guard withActor, case let .built(_, index, _) = body.items[spot].kind else { return erased(object) }
 		let call = body.calls[Int(index)]
 		var seen = Set<String>()
+		// Swift checks what the object takes: the wrapper of a lazy value where the actor may keep that, and else the instance.
 		let read = Self.rowsShared(at: spot, of: function, in: module, reads).compactMap { row in
 			let source = source(of: call.answers[row], given: call.forms[row], in: function)
-			return source.exists && seen.insert(source.expression).inserted ? source.expression : nil
+			let read = reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function) ? source.expression : source.value
+			return source.exists && seen.insert(read).inserted ? read : nil
 		}
 		guard !read.isEmpty else { return erased(object) }
 		let pieces = object.spelled.namesAndWhatIsBetween

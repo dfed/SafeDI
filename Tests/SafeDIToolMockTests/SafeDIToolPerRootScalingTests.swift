@@ -76,7 +76,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
-			"listingPlacesInTrees": 6, // each root lists the places in its trees
+			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
+			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -107,7 +108,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
-			"listingPlacesInTrees": 6, // each root lists the places in its trees
+			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
+			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
@@ -292,6 +294,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
 		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.readingTypesOfLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
+		.matchingReceiversToParameters: Unit(of: .seam, asserting: .noInteraction),
+		.findingLabelsNoParameterCanPass: Unit(of: .seam, asserting: .noInteraction),
 		.findingFillsThatReadForwardedValues: Unit(of: .world, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.findingVariantsBuiltInEachRound: Unit(of: .seam, asserting: .noInteraction),
@@ -401,6 +405,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.findingBuildsOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
+		.findingPlacesBuiltWithActors: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
 		// held once.

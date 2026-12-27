@@ -214,6 +214,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],
 			.listingLabelsOutOfReach: [24, 76, 276],
+			.findingReadsOfValuesPlacesLeaveOut: [37, 97, 313],
 			.joiningFieldsOfACase: [50, 180, 680],
 			.listingFieldsOfEveryWay: [120, 432, 1_632],
 		])

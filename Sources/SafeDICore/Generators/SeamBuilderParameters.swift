@@ -1707,7 +1707,12 @@ extension DependencyTreeGenerator {
 			// this case's fill receives. It is the reason only where none stands in the fill.
 			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
 			var receivesOfCase = SeamTreeReceives()
-			let labelsInSourceOrder = judgedLabels.map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: FillTreeReads.SourceSpan(of: $0.reads)) }.sorted { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }
+			// Labels that start together stay in the order in which the types that receive them declare them, whatever their names.
+			let labelsInSourceOrder = judgedLabels
+				.map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: FillTreeReads.SourceSpan(of: $0.reads)) }
+				.enumerated()
+				.sorted { $0.element.span.starts(before: $1.element.span) || !$1.element.span.starts(before: $0.element.span) && $0.offset < $1.offset }
+				.map(\.element)
 			for (entry, tree, reads, span) in labelsInSourceOrder {
 				// A finding in the fill stands where a type receives its label, so none of the labels left stands before the one found.
 				if let firstSpanWithFinding, firstSpanWithFinding.ends(before: span) {
@@ -3573,22 +3578,19 @@ extension DependencyTreeGenerator {
 		struct SourceSpan {
 			init(of reads: [Read]) {
 				var locations = [Dependency.DeclarationLocation?]()
-				var label = ""
 				for case let .receive(receive) in reads {
-					label = receive.property.label
 					locations.append(receive.declarationLocation)
 					// A finding of a receive that a call passes on can stand at the call.
 					locations += receive.passingCall.map { [$0.declarationLocation] } ?? []
 				}
 				first = locations.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
 				last = locations.max(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
-				self.label = label
 			}
 
-			/// Orders two labels that one position declares, such as a call’s that passes on both, by name.
-			static func startsBefore(_ lhs: SourceSpan, _ rhs: SourceSpan) -> Bool {
-				Dependency.DeclarationLocation.precedesInSourceOrder(lhs.first, rhs.first)
-					|| (!Dependency.DeclarationLocation.precedesInSourceOrder(rhs.first, lhs.first) && lhs.label < rhs.label)
+			/// Whether this one starts before `other`. Neither does where one position declares both labels, such as a call’s that
+			/// passes both on.
+			func starts(before other: SourceSpan) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(first, other.first)
 			}
 
 			func ends(before other: SourceSpan) -> Bool {
@@ -3597,7 +3599,6 @@ extension DependencyTreeGenerator {
 
 			private let first: Dependency.DeclarationLocation?
 			private let last: Dependency.DeclarationLocation?
-			private let label: String
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.

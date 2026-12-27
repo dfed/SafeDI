@@ -2607,18 +2607,21 @@ extension DependencyTreeGenerator {
 		let treeReceivers = reads.receivers
 		// Asked only for a by-value pass-through of a constant type, so a seam with none makes no parameter reads.
 		lazy var parameterReads = makeParameterReads()
+		let treeReceiversByLabel = Dictionary(grouping: treeReceivers, by: \.property.label)
+		GenerationWork.record(treeReceivers.count, by: .matchingReceiversToParameters)
 		func receivers(ofLabel label: String) -> [SeamReceiver] {
-			treeReceivers.filter { $0.property.label == label }
+			let receivers = treeReceiversByLabel[label, default: []]
+			GenerationWork.record(receivers.count, by: .matchingReceiversToParameters)
+			return receivers
 		}
-		/// The receivers a parameter passes its value to: those of `forms`, by unwrapped type, and of the instance of a
-		/// wrapper among them. A receive of the label with another type, which a label collision reports, proves
+		/// The receivers a parameter passes its value to: those of `forms`, the forms of `label`, by unwrapped type, and of the
+		/// instance of a wrapper among them. A receive of the label with another type, which a label collision reports, proves
 		/// nothing about the parameter's type.
-		func receivers(of forms: [Property]) -> [SeamReceiver] {
-			treeReceivers.filter { receiver in
+		func receivers(of forms: [Property], ofLabel label: String) -> [SeamReceiver] {
+			receivers(ofLabel: label).filter { receiver in
 				forms.contains { form in
-					form.label == receiver.property.label
-						&& (form.asUnwrappedProperty == receiver.property.asUnwrappedProperty
-							|| form.typeDescription.unwrapped.lazilyInstantiatedInstanceType == receiver.property.typeDescription.unwrapped)
+					form.asUnwrappedProperty == receiver.property.asUnwrappedProperty
+						|| form.typeDescription.unwrapped.lazilyInstantiatedInstanceType == receiver.property.typeDescription.unwrapped
 				}
 			}
 		}
@@ -2730,7 +2733,7 @@ extension DependencyTreeGenerator {
 			// The parameter is as visible as the narrowest type it names, as the declarations of the seam's module and of
 			// its receivers' modules prove it; each receiver records that access, at which a seam that reaches this one
 			// passes it on.
-			let parameterReceivers = receivers(of: forms)
+			let parameterReceivers = receivers(of: forms, ofLabel: label)
 			let access = proof.access(ofParameterTyped: parameterProperty.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName] + parameterReceivers.map(\.moduleName)))
 			// A requirement through an `onlyIfAvailable` alias that reaches the seam's root – no scope in the tree declares
 			// its label – is satisfied by this parameter, the tree's nearest declaration of the label, where the parameter
@@ -2796,9 +2799,8 @@ extension DependencyTreeGenerator {
 	) throws -> ScopeGenerator.SeamRoot {
 		let parameters = seamParameters.parameters
 		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
-		func receivers(ofLabel label: String) -> [SeamReceiver] {
-			reads.receivers.filter { $0.property.label == label }
-		}
+		// Asked only for a parameter that some tier omits, so a seam with none groups nothing.
+		lazy var receiversByLabel = Dictionary(grouping: reads.receivers, by: \.property.label)
 		// Every omission is collected, so the seam reports each of its errors.
 		var errors = [DependencyTreeGeneratorError]()
 		let holes = shapedBuilders.holes
@@ -2809,7 +2811,7 @@ extension DependencyTreeGenerator {
 			// reports the nested seam's type, whose widening makes a tier of that seam reachable, with its fix-it, and
 			// this seam is rejected with it. A parameter some receiver of this seam's own tree needs, or one of a call
 			// the check may pass, is reported here.
-			let omittedReceivers = receivers(ofLabel: omitted.property.label)
+			let omittedReceivers = receiversByLabel[omitted.property.label, default: []]
 			guard omittedReceivers.isEmpty || !omittedReceivers.allSatisfy(\.isFromReportedSeamCall) else { continue }
 			// An omitted own `@Received` property is a required one: the loop leaves out one received only if available
 			// (`ownParameters(of:)`), for which a wider tier passes `nil`.

@@ -251,8 +251,12 @@ extension DependencyTreeGenerator {
 		// The facts each record gives a world, made once per record however many of the seams' worlds reach it.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
-		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
-		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
+		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`). Library types often reach one another, so all the
+		// worlds are walked as one first, and each by itself only where that finds a label, for that label alone.
+		let scopes = foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap { typeDescriptionToScopeMap[$0] }
+		let candidateLabels = Self.labelsThatMayBeUnpassable(inTreesRootedAt: scopes, countingWorkAs: .findingLabelsNoParameterCanPass)
+		guard !candidateLabels.isEmpty else { return [] }
+		for scope in scopes where scopes.count == 1 || !Self.labelsThatMayBeUnpassable(inTreesRootedAt: [scope], among: candidateLabels, countingWorkAs: .findingLabelsNoParameterCanPass).isEmpty {
 			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
 			// One walk per foreign seam with holes, until the module's shared fact set exists: the work grows with the number
 			// of such seams times the size of each one's world. A world with no declaration on a cycle and no twin has no cycle

@@ -497,6 +497,10 @@ public struct GenerationWork: Sendable {
 		/// on, looked at for a builder that only levels read across a `@Sendable` function
 		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
 		case answeringReadsFromAbove
+		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
+		/// its cases, and each property between two such levels once for each site of the first places beneath it
+		/// (`TypeBodies.findPlacesBuiltWithActors(from:)`).
+		case findingPlacesBuiltWithActors
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
 		/// its trees, in a world that opens a `@Sendable` function.
@@ -544,6 +548,11 @@ public struct GenerationWork: Sendable {
 		/// is read, but none beneath a type whose whole tree is built from nothing (`selfContainedTypes(in:)`), and all of them
 		/// once more where the loop is confirmed.
 		case readingTypesOfLoopsOfLibraryTypes
+		/// Finding which receivers each parameter of a library type passes its value to
+		/// (`DependencyTreeGenerator.seamParameters(of:reads:parameterReads:proof:instantiables:)`): each receiver of its tree once
+		/// for each time that the library type is read, and again for each time that its label is asked for, but never for another
+		/// label.
+		case matchingReceiversToParameters
 		/// Finding which scopes build their children by what the calls beneath them are forwarded
 		/// (`TypeFactsGraph.buildersOfCallsWhoseFillsReadForwardedValues(of:fillHoles:sendableFunctions:)`): each edge and each
 		/// fill once, in a world where a call that fills a place is forwarded a value its caller may declare too.
@@ -711,6 +720,12 @@ public struct GenerationWork: Sendable {
 		/// folded by key. Laid out per path beneath such a place too, a world of nested cycles laid out a number of places
 		/// that grew 2.6 times with each level of cycles.
 		case layingOutMockWorldsSendableNamesPerPath
+
+		/// Finding the labels that no one parameter can pass in the trees of the library types that a module calls with a builder
+		/// (`DependencyTreeGenerator.unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`): each scope of
+		/// all these trees once, and each tree's scopes once more where a scope of them declares a label that others receive in
+		/// two forms.
+		case findingLabelsNoParameterCanPass
 	}
 
 	/// The step that did the work.

@@ -3290,7 +3290,8 @@ struct TypeBodies: Sendable {
 	/// app that 2.4.6 built still builds, and item 141 of the list for 2.4.8 refuses it. Of the second kind each app is: 2.4.6
 	/// gave its places a silent `nil`, so no object there shared anything.
 	///
-	/// It marks each level once, and then visits its calls and those of its callers for the same member.
+	/// It marks each level once, and then visits its calls and those of its callers for the same member. Then it finds the places
+	/// built with the `actor` (`findPlacesBuiltWithActors(from:)`).
 	private mutating func markLevelsBeneathActors() {
 		var toVisit = [Int]()
 		var steps = 0
@@ -3316,6 +3317,7 @@ struct TypeBodies: Sendable {
 			bodies[index].isLevelOfActor = true
 		}
 		steps += toVisit.count
+		let levelsOfActors = toVisit
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var levelTakingBuilder = [Int: Int]()
 		for index in bodies.indices where bodies[index].formsLevel {
@@ -3346,6 +3348,53 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		findPlacesBuiltWithActors(from: levelsOfActors)
+	}
+
+	/// Finds the places that the library builds while it makes the `actor` whose level leads to them (`TypeBody.placesBuiltWithActor`),
+	/// from the properties on the way: the site of a place names them all, from the library type down.
+	///
+	/// A level hands each level it holds the number of properties between the two that no site was asked about yet, which a level
+	/// without a place of its own passes on, so each property is looked at once for each site of the first places beneath it.
+	/// A level reached with two numbers, as one in a loop is, or through another library counts as made later: so each is
+	/// visited twice at most, in any order.
+	private mutating func findPlacesBuiltWithActors(from levelsOfActors: [Int]) {
+		var steps = 0
+		/// The number of properties, or `nil` where the level is made later.
+		var propertiesToAsk = [Int: Int?]()
+		var toVisit = levelsOfActors.map { (body: $0, properties: Int?.some(0)) }
+		while let (index, handed) = toVisit.popLast() {
+			guard case let .level(key) = bodies[index].kind, let level = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { continue }
+			var properties = handed
+			if let known = propertiesToAsk[index] {
+				guard known != handed, known != nil else { continue }
+				properties = nil
+			}
+			propertiesToAsk[index] = .some(properties)
+			steps += 1 + level.cases.count
+			bodies[index].placesBuiltWithActor = []
+			var isMadeWithActor = level.describesActor || properties != 0
+			var hasPlace = false
+			for (spot, enumCase) in level.cases.enumerated() {
+				guard let properties, !enumCase.placeSites.isEmpty else { continue }
+				steps += enumCase.placeSites.count * (properties + 1)
+				hasPlace = true
+				if !enumCase.placeSites.allSatisfy({ $0.path.dropLast().suffix(properties).allSatisfy(\.propertyType.isConstant) }) {
+					isMadeWithActor = false
+				} else if enumCase.placeSites.allSatisfy({ $0.path.last?.propertyType.isConstant == true }) {
+					bodies[index].placesBuiltWithActor.insert(Int32(spot))
+				}
+			}
+			if !isMadeWithActor {
+				bodies[index].placesBuiltWithActor = []
+			}
+			for call in bodies[index].calls where call.within.isEmpty && Int(call.spot) < level.cases.count {
+				if case .nested = level.cases[Int(call.spot)].kind {
+					toVisit.append((Int(call.body), isMadeWithActor ? properties.map { hasPlace ? 1 : $0 + 1 } : nil))
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .findingPlacesBuiltWithActors)
 	}
 
 	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that
