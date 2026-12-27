@@ -56,13 +56,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 	@Test(arguments: LoopForm.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsPlaceInEachRound_whenLibraryDeclaresTypeThatTheErrorAsksFor(form: LoopForm, reversed: Bool) async throws {
-		let app = Self.app(form: form, pennantModule: .library)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let cabins = (0..<3).reduce(into: ["Root().ship.cabin"]) { cabins, _ in
-			cabins.append("(\(cabins[cabins.count - 1]).deckBuilder.instantiate().crew\(form.opening) as! Sailor).cabin\(form.opening)")
-		}
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[\(cabins.map { "\($0).flag is Pennant" }.joined(separator: ", "))]", filesToDelete: &files)
+		try await expectFlagInEachRound(of: Self.app(form: form, pennantModule: .library), form: form, reversed: reversed)
 	}
 
 	@Test
@@ -151,17 +145,12 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		""")
 	}
 
-	/// SafeDI 2.4.6 generated code that doesn’t compile for this app.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenPlaceOfLoopBehindSendableBuilderIsRequired(reversed: Bool) async {
-		let modules = Self.app(form: .value, flagIsRequired: true).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Ships", diagnostics: { fixtures in
-			"""
-			\(fixtures["Ships"]!["Ships.swift"]):\(reversed ? 10 : 11):2: error: SafeDI cannot hand every `Cabin` in `Ship`’s dependency tree what the caller of `Ship` builds for `flag: any Flag`: the tree builds `Cabin` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `Ship`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	/// The library asks for a `Sendable` builder of a required `Flag`, which every round can be handed. SafeDI 2.4.6 generated code
+	/// that doesn’t compile for these apps.
+	@Test(arguments: LoopForm.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsPlaceInEachRound_whenPlaceOfLoopBehindSendableBuilderIsRequired(form: LoopForm, reversed: Bool) async throws {
+		try await expectFlagInEachRound(of: Self.app(form: form, flagIsRequired: true), form: form, reversed: reversed)
 	}
 
 	// MARK: Apps
@@ -197,6 +186,17 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 	enum PennantModule {
 		case library
 		case app
+	}
+
+	/// Expects a `Pennant` in the first four `Cabin`s of `app`, as with its types in one module.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectFlagInEachRound(of app: LibraryOwnTreeApp, form: LoopForm, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let cabins = (0..<3).reduce(into: ["Root().ship.cabin"]) { cabins, _ in
+			cabins.append("(\(cabins[cabins.count - 1]).deckBuilder.instantiate().crew\(form.opening) as! Sailor).cabin\(form.opening)")
+		}
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[\(cabins.map { "\($0).flag is Pennant" }.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
 	/// Expects an error at `Pennant`, which each later `Cabin` would have been without.
