@@ -39,6 +39,62 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 
 	// MARK: Tests
 
+	/// `Host` calls `Top`, whose places it fills with `Porch` and `Shelf`. `Porch` opens `Hall`, a library type that takes `Shelf`
+	/// too, before or after it builds the `Lamp` that the app’s `Pane` on that `Shelf` reads.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsPorch_whenPorchOpensLibraryBesideItsLamp(lamp: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "builder-beside-lamp", """
+		// module: Halls package: shop
+		public protocol Entry: Sendable {}
+		public protocol Alcove: Sendable {}
+		\(Loops.type("Lamp", []))
+		\(Loops.type("Hall", isLibraryType: true, ["@Instantiated let alcove: any Alcove"]))
+		\(Loops.type("Top", isLibraryType: true, ["@Instantiated let entry: any Entry", "@Instantiated let hall: Hall"]))
+		// module: Houses package: shop
+		import Halls
+		public protocol Window: Sendable {}
+		\(Loops.type("Porch", conformance: "Entry", fulfilling: "Entry", ["@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated let lamp: Lamp"]))
+		\(Loops.type("Shelf", conformance: "Alcove", fulfilling: "Alcove", ["@Instantiated let window: any Window"]))
+		\(Loops.type("Host", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let top: Top"]))
+		// module: App package: shop
+		import Halls
+		import Houses
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", [lamp]))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let host: Host"]))
+		"""), reversed: reversed)
+	}
+
+	/// `Host` fills both places of `Top` with types that build `Hall`, a library type that `Top` builds too, before or after the
+	/// `Lamp` that the app’s `Pane` in it reads.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsCaller_whenTwoFillsBuildTheLibraryTypeBesideTheirLamps(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "two-fills-beside-their-lamps", """
+		// module: Halls package: shop
+		public protocol Entry: Sendable {}
+		public protocol Exit: Sendable {}
+		public protocol Alcove: Sendable {}
+		\(Loops.type("Lamp", []))
+		\(Loops.type("Hall", isLibraryType: true, ["@Instantiated let alcove: any Alcove"]))
+		\(Loops.type("Front", isLibraryType: true, ["@Instantiated let entry: any Entry"]))
+		\(Loops.type("Back", isLibraryType: true, ["@Instantiated let exit: any Exit"]))
+		\(Loops.type("Top", isLibraryType: true, ["@Instantiated let front: Front", "@Instantiated let back: Back", "@Instantiated let hall: Hall"]))
+		// module: Houses package: shop
+		import Halls
+		public protocol Window: Sendable {}
+		\(Loops.type("Porch", conformance: "Entry", fulfilling: "Entry", ["@Instantiated let hall: Hall", "@Instantiated let lamp: Lamp"]))
+		\(Loops.type("Yard", conformance: "Exit", fulfilling: "Exit", ["@Instantiated let hall: Hall", "@Instantiated let lamp: Lamp"]))
+		\(Loops.type("Shelf", conformance: "Alcove", fulfilling: "Alcove", ["@Instantiated let window: any Window"]))
+		\(Loops.type("Host", isLibraryType: true, ["@Instantiated let top: Top"]))
+		// module: App package: shop
+		import Halls
+		import Houses
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let host: Host"]))
+		"""), reversed: reversed)
+	}
+
 	/// The loop of `Room`, `Hall`, `Attic` and `Shelf` closes on `Hall`, whether `House`’s way in reaches `Attic` first through
 	/// `Nook`’s `@Sendable` function or first beside it.
 	@Test(arguments: [false, true])

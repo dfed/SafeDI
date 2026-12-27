@@ -3500,8 +3500,10 @@ struct TypeFactsGraph: Sendable {
 	/// another root's, and takes nothing of it.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
-		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
-		let isReentered = graph.isReentered
+		// In a mock, a fill a call above every route to it takes beneath one of its fills, marked once by the graph. A library's
+		// bodies start a child after its siblings where it leads to a place through such a fill too (`WaysToPlaces`): the fill's
+		// function is called again there, with what the levels on the way hand on.
+		let isReentered: (Int) -> Bool = { forMockGeneration && graph.isReentered($0) }
 		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
 		// the generator's graph skips a fill whose tree holds no site.
 		var predecessors = [[Int]](repeating: [], count: nodes.count)
