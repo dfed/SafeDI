@@ -750,12 +750,12 @@ struct FillDispatcher: Sendable {
 				uniquingKeysWith: { first, _ in first },
 			)
 			var lookUps = 0
+			var typesOfHeldLevels = TypesOfHeldLevels()
 			/// What a level's struct whose places lead to `fillLevelKeys` is generic over: the struct of the nearest fill's level,
 			/// over what the levels after it make of the built type.
-			func carriedReturnType(of fillLevelKeys: ArraySlice<SeamSignature.ScopeEnum.Key>, builtType: TypeDescription) -> TypeDescription? {
-				guard let nearestFillLevelKey = fillLevelKeys.first, let fillLevelEnum = enumsByKey[nearestFillLevelKey] else { return nil }
-				let generic = fillLevelKeys.count == 1 ? builtType : carriedReturnType(of: fillLevelKeys.dropFirst(), builtType: builtType)
-				return generic.map { ReservedName.levelType(ofEnum: fillLevelEnum.type, built: $0) }
+			func carriedReturnType(of fillLevelKeys: [SeamSignature.ScopeEnum.Key], builtType: TypeDescription) -> TypeDescription? {
+				guard fillLevelKeys.allSatisfy({ enumsByKey[$0] != nil }) else { return nil }
+				return typesOfHeldLevels.type(of: fillLevelKeys[...], building: builtType) { enumsByKey[$0]?.type }
 			}
 			/// What declaring `level`'s function needs, or `nil` where it declares none.
 			func parts(of level: CarriedLevel) -> (nearestFillLevelKey: SeamSignature.ScopeEnum.Key, ownFillLevelKey: SeamSignature.ScopeEnum.Key, fillLevelDispatcher: FillDispatcher, fillLevelEnum: SeamSignature.ScopeEnum, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
@@ -765,7 +765,7 @@ struct FillDispatcher: Sendable {
 				      let fillLevelDispatcher = levelDispatcherIndexByKey[ownFillLevelKey].map({ dispatchers[$0] }),
 				      let fillLevelEnum = enumsByKey[nearestFillLevelKey],
 				      let scopeEnum = enumsByKey[level.key],
-				      let returnType = carriedReturnType(of: level.fillLevelKeys[...], builtType: fillLevelDispatcher.returnType)
+				      let returnType = carriedReturnType(of: level.fillLevelKeys, builtType: fillLevelDispatcher.returnType)
 				else { return nil }
 				return (nearestFillLevelKey, ownFillLevelKey, fillLevelDispatcher, fillLevelEnum, scopeEnum, returnType)
 			}
