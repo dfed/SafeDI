@@ -202,11 +202,10 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	@Test(arguments: ["200116", "200740"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryNestsFunctionsPerPathTextRewriteCannotMerge(seed: String, reversed: Bool) async throws {
-		let limits = seed == "200740" ? Self.limitsOfManyLoops : .loopsOfBuildersFuzzerGraph
 		let app = FrozenApp(seed: seed)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: limits, filesToDelete: &files)
+		try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: Self.limitsOfManyLoops, filesToDelete: &files)
 	}
 
 	@Test
