@@ -125,7 +125,17 @@ extension DependencyTreeGenerator {
 						ownPlan: publicMock.plan,
 						callersPlans: callersPlans,
 						typesReceiving: { labels in
-							let receivers = receiversOfParameters ?? publicFacts.receivers(ofLabels: Set(namedRoots.lazy.compactMap { try? $0?.get().publicMock }.flatMap(\.plan.parameters).map(\.name)))
+							let receivers: PublicMockReceivers
+							if let receiversOfParameters {
+								receivers = receiversOfParameters
+							} else {
+								// A root with an error publishes no parameters; the error is reported where the root is written.
+								var labelsOfParameters = Set<String>()
+								for case let .success(named) in namedRoots {
+									labelsOfParameters.formUnion(named.publicMock?.plan.parameters.map(\.name) ?? [])
+								}
+								receivers = publicFacts.receivers(ofLabels: labelsOfParameters)
+							}
 							receiversOfParameters = receivers
 							return labels.sorted().flatMap { label in
 								receivers.receivers(ofRoot: position, instantiable: instantiable, label: label).filter { $0.dependency.property.label == label }.map(\.declaringType)
