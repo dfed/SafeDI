@@ -53,17 +53,16 @@
 /// Made once per module, in one that has such a value: no mock looks at the types beneath it. The work grows with the
 /// module’s bodies and their calls, with one more step for each of them per 64 mocks (`RootsHandingValues`).
 struct MockUnprovidedValues: Sendable {
-	init(of module: TypeBodies, closuresOfPlainValuesByRoot: [Int: Set<Property>], sendableConfigurationTypeNames: Set<String>) {
+	init(of module: TypeBodies, closuresOfPlainValuesByRoot: [Int: Set<Property>], bodiesBuildingActors: Set<Int>, sendableConfigurationTypeNames: Set<String>) {
 		// Only a `@Sendable` function, and a call that one makes again, is asked what it is handed.
 		guard module.bodies.contains(where: { $0.isSendable && $0.declaresUnprovidedValue }) || module.bodies.contains(where: { $0.calls.contains(where: \.isRepeatedInSendableFunction) }) else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.reduce($1.calls.count) { $0 + $1.answers.count } }, by: .findingHomesOfMockTypes)
 		let callers = MockTypeHomes.callers(in: module)
-		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		let bodiesReadingUnderAnotherName = Set(module.bodies.indices.lazy.filter { Self.readsUnderAnotherName(module.bodies[$0]) })
 		let valuesAnsweredApart = RowsAnsweredApart(in: module, bodiesReadingUnderAnotherName: bodiesReadingUnderAnotherName)
 		let roots = module.roots.filter { root in
-			module.bodies[root].offersOverridesOfOnlyIfAvailable && !(buildsActor[root] && buildsSendableField[root]) && !valuesAnsweredApart.rootsReachingBothAnswers.contains(root)
+			module.bodies[root].offersOverridesOfOnlyIfAvailable && !(bodiesBuildingActors.contains(root) && buildsSendableField[root]) && !valuesAnsweredApart.rootsReachingBothAnswers.contains(root)
 		}
 		guard !roots.isEmpty else { return }
 		rootsHandingValues = RootsHandingValues(among: roots, in: module, callers: callers.map(Set.init), closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, valuesAnsweredApart: valuesAnsweredApart).roots
