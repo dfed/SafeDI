@@ -237,6 +237,15 @@ struct TypeBody: Sendable {
 		/// function of it (`valuesOfFunction`).
 		var memberOfFillersLevel: LevelStep?
 
+		/// The row the body reads the level from, where the read is of that level or of what members that take no values
+		/// return, so that a body which hands on what the row holds can make the read itself.
+		var rowReadThroughMembersWithoutValues: Int32? {
+			guard case let .row(row) = answer, made == nil, levelMadeAround == nil, memberOfFillersLevel == nil, valuesOfFunction == 0, !callsWithForwarded,
+			      member.map({ $0.scopeEnum.cases[$0.position].values?.fields.isEmpty ?? true }) ?? true
+			else { return nil }
+			return row
+		}
+
 		/// The members that the use reads, of the level the body is handed and of what it makes of that.
 		var membersRead: [LevelStep] {
 			let membersOfMadeLevel = (made?.parts ?? []).flatMap(\.members).flatMap { member in
@@ -499,6 +508,7 @@ struct TypeBody: Sendable {
 				scopeEnums: signature.scopeEnums,
 				builders: signature.builders,
 				positionByBuilder: positionByBuilder,
+				holes: signature.holes,
 				labelsOfMemos: labelsOfMemos,
 				parameterNames: Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName)),
 			)
@@ -511,6 +521,7 @@ struct TypeBody: Sendable {
 				scopeEnums: builders.scopeEnums,
 				builders: builders.builders,
 				positionByBuilder: positionByBuilder,
+				holes: builders.holes,
 				labelsOfMemos: [],
 				parameterNames: Set(builders.builders.map(\.internalName)),
 			)
@@ -536,9 +547,10 @@ struct TypeBody: Sendable {
 			}
 		}
 
-		private init(type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], builders: [SeamSignature.Builder], positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>, parameterNames: Set<String>) {
+		private init(type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], builders: [SeamSignature.Builder], positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], holes: [SeamSignature.Hole], labelsOfMemos: Set<String>, parameterNames: Set<String>) {
 			self.type = type
 			self.positionByBuilder = positionByBuilder
+			self.holes = holes
 			self.labelsOfMemos = labelsOfMemos
 			self.parameterNames = parameterNames
 			self.scopeEnums = scopeEnums
@@ -581,7 +593,6 @@ struct TypeBody: Sendable {
 					}
 				}
 			}
-			holes = signature.holes
 			var steps = 0
 			while let chain = chainsToVisit.popLast() {
 				steps += 1
@@ -635,7 +646,7 @@ struct TypeBody: Sendable {
 		/// `scopeEnums` by key.
 		let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		let carrierValues: SeamCarrierValues
-		/// The places that the library’s signature lists.
+		/// The places that the library’s signature or the public mock lists.
 		private let holes: [SeamSignature.Hole]
 		/// What each type hands at each property that holds an open place or leads to one, `nil` being the library type itself:
 		/// the labels of its values, all bound before the property. What a library type that the property opens is forwarded isn't
@@ -832,6 +843,15 @@ struct TypeBody: Sendable {
 
 			private var reached: [(levels: [SeamSignature.ScopeEnum.Key], from: Int?, position: Int)]
 			private var indexByLevels: [[SeamSignature.ScopeEnum.Key]: Int]
+		}
+
+		/// The levels that the members of the enum `key` for the property `label` return, in the order of its cases.
+		func levelsReturned(for label: String, of key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum.Key] {
+			guard let scopeEnum = enumsByKey[key] else { return [] }
+			return casesByLabel[LabelInEnum(key: key, label: label), default: []].compactMap { position in
+				guard case let .nested(heldKey, _, _) = scopeEnum.cases[position].kind else { return nil }
+				return heldKey
+			}
 		}
 
 		/// Whether code of the library's module can read the member of `enumCase` with no value at hand.

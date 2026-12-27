@@ -147,9 +147,6 @@ struct RootReads {
 	/// The positions of the values the root forwards that some function captures (`Row.capturedValue`), noted as each is found,
 	/// so that asking for them visits no row again.
 	private(set) var forwardedPositionsCaptured = Set<Int>()
-	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
-	/// (`RootCaptures`).
-	private(set) var mayCaptureNonSendableWrapper = false
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
 	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
@@ -243,12 +240,13 @@ struct RootReads {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
 		answerRows()
-		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
-		findMembersMadeForActors()
-		findRootValues()
-		findValuesMadeByParameters()
-		findMakersGivingValuesToActors()
-		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
+		if capturesRootValues {
+			findMembersMadeForActors()
+			findRootValues()
+			findValuesMadeByParameters()
+			findMakersGivingValuesToActors()
+		}
+		GenerationWork.record(functions.count + rowSteps, by: step)
 	}
 
 	private var rowSteps = 0
@@ -599,6 +597,7 @@ struct RootReads {
 				let itemStoodInFor = Self.item(of: body, bindingAgain: property, named: name, readThroughRow: row - function.firstRow)
 				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
+				rows[row].itemStoodInFor = itemStoodInFor
 				if isForwarded {
 					forwardedPositionsCaptured.insert(value - root.items.count)
 				}
@@ -716,7 +715,7 @@ struct RootReads {
 	/// function makes either, since the function's own type holds that too.
 	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
 		var toVisit = [(function: Int, row: Int32)]()
-		for index in constructingActors {
+		for index in constructingActors where !functions[index].takesRowsAsShared {
 			let body = bodies[functions[index].body]
 			let isActor = body.scope.instantiable.declarationType == .actorType
 			for (row, held) in body.rows.enumerated() {

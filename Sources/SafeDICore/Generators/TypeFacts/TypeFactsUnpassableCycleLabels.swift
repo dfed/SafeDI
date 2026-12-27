@@ -142,9 +142,14 @@ struct TypeFactsCycleFunctionParameters {
 
 		/// The identities that any of some declarations of one group can close on.
 		struct UnionOfOneGroup {
-			init(of declaration: Int32, in closableCycles: ClosableCycles) {
+			/// `nil` for no declarations.
+			init?(of declarations: [Int32], in closableCycles: ClosableCycles) {
+				guard let first = declarations.first else { return nil }
 				self.closableCycles = closableCycles
-				words = Array(closableCycles.words(of: declaration))
+				words = Array(closableCycles.words(of: first))
+				for declaration in declarations.dropFirst() {
+					formUnion(declaration)
+				}
 			}
 
 			/// Whether one of the declarations can close on the cycle identity of `member`, of their group.
@@ -433,7 +438,7 @@ extension TypeFactsGraph {
 			guard visits.insert(CycleVisit(place: place, membersOfOtherGroupsAbove: membersOfOtherGroupsAbove)).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if visitedPlaces.insert(place).inserted, cycleGroups[Int(declaration)] >= 0, closableCycles.containsCycle(of: declaration, ofAny: [declaration]) {
+			if visitedPlaces.insert(place).inserted, cycleGroups[Int(declaration)] >= 0, closableCycles.containsOwnCycle(of: declaration) {
 				places.append(place)
 			}
 			visitFrames.append((declaration, edges(from: declaration)))
@@ -710,7 +715,7 @@ extension TypeFactsGraph {
 	/// close on, with those the places of these keep.
 	private func componentMembers(ofGroup group: Int32, closedOnBeneath declarations: [Int32], in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
 		// The declarations, then each kept member whose own closable identities count too.
-		var closing = declarations
+		guard var closing = TypeFactsCycleFunctionParameters.ClosableCycles.UnionOfOneGroup(of: declarations, in: closableCycles) else { return [] }
 		var kept = [Int32]()
 		for member in path.reversed() where cycleGroups[Int(member)] == group {
 			if closing.containsCycle(of: member) {
