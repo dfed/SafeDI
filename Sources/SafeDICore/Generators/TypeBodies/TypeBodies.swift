@@ -245,41 +245,19 @@ struct TypeBodies: Sendable {
 	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
-		lazy var reasonOnTheWay: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason = holdsSendableFunction(beneath: roots[position]) ? .insideSendableFunction : .notHandedOnTheWay
 		for row in root.rows {
 			guard let level = values[Int(row.value)].level else { continue }
 			let holeType = level.keys[level.keys.count - 1].holeType
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
 			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
-				reasons[holeType] = reasonOnTheWay
+				reasons[holeType] = .insideSendableFunction
 			}
 		}
 		for holeType in root.library.flatMap({ holeTypesReadWithoutValues[$0] }) ?? [] where reasons[holeType] == nil {
 			reasons[holeType] = .insideSendableFunction
 		}
 		return reasons
-	}
-
-	/// Whether a `@Sendable` function builds anything beneath the body at the index `root`. It is asked only for an error's
-	/// sentence, at most once for each root, and visits each body beneath the root once.
-	private func holdsSendableFunction(beneath root: Int) -> Bool {
-		var visited = Set([root])
-		var toVisit = [root]
-		var steps = 0
-		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
-		while let index = toVisit.popLast() {
-			for call in bodies[index].calls {
-				steps += 1
-				if call.isInSendableFunction || call.handsSendableClosure || bodies[Int(call.body)].isSendable {
-					return true
-				}
-				if visited.insert(Int(call.body)).inserted {
-					toVisit.append(Int(call.body))
-				}
-			}
-		}
-		return false
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
