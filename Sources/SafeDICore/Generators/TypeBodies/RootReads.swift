@@ -169,6 +169,10 @@ struct RootReads {
 	/// The rows, by their index among the root's, whose value code outside an `actor` may keep (`findRowsKeptOutsideActors()`).
 	private var rowsKeptOutsideActors = Set<Int>()
 
+	/// The rows, by their index among the root's, whose lazy wrapper what the function makes may keep
+	/// (`findRowsWhoseWrapperIsKept()`).
+	private var rowsWhoseWrapperIsKept = Set<Int>()
+
 	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
 	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
 	private var parametersHandedNil = Set<FieldOfLevel>()
@@ -255,6 +259,7 @@ struct RootReads {
 			findBuildersSharedWithActors()
 			findFunctionsRunByActors()
 			findRowsKeptOutsideActors()
+			findRowsWhoseWrapperIsKept()
 			findRootValues()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
@@ -765,6 +770,47 @@ struct RootReads {
 	/// Whether code outside an `actor` may keep the value that `function` takes as its row `row`.
 	func mayBeKeptOutsideActor(row: Int32, of function: Int) -> Bool {
 		rowsKeptOutsideActors.contains(index(ofRow: row, in: function))
+	}
+
+	/// Finds the rows of functions that an `actor` may run whose lazy wrapper a closure captures, which what the function makes
+	/// keeps: that of a builder or of another lazy value, or a member of a library's level. Every other read takes the instance
+	/// out of the wrapper before the function returns.
+	///
+	/// It visits each use of such a row once, and each row found with those that are handed on to it.
+	private mutating func findRowsWhoseWrapperIsKept() {
+		var rowsFound = [Int]()
+		var rowsHandedOn = [Int: [Int]]()
+		for function in functionsRunByActors {
+			let body = bodies[functions[function].body]
+			for row in body.rows.indices where rows[functions[function].firstRow + row].form.contains(.isLazy) {
+				let taken = functions[function].firstRow + row
+				rowSteps += 1 + body.reads(ofRow: row).count + body.uses(ofRow: row).count
+				if body.formsLevel || body.reads(ofRow: row).contains(where: { body.isReadLater(at: body.reads[Int($0)].spot) }) {
+					rowsFound.append(taken)
+				}
+				for use in body.uses(ofRow: row) {
+					let call = body.calls[Int(use.call)]
+					if body.isReadLater(at: call.spot) {
+						rowsFound.append(taken)
+					} else if !call.isInPlace {
+						rowsHandedOn[index(ofRow: use.row, in: self.function(ofBody: call.body)), default: []].append(taken)
+					}
+				}
+			}
+		}
+		while let row = rowsFound.popLast() {
+			guard rowsWhoseWrapperIsKept.insert(row).inserted else { continue }
+			let above = rowsHandedOn[row] ?? []
+			rowSteps += 1 + above.count
+			rowsFound += above
+		}
+	}
+
+	/// Whether an `actor` may keep the lazy wrapper that holds what `call`, of the member at `spot` of a level's function or of a
+	/// builder that the function `function` makes, hands the called body's row `row`. Else what is made takes the instance.
+	func mayActorKeepWrapper(handedBy call: TypeBody.Call, atRow row: Int, forItemAt spot: Int, of function: Int) -> Bool {
+		!bodies[functions[function].body].placesBuiltWithActor.contains(Int32(spot))
+			|| !call.isInPlace && rowsWhoseWrapperIsKept.contains(index(ofRow: Int32(row), in: self.function(ofBody: call.body)))
 	}
 
 	/// Whether the value of `row` is a builder that isn’t `Sendable`.

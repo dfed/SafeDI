@@ -1261,6 +1261,9 @@ struct TypeBody: Sendable {
 	var isLevelOfActor = false
 	/// For a level beneath an `actor`, whether its own type is that `actor` or a further one.
 	var isLevelOfActorsPlaces = false
+	/// For a level beneath an `actor`, the members that are places which the library builds while it makes the `actor`: no builder
+	/// and no lazy value stands between the two, so the `actor` keeps what such a member returns and never calls the member.
+	var placesBuiltWithActor = Set<Int32>()
 	/// Whether the function hands the initializer of an `actor` something: its own type's, or that of a type it constructs in
 	/// place. An extension’s `instantiate` method is no initializer of the type.
 	var handsValuesToActor = false
@@ -1365,6 +1368,12 @@ struct TypeBody: Sendable {
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {
 		rowUses[Int(rowUseStarts[row])..<Int(rowUseStarts[row + 1])]
+	}
+
+	/// Whether what the item at `spot` is made of is read in a closure that the item keeps: `spot` is the number of items where
+	/// the type's own initializer reads.
+	func isReadLater(at spot: Int32) -> Bool {
+		Int(spot) < items.count && (items[Int(spot)].loop >= 0 || !items[Int(spot)].property.propertyType.isConstant)
 	}
 
 	func reads(ofRow row: Int) -> ArraySlice<Int32> {

@@ -792,6 +792,10 @@ public struct GenerationWork: Sendable {
 		/// on, looked at for a builder that only levels read across a `@Sendable` function
 		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
 		case answeringReadsFromAbove
+		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
+		/// its cases, and each property between two such levels once for each site of the first places beneath it
+		/// (`TypeBodies.findPlacesBuiltWithActors(from:)`).
+		case findingPlacesBuiltWithActors
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
 		/// its trees, in a world that opens a `@Sendable` function.
