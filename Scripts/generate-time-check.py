@@ -1661,6 +1661,23 @@ def shape_library_places_left_nil(places):
     ]
 
 
+def shape_library_places_with_names_of_app_types(places):
+    """Module `Doors`: `Lamp`, `places` protocols `Hall0`, `Hall1` … and as many seams `Door0`, `Door1` …, each of which receives
+    the `Lamp` and holds a place of its own protocol. Module `Walls`: a type for each protocol that fulfills it by its bare name.
+    Module `App`: a struct of each protocol's name that `Room`, an `@Instantiable` type, mentions, and the root, which builds the
+    `Lamp` and every `Door`. The module that calls the seams has to ask for each place which module's type its name means."""
+    doors = "import SafeDI\n\n" + "".join(f"public protocol Hall{index} {{}}\n" for index in range(places)) + "\n"
+    doors += declaration("@Instantiable", "Lamp", [])
+    walls = "import Doors\nimport SafeDI\n\n"
+    app = "import Doors\nimport SafeDI\nimport Walls\n\n" + "".join(f"public struct Hall{index} {{}}\n" for index in range(places)) + "\n"
+    for index in range(places):
+        doors += declaration("@Instantiable(generateDependencyTree: true)", f"Door{index}", [("@Received", "lamp", "Lamp"), ("@Instantiated", "hall", f"any Hall{index}")])
+        walls += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Hall{index}).self])", f"Passage{index}", [], conformances=f"Instantiable, Hall{index}")
+    app += declaration("@Instantiable", "Room", [("@Forwarded", f"hall{index}", f"Hall{index}") for index in range(places)])
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "roomBuilder", "Instantiator<Room>")] + [("@Instantiated", f"door{index}", f"Door{index}") for index in range(places)])
+    return [("Doors", [], doors), ("Walls", ["Doors"], walls), ("App", ["Doors", "Walls"], app)]
+
+
 def shape_layers_building_both_of_the_next(layers):
     """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
     so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
@@ -2256,6 +2273,10 @@ GROWTH_ROWS = {
     # 2.4.6's does where the library calls `Room` itself (755,769 bytes there and 751,146 here at 256 places).
     "LPN-library-places-left-nil": (lambda places: shape_library_places_left_nil(places), (16, 32), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
     "LPO-library-places-left-nil-more": (lambda places: shape_library_places_left_nil(places), (32, 64), {"listed": {"size": "listed debt, the holes a seam passes up"}}),
+    # LPT: library types whose places' protocols each have the name of a type of the app's. The app's module asks once per place
+    # which module's type the name means. The files take 71,418, 146,704, 299,024 and 603,624 bytes at 50, 100, 200 and 400
+    # places (2.05, 2.04 and 2.02), as positions in a longer file take more bytes.
+    "LPT-library-places-with-names-of-app-types": (lambda places: shape_library_places_with_names_of_app_types(places), (50, 100), {"size": 2.1}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The

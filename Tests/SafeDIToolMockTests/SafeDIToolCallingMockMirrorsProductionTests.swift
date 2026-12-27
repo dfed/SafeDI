@@ -1620,20 +1620,18 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		        }
 		        func __safeDI_api2() -> Live2 {
 		            let log = Log()
-		            let builder = Instantiator<G> {
-		                __safeDI_builder(log: log)
+		            func __safeDI_builder() -> G {
+		                _ = G.__safeDI_G_C89ECAC027F1AFF8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return G(__safeDI_gApiBuilder: __safeDI_gApiBuilder())
 		            }
+		            func __safeDI_gApiBuilder() -> G.__safeDI_GApiCarrier<any GApi> {
+		                .init(ga: __safeDI_ga())
+		            }
+		            func __safeDI_ga() -> G.__safeDI_GApiCarrier_GA<any GApi> {
+		                .init(gapi: { __safeDI_gapi(log: log) })
+		            }
+		            let builder = Instantiator<G>(__safeDI_builder)
 		            return Live2(log: log, builder: builder)
-		        }
-		        func __safeDI_builder(log: Log) -> G {
-		            _ = G.__safeDI_G_C89ECAC027F1AFF8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return G(__safeDI_gApiBuilder: __safeDI_gApiBuilder(log: log))
-		        }
-		        func __safeDI_gApiBuilder(log: Log) -> G.__safeDI_GApiCarrier<any GApi> {
-		            .init(ga: __safeDI_ga(log: log))
-		        }
-		        func __safeDI_ga(log: Log) -> G.__safeDI_GApiCarrier_GA<any GApi> {
-		            .init(gapi: { __safeDI_gapi(log: log) })
 		        }
 		        func __safeDI_gapi(log: Log) -> LiveG {
 		            let f: F = __safeDI_f(log: log)
