@@ -984,19 +984,23 @@ struct TypeBody: Sendable {
 
 		/// The type of `level`, as the library's extension spells it.
 		func type(of level: Level) -> TypeDescription {
-			let type = typeOfHeldLevel(level)
+			var typesOfHeldLevels = TypesOfHeldLevels()
+			return type(of: level, sharing: &typesOfHeldLevels)
+		}
+
+		/// The type of `level`, as `type(of:)` gives it, which shares the types within it with those that `typesOfHeldLevels`, the
+		/// library's alone, has given before.
+		func type(of level: Level, sharing typesOfHeldLevels: inout TypesOfHeldLevels) -> TypeDescription {
+			let holeType = level.keys[level.keys.count - 1].holeType
+			let type = typesOfHeldLevels.type(of: level.keys[...], building: builtTypeByHoleType[holeType] ?? holeType.builtType, typeOfEnum: typeOfEnum(of:))
 			guard level.isReturnedByClosure || !level.forwarded.isEmpty else { return type }
 			let function = TypeDescription.closure(arguments: level.forwarded, isAsync: false, doesThrow: false, returnType: type)
 			return level.isReturnedByClosure || level.isFunctionOfForwardedSendable ? .attributed(function, specifiers: [], attributes: ["Sendable"]) : function
 		}
 
-		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {
-			let holeType = level.keys[level.keys.count - 1].holeType
-			return level.keys.reversed().reduce(builtTypeByHoleType[holeType] ?? holeType.builtType) { built, key in
-				guard let scopeEnum = enumsByKey[key] else { return typeOfEnumOfCalledLibrary[key].map { ReservedName.levelType(ofEnum: $0, built: built) } ?? built }
-				let enumType = key.seamType == type ? SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName) : scopeEnum.type
-				return ReservedName.levelType(ofEnum: enumType, built: built)
-			}
+		private func typeOfEnum(of key: SeamSignature.ScopeEnum.Key) -> TypeDescription? {
+			guard let scopeEnum = enumsByKey[key] else { return typeOfEnumOfCalledLibrary[key] }
+			return key.seamType == type ? SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName) : scopeEnum.type
 		}
 	}
 
