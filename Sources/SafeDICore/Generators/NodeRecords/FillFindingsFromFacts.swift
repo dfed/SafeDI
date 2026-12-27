@@ -639,7 +639,7 @@ enum FillFindingsFromFacts {
 		// The fill edges are last (`TypeFactsGraph.reentryFillEdges(of:)`), one fill of the world each.
 		let fillCount = world.fillIndices(ofEdgesIn: edges.indices).count
 		guard fillCount > 0 else { return Array(edges) }
-		return Array(edges.dropLast(fillCount)) + world.reentryFillEdges(of: declaration).filter { !reenteringKeys.contains($0) }.map(\.target)
+		return Array(edges.dropLast(fillCount)) + world.reentryFillEdges(of: declaration).filter { world.makesFillsAtEveryCall || !reenteringKeys.contains($0) }.map(\.target)
 	}
 
 	/// Each call's fills as its generator makes them with no memo left out, and what they declare for their trees
