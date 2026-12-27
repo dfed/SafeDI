@@ -1220,6 +1220,18 @@ public struct GenerationWork: Sendable {
 		/// all these trees once, and each tree's scopes once more where a scope of them declares a label that others receive in
 		/// two forms.
 		case findingLabelsNoParameterCanPass
+
+		/// Finding which fills of a call are handed the memo of a library type's deferred parameter
+		/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`):
+		/// each value that a case of the call's dispatchers carries once for the whole call, each field of a fill, and, for each
+		/// label handed so, each case that leads to a dispatcher once for each round until nothing changes, and each case that
+		/// leads to a fill that takes the label.
+		case findingMemosHandedToFills
+
+		/// Listing the labels that a place which a call passes up carries on each way to it
+		/// (`SeamBuilderParameters.PresentedPlace`): each field and label once for the way that tells of it, but none that a way
+		/// holds as the first does.
+		case listingLabelsOfPresentedWays
 	}
 
 	/// The step that did the work.
