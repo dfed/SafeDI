@@ -50,7 +50,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		}
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
 		// builds again is read once from its declarations, one for each kind of place of a type.
-		#expect(steps == [[4_730, 2_520], [10_446, 5_914], [27_926, 16_758]])
+		#expect(steps == [[4_902, 2_520], [10_666, 5_914], [28_242, 16_758]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
