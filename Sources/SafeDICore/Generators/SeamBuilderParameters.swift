@@ -51,10 +51,30 @@ extension DependencyTreeGenerator {
 		return SeamSignature.Places.BuilderAccess(level: min(builderAccess.level, seamTypeAccess), cause: builderAccess.cause)
 	}
 
+	/// The way from a seam to the place of `passedUp`, and the types on it. Where the way comes round to the same call of the seam
+	/// again, it starts at the last time it does: round a loop, the called seam's own way may lead through this one. Each reading
+	/// of the loop would otherwise make the way longer, so a library's file would tell how often SafeDI read the loop.
+	private static func wayWithoutLoop(from seamType: TypeDescription, passingUp passedUp: PassedUpHole) -> (route: [SeamSignature.Hole.DeclaredProperty], typesToOwner: [SeamSignature.Hole.PathType]) {
+		let route = passedUp.hole.passedUpRoute
+		let typesToOwner = passedUp.hole.typesToOwner
+		guard let start = route.indices.last(where: { route[$0...].starts(with: passedUp.route) }) else {
+			return (passedUp.route + route, passedUp.typesToCall + typesToOwner)
+		}
+		// The called seam’s way lists the type that declares each of its steps but the first, which is the called seam.
+		var timesRound = route[...start].dropFirst().count { $0.declaringType == seamType }
+		let typesAhead = typesToOwner.drop { type in
+			guard timesRound > 0 else { return false }
+			timesRound -= type.type == seamType ? 1 : 0
+			return true
+		}
+		return (Array(route[start...]), Array(typesAhead))
+	}
+
 	/// The seam's hole of a place a call of its tree passes up, `passedUp`, labeled `builderLabel`: the called seam's hole,
 	/// reached along the route to the call, which keeps every declaration of every call that presents the place.
-	static func passedUpHole(_ passedUp: PassedUpHole, builderLabel: String, internalName: String, access: SeamSignature.Places.BuilderAccess) -> SeamSignature.Hole {
+	static func passedUpHole(_ passedUp: PassedUpHole, of seamType: TypeDescription, builderLabel: String, internalName: String, access: SeamSignature.Places.BuilderAccess) -> SeamSignature.Hole {
 		let inner = passedUp.hole
+		let way = wayWithoutLoop(from: seamType, passingUp: passedUp)
 		var passedUpHole = SeamSignature.Hole(
 			ownerType: inner.ownerType,
 			// The module that fills the place spells its type, as it does where a seam in another module than the owner holds it.
@@ -71,7 +91,7 @@ extension DependencyTreeGenerator {
 			internalName: internalName,
 			scopeSeamType: inner.scopeSeamType,
 			scopeSeamModule: inner.scopeSeamModule,
-			typesToOwner: passedUp.typesToCall + inner.typesToOwner,
+			typesToOwner: way.typesToOwner,
 			scopeTypeName: inner.scopeTypeName,
 			fields: inner.fields,
 			tierAccess: access.level,
@@ -79,7 +99,7 @@ extension DependencyTreeGenerator {
 			uncarriedDeclarations: inner.uncarriedDeclarations,
 			cycleReentryDeclarations: inner.cycleReentryDeclarations,
 			innerSeamType: passedUp.innerSeamType,
-			passedUpRoute: passedUp.route + inner.passedUpRoute,
+			passedUpRoute: way.route,
 			isSendable: inner.isSendable,
 			enumPlace: inner.enumPlace,
 		)
@@ -317,6 +337,7 @@ extension DependencyTreeGenerator {
 			let builderLabel = builderLabels[ownSites.count + namingCandidateByPassedUpHole[offset]]
 			holes.append(Self.passedUpHole(
 				passedUp,
+				of: seam.concreteInstantiable,
 				builderLabel: builderLabel,
 				internalName: builderInternalNames.internalName(ofBuilderLabeled: builderLabel),
 				access: Self.accessOfBuilder(passingUp: passedUp.hole, of: seam, seamTypeAccess: seamTypeAccess, proof: proof, instantiables: instantiables),
