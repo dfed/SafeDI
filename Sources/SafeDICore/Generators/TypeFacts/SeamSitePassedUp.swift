@@ -382,8 +382,9 @@ extension SeamSiteWalk {
 			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
 			for path in paths {
 				if let callingType = path.callingType {
+					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
 					for declaration in path.declarations {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam))
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call))
 					}
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.

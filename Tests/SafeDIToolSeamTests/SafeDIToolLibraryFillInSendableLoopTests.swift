@@ -613,8 +613,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [378, 498, 618, 738])
-		#expect(entriesByLayerCount == [120, 168, 216, 264])
+		#expect(workByLayerCount == [252, 332, 412, 492])
+		#expect(entriesByLayerCount == [80, 112, 144, 176])
 	}
 
 	/// The shop holds a lamp and a plain builder of rooms, whose lamps open rooms again with a `Sendable` one. On the way through
@@ -696,8 +696,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLength.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 6n² + 60n + 132: each type of the chain once per type of the loop above it, never once per way through them.
-		#expect(workByLength == [276, 468, 996])
+		// 4n² + 40n + 88: each type of the chain once per type of the loop above it, never once per way through them.
+		#expect(workByLength == [184, 312, 664])
 	}
 
 	/// The lamp holds a chain of types that each open a house of their own, whose room the lamp lights and the shop opens too, so
@@ -733,8 +733,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 48n − 12: the rooms found beneath each type are read once for the library, not once for each call.
-		#expect(workByRoomCount == [84, 132, 180])
+		// 32n − 8: the rooms found beneath each type are read once for the library, not once for each call.
+		#expect(workByRoomCount == [56, 88, 120])
 	}
 
 	/// A later round enters the first library’s fill from a `@Sendable` function, so what each window reads outside it is asked
@@ -756,8 +756,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
 
-		// 4n² + 40n + 100: the square is of the keys of the fills around each fill, one set for each.
-		#expect(workByFillCount == [196, 324, 676])
+		// 2n² + 20n + 50: the square is of the keys of the fills around each fill, one set for each.
+		#expect(workByFillCount == [98, 162, 338])
 	}
 
 	/// One library, whose shop opens the loop at its room and holds a lamp of its own. On the way through that lamp the loop
