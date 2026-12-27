@@ -691,6 +691,30 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// `Page` is forwarded a `Note` of its own module, which isn’t `Sendable`, and `Frames` has an internal type of that name which
+	/// is. The library reads the actor’s level as it does where no type shares the name. The one module, which can’t hold both,
+	/// calls the type of `Frames` `Memo`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorThePin_whenAnotherModulesSendableTypeHasTheNameOfWhatThePageIsForwarded(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhosePageIsForwardedNote(namesake: "Note"), oneModuleOf: Self.appWhosePageIsForwardedNote(namesake: "Memo"), reversed: reversed)
+	}
+
+	/// `Pages` could name the `public` `Note` of `Frames`, but for its own type of that name, which hides it.
+	@Test(arguments: [false, true])
+	mutating func generate_writesLibraryThatCompiles_whenItsOwnTypeHidesAnotherModulesSendableTypeOfTheName(reversed: Bool) async throws {
+		// An app that imports both modules can’t write `Note`, whichever version of SafeDI generates it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWhosePageIsForwardedNote(namesake: "Note", isNamesakePublic: true).modules(reversed: reversed).dropLast(),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		guard compileVerificationIsEnabled else { return }
+		#expect(try #require(output.compilation).failure == nil)
+	}
+
 	/// The library of `Other` has an internal class of the actor’s name, which holds `Other`; the actor holds no other library
 	/// type. So its member doesn’t say `sending`, or Swift would refuse this app, whose objects share nothing, for its root on
 	/// the main actor. The one module, which can’t hold both, calls the class `Folder`.
@@ -3013,6 +3037,81 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			openedValues: "Root().\(held.label)",
 			swiftLanguageMode: "6",
 			dependsOnlyOnImports: librariesAroundPage == .twoThatListWhatTheyImport,
+		)
+	}
+
+	/// `Frames`, whose type named `namesake` is `Sendable`, and `Pages`, whose `Page` is forwarded a `Note` that isn’t, and leads
+	/// through `Sheet` and `Tab` back to itself. The `Holder` in the place of `Frame` holds a further `Sheet`.
+	private static func appWhosePageIsForwardedNote(namesake: String, isNamesakePublic: Bool = false) -> LibraryOwnTreeApp {
+		let access = isNamesakePublic ? "public " : ""
+		return LibraryOwnTreeApp(
+			name: "page-forwarded-note",
+			text: """
+			// module: Frames package: Shop
+			public protocol Content {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(content: any Content) { self.content = content }
+				@Instantiated public let content: any Content
+			}
+			@Instantiable
+			\(access)final class \(namesake): Instantiable, Sendable {
+				\(access)init() {}
+			}
+			// module: Pages package: Shop
+			import Frames
+			public protocol Badge: Sendable {}
+			public final class Note {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				init(badge: any Badge, tabBuilder: Instantiator<Tab>) { self.badge = badge; self.tabBuilder = tabBuilder }
+				@Instantiated public let badge: any Badge
+				@Instantiated let tabBuilder: Instantiator<Tab>
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Content).self])
+			final class Holder: Instantiable, Content {
+				init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated let sheet: Sheet
+			}
+			@Instantiable
+			final class Tab: Instantiable {
+				init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated let pageBuilder: Instantiator<Page>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(note: Note, frame: Frame, sheet: Sheet) { self.note = note; self.frame = frame; self.sheet = sheet }
+				@Forwarded public let note: Note
+				@Instantiated public let frame: Frame
+				@Instantiated public let sheet: Sheet
+			}
+			// module: App package: Shop
+			import Frames
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable, Sendable {
+				public init() {}
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(ledger: Ledger, pageBuilder: Instantiator<Page>) { self.ledger = ledger; self.pageBuilder = pageBuilder }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().pageBuilder.instantiate(Note())",
+			swiftLanguageMode: "6",
 		)
 	}
 

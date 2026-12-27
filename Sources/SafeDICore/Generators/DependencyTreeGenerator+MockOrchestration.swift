@@ -1135,6 +1135,15 @@ extension DependencyTreeGenerator {
 		return TypeAccessProof.ModuleReach(viewer: viewer, instantiables: instantiables.values, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: modulesReadByRunOfModule)
 	}
 
+	/// Which of the module's declarations each module means by a type's name.
+	nonisolated func mentionedDeclarations() -> TypeAccessProof.MentionedDeclarations {
+		TypeAccessProof.MentionedDeclarations(
+			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values),
+			plainTypeDeclarations: plainTypeDeclarations,
+			reach: Self.moduleReach(viewedFrom: emittingModule?.identity, instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
+		)
+	}
+
 	/// The one proof of every type's access over the module's declarations, as this run's module mentions them, which a
 	/// call that needs it makes once and hands to each reader: the public mock context, and the signatures of the seams
 	/// this module generates. It is built the first time a reader asks for it, so a run whose module generates no seam
