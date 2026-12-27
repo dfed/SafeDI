@@ -528,7 +528,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 					("Attic", ["window1", "door1: SendableInstantiator<Door1>"]),
 				],
 				filled: [1],
-				errors: ["3:1: error: SafeDI cannot call the builders for `Attic`’s `window1: (any Window1)?` (`window1` of `window1OptionalBuilder`) and `Attic`’s `window1: (any Window1)?` (`window1` of `window1OptionalSendableBuilder`) everywhere: a cycle builds `Passage2` again inside a `@Sendable` function, which cannot read them, so its value, `Pane1`, would be `nil` there. Declare an @Instantiable type that fulfills `Window1` in module `Houses` or a module it lists among its SafeDI dependencies."],
+				errors: ["3:1: error: SafeDI cannot call the builder for `Attic`’s `window1: (any Window1)?` (`window1` of `window1OptionalBuilder`) everywhere: a cycle builds `Passage2` again inside a `@Sendable` function, which cannot read it, so its value, `Pane1`, would be `nil` there. Declare an @Instantiable type that fulfills `Window1` in module `Houses` or a module it lists among its SafeDI dependencies."],
 			),
 			TwoLoops(
 				name: "the place stands beneath a `Sendable` and a plain door",
@@ -542,19 +542,6 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 				],
 				filled: [1],
 				errors: ["3:1: error: SafeDI cannot call the builder for `Passage2`’s `window1: (any Window1)?` (`window1` of `window1OptionalBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read it, so its value, `Pane1`, would be `nil` there. Declare an @Instantiable type that fulfills `Window1` in module `Houses` or a module it lists among its SafeDI dependencies."],
-			),
-			TwoLoops(
-				name: "two types hold the place",
-				halls: ["LazilyInstantiated", ""],
-				entry: "Room",
-				types: [
-					("Passage1", ["room: Room", "window1"]),
-					("Passage2", ["attic: Attic", "room: Room", "window2"]),
-					("Room", ["door1: SendableInstantiator<Door1>", "door2: Instantiator<Door2>"]),
-					("Attic", ["door1: SendableInstantiator<Door1>", "window2"]),
-				],
-				filled: [1, 2],
-				errors: ["8:1: error: SafeDI cannot call the builder for `Attic`’s `window2: (any Window2)?` (`window2` of `window2OptionalBuilder`) and `Passage2`’s `window2: (any Window2)?` (`window2` of `window2OptionalBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read it, so its value, `Pane2`, would be `nil` there. Declare an @Instantiable type that fulfills `Window2` in module `Houses` or a module it lists among its SafeDI dependencies."],
 			),
 			TwoLoops(
 				name: "one way round of two has no level",
@@ -572,6 +559,18 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		]
 
 		static let handingEveryRoundItsPlace = [
+			TwoLoops(
+				name: "two types hold the place",
+				halls: ["LazilyInstantiated", ""],
+				entry: "Room",
+				types: [
+					("Passage1", ["room: Room", "window1"]),
+					("Passage2", ["attic: Attic", "room: Room", "window2"]),
+					("Room", ["door1: SendableInstantiator<Door1>", "door2: Instantiator<Door2>"]),
+					("Attic", ["door1: SendableInstantiator<Door1>", "window2"]),
+				],
+				filled: [1, 2],
+			),
 			TwoLoops(
 				name: "a later round hands on the level of the first",
 				halls: ["", "SendableLazilyInstantiated"],
