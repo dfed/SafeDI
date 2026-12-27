@@ -655,6 +655,7 @@ extension DependencyTreeGenerator {
 			guard enumPlace.route.contains(where: { $0.innerScope != nil }) else { continue }
 			holesBySite[site]?.enumPlace = SeamSignature.Hole.EnumPlace(
 				nestedByTypeIn: enumPlace.enumTypeName,
+				levelKey: enumPlace.levelKey,
 				rootEnumTypeName: enumPlace.rootEnumTypeName,
 				caseName: enumPlace.caseName,
 				valuesTypeName: enumPlace.valuesTypeName,
