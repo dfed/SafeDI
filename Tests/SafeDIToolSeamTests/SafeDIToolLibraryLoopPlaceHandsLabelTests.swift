@@ -146,7 +146,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopEnteredAtTwoTypes(ofHalls: halls)))
 		}
-		#expect(steps == [710, 1_170, 2_090])
+		#expect(steps == [825, 1_405, 2_565])
 	}
 
 	/// Each type of the loop hands on a level without the values that it makes later. Only for a value that `House` makes too
@@ -159,7 +159,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
-		#expect(steps == [615, 975, 1_695])
+		#expect(steps == [845, 1_365, 2_405])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

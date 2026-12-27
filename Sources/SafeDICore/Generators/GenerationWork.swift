@@ -716,8 +716,9 @@ public struct GenerationWork: Sendable {
 		/// makes a level anew, the steps of the loops once for each type that they come back to so.
 		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`), and
-		/// each step beneath a type that binds such a label too late, once for each such label (`typesHandedLevel(without:in:)`).
-		/// No step where a library fills no other's place.
+		/// each step beneath a type that binds such a label too late, once for each such label (`typesHandedLevel(without:in:)`),
+		/// and each step beneath a type that is handed a level of an earlier round, once for each label that such a level holds
+		/// (`typesHandedEarlierValue(of:in:)`). No step where a library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of

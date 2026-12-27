@@ -472,8 +472,9 @@ extension SeamAssembledPlaces {
 	/// site's own label and the labels whose nearest declaration at the site is inside the function, which are bound
 	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.RouteAnswers`).
 	///
-	/// What a fill builds is such a scope only for the labels that a `@Sendable` function keeps from the place; any other
-	/// each round's fill hands the place anew.
+	/// What fills another library type's place is such a scope too where a call beneath builds it again in the seam's own
+	/// function: that function hands every round's places the level the first one was handed. A round that comes back through
+	/// the library type's place again is handed a level of its own, and closes nothing here.
 	///
 	/// A site is told the same of the loops that come back through what fills another library type's place
 	/// (`SeamLoopsThroughFills`), so that its caller is refused only a fill that reads what such a loop binds anew.
@@ -520,7 +521,6 @@ extension SeamAssembledPlaces {
 			guard let closedOnDeclaringType else { return }
 			for between in declarationsBetween
 				where between.property.label != siteLabel
-				&& (!isFilled || answers.labelsBoundOutsideSendableFunction.contains(between.property.label))
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
 				&& (answers.positionBoundAt[between.property.label] ?? -1) < frame
 			{

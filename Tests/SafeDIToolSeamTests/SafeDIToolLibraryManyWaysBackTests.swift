@@ -176,8 +176,8 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		/// Whether the library's run tells its place what a loop declares again, rather than the run that builds its caller.
 		var tellsPlaceOfDeclarations: Bool {
 			switch self {
-			case .layersWithValuesOfTheirOwn, .layersThatMakeTheLampAgain, .loopBesideTheWayBack: true
-			case .fewWays, .everyTypeLeadsToEveryType, .loopEnteredAtTwoTypes, .placeOfAnotherLibraryLeadsBack, .loopsInsideTheWayBack: false
+			case .layersWithValuesOfTheirOwn, .layersThatMakeTheLampAgain, .loopBesideTheWayBack, .placeOfAnotherLibraryLeadsBack, .loopsInsideTheWayBack: true
+			case .fewWays, .everyTypeLeadsToEveryType, .loopEnteredAtTwoTypes: false
 			}
 		}
 
