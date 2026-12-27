@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -278,6 +279,18 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPaneTheHallsBuilder_whenPaneBesideTheHallTakesItOnlyIfAvailable(opened: String) async throws {
 		try await compareWithOneModule(Self.roomBesideTheHall(opening: opened, pane: "@Received(onlyIfAvailable: true) public let hallBuilder: SendableInstantiator<Hall>?"), reversed: false)
+	}
+
+	/// Each closet of the chain stands beneath the passage and beneath the passage that the foyer opens, and is visited once for
+	/// each of the loop’s types that a call beneath it closes on.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksLoopFunctionsInProportionToTheirNumber_whenChainStandsBeneathTheLoopAndBesideIt() async throws {
+		var workByLength = [Int]()
+		for length in [4, 8, 16] {
+			try await workByLength.append(work(of: .walkingCycleFunctionBodies, in: Self.chainBeneathAndBesideTheLoop(length: length)))
+		}
+		#expect(workByLength == [276, 372, 564])
 	}
 
 	/// The hall’s own later rounds, through the vault, and those that the basket opens build it in a `@Sendable` function that the
@@ -937,6 +950,28 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "room-beside-the-hall-\(opened)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
+	/// The loop of `loopBeneathAndBesideItself(window:)`, with a chain of closets that each build the next.
+	private static func chainBeneathAndBesideTheLoop(length: Int) -> LibraryOwnTreeApp {
+		let closets = (0..<length).map { index in
+			type("Closet\(index)", "", [index == length - 1 ? "@Instantiated public let shelf: Shelf" : "@Instantiated public let closet\(index + 1): Closet\(index + 1)"])
+		}
+		let text = """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		\(type("Door", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Mark", "", []))
+		\(type("Shelf", "", ["@Instantiated public let window: any Window", "@Received public let mark: Mark", "@Instantiated public let passageBuilder: SendableInstantiator<Passage>"]))
+		\(closets.joined(separator: "\n"))
+		\(type("Passage", "", ["@Instantiated public let mark: Mark", "@Instantiated public let closetBuilder: SendableInstantiator<Closet0>", "@Instantiated public let doorBuilder: Instantiator<Door>"]))
+		\(type("Foyer", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let wayBackBuilder: SendableInstantiator<Passage>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let entrance: Passage"]))
+		"""
+		return LibraryOwnTreeApp(name: "chain-beneath-and-beside-the-loop", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	/// `Basket` fills the place of `Shelf`, another library’s type, and opens `Vault` again. The app’s `Shade` fills `Hall`’s place.
 	private static func hallOfVaults(shade: String) -> LibraryOwnTreeApp {
 		let receivesLock = "@Received public let lock: Lock"
@@ -1118,6 +1153,18 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// How much of `step` a run of the tool on the modules of `app` records.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(of step: GenerationWork.Step, in app: LibraryOwnTreeApp) async throws -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
