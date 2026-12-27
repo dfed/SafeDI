@@ -83,6 +83,22 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(Self.room(of: street)).window != nil", filesToDelete: &files)
 	}
 
+	/// The `Demo` of `Towns` is a root that builds the `Alley`, which no library type of the module calls. The `Town` leaves the place
+	/// `nil` whose `Pane` leads to a required one, with the initializer that it has without the `Demo`: an app whose run settles the
+	/// `Town` again sees no `Demo`, and calls that one.
+	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameInitializer_whenOnlyRootOfLibraryModuleCallsLibraryWithRequiredPlace(integration: MultiModuleIntegration, reversed: Bool) async throws {
+		var codeOfTown = [[String]]()
+		for hasDemo in [false, true] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhoseLibraryModuleHasRoot(hasDemo: hasDemo).modules(reversed: reversed), integration: integration, filesToDelete: &filesToDelete)
+			let code = try #require(output.modules["Towns"]?.generatedFiles.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n\n"))
+			codeOfTown.append(code.components(separatedBy: "\n\nextension ").filter { $0.hasPrefix("Town {") })
+		}
+		#expect(codeOfTown[0].count == 2)
+		#expect(codeOfTown[1] == codeOfTown[0])
+	}
+
 	// MARK: Apps
 
 	/// Where the required place stands that SafeDI 2.4.6 gave `nil`: the `Vent` of the `Room` itself, or that of a `Stall`, which
@@ -159,6 +175,42 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 			["// module: \(module.name) package: Town"] + modules.prefix(index).map { "import \($0.name)" } + module.declarations
 		}.joined(separator: "\n")
 		return LibraryOwnTreeApp(name: "required-place-passed-nil-\(place.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `Town` builds the `Street`, whose `Pane` leads to a `Hatch` that only the app fulfills.
+	///
+	/// - Parameter hasDemo: Whether the module of the `Town` has a root `Demo` that builds the `Alley`.
+	private static func appWhoseLibraryModuleHasRoot(hasDemo: Bool) -> LibraryOwnTreeApp {
+		let modules: [(name: String, declarations: [String])] = [
+			("Plans", [
+				["Window", "Hatch", "Home", "Den", "Vent", "Shelter", "Nook"].map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
+				type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"]),
+				type("Yard", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Shed\") public let shedBuilder: ErasedInstantiator<(), any Shelter>"]),
+			]),
+			("Houses", [
+				type("House", isLibraryType: true, fulfilling: "Home", ["@Instantiated public let den: any Den"]),
+				type("Shed", isLibraryType: true, fulfilling: "Shelter", ["@Instantiated public let nook: any Nook"]),
+			]),
+			("Rooms", [
+				type("Room", isLibraryType: true, fulfilling: "Den", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]),
+				type("Stall", isLibraryType: true, fulfilling: "Nook", ["@Instantiated public let vent: any Vent"]),
+			]),
+			("Alleys", [type("Alley", isLibraryType: true, ["@Instantiated public let yard: Yard"])]),
+			("Streets", [type("Street", isLibraryType: true, ["@Instantiated public let block: Block"])]),
+			("Towns", [
+				type("Pane", fulfilling: "Window", ["@Instantiated public let hatch: any Hatch"]),
+				type("Duct", fulfilling: "Vent", []),
+				type("Town", isLibraryType: true, ["@Instantiated public let street: Street"]),
+			] + (hasDemo ? [type("Demo", isRoot: true, ["@Instantiated public let alley: Alley"])] : [])),
+			("App", [
+				type("Lid", fulfilling: "Hatch", []),
+				type("Root", isRoot: true, ["@Instantiated public let town: Town"]),
+			]),
+		]
+		let text = modules.enumerated().flatMap { index, module in
+			["// module: \(module.name) package: Town"] + modules.prefix(index).map { "import \($0.name)" } + module.declarations
+		}.joined(separator: "\n")
+		return LibraryOwnTreeApp(name: "library-module-with-root", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, fulfilling type: String? = nil, _ declarations: [String]) -> String {
