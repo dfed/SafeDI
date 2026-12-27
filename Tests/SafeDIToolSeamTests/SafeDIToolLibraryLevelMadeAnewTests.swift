@@ -60,11 +60,20 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: false)
 	}
 
+	/// `Bolt` reads the lamp of the round too, and builds `Attic` in plain code where `Pole` builds it in a `@Sendable` function.
+	/// `Pane` was left without the lamp where `Room` declares its window before the way on and got it where the window comes
+	/// after, so `Room` declares it on either side here.
+	@Test(arguments: Loop.readBesideAnotherReader, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whicheverSideOfTheWayOnRoomDeclaresItsWindow(loop: Loop, reversed: Bool) async throws {
+		try await compareWithOneModule(loop.app, reversed: reversed)
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which \(loop.loss)
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which \(reversed ? loop.lossReversed ?? loop.loss : loop.loss)
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? loop.lampLines.reversed : loop.lampLines.asWritten):2: note: `\(loop.makerOfLamp)` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -177,6 +186,8 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		var pane = [String]()
 		/// What the error says of the lamp that a round lacks, who makes that lamp, and where, in each order of the properties.
 		var loss = ""
+		/// The same with every type’s properties in reverse, where it names another function of the way.
+		var lossReversed: String?
 		var makerOfLamp = ""
 		var lampLines = (asWritten: 0, reversed: 0)
 
@@ -299,6 +310,35 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
 					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
 					("Bolt", ["@Instantiated let attic: Attic"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+		]
+
+		static let readBesideAnotherReader = [
+			Loop(
+				testDescription: "Room declares its window before the way on",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let gate: Instantiator<Gate>"]),
+					("Attic", ["@Instantiated let next: Instantiator<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: Porch"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Instantiated let attic: Instantiator<Attic>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+			Loop(
+				testDescription: "Room declares its window after the way on",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let gate: Instantiator<Gate>", "@Instantiated let window: any Window"]),
+					("Attic", ["@Instantiated let next: Instantiator<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: Porch"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Instantiated let attic: Instantiator<Attic>"]),
 					("House", ["@Instantiated let room: Instantiator<Room>"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
@@ -525,6 +565,23 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
 				loss: "`Hall` declares between where `Hall` instantiates `next: LazilyInstantiated<Room>` and where `Hall` instantiates it again. Inline, the `Room` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				makerOfLamp: "Hall",
+				lampLines: (asWritten: 23, reversed: 25),
+			),
+			Loop(
+				testDescription: "Hall’s lamp, which Attic’s window misses where Pole builds Bolt again",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let gate: Instantiator<Gate>"]),
+					("Attic", ["@Instantiated let next: LazilyInstantiated<Hall>", "@Instantiated let window: any Window"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let back: SendableInstantiator<Bolt>"]),
+					("Bolt", ["@Instantiated let on: Attic"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+				loss: "`Hall` declares outside the `@Sendable` function that builds `back: SendableInstantiator<Bolt>`, and SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Declare `@Forwarded let lamp: Lamp` on `Bolt`, so that function binds it, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				lossReversed: "`Hall` declares outside the `@Sendable` function that builds `on: Attic`, and SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
 				makerOfLamp: "Hall",
 				lampLines: (asWritten: 23, reversed: 25),
 			),

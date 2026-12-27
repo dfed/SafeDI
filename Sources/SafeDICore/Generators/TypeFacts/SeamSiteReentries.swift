@@ -329,16 +329,6 @@ struct SeamCycleReentryMemo {
 	/// outside needs no second error. It is asked after `leaveOutLabelsHandedInEachRound(ofPlaces:of:scopeEnums:root:in:)`: a
 	/// label that every round hands refuses nothing.
 	static func leaveOutLabelsRefusedInSomeRound(ofPlaces holes: inout [SeamSignature.Hole]) {
-		/// A place, by the type that declares it and its label there, whichever way leads to that type.
-		struct PlaceOfType: Hashable {
-			init(_ hole: SeamSignature.Hole) {
-				ownerType = hole.ownerType
-				label = hole.property.label
-			}
-
-			let ownerType: TypeDescription
-			let label: String
-		}
 		var labelsOfRoundsByPlace = [PlaceOfType: Set<String>]()
 		for hole in holes where hole.innerSeamType == nil {
 			let declarations = hole.cycleReentryDeclarations + hole.factsOfOtherWays.flatMap(\.cycleReentryDeclarations)
@@ -357,6 +347,44 @@ struct SeamCycleReentryMemo {
 			holes[position].uncarriedDeclarations = declarationsLeft(of: holes[position].uncarriedDeclarations)
 			for index in holes[position].factsOfOtherWays.indices {
 				holes[position].factsOfOtherWays[index].uncarriedDeclarations = declarationsLeft(of: holes[position].factsOfOtherWays[index].uncarriedDeclarations)
+			}
+		}
+	}
+
+	/// A place, by the type that declares it and its label there, whichever way leads to that type.
+	private struct PlaceOfType: Hashable {
+		init(_ hole: SeamSignature.Hole) {
+			ownerType = hole.ownerType
+			label = hole.property.label
+		}
+
+		let ownerType: TypeDescription
+		let label: String
+	}
+
+	/// Tells each of `holes`, a type's own places that its levels name, of the declarations outside a `@Sendable` function that
+	/// a way to the place among `sites`, the places of every way, can't bring it, where no way that the levels name has the
+	/// label at all. A way round a loop inside such a function gets a level of its own, which holds none of the label: what
+	/// fills the place and reads it would get `nil` there without a word.
+	static func tellLabelsOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], among sites: [SeamSignature.Hole]) {
+		var positionsByPlace = [PlaceOfType: [Int]]()
+		for (position, hole) in holes.enumerated() where hole.innerSeamType == nil {
+			positionsByPlace[PlaceOfType(hole), default: []].append(position)
+		}
+		let namedSites = Set(holes.map(\.site))
+		var labelsHeldByPlace = [PlaceOfType: Set<String>]()
+		for site in sites where site.innerSeamType == nil && !namedSites.contains(site.site) {
+			let place = PlaceOfType(site)
+			guard let positions = positionsByPlace[place] else { continue }
+			for declaration in GenerationWork.taking(site.uncarriedDeclarationsOfEveryWay, by: .findingValuesOfLaterRounds) {
+				guard case .boundOutsideSendableFunction = declaration.reason else { continue }
+				var labelsHeld = labelsHeldByPlace[place] ?? Set(positions.flatMap { holes[$0].fieldsOfEveryWay.map(\.property.label) + holes[$0].uncarriedDeclarationsOfEveryWay.map(\.property.label) })
+				if labelsHeld.insert(declaration.property.label).inserted {
+					for position in positions {
+						holes[position].uncarriedDeclarations.append(declaration)
+					}
+				}
+				labelsHeldByPlace[place] = labelsHeld
 			}
 		}
 	}

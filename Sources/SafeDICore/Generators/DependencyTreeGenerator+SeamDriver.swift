@@ -1644,6 +1644,7 @@ extension DependencyTreeGenerator {
 			}
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
+				SeamCycleReentryMemo.tellLabelsOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, among: reading.holesAndPlaces.holes)
 			}
 			reading.world = nil
 			reading.siteWalk = nil
