@@ -25,8 +25,12 @@ import Testing
 /// through it (`GraphFuzzerNarrowPlaceBesideLibraryDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
 ///
 /// The template's tests this suite does without:
-/// - `isAccepted_accepts…` and `knownIssues_…`: `outcomes_areTheDraws_inTheFloorsSeeds` expects of every seed whether SafeDI
-///   accepts it, and the draw has no known issue.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `rejection_isTheDraws_inTheFloorsSeeds`
+///   expects of every seed whether SafeDI accepts it, and the draw has no known issue.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`:
+///   `outcomes_pass_inTheFloorsSeedsThatAreAccepted` expects each accepted seed of the floor to pass, and only a judged graph
+///   passes. The suite names no seed that fails without the repair.
+/// - `isJudged_isFalse…`: each accepted graph of this draw has probes.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`, `outcomes_sayNoProbes…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.

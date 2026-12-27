@@ -23,6 +23,16 @@ import Testing
 
 /// The draw of properties built only if available whose types no `@Instantiable` type can fulfill, in an app with a library
 /// type (`GraphFuzzerUnbuildableSpellingDraw`), judged by each such property being `nil` (`GraphFuzzerTemplateOracle`).
+///
+/// The template's tests this suite does without:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `outcomes_pass_inTheFloorsSeeds` expects
+///   SafeDI to accept every seed in both property orders, and the draw has no known issue.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
+///   floor's seeds to pass, and only a judged graph passes. The suite names no seed that fails without the repair.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerUnbuildableSpellingDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
