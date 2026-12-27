@@ -2574,6 +2574,17 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
+	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for a level's
+	/// values never says so itself; the struct of what a library type is forwarded does, where all of its fields are `public`.
+	private func takesOnlySendableValues(_ member: TypeBody.LevelStep) -> Bool {
+		let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
+		let takesStruct = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) == nil ? ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) == nil : !member.scopeEnum.takesValuesPositionally
+		let mayTakeStructNotSendable = member.scopeEnum.key.isSendable && SeamCarrierValues.takesForwardedValuesInStruct(fields)
+			? !fields.allSatisfy { AccessLevel.normalized($0.access) == .public }
+			: takesStruct
+		return fields.isEmpty || !mayTakeStructNotSendable && fields.allSatisfy(isKnownToBeSendable)
+	}
+
 	/// Whether SafeDI knows that what a member is handed for `field` is `Sendable`: a `Sendable` wrapper, or a type whose own
 	/// declaration says so.
 	private func isKnownToBeSendable(_ field: SeamSignature.Hole.Field) -> Bool {
@@ -2660,7 +2671,7 @@ struct TypeBodies: Sendable {
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
 		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
-			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin) {
+			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
 				return false
 			} else if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
 				let fields = bodies[index].levelUses[Int(use)].fields
@@ -2726,7 +2737,7 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if isHeldByPlace(answer, in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin) {
+					if isHeldByPlace(answer, in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
 						readWithValues.append(taken)
 						readUnchecked.append(taken)
 					} else if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself {
@@ -2774,9 +2785,12 @@ struct TypeBodies: Sendable {
 					steps += 1 + call.answers.count
 					for (row, answer) in call.answers.enumerated() {
 						// A closure whose result isn’t `sending` may return a level read before: Swift doesn’t check it either way, and
-						// a wrapper that reads the level itself keeps what the member is handed as long as the wrapper lives.
+						// a wrapper that reads the level itself keeps what the member is handed as long as the wrapper lives. A level
+						// whose own member gives it away is still read for each actor, so that no two actors hold the same one.
 						let taken = bodies[Int(call.body)].rows[row]
-						if case let .level(use) = answer, taken.isSentToActor || taken.isReadByClosureForActor && !taken.isReadUncheckedForActor {
+						guard case let .level(use) = answer, taken.isSentToActor || taken.isReadByClosureForActor else { continue }
+						let member = bodies[index].levelUses[Int(use)].member
+						if !taken.isReadUncheckedForActor || member.map({ $0.scopeEnum.cases[$0.position].isLevelSentToActor }) == true {
 							bodies[index].levelUses[Int(use)].isSentToActor = true
 						}
 					}
@@ -2787,14 +2801,17 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whether `answer` reads a place of another library that an actor fills, whose value that library holds itself, and not in
-	/// an instantiator, from a level that may hold what the app goes on using.
+	/// an instantiator, from a level that may hold what the app goes on using, or with a struct that isn’t surely `Sendable`,
+	/// which Swift takes for something that the level goes on holding.
 	/// - Parameter rowsOfPlainOrigin: `rowsOfLevelsMadeInPlainCode(callers:countingStepsIn:)`.
-	private func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int, rowsOfPlainOrigin: Set<RowOfBody>) -> Bool {
-		if case let .level(use) = answer, let (scopeEnum, position) = bodies[index].levelUses[Int(use)].member, case .place = scopeEnum.cases[position].kind, !scopeEnum.cases[position].isHeldInInstantiator {
+	private func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int, rowsOfPlainOrigin: Set<RowOfBody>, countingStepsIn steps: inout Int) -> Bool {
+		if case let .level(use) = answer, let member = bodies[index].levelUses[Int(use)].member, case .place = member.scopeEnum.cases[member.position].kind, !member.scopeEnum.cases[member.position].isHeldInInstantiator {
+			steps += member.scopeEnum.cases[member.position].values?.fields.count ?? 0
 			// Without a row, nothing says where the level comes from.
-			row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) != false
+			return row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) != false
+				|| !takesOnlySendableValues(member)
 		} else {
-			false
+			return false
 		}
 	}
 
