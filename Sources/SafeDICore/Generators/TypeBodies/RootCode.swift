@@ -113,6 +113,9 @@ struct RootCode {
 				if levelsWithoutScope[libraries] == nil {
 					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [], knownTypes: nil)
 				}
+				for key in level.keys {
+					levelsWithoutScope[libraries]?.readForms(ofLevel: key)
+				}
 			}
 		}
 		handedNames = nameHandedValues()
@@ -456,7 +459,9 @@ struct RootCode {
 	}
 
 	/// What builds the levels of `libraries(ofLevel:in:)` around a builder with no scope. A function builds one for each place that
-	/// it leaves `nil`, so the libraries' enums are read once here, not once for each of those places.
+	/// it leaves `nil`, so the libraries' enums and the forms of their builders are read once here, not once for each of those
+	/// places. It holds a reference to each of those enums and a form for each, while the root's code is written. Only the root of
+	/// a library type has such levels, so the lookups that the runtime makes for a new type of key cost no other root.
 	private var levelsWithoutScope = [[TypeDescription?]: ScopeGenerator.LevelsWithoutScope]()
 
 	/// The library whose tree `body` is of, and then those whose levels `level` is made of.
@@ -1918,6 +1923,7 @@ struct RootCode {
 	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
 	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
 		var levelsWithoutScope = levelsWithoutScope[Self.libraries(ofLevel: level, in: body)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
+		// The initializer made the entry, which it does for every level that a use names.
 		// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
 		levelsWithoutScope.knownTypes = held == nil ? knownTypes : nil
 		// The level itself is what its library's own root is handed.

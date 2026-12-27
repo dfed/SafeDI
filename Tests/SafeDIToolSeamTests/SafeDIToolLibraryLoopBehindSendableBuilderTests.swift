@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -166,6 +167,33 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		}
 	}
 
+	/// The library leaves the optional place of each of its types `nil`, so its tree makes a level around `nil` for each: all of
+	/// one type of place, or each of its own.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachLevelsBuilderOnce_whenLibraryLeavesMorePlacesNil(sharesFlag: Bool) async throws {
+		var work = [Int]()
+		for size in [4, 8, 16] {
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await GenerationWork.$observer.withValue(totals.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modulesOfShip(cabins: size, sharesFlag: sharesFlag),
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					checksEveryWorldReport: false,
+					filesToDelete: &files,
+				)
+			}
+			let code = output.modules["Ships"]?.generatedFiles["Ships.swift"] ?? ""
+			#expect(code.components(separatedBy: " gets `nil` for each ").count - 1 == size)
+			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .declaringLevelsOfHoleTypes ? $1.elementCount : 0) })
+		}
+		#expect(work[0] > 0)
+		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+	}
+
 	// MARK: Apps
 
 	/// How `Deck` holds its `Crew`, and a `Sailor` its `Cabin`.
@@ -266,6 +294,33 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		\(declarations.map { "\t\($0)" }.joined(separator: "\n"))
 		}
 		"""
+	}
+
+	/// `size` cabins of the library type `Ship`, each in a loop of its own behind a `Sendable` builder, so each `Flag` is `nil` and
+	/// the library’s tree makes a level around `nil` for it. The forms of the levels’ builders are read once for the library, not
+	/// once for each of those levels.
+	private static func modulesOfShip(cabins size: Int, sharesFlag: Bool) -> [ModuleFixture] {
+		func flag(_ index: Int) -> String {
+			sharesFlag ? "Flag" : "Flag\(index)"
+		}
+		let plans = (0..<size).flatMap { index in
+			[
+				"public protocol Crew\(index): Sendable {}",
+				type("Deck\(index)", "(generateDependencyTree: true)", ["@Instantiated public let crew: SendableLazilyInstantiated<any Crew\(index)>"]),
+			]
+		}
+		let flags = sharesFlag ? ["public protocol Flag: Sendable {}"] : (0..<size).map { "public protocol \(flag($0)): Sendable {}" }
+		let cabins = (0..<size).flatMap { index in
+			[
+				type("Sailor\(index)", "(fulfillingAdditionalTypes: [(any Crew\(index)).self])", conformances: ", Crew\(index)", ["@Instantiated public let cabin\(index): SendableLazilyInstantiated<Cabin\(index)>"]),
+				type("Cabin\(index)", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck\(index)>", "@Instantiated(onlyIfAvailable: true) public let flag: (any \(flag(index)))?"]),
+			]
+		}
+		let ship = type("Ship", "(generateDependencyTree: true)", (0..<size).map { "@Instantiated public let cabin\($0): Cabin\($0)" })
+		return [
+			ModuleFixture(name: "Plans", packageName: "Port", swiftFileContent: [(flags + plans).joined(separator: "\n")]),
+			ModuleFixture(name: "Ships", packageName: "Port", swiftFileContent: [(["import Plans"] + cabins + [ship]).joined(separator: "\n")], dependencies: ["Plans"]),
+		]
 	}
 
 	// MARK: Private
