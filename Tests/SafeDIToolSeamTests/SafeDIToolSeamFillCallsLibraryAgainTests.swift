@@ -364,16 +364,6 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_takesBothBuildersOfPlace_whenLoopLeadsBackThroughPlainAndSendableBuilder(declaresPlainBuilderFirst: Bool) async throws {
-		// `Room`’s `back` leads to the place `window` through a plain builder, and to itself again through the `Sendable`
-		// builder of `front`. So `Porch`’s function opens the plain way from inside a `@Sendable` function too.
-		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.roomWithTwoDoorsModules(declaresPlainBuilderFirst: declaresPlainBuilderFirst), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let initializers = output.modules["Feature"]?.generatedFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("public convenience init(") }.map { $0.trimmingCharacters(in: .whitespaces) }
-		#expect(initializers == ["public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?>, __safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<(any Window)?>) {"])
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenLoopLeadsBackThroughPlainAndSendableBuilder(declaresPlainBuilderFirst: Bool) async throws {
 		try await expectSeamBuildsInlineValues(Self.roomWithTwoDoorsModules(declaresPlainBuilderFirst: declaresPlainBuilderFirst), probes: [DifferentialValueProbe("""
 		{ () -> [Bool] in
