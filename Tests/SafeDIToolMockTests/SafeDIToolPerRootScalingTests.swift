@@ -319,6 +319,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingLabelsNoParameterCanPass: Unit(of: .seam, asserting: .noInteraction),
 		.findingMemosHandedToFills: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOfPresentedWays: Unit(of: .seam, asserting: .noInteraction),
+		.lookingForFulfillersLevels: Unit(of: .seam, asserting: .noInteraction),
 		.findingFillsThatReadForwardedValues: Unit(of: .world, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.findingVariantsBuiltInEachRound: Unit(of: .seam, asserting: .noInteraction),

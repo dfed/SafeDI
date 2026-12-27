@@ -1232,6 +1232,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamBuilderParameters.PresentedPlace`): each field and label once for the way that tells of it, but none that a way
 		/// holds as the first does.
 		case listingLabelsOfPresentedWays
+
+		/// Looking for the level of a library type that fills a place and is filled itself, in every library type that a run reads
+		/// (`SeamSignature.hasRequiredPlaceBeneathFulfillersLevel`): each case of each level that its signature lists once.
+		case lookingForFulfillersLevels
 	}
 
 	/// The step that did the work.
