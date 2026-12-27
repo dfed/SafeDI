@@ -2694,14 +2694,14 @@ public struct SeamSignature: Sendable {
 		}
 
 		/// A hole's call shape, which a hole that changes changes what the seam's callers and the seams that pass it up
-		/// compute, and the labels of its uncarried, cycle re-entry and re-entering call declarations and re-entering place fields, which only accumulate
+		/// compute, and its uncarried, cycle re-entry and re-entering call declarations and re-entering place fields, whose labels only accumulate
 		/// where a seam's tree reaches the seam again and hands the builder back.
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
-			public let uncarriedLabels: Set<String>
-			public let cycleReentryLabels: Set<String>
-			public let reenteringCallLabels: Set<String>
-			public let reenteringPlaceFieldLabels: Set<String>
+			public let uncarried: Set<Property>
+			public let reenteredByCycle: Set<Property>
+			public let reenteredByCall: Set<Property>
+			public let reenteringPlaceFields: Set<Property>
 			/// The same of each label whose facts another way to the place tells differently.
 			public let factsOfOtherWays: Set<FactsOfOtherWay>
 		}
@@ -2709,10 +2709,10 @@ public struct SeamSignature: Sendable {
 		/// Which declarations of `label` another way to a hole's place tells of.
 		public struct FactsOfOtherWay: Hashable, Sendable {
 			public let label: String
-			public let isUncarried: Bool
-			public let isReenteredByCycle: Bool
-			public let isReenteredByCall: Bool
-			public let isReenteringPlaceField: Bool
+			public let uncarried: Set<Property>
+			public let reenteredByCycle: Set<Property>
+			public let reenteredByCall: Set<Property>
+			public let reenteringPlaceFields: Set<Property>
 		}
 
 		public let parameters: [Parameter]
@@ -2753,17 +2753,17 @@ public struct SeamSignature: Sendable {
 			holes: holes.map { hole in
 				SettledContent.Hole(
 					callShape: CallShape.Hole(hole),
-					uncarriedLabels: Set(hole.uncarriedDeclarations.map(\.property.label)),
-					cycleReentryLabels: Set(hole.cycleReentryDeclarations.map(\.property.label)),
-					reenteringCallLabels: Set(hole.reenteringCallDeclarations.map(\.property.label)),
-					reenteringPlaceFieldLabels: Set(hole.reenteringPlaceFields.map(\.carried.field.property.label)),
+					uncarried: Set(hole.uncarriedDeclarations.map(\.property)),
+					reenteredByCycle: Set(hole.cycleReentryDeclarations.map(\.property)),
+					reenteredByCall: Set(hole.reenteringCallDeclarations.map(\.property)),
+					reenteringPlaceFields: Set(hole.reenteringPlaceFields.map(\.carried.field.property)),
 					factsOfOtherWays: Set(hole.factsOfOtherWays.map { facts in
 						SettledContent.FactsOfOtherWay(
 							label: facts.label,
-							isUncarried: !facts.uncarriedDeclarations.isEmpty,
-							isReenteredByCycle: !facts.cycleReentryDeclarations.isEmpty,
-							isReenteredByCall: !facts.reenteringCallDeclarations.isEmpty,
-							isReenteringPlaceField: !facts.reenteringPlaceFields.isEmpty,
+							uncarried: Set(facts.uncarriedDeclarations.map(\.property)),
+							reenteredByCycle: Set(facts.cycleReentryDeclarations.map(\.property)),
+							reenteredByCall: Set(facts.reenteringCallDeclarations.map(\.property)),
+							reenteringPlaceFields: Set(facts.reenteringPlaceFields.map(\.carried.field.property)),
 						)
 					}),
 				)

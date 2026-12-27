@@ -54,9 +54,9 @@ extension TypeFactsGraph {
 		for (fill, _, _) in callFills.fills where declarationsByKey[fill.key] == nil {
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			var seenLabels = Set<String>()
+			var seenProperties = Set<Property>()
 			for place in boundFill.caseHoles {
-				for declaration in place.uncarriedDeclarations where seenLabels.insert(declaration.property.label).inserted {
+				for declaration in place.uncarriedDeclarations where seenProperties.insert(declaration.property).inserted {
 					declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other))
 				}
 			}

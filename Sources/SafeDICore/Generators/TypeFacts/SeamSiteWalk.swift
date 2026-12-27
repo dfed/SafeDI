@@ -1083,13 +1083,13 @@ struct SeamSiteWalk {
 			}
 			return copies
 		}
-		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each label, in the
+		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each property, in the
 		// order the tree's walk of calls reaches them.
 		var presentedBySitePath = [[Property]: [SeamSignature.Hole.UncarriedDeclaration]]()
 		for call in presentingCalls.sorted(by: { $0.order.lexicographicallyPrecedes($1.order) }) {
 			let insideFills = copiesInsideFills(call.fillContexts, placeFields: call.hole.fields)
 			var added = presentedBySitePath[call.hole.site.path, default: []]
-			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property.label == declaration.property.label }) {
+			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property == declaration.property }) {
 				added.append(declaration)
 			}
 			presentedBySitePath[call.hole.site.path] = added
@@ -1108,12 +1108,12 @@ struct SeamSiteWalk {
 			for (declaration, child) in buildableTreesBySite[index] ?? [] {
 				contents.uncarriedDeclarations[declaration].placesInTree = placesInTree(of: child)
 			}
-			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
-			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownLabels.contains($0.property.label) }
-			let presentedLabels = ownLabels.union(calledCopies.map(\.property.label))
+			let ownProperties = Set(contents.uncarriedDeclarations.map(\.property))
+			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownProperties.contains($0.property) }
+			let presentedProperties = ownProperties.union(calledCopies.map(\.property))
 			let copiesInsideFillsOfOwner = copiesInsideFillsByScope[placed.ownerVisit] ?? copiesInsideFills(fillContexts, placeFields: [])
 			copiesInsideFillsByScope[placed.ownerVisit] = copiesInsideFillsOfOwner
-			calledCopies += copiesInsideFillsOfOwner.filter { !presentedLabels.contains($0.property.label) }
+			calledCopies += copiesInsideFillsOfOwner.filter { !presentedProperties.contains($0.property) }
 			return PlacedSite(
 				site: placed.site,
 				path: path,

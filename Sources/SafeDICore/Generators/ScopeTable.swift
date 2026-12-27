@@ -122,8 +122,8 @@ final class ScopeRecord: Sendable {
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// The labels no fill of a place that the call of a library type fills is handed on some way to it
 	/// (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`), by the place's site; a place of none is absent. A fill whose tree
-	/// reads one is an error. Found once, when the call's record is made.
-	let labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// reads one that those ways bind for it is an error. Found once, when the call's record is made.
+	let labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded]
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
 	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
 	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
@@ -307,7 +307,7 @@ final class ScopeRecord: Sendable {
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
-		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: Set<String>]()
+		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded]()
 		if scope.publicMockCall == nil {
 			for hole in filledPlaces {
 				let labels = hole.labelsNoFillIsHandedOnSomeWay

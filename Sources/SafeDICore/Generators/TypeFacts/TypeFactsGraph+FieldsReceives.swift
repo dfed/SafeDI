@@ -408,17 +408,6 @@ extension TypeFactsGraph {
 					return labels
 				}
 			}
-			/// Whether the tree of an edge's fill reads one of `labels`, `ownLabel` only if it requires it: the smaller set is
-			/// looked up in the other, so that a place that lacks many labels costs no more than what its fill reads.
-			func fillReads(_ labels: Set<String>, atEdge edge: Int32, butOnlyIfAvailable ownLabel: String) -> Bool {
-				func contain(_ readLabels: Set<String>, where isCompared: (String) -> Bool) -> Bool {
-					let (fewer, more) = readLabels.count < labels.count ? (readLabels, labels) : (labels, readLabels)
-					comparedLabelCount += fewer.count
-					return fewer.contains { isCompared($0) && more.contains($0) }
-				}
-				let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
-				return contain(readLabels.required) { _ in true } || contain(readLabels.onlyIfAvailable) { $0 != ownLabel }
-			}
 			// What each fill's tree reads of each label, once however many places the type fills.
 			var readsByLabelByTarget = [Int32: [String: [(id: Int32, property: Property, isRequired: Bool)]]]()
 			func readsByLabel(byTarget target: Int32) -> [String: [(id: Int32, property: Property, isRequired: Bool)]] {
@@ -432,6 +421,25 @@ extension TypeFactsGraph {
 					readsByLabelByTarget[target] = reads
 					return reads
 				}
+			}
+			/// The labels of `notHanded` for which the tree of an edge's fill is refused: those it requires, and those other than
+			/// `ownLabel` that it reads only if available in a form that the ways which don't hand them bind. The smaller set is looked
+			/// up in the other, so that a place that lacks many labels costs no more than what its fill reads.
+			func labelsRefusing(_ notHanded: SeamSignature.Hole.LabelsNotHanded, atEdge edge: Int32, butOnlyIfAvailable ownLabel: String) -> Set<String> {
+				let labels = notHanded.labels
+				func read(_ readLabels: Set<String>) -> Set<String> {
+					comparedLabelCount += min(readLabels.count, labels.count)
+					return readLabels.count < labels.count ? readLabels.intersection(labels) : labels.intersection(readLabels)
+				}
+				let target = graph.edgeTargets[Int(edge)]
+				let readLabels = labelsRead(byTarget: target)
+				let labelsRequired = read(readLabels.required)
+				return labelsRequired.union(read(readLabels.onlyIfAvailable).filter { label in
+					guard label != ownLabel, !labelsRequired.contains(label) else { return false }
+					let reads = readsByLabel(byTarget: target)[label] ?? []
+					comparedLabelCount += reads.count
+					return reads.contains { !$0.isRequired && notHanded.refuses(onlyIfAvailableReadOf: $0.property) }
+				})
 			}
 			/// Whether the tree of an edge's fill reads a label in a form that the field of `hole` doesn't give it. A place that
 			/// carries no label costs nothing.
@@ -447,7 +455,7 @@ extension TypeFactsGraph {
 			}
 			// The forms are looked at only where some place can stay `nil`, since none of a fill's reads is hidden elsewhere.
 			let somePlaceCanStayNil = fillsOfCalls.contains(where: \.fillsPlaceBuiltOnlyIfAvailable)
-			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: fillReads) { edge, hole in somePlaceCanStayNil && readsAnotherForm(atEdge: edge, than: hole) } }
+			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: { !labelsRefusing($0, atEdge: $1, butOnlyIfAvailable: $2).isEmpty }) { edge, hole in somePlaceCanStayNil && readsAnotherForm(atEdge: edge, than: hole) } }
 			let edgesThatCanStayNil = edgesOfRefusedFills.isEmpty ? [] : Set(fillsOfCalls.flatMap { $0.edgesOfPlacesThatCanStayNil() }.map(Int.init))
 			if !edgesThatCanStayNil.isEmpty {
 				var edgesByTarget = [Int: [Int]]()
@@ -472,11 +480,9 @@ extension TypeFactsGraph {
 				let edgesLeftNil = Set(stepsLeftNil.map(\.step))
 				// The steps that lead to a fill that is an error. What such a place stays `nil` for isn’t what its own fill reads.
 				let edgesLeadingToRefusedFills = makesRefusedFills ? Set(steps(leadingTo: edgesOfRefusedFills.map(Int.init).filter { !edgesThatCanStayNil.contains($0) }).map(\.step)) : []
-				func labelsNotHanded(atEdge edge: Int32, of hole: SeamSignature.Hole, lacking labels: Set<String>) -> Set<String>? {
+				func labelsNotHanded(atEdge edge: Int32, of hole: SeamSignature.Hole, lacking labels: SeamSignature.Hole.LabelsNotHanded) -> Set<String>? {
 					guard makesRefusedFills, !edgesLeadingToRefusedFills.contains(Int(edge)), !readsAnotherForm(atEdge: edge, than: hole) else { return nil }
-					let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
-					comparedLabelCount += min(labels.count, readLabels.required.count) + min(labels.count, readLabels.onlyIfAvailable.count)
-					return readLabels.required.intersection(labels).union(readLabels.onlyIfAvailable.intersection(labels).subtracting([hole.property.label]))
+					return labelsRefusing(labels, atEdge: edge, butOnlyIfAvailable: hole.property.label)
 				}
 				placesLeftNil = fillsOfCalls.flatMap { call in
 					call.placesLeftNil(atEdges: edgesLeftNil, builtType: { nodes[Int(graph.edgeTargets[$0])].scope.instantiable.concreteInstantiable }, labelsNotHanded: labelsNotHanded)
