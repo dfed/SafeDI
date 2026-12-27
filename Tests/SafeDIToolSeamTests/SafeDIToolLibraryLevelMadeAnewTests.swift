@@ -171,7 +171,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[826, 1_362, 2_434], [1_154, 1_850, 3_242], [2_002, 3_018, 5_050]])
+		#expect(steps == [[614, 990, 1_742], [942, 1_478, 2_550], [1_790, 2_646, 4_358]])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -183,7 +183,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_208, 2_704, 6_128])
+		#expect(steps == [1_088, 2_376, 5_288])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -198,7 +198,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[700, 1_148, 2_044], [1_556, 2_548, 4_532], [4_784, 7_376, 12_560]])
+		#expect(steps == [[572, 900, 1_556], [1_172, 1_988, 3_620], [3_492, 5_620, 9_876]])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

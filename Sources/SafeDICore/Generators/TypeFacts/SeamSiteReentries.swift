@@ -571,7 +571,6 @@ extension SeamAssembledPlaces {
 			!labelsOfReentries.contains(label)
 				&& label != siteLabel
 				&& (answers.positionBoundAt[label] ?? -1) < frame
-				&& (walk.route[frame - 1].declaringDeclaration >= 0 || answers.labelsBoundOutsideSendableFunction.contains(label))
 		}
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration

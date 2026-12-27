@@ -459,7 +459,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [256, 320, 384, 448])
+		#expect(workByLayerCount == [254, 318, 382, 446])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and

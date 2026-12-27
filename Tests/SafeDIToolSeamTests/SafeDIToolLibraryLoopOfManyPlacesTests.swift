@@ -49,7 +49,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loop(ofTypes: 4, kindsOfPlaceOfEach: kindCount)))
 		}
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way.
-		#expect(steps == [[4_454, 2_488], [9_914, 6_014], [26_498, 17_362]])
+		#expect(steps == [[4_582, 2_324], [10_298, 5_606], [27_778, 16_226]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
@@ -62,7 +62,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
 		}
 		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
-		#expect(steps == [[3_516, 1_904], [9_484, 4_768], [29_676, 14_720]])
+		#expect(steps == [[3_488, 1_822], [9_256, 4_702], [28_472, 14_686]])
 	}
 
 	// MARK: Apps

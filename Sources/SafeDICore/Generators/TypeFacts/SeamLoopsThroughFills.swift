@@ -395,7 +395,7 @@ struct SeamLoopsThroughFills {
 	/// (`typesGettingTheirLevelBack(…)`). Each step beneath them is taken once. Places with the same ways to them share the answer (`SeamLevelsOfSteps.firstPlace(withSameWaysAs:)`).
 	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
 		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
-		func isBound(by type: TypeDescription) -> Bool {
+		func isBound(_ label: String, by type: TypeDescription) -> Bool {
 			loopsByType[type]?.comingBack.labelsBoundByType.contains(label) == true
 		}
 		var plainSteps = [TypeDescription: [PlainStep]]()
