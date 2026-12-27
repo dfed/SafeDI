@@ -948,6 +948,13 @@ struct TypeBody: Sendable {
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
+	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads
+	/// here is such a level (`TypeBodies.markLevelsBeneathActors()`).
+	var isBeneathActor = false
+	/// Whether the level is one that a library gives an `actor` as `sending`: its own type is that `actor`.
+	var isLevelOfActor = false
+	/// For a level beneath an `actor`, whether its own type is that `actor` or a further one.
+	var isLevelOfActorsPlaces = false
 	/// Whether the function hands the initializer of an `actor` something: its own type's, or that of a type it constructs in
 	/// place. An extension’s `instantiate` method is no initializer of the type.
 	var handsValuesToActor = false
@@ -979,6 +986,13 @@ struct TypeBody: Sendable {
 		case .level, .placeBuilder: true
 		case .type, .libraryCall: false
 		}
+	}
+
+	/// Whether the member at `spot` of a level gives the level that it returns to an `actor`
+	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`).
+	func givesLevelToActor(at spot: Int) -> Bool {
+		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
+		return level.cases[spot].isLevelSentToActor
 	}
 
 	/// Whether the body calls another module's library type, or one of its own module's as another module would.

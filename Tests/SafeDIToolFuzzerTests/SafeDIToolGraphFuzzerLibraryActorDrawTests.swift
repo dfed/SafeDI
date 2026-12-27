@@ -81,6 +81,22 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			}
 		}
 		#expect(actors.count(where: \.isHeldByPage) >= 10)
+		for tray in [nil] + GraphFuzzerLibraryActorDraw.Tray.allCases {
+			for isRootOnMainActor in [false, true] {
+				#expect(actors.contains { $0.tray == tray && $0.isRootOnMainActor == isRootOnMainActor && $0.loopThroughPage == nil }, "\(String(describing: tray)), root on the main actor \(isRootOnMainActor)")
+			}
+			for isInPlace in [false, true] {
+				#expect(actors.contains { $0.tray == tray && ($0.place != nil) == isInPlace }, "\(String(describing: tray)), in a place \(isInPlace)")
+			}
+		}
+		for buildsDiary in [false, true] {
+			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
+				#expect(actors.contains { $0.buildsDiary == buildsDiary && $0.again == again }, "diary \(buildsDiary), \(String(describing: again))")
+			}
+			for isRootOnMainActor in [false, true] {
+				#expect(actors.contains { $0.buildsDiary == buildsDiary && $0.isRootOnMainActor == isRootOnMainActor }, "diary \(buildsDiary), root on the main actor \(isRootOnMainActor)")
+			}
+		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
 				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")
