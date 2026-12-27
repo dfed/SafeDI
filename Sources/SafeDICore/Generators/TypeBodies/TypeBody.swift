@@ -42,10 +42,15 @@ struct TypeBody: Sendable {
 		/// Whether such a value is one that a loop hands on to a type that receives it, and not one that a type instantiates: an
 		/// override may reach the one and not the other.
 		var isHandedOnInLoop = false
-		/// Whether the type that reads the value needs the label in another form, itself or beneath it, in a module with a public
-		/// mock. An app gives such a type `nil`, and so does a public mock, whose caller passes what an app has above the mocked
-		/// type. The mocks that are not public hand it an override.
-		var isHiddenFromReader = false
+		/// Whether the type that reads the value needs the label in another form, itself or beneath it. An app gives such a type
+		/// `nil`, and so does a public mock, whatever a test sets.
+		var isHiddenFromReaderInPublicMocks = false
+		/// The same for the mocks that are not public, where `loopEnteredFromOutside` is `nil`.
+		var isHiddenFromReaderInOtherMocks = false
+		/// The loop (`TypeBodies.loopsOfTypes()`) whose own types' mocks give the reader of such a value `nil`. The mock of a type
+		/// that stands outside the loop hands the reader the value when it enters the loop, and does so in every later round. Says
+		/// nothing about public mocks.
+		var loopEnteredFromOutside: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
 		/// An override does where no other type receives it (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
@@ -205,7 +210,8 @@ struct TypeBody: Sendable {
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
 		/// The level the body makes around what the member returns: that of a call whose places are filled, all of which hold
-		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`).
+		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`), or
+		/// that `memberOfFillersLevel` returns where the body has no such `member`.
 		var levelMadeAroundMember: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
@@ -714,23 +720,44 @@ struct TypeBody: Sendable {
 			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
 		}
 
-		/// The plain levels that lead to a place of `holeType` on some way whose types declare no value `label`, so that what
-		/// fills the place reads the one that stands above the level. The work is the library’s cases for `holeType`.
-		func plainLevels(readingFromAbove label: String, forPlacesOf holeType: SeamSignature.HoleType) -> Set<SeamSignature.ScopeEnum.Key> {
-			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
-			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
+		/// What each case of the library’s plain levels binds, by the hole type of the places that the levels lead to, for
+		/// `plainLevels(readingFromAbove:among:)` to ask of each label. The work is the cases and the values they take.
+		func casesOfPlainLevels() -> [SeamSignature.HoleType: [PlainCase]] {
+			var cases = [SeamSignature.HoleType: [PlainCase]]()
 			var steps = 0
-			for scopeEnum in scopeEnums where scopeEnum.key.holeType == holeType && !scopeEnum.key.isSendable {
-				steps += scopeEnum.cases.count
-				for enumCase in scopeEnum.cases where enumCase.values.map({ values in values.labelsBoundLater.contains(label) || values.fields.contains { $0.property.label == label } }) != true {
-					if let levelHeld = enumCase.levelsHeld.last {
-						holders[levelHeld, default: []].append(scopeEnum.key)
-					} else {
-						levelsLeft.append(scopeEnum.key)
-					}
+			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable {
+				for enumCase in scopeEnum.cases {
+					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
+					steps += 1 + labels.count
+					cases[scopeEnum.key.holeType, default: []].append(PlainCase(level: scopeEnum.key, levelHeld: enumCase.levelsHeld.last, labels: labels))
 				}
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			return cases
+		}
+
+		/// A case of a plain level, by what `plainLevels(readingFromAbove:among:)` asks of it.
+		struct PlainCase {
+			let level: SeamSignature.ScopeEnum.Key
+			/// The level that the case leads to, or `nil` for a place.
+			let levelHeld: SeamSignature.ScopeEnum.Key?
+			/// The labels whose values the case takes or its type binds later.
+			let labels: Set<String>
+		}
+
+		/// The plain levels that lead to a place on some way whose types declare no value `label`, so that what fills the place
+		/// reads the one that stands above the level. The work is the `cases` of the place’s hole type.
+		static func plainLevels(readingFromAbove label: String, among cases: [PlainCase]) -> Set<SeamSignature.ScopeEnum.Key> {
+			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
+			for enumCase in cases where !enumCase.labels.contains(label) {
+				if let levelHeld = enumCase.levelHeld {
+					holders[levelHeld, default: []].append(enumCase.level)
+				} else {
+					levelsLeft.append(enumCase.level)
+				}
+			}
+			GenerationWork.record(cases.count, by: .answeringReadsFromAbove)
 			var levels = Set<SeamSignature.ScopeEnum.Key>()
 			while let level = levelsLeft.popLast() {
 				guard levels.insert(level).inserted else { continue }
@@ -1207,6 +1234,9 @@ struct TypeBody: Sendable {
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
+	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
+	/// and where no type reads a value only if available.
+	var loopsOfMockedType = Set<Int>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -1359,6 +1389,28 @@ struct TypeBody: Sendable {
 	/// the body builds.
 	func name(ofForwarded position: Int, isHandedOn: Bool = false) -> String {
 		callsByForwarded[forwarded[position]] ?? (isHandedOn && !namesOfValuesHandedOn.isEmpty ? namesOfValuesHandedOn[position] : boundName(ofForwarded: position))
+	}
+
+	/// The names a mock's root binds among `forwarded` that neither its own code nor what it builds reads. The mocked type's own
+	/// initializer reads each label that it receives, which no read of the body says. Only a mock with an override that a type
+	/// reads if available may have such names. The work grows with the root's reads, what its calls hand and its type's
+	/// dependencies.
+	var namesOfValuesUnread: Set<String> {
+		guard offersOverridesOfOnlyIfAvailable else { return [] }
+		let labelsReceived = Set(scope.instantiable.dependencies.compactMap { dependency -> String? in
+			switch dependency.source {
+			case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
+			case .received, .forwarded: dependency.property.label
+			case .instantiated: nil
+			}
+		})
+		var read = Set(forwarded.indices.lazy.filter { labelsReceived.contains(forwarded[$0].label) }.map(boundName(ofForwarded:)))
+		for case let .forwarded(position) in [reads.map(\.answer), calls.flatMap(\.answers)].joined() {
+			read.insert(boundName(ofForwarded: Int(position)))
+			read.insert(name(ofForwarded: Int(position), isHandedOn: true))
+		}
+		GenerationWork.record(reads.count + calls.reduce(0) { $0 + $1.answers.count } + namesOfValues.count + scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
+		return Set(namesOfValues).subtracting(read)
 	}
 
 	/// The name the body binds the value `forwarded` holds at `position` under.

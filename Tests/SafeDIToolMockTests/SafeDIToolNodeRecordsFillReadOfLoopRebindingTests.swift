@@ -177,7 +177,7 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        }
 		        func __safeDI_f_4() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
 		        func __safeDI_f_3() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -414,7 +414,7 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        }
 		        func __safeDI_f_4() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
 		        func __safeDI_f_3() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -667,7 +667,7 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        }
 		        func __safeDI_f_4() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
 		        func __safeDI_f_3() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

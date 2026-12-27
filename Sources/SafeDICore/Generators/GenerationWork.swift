@@ -524,6 +524,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.variantsBuiltInEachRound(among:of:graph:edgeOpens:oneFunctionGroups:)`): each call of the tree once. No
 		/// step where the tree fills no library's place or no closing call makes a type `@Sendable`.
 		case findingVariantsBuiltInEachRound
+		/// Spelling what the members of a loop that a call makes again answer to the reads beneath it
+		/// (`TypeFactsGraph.AnswerTable.madeAgainAnswer(at:for:readID:)`): one element each time. One set of members answers one read
+		/// alike at every call that makes the set again, so the step grows with the sets and the reads of each, never with the calls
+		/// times the reads. No step where no call makes a loop's member again.
+		case spellingAnswersMadeAgain
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
 		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.
@@ -543,11 +548,6 @@ public struct GenerationWork: Sendable {
 		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
 		/// another one is made (`FillsRefusedInTurn`).
 		case settlingLoopsOfLibraryTypes
-		/// Reading the types that library types which call one another build, to settle their signatures
-		/// (`DependencyTreeGenerator.settleLoop`): each type once for each time that a library type of the loop whose tree holds it
-		/// is read, but none beneath a type whose whole tree is built from nothing (`selfContainedTypes(in:)`), and all of them
-		/// once more where the loop is confirmed.
-		case readingTypesOfLoopsOfLibraryTypes
 		/// Finding which receivers each parameter of a library type passes its value to
 		/// (`DependencyTreeGenerator.seamParameters(of:reads:parameterReads:proof:instantiables:)`): each receiver of its tree once
 		/// for each time that the library type is read, and again for each time that its label is asked for, but never for another

@@ -40,6 +40,10 @@ extension MockLowering {
 		if !body.isEmpty {
 			lines.append(body)
 		}
+		var bindings = bindings
+		if publicMock == nil {
+			bindings.namesOfValuesUnread = module.bodies[module.roots[position]].namesOfValuesUnread
+		}
 		return (
 			(
 				statements: lines.joined(separator: "\n"),

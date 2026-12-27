@@ -4926,7 +4926,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		/// Rings that share no type.
 		case separateRings
 
-		/// Growth debt that 2.4.6 has too: the steps that grow faster than the loop, each held to its counts at every size so that
+		/// Growth debt: the steps that grow faster than the loop, each held to its counts at every size so that
 		/// none gets worse.
 		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 		var growthDebt: [GenerationWork.Step: [Int]] {
@@ -4958,7 +4958,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// types, and most steps look at each way once. The ways are compared by the labels of the types above them, which adds
 				// another factor of the size: the cube, as 2.4.6’s time on this shape grows with it. A form of a label that is hashed
 				// (`hashingFormsOfSeamWays`) is hashed once, however often the set of known forms grows. What lies on every way round to
-				// a type is found once for the type, each time over the calls of the whole loop (`findingSeamReentrySteps`).
+				// a type is found once for the type, each time over the calls of the whole loop (`findingSeamReentrySteps`). What the
+				// loop declares is listed once for each of its types (`collectingDeclarationsOfACycle`), and every call shares the list.
 				[
 					.answeringReadsFromAbove: [236, 614, 1_802],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],

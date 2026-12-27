@@ -403,7 +403,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		// `Root`’s mock calls the public mock of `Screen`, whose `Panel` is in `Base`, a module `App`’s run is not told of. The fill
 		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row`, which reads the value, gets `nil`,
 		// since `Panel` above it is forwarded `leaf` in another form. As in 2.4.6, the mock offers an override of `leaf` that
-		// reaches nothing, and the compiler warns that it isn’t read.
+		// reaches nothing.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
@@ -432,18 +432,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		if compileVerificationIsEnabled {
 			let compilation = try #require(output.compilation)
 			#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
-			// The diagnostic group that ends the message is spelled `[#no-usage]` by Swift 6.2 and `[#NoUsage]` by later
-			// compilers, so the comparison drops it.
-			#expect(compilation.modules.map { module in
-				module.generatedCodeWarnings.map { warning in
-					let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning
-					return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
-				}
-			} == [
-				[],
-				[],
-				["immutable value 'leaf' was never used; consider replacing with '_' or removing it"],
-			])
+			#expect(compilation.modules.flatMap(\.generatedCodeWarnings) == [])
 		}
 
 		#expect(output.modules["App"]?.generatedFiles == [
@@ -489,7 +478,6 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			        needBuilder: (() -> any Need)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let leaf: Leaf? = safeDIOverrides.leaf
 			        func __safeDI_needBuilder() -> Screen.SafeDIMockScope_Need.__safeDI_Builder<any Need> {
 			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
 			        }

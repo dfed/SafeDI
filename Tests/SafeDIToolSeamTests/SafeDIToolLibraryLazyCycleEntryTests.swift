@@ -148,8 +148,10 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_shadingBuilder: __safeDI_ShadingCarrier<any Shading>, __safeDI_shadingSendableBuilder: __safeDI_ShadingSendableCarrier<any Shading>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_door(up: __safeDI_ShadingSendableCarrier_Door<any Shading>) -> Door {
+		            let up_roomBuilder = up.roomBuilder
+		            let up_roomBuilder_Sendable = up.roomBuilder_Sendable
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(up: up.roomBuilder(), up_above: up.roomBuilder_Sendable())
+		                __safeDI_roomBuilder(up: up_roomBuilder(), up_above: up_roomBuilder_Sendable())
 		            }
 		            return Door(roomBuilder: roomBuilder)
 		        }
@@ -168,8 +170,10 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		        }
 		        let hall: Hall = __safeDI_hall(up: __safeDI_shadingSendableBuilder.hall_Sendable)
 		        @inline(never) func __safeDI_sideDoor(up: __safeDI_ShadingSendableCarrier_Door<any Shading>) -> Door {
+		            let up_roomBuilder = up.roomBuilder
+		            let up_roomBuilder_Sendable = up.roomBuilder_Sendable
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(up: up.roomBuilder(), up_above: up.roomBuilder_Sendable())
+		                __safeDI_roomBuilder(up: up_roomBuilder(), up_above: up_roomBuilder_Sendable())
 		            }
 		            return Door(roomBuilder: roomBuilder)
 		        }
@@ -327,8 +331,10 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_shadingBuilder: __safeDI_ShadingCarrier<any Shading>, __safeDI_shadingSendableBuilder: __safeDI_ShadingSendableCarrier<any Shading>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_door(up: __safeDI_ShadingSendableCarrier_Door<any Shading>) -> Door {
+		            let up_roomBuilder = up.roomBuilder
+		            let up_roomBuilder_Sendable = up.roomBuilder_Sendable
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(up: up.roomBuilder(), up_above: up.roomBuilder_Sendable())
+		                __safeDI_roomBuilder(up: up_roomBuilder(), up_above: up_roomBuilder_Sendable())
 		            }
 		            return Door(roomBuilder: roomBuilder)
 		        }
@@ -347,8 +353,10 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		        }
 		        let hall: Hall = __safeDI_hall(up: __safeDI_shadingSendableBuilder.hall_Sendable)
 		        @inline(never) func __safeDI_sideDoor(up: __safeDI_ShadingSendableCarrier_Door<any Shading>) -> Door {
+		            let up_roomBuilder = up.roomBuilder
+		            let up_roomBuilder_Sendable = up.roomBuilder_Sendable
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(up: up.roomBuilder(), up_above: up.roomBuilder_Sendable())
+		                __safeDI_roomBuilder(up: up_roomBuilder(), up_above: up_roomBuilder_Sendable())
 		            }
 		            return Door(roomBuilder: roomBuilder)
 		        }
@@ -541,8 +549,10 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_door(up: SafeDISendableMockScope_Shading.Door_Scope.__safeDI_Builder<any Shading>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_Door_MockConfiguration>) -> Door {
 		            let __safeDI_roomBuilder__overrides = __safeDI_entered.configuration.roomBuilder
+		            let up_roomBuilder = up.roomBuilder
+		            let up_roomBuilder_Sendable = up.roomBuilder_Sendable
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(up: up.roomBuilder(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Values()), up_above: up.roomBuilder_Sendable(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Sendable_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_roomBuilder__overrides))
+		                __safeDI_roomBuilder(up: up_roomBuilder(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Values()), up_above: up_roomBuilder_Sendable(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Sendable_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_roomBuilder__overrides))
 		            }
 		            return Door.__safeDI_init(roomBuilder: roomBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
@@ -554,16 +564,19 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		        }
 		        func __safeDI_hall(up: SafeDISendableMockScope_Shading.Hall_Scope.__safeDI_Builder<any Shading>, safeDIOverrides: __safeDI_Feature_Hall_MockConfiguration) -> Hall {
 		            let __safeDI_door__overrides = safeDIOverrides.door
+		            let up_door_Sendable = up.door_Sendable
 		            let door = SendableLazilyInstantiated<Door> {
-		                __safeDI_door(up: up.door_Sendable(SafeDISendableMockScope_Shading.Hall_Scope.door_Sendable_Values()), __safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_door__overrides, nearestOfType: true))
+		                __safeDI_door(up: up_door_Sendable(SafeDISendableMockScope_Shading.Hall_Scope.door_Sendable_Values()), __safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_door__overrides, nearestOfType: true))
 		            }
 		            return Hall.__safeDI_init(door: door, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let hall: Hall = __safeDI_hall(up: __safeDI_shadingSendableBuilder.hall_Sendable(SafeDISendableMockScope_Shading.hall_Sendable_Values()), safeDIOverrides: safeDIOverrides.hall)
 		        func __safeDI_sideDoor(up: SafeDISendableMockScope_Shading.Door_Scope.__safeDI_Builder<any Shading>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Feature_Door_MockConfiguration>) -> Door {
 		            let __safeDI_roomBuilder__overrides = __safeDI_entered.configuration.roomBuilder
+		            let up_roomBuilder = up.roomBuilder
+		            let up_roomBuilder_Sendable = up.roomBuilder_Sendable
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(up: up.roomBuilder(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Values()), up_above: up.roomBuilder_Sendable(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Sendable_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_roomBuilder__overrides))
+		                __safeDI_roomBuilder(up: up_roomBuilder(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Values()), up_above: up_roomBuilder_Sendable(SafeDISendableMockScope_Shading.Door_Scope.roomBuilder_Sendable_Values()), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_roomBuilder__overrides))
 		            }
 		            return Door.__safeDI_init(roomBuilder: roomBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }

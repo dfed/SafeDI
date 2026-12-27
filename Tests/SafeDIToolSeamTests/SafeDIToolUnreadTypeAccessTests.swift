@@ -5834,11 +5834,11 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingNoMention_whenPublicMocksTreeReceivesTypeSafeDICannotReadThroughAlias() async {
-		// B2.14 for a public mock: `Consumer` receives `session: [3 of Int]` through its alias `auth`, and no member SafeDI
+		// B2.14 for a public mock: `Consumer` receives `session: [[3 of Int]]` through its alias `auth`, and no member SafeDI
 		// records mentions `[3 of Int]`, so the error names `Consumer` and its alias.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Screen.swift"]):1:29: error: SafeDI cannot generate the public mock of `Screen`: its `public` tier, which `generateMock: .public` requires, cannot take `session: [3 of Int]`, which the initializer of `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it. Mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; receive `auth` with `onlyIfAvailable: true` and an optional type; or use `generateMock: .internal`.
+			\(fixtures["Screen.swift"]):1:29: error: SafeDI cannot generate the public mock of `Screen`: its `public` tier, which `generateMock: .public` requires, cannot take `session: [[3 of Int]]`, which the initializer of `Consumer` receives through its alias `auth` (`fulfilledByDependencyNamed: "session"`), and cannot pass `nil` for it, since it is required. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and no initializer, `instantiate(…)` or mock method SafeDI records mentions it. Mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; receive `auth` with `onlyIfAvailable: true` and an optional type; or use `generateMock: .internal`.
 			\(fixtures["Consumer.swift"]):7:5: note: `Consumer` receives `auth: any Auth` here.
 			"""
 		}) {
@@ -5846,7 +5846,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 				swiftFileContent: [
 					"@Instantiable(generateMock: .public)\npublic struct Screen: Instantiable {\n    public init(consumer: Consumer) {\n        self.consumer = consumer\n    }\n\n    @Instantiated let consumer: Consumer\n}",
 					"public protocol Auth {}",
-					"@Instantiable\npublic struct Consumer: Instantiable {\n    public init(auth: any Auth) {\n        self.auth = auth\n    }\n\n    @Received(fulfilledByDependencyNamed: \"session\", ofType: [3 of Int].self) let auth: any Auth\n}",
+					"@Instantiable\npublic struct Consumer: Instantiable {\n    public init(auth: any Auth) {\n        self.auth = auth\n    }\n\n    @Received(fulfilledByDependencyNamed: \"session\", ofType: [[3 of Int]].self) let auth: any Auth\n}",
 				],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,

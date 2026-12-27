@@ -46,20 +46,20 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	// MARK: Tests
 
 	/// `Other` receives `tracker` only if available as `(any Tracking)?`, and `Home` beneath it requires `tracker: Tracker`, so the
-	/// mock binds the label in two forms: from `Screen.mock`, `Other` and its custom builder are passed the override, as `Badge`
-	/// beside `Home` is. This is a deliberate difference from 2.4.6, which passes `Other` `nil` although the caller gave a value.
-	/// `Other.mock` itself still passes `Other` `nil`, as 2.4.6 does.
+	/// mock binds the label in two forms. The override reaches `Badge` beside `Home`, but neither `Other` nor its custom
+	/// builder, from `Screen.mock` and from `Other.mock` alike: a type beneath `Other` needs the label as another type, so an app
+	/// gives `Other` `nil` too. As in 2.4.6.
 	@Test(arguments: PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesOverrideToReceiveOfOtherForm_whenMockBindsOneLabelInTwoForms(propertyOrder: PropertyOrder) async throws {
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenTypeBeneathRequiresLabelInAnotherForm(propertyOrder: PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: propertyOrder == .declared ? Self.twoFormsFixture : Self.twoFormsReversedFixture,
 			running: Self.twoFormsProgram,
 			printed: #"""
 			Screen.mock, tracker T: other=nil home=T badge=nil title=badge
-			Screen.mock, tracker T, override O: other=O home=T badge=O title=badge
-			Screen.mock, tracker T, override O, other custom: other=custom got O home=T badge=O title=badge
-			Screen.mock, tracker T, override O, badge custom: other=O home=T badge=O title=custom got O
+			Screen.mock, tracker T, override O: other=nil home=T badge=O title=badge
+			Screen.mock, tracker T, override O, other custom: other=custom got nil home=T badge=O title=badge
+			Screen.mock, tracker T, override O, badge custom: other=nil home=T badge=O title=custom got O
 			Other.mock, tracker T: other=nil home=T badge=nil title=badge
 			Other.mock, tracker T, override O: other=nil home=T badge=O title=badge
 			Other.mock, tracker T, override O, home custom: other=nil home=home got T badge=O title=badge
@@ -153,8 +153,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 
 	/// `Screen` receives `token` only if available, `Reader` reads the same one under another name, also only if available, and
 	/// `Carrier` beneath requires `token` as a builder. The mock binds both forms, and `Screen` is passed the override of its
-	/// own form, as in 2.4.6. `Reader` gets it too, a deliberate difference from 2.4.6, which passes `Reader` `nil` although the
-	/// caller gave a value.
+	/// own form. `Reader`, which builds `Carrier`, gets `nil`, as in an app. Both as in 2.4.6.
 	@Test(arguments: PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesMockedTypeOverrideOfItsForm_whenAliasBeneathNamesItAndAnotherTypeRequiresLabelAsBuilder(propertyOrder: PropertyOrder) async throws {
@@ -163,8 +162,26 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 			running: Self.aliasBesideOtherFormProgram,
 			printed: #"""
 			Screen.mock: screen=nil reader=nil carrier=token
-			Screen.mock, token's value V: screen=V reader=V carrier=token
+			Screen.mock, token's value V: screen=V reader=nil carrier=token
 			Screen.mock, token's builder B: screen=nil reader=nil carrier=B
+			"""#,
+		)
+	}
+
+	/// `Shelf` receives `device` only if available as a `Lamp`, and `Room`, which builds `Screen` again, requires `device` as a
+	/// `Fan`. The lamp that a test sets reaches the first round's `Shelf`. In each later round `Room` stands above `Shelf` and
+	/// hides the lamp, as in an app and in 2.4.6. The fan reaches `Room` in every round, set with the lamp or without it.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesOverrideInFirstRoundAlone_whenTypeThatBuildsMockedTypeAgainRequiresLabelAsAnotherType(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.loopBackRequiresOtherTypeFixture : Self.loopBackRequiresOtherTypeReversedFixture,
+			running: Self.loopBackRequiresOtherTypeProgram,
+			printed: #"""
+			Screen.mock: 1 shelf=nil room=fan | 2 shelf=nil room=fan | 3 shelf=nil room=fan
+			Screen.mock, lamp L: 1 shelf=L room=fan | 2 shelf=nil room=fan | 3 shelf=nil room=fan
+			Screen.mock, fan F: 1 shelf=nil room=F | 2 shelf=nil room=F | 3 shelf=nil room=F
+			Screen.mock, lamp L, fan F: 1 shelf=L room=F | 2 shelf=nil room=F | 3 shelf=nil room=F
 			"""#,
 		)
 	}
@@ -1549,8 +1566,6 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        leaf_LazilyInstantiated__Tag: LazilyInstantiated<Tag>,
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> Screen {
-	        let leaf_Tag: Tag? = safeDIOverrides.leaf_Tag
-	        let leaf_lazilyInstantiated = leaf_Tag.map { instance in LazilyInstantiated<Tag> { instance } }
 	        @Sendable nonisolated func __safeDI_reader(leaf: SendableInstantiator<Leaf>, safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
 	            let sub = if let safeDIBuilder = safeDIOverrides.sub { safeDIBuilder(leaf) } else { Sub(leaf: leaf) }
 	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, sub) } else { Reader(leaf: nil, sub: sub) }
@@ -1568,7 +1583,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        let leaf = __safeDI_make_leaf()
 	        func __safeDI_reader_(safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
 	            let sub = if let safeDIBuilder = safeDIOverrides.sub { safeDIBuilder(leaf) } else { Sub(leaf: leaf) }
-	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf_lazilyInstantiated, sub) } else { Reader(leaf: leaf_lazilyInstantiated, sub: sub) }
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, sub) } else { Reader(leaf: nil, sub: sub) }
 	        }
 	        func __safeDI_leafRow(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 	            let reader: Reader = __safeDI_reader_(safeDIOverrides: safeDIOverrides.reader)
@@ -2773,6 +2788,113 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	describe("Screen.mock", Screen.mock())
 	describe("Screen.mock, token's value V", Screen.mock(safeDIOverrides: .init(token_Token: Token(name: "V"))))
 	describe("Screen.mock, token's builder B", Screen.mock(safeDIOverrides: .init(token: .init { _ in Token(name: "B") })))
+	"""#
+
+	private static let loopBackRequiresOtherTypeFixture = #"""
+	@Instantiable
+	public final class Lamp: Instantiable, Sendable {
+	    public init(name: String = "lamp") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable
+	public final class Fan: Instantiable, Sendable {
+	    public init(name: String = "fan") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(shelf: Shelf, room: Room) {
+	        self.shelf = shelf
+	        self.room = room
+	    }
+	    @Instantiated let shelf: Shelf
+	    @Instantiated let room: Room
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+	    public init(device: Lamp?) {
+	        self.device = device
+	    }
+	    @Received(onlyIfAvailable: true) let device: Lamp?
+	}
+
+	@Instantiable
+	public final class Room: Instantiable {
+	    public init(screenBuilder: Instantiator<Screen>, device: Fan) {
+	        self.screenBuilder = screenBuilder
+	        self.device = device
+	    }
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	    @Received let device: Fan
+	}
+	"""#
+
+	private static let loopBackRequiresOtherTypeReversedFixture = #"""
+	@Instantiable
+	public final class Lamp: Instantiable, Sendable {
+	    public init(name: String = "lamp") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable
+	public final class Fan: Instantiable, Sendable {
+	    public init(name: String = "fan") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(room: Room, shelf: Shelf) {
+	        self.room = room
+	        self.shelf = shelf
+	    }
+	    @Instantiated let room: Room
+	    @Instantiated let shelf: Shelf
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+	    public init(device: Lamp?) {
+	        self.device = device
+	    }
+	    @Received(onlyIfAvailable: true) let device: Lamp?
+	}
+
+	@Instantiable
+	public final class Room: Instantiable {
+	    public init(device: Fan, screenBuilder: Instantiator<Screen>) {
+	        self.device = device
+	        self.screenBuilder = screenBuilder
+	    }
+	    @Received let device: Fan
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	}
+	"""#
+
+	private static let loopBackRequiresOtherTypeProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    var screen = screen
+	    let rounds = (1 ... 3).map { round in
+	        defer { screen = screen.room.screenBuilder.instantiate() }
+	        return "\(round) shelf=\(screen.shelf.device?.name ?? "nil") room=\(screen.room.device.name)"
+	    }
+	    print("\(name): \(rounds.joined(separator: " | "))")
+	}
+	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, lamp L", Screen.mock(safeDIOverrides: .init(device_Lamp: Lamp(name: "L"))))
+	describe("Screen.mock, fan F", Screen.mock(safeDIOverrides: .init(device: .init(name: "F"))))
+	describe("Screen.mock, lamp L, fan F", Screen.mock(safeDIOverrides: .init(device: .init(name: "F"), device_Lamp: Lamp(name: "L"))))
 	"""#
 
 	private static let declaredAgainFixture = #"""

@@ -1195,10 +1195,11 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	}
 
 	/// `Next` requires `value` as a `Value` and builds the mocked `Screen` again. The override of the `Draft` reaches the
-	/// `Other` of every `Screen`, and not the `Detail` that `Next` builds beside the loop.
+	/// `Other` of the mocked `Screen` alone, not that of the `Screen` that `Next` builds nor the `Detail` beside the loop, as
+	/// in 2.4.6. An app has no `Draft` to give there either.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesOverrideInEveryRound_whenTypeThatRequiresOtherFormBuildsMockedTypeAgain() async throws {
+	mutating func mock_passesOverrideInFirstRoundAlone_whenTypeThatRequiresOtherFormBuildsMockedTypeAgain() async throws {
 		let shape = Self.requiredReceiveAbovePins
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
@@ -1215,7 +1216,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Array<Bool>
 		  0: Bool true
 		  1: Bool true
-		  2: Bool true
+		  2: Bool false
 
 		""")
 	}

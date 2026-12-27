@@ -849,12 +849,12 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// `Feature` holds `Inner`, a library type that leaves `second` open, and `Outer`, which opens a type for each of `places`
-	/// that leaves a `First` open. `Middle` fills `first` with a chain of `types` types that each declare `value` and build
-	/// `Inner` again through `calls` builders, and fills `second` with a type that leaves `third` to the app. The app fills
+	/// that leaves a `First` open. `Middle` fills `first` with a chain of `types` types that each declare `value`, which reads a
+	/// builder of `Inner`, and build `Inner` again through `calls` builders, and fills `second` with a type that leaves `third` to the app. The app fills
 	/// `third` with a type that reads `value`, which no call of `Inner` hands on.
 	private static func libraryBuiltAgainBeneathDeclarations(types: Int, calls: Int, places: Int) -> [ModuleFixture] {
 		let feature = ["public protocol First {}\npublic protocol Second {}\npublic protocol Third {}"]
-			+ [seamFixtureType(named: "Value", isFinalClass: true, declarations: [])]
+			+ [seamFixtureType(named: "Value", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let innerBuilder0: Instantiator<Inner>?"])]
 			+ (0..<places).map { seamFixtureType(named: "Place\($0)", declarations: ["@Instantiated let first: any First"]) }
 			+ [
 				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let second: any Second"]),

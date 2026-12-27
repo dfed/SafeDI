@@ -981,6 +981,227 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A type beside a loop that only the loop's types build is written once too, for rounds of either kind, so its call takes
+	/// the builder a test passes in every round. 2.4.6 read one of the two there, by the way the round came: the lamp beneath
+	/// `entryHallBuilder` ignored the plain one, and the lamp of `entryRoom` the other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEitherBuilderToCallBeneathLoop_whenOnlyOneWayAroundIsSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .typeBeneathLoopWithSendableWayCallsPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      bracket: Bracket 4
+			        lampBuilder(): Lamp 5
+			          shade: Note 6 text=plain
+			      hallBuilder(): Hall 7
+			  entryRoom: Room 8
+			    bracket: Bracket 9
+			      lampBuilder(): Lamp 10
+			        shade: Note 11 text=plain
+			    hallBuilder(): Hall 12
+			      roomBuilder(): Room 13
+			        bracket: Bracket 14
+			          lampBuilder(): Lamp 15
+			            shade: Shade 16
+			        hallBuilder(): Hall 17
+			House.mock, sendable shade: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      bracket: Bracket 4
+			        lampBuilder(): Lamp 5
+			          shade: Note 6 text=sendable
+			      hallBuilder(): Hall 7
+			  entryRoom: Room 8
+			    bracket: Bracket 9
+			      lampBuilder(): Lamp 10
+			        shade: Note 11 text=sendable
+			    hallBuilder(): Hall 12
+			      roomBuilder(): Room 13
+			        bracket: Bracket 14
+			          lampBuilder(): Lamp 15
+			            shade: Note 16 text=sendable
+			        hallBuilder(): Hall 17
+			"""#,
+		)
+	}
+
+	/// The same where only a fill closes the loop. 2.4.6 ignored the plain builder for the lamp beneath the bracket.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEitherBuilderToCallBeneathLoopThroughFill_whenLoopIsSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .typeBeneathFillsLoopWithSendableWayCallsPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  lamp: Lamp 2
+			    shade: Note 3 text=plain
+			  wall: Wall 4
+			    paint: Coat 5
+			      bracket: Bracket 6
+			        lampBuilder(): Lamp 7
+			          shade: Note 8 text=plain
+			      wallBuilder(): Wall 9
+			        paint: Coat 10
+			          bracket: Bracket 11
+			            lampBuilder(): Lamp 12
+			              shade: Shade 13
+			          wallBuilder(): Wall 14
+			            paint: Coat 15
+			              bracket: Bracket 16
+			                lampBuilder(): Lamp 17
+			                  shade: Shade 18
+			              wallBuilder(): Wall 19
+			                paint: Coat 20
+			                  bracket: Bracket 21
+			House.mock, sendable shade: House 1
+			  lamp: Lamp 2
+			    shade: Shade 3
+			  wall: Wall 4
+			    paint: Coat 5
+			      bracket: Bracket 6
+			        lampBuilder(): Lamp 7
+			          shade: Note 8 text=sendable
+			      wallBuilder(): Wall 9
+			        paint: Coat 10
+			          bracket: Bracket 11
+			            lampBuilder(): Lamp 12
+			              shade: Note 13 text=sendable
+			          wallBuilder(): Wall 14
+			            paint: Coat 15
+			              bracket: Bracket 16
+			                lampBuilder(): Lamp 17
+			                  shade: Note 18 text=sendable
+			              wallBuilder(): Wall 19
+			                paint: Coat 20
+			                  bracket: Bracket 21
+			"""#,
+		)
+	}
+
+	/// A fill that only plain rounds reach takes the plain builder alone, as in 2.4.6: a test that passes the `Sendable` one
+	/// replaces the lamp's shade beneath `remoteLampBuilder` and keeps the real shades beneath `lamp`.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsideFill_whenOnlyPlainCallsReachIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOfPlainCallCallsPublicMockBesideSendableOne,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  lamp: Lamp 2
+			    shade: Note 3 text=plain
+			  remoteLampBuilder(): Lamp 4
+			    shade: Shade 5
+			      spareLampBuilder(): Lamp 6
+			        shade: Shade 7
+			          spareLampBuilder(): Lamp 8
+			            shade: Shade 9
+			House.mock, sendable shade: House 1
+			  lamp: Lamp 2
+			    shade: Shade 3
+			      spareLampBuilder(): Lamp 4
+			        shade: Shade 5
+			          spareLampBuilder(): Lamp 6
+			            shade: Shade 7
+			              spareLampBuilder(): Lamp 8
+			                shade: Shade 9
+			  remoteLampBuilder(): Lamp 10
+			    shade: Note 11 text=sendable
+			"""#,
+		)
+	}
+
+	/// The same where one call of a public mock holds both the plain place and the `Sendable` one: each fill has a function of
+	/// its own, as in 2.4.6.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachFillTheBuilderOfItsOwnPlace_whenOneCallHoldsPlainAndSendablePlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfOneCallCallPublicMockPlainlyAndSendably,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    paint: Coat 3
+			      lamp: Lamp 4
+			        shade: Note 5 text=plain
+			    sparePaintBuilder(): Coat 6
+			      lamp: Lamp 7
+			        shade: Shade 8
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    paint: Coat 3
+			      lamp: Lamp 4
+			        shade: Shade 5
+			    sparePaintBuilder(): Coat 6
+			      lamp: Lamp 7
+			        shade: Note 8 text=sendable
+			"""#,
+		)
+	}
+
+	/// Where the called mock’s own loop builds the place in a `@Sendable` function too, the call inside the place’s plain fill
+	/// takes the `Sendable` builder a test passes, as in 2.4.6: the lamp beneath `spareLampBuilder` holds the test’s shade.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToCallInsideFill_whenCalledMockBuildsPlaceInSendableLoopToo(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillCallsPublicMockWithSendableLoopOfItsOwn,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  lamp: Lamp 2
+			    nightLampBuilder(): Lamp 3
+			      nightLampBuilder(): Lamp 4
+			        shade: Shade 5
+			      shade: Shade 6
+			        spareLampBuilder(): Lamp 7
+			          shade: Shade 8
+			    shade: Note 9 text=plain
+			House.mock, sendable shade: House 1
+			  lamp: Lamp 2
+			    nightLampBuilder(): Lamp 3
+			      nightLampBuilder(): Lamp 4
+			        shade: Note 5 text=sendable
+			      shade: Note 6 text=sendable
+			    shade: Shade 7
+			      spareLampBuilder(): Lamp 8
+			        nightLampBuilder(): Lamp 9
+			          shade: Note 10 text=sendable
+			        shade: Note 11 text=sendable
+			"""#,
+		)
+	}
+
+	/// The only `Sendable` way round a loop of fills is a builder that the called mock holds, not the calling module. A call of
+	/// that loop takes the `Sendable` builder a test passes, as in 2.4.6. There it takes it one round later: ours builds one
+	/// place more from the test’s shade, since one function writes the call for every round.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToCallInLoopOfFills_whenOnlyCalledMocksOwnBuilderIsSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsLoopThroughSendableBuilderOfCalledMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  bulb: Bulb 2
+			    tint: Note 3 text=plain
+			House.mock, sendable shade: House 1
+			  bulb: Bulb 2
+			    tint: Shade 3
+			      spareLampBuilder(): Lamp 4
+			        bulbBuilder(): Bulb 5
+			          tint: Note 6 text=sendable
+			        shade: Note 7 text=sendable
+			"""#,
+		)
+	}
+
 	/// The entry of a called public mock’s own builder also counts there where the called type receives its own builder only if available. 2.4.6 followed only one of the two entries there too, by the order of the properties.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

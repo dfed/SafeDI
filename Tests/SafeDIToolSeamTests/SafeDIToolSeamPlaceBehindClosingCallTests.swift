@@ -303,8 +303,9 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_crate(up: SafeDIScope_Leaf.Crate_Scope.__safeDI_Builder<Leaf>, up_above: SafeDISendableScope_Leaf.Crate_Scope.__safeDI_Builder<Leaf>) -> Crate {
 		            let leaf: Leaf = up.leaf(SafeDIScope_Leaf.Crate_Scope.leaf_Values())
+		            let up_above_alley_Sendable = up_above.alley_Sendable
 		            let alley = SendableInstantiator<Alley> {
-		                __safeDI_alley(up: up_above.alley_Sendable(SafeDISendableScope_Leaf.Crate_Scope.alley_Sendable_Values()))
+		                __safeDI_alley(up: up_above_alley_Sendable(SafeDISendableScope_Leaf.Crate_Scope.alley_Sendable_Values()))
 		            }
 		            return Crate(leaf: leaf, alley: alley)
 		        }
@@ -325,8 +326,9 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_crate_(up: SafeDIScope_Leaf.Crate_Scope.__safeDI_Builder<Leaf>, up_above: SafeDISendableScope_Leaf.Crate_Scope.__safeDI_Builder<Leaf>) -> Crate {
 		            let leaf: Leaf = up.leaf(SafeDIScope_Leaf.Crate_Scope.leaf_Values())
+		            let up_above_alley_Sendable = up_above.alley_Sendable
 		            let alley = SendableInstantiator<Alley> {
-		                __safeDI_alley(up: up_above.alley_Sendable(SafeDISendableScope_Leaf.Crate_Scope.alley_Sendable_Values()))
+		                __safeDI_alley(up: up_above_alley_Sendable(SafeDISendableScope_Leaf.Crate_Scope.alley_Sendable_Values()))
 		            }
 		            return Crate(leaf: leaf, alley: alley)
 		        }

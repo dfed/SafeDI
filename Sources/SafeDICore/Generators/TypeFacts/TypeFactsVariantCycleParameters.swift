@@ -66,9 +66,9 @@ struct TypeFactsVariantCycleParameters {
 
 	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
 	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
-	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them, and
-	/// whether that place is a later round's; empty for a `nil` entry and at a place whose function takes none. One pass
-	/// along the route. `world` is the world whose cycle fold this is.
+	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them, and whether that
+	/// place is a later round's; no labels for a `nil` entry and at a place whose function takes none. One pass along the route.
+	/// `world` is the world whose cycle fold this is.
 	func parametersAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [ParametersAtPlace] {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		return route.map { declaration in

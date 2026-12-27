@@ -145,6 +145,30 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
+	func binaryWriter_writesReferenceToFirstWrite_whenListOfSharedValuesRepeatsInAnyStorage() throws {
+		// Two equal lists in storages of their own, whose elements are shared values. A list found by its storage or by the
+		// references that it holds is a reference itself, and the values in a new list are references where they were written before.
+		let first = [BinaryShared(["a"]), BinaryShared(["b"])]
+		let second = [BinaryShared(["a"]), BinaryShared(["b"])]
+		let reversed = [BinaryShared(["b"]), BinaryShared(["a"])]
+		var writer = BinaryWriter()
+		writer.write([BinarySharedList(first), BinarySharedList(second), BinarySharedList(first), BinarySharedList(second), BinarySharedList(reversed)])
+		let encoded = writer.encoded
+
+		let values = try encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes)
+			let values: [BinarySharedList<BinaryShared<[String]>>] = try reader.read()
+			try reader.finish()
+			return values
+		}
+
+		// The string table (two strings), then five lists: the first in full with both its values (the shared values 1 and 2, before
+		// the list itself, which is 3), three references to it, and the last with a reference to each value.
+		#expect(encoded == [2, 1, 97, 1, 98] + [5, 0, 2, 0, 1, 0, 0, 1, 1, 3, 3, 3, 0, 2, 2, 1])
+		#expect(values.map { $0.value.map(\.value) } == [[["a"], ["b"]], [["a"], ["b"]], [["a"], ["b"]], [["a"], ["b"]], [["b"], ["a"]]])
+	}
+
+	@Test
 	func binaryWriter_writesEachEmptyValueInFull_whenEmptyValuesOfTwoTypesShareStorage() throws {
 		// Every empty array can share one storage, so a value of another type found there is no repeat.
 		var writer = BinaryWriter()
@@ -3271,6 +3295,12 @@ extension BinarySharingSignatureValues: BinarySample where Value: BinarySample {
 extension BinaryShared: BinarySample where Value: BinarySample {
 	fileprivate static func sample(isDistinct: Bool) throws -> BinaryShared<Value> {
 		try BinaryShared(Value.sample(isDistinct: isDistinct))
+	}
+}
+
+extension BinarySharedList: BinarySample where Element: BinarySample {
+	fileprivate static func sample(isDistinct: Bool) throws -> BinarySharedList<Element> {
+		try BinarySharedList([Element].sample(isDistinct: isDistinct))
 	}
 }
 

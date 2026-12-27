@@ -91,7 +91,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 			}
 			visits.append(workTotals.recorded.filter { $0.step == .findingInlinePlacesOfMockTypes }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(visits == [86, 104, 140])
+		#expect(visits == [88, 106, 142])
 	}
 
 	/// Many types of a module each call the public mock of `Shelf`, whose place's fill reads the `Name` that `Home` declares
@@ -117,7 +117,19 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for count in [4, 8, 16] {
 			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.publicMockOverPlaces(protocolCount: count, chainLength: count)))
 		}
-		#expect(visits == [109, 273, 793])
+		#expect(visits == [114, 282, 810])
+	}
+
+	/// `Room` and `Hall` build each other, once through a `Sendable` builder, and beneath `Room` stand 8, 16 and 32 types, the
+	/// last of which calls the public mock of `Shelf`. Each of them is reached once from the loop, however many rounds lead there.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_reachesEachTypeBeneathLoopOnce_whenLoopHasSendableWay() async throws {
+		var visits = [Int]()
+		for length in [8, 16, 32] {
+			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.chainBeneathLoopWithSendableWay(length: length)))
+		}
+		#expect(visits == [105, 169, 297])
 	}
 
 	/// Each of 4, 8 and 16 roots with a mock builds a `Log` and calls a public mock that it forwards one, whose fill is the
@@ -323,6 +335,27 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 					return type("Tag\(padded(number))", building: isLast ? [] : [(label: "next", type: "Tag\(padded(number + 1))")])
 				},
 				dependencies: ["Kit", "Homes"],
+			),
+		]
+	}
+
+	/// `Home` builds a loop of `Room` and `Hall`, beneath whose `Room` stand `length` types that each build the next, the last
+	/// one `Kit`’s `Shelf`.
+	private static func chainBeneathLoopWithSendableWay(length: Int) -> [ModuleFixture] {
+		let shared = mocksOverSharedFill(mockCount: 0, chainLength: 1)
+		return [
+			shared[0],
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: shared[1].swiftFileContent + [
+					type("Home", building: [("room", "Room")], mock: "generateMock: true"),
+					type("Room", building: [("hallBuilder", "SendableInstantiator<Hall>"), ("link", "Link00")]),
+					type("Hall", building: [("roomBuilder", "Instantiator<Room>")]),
+				] + (0..<length).map { number in
+					type("Link\(padded(number))", building: number + 1 == length ? [("shelf", "Shelf")] : [("next", "Link\(padded(number + 1))")], importing: ["Kit"])
+				},
+				dependencies: ["Kit"],
 			),
 		]
 	}

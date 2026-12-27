@@ -227,13 +227,14 @@ extension ScopeGenerator {
 		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
 		let overridesSource = publicMockRoot == nil ? "\(ReservedName.mockOverridesParameterName)." : ""
-		bindingLines += root.inputs.overridesRead(among: overridesBoundBeforeNodes).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
+		let unreadNames = layout.bindings.namesOfValuesUnread
+		bindingLines += signature.overridesBound(among: root.inputs.overridesRead(among: overridesBoundBeforeNodes), leavingOut: unreadNames).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
 			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
-		bindingLines += signature.lazilyInstantiatedBindingLines(indent: bodyIndent)
+		bindingLines += signature.lazilyInstantiatedBindingLines(leavingOut: unreadNames, indent: bodyIndent)
 		bindingLines += layout.bindings.receiverBindingLines
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)

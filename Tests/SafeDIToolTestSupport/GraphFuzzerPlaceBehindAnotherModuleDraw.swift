@@ -33,9 +33,8 @@
 /// - `Block` held in a wrapper that isn’t `Sendable`: each round has its window.
 /// - `Block` held in a `Sendable` wrapper, whose function can’t capture `Street`’s level: `Street`’s code reads the window
 ///   through `Gate`’s level. Where that level is another module’s, only that module can make the values it takes, so SafeDI
-///   reports the place; without a `Gate` in another module each round has its window, but where a `Street` holds nothing else
-///   than a `Gate` of its own module: there only the first round has one, and SafeDI says nothing. SafeDI 2.4.6’s code for
-///   that graph doesn’t compile.
+///   reports the place; without a `Gate` in another module each round has its window. Where a `Street` holds nothing else
+///   than a `Gate` of its own module, SafeDI 2.4.6’s code doesn’t compile.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How a `House` holds its `Block`: drawn (`BlockForm`), a builder or a lazy value and their `Sendable` twins.
@@ -85,7 +84,6 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 	/// What SafeDI does with a graph.
 	enum Answer: CaseIterable, Equatable {
 		case handsEveryRoundItsWindow
-		case handsTheFirstRoundItsWindow
 		case reportsThePlace
 	}
 
@@ -109,15 +107,17 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 			"S\(seed)_"
 		}
 
+		/// Whether a `Street` holds nothing else than a `Gate` of its own module and a `Block`’s function can’t capture
+		/// `Street`’s level: only `Gate`’s level then leads to the window of a later round.
+		var readsWindowThroughGateOfOwnModule: Bool {
+			blockForm.isSendable && gateIsInStreets && streetHoldsGate && !streetHoldsHouse
+		}
+
 		var answer: Answer {
-			if !blockForm.isSendable || !streetHoldsGate {
-				.handsEveryRoundItsWindow
-			} else if !gateIsInStreets {
-				.reportsThePlace
-			} else if streetHoldsHouse {
+			if !blockForm.isSendable || !streetHoldsGate || gateIsInStreets {
 				.handsEveryRoundItsWindow
 			} else {
-				.handsTheFirstRoundItsWindow
+				.reportsThePlace
 			}
 		}
 	}
@@ -125,8 +125,8 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let blockForm = random.element(of: BlockForm.allCases + [.sendableInstantiator, .sendableLazy])
-		let gateIsInStreets = random.percentChance(25)
-		let holds = random.element(of: [(house: true, gate: true), (house: true, gate: true), (house: true, gate: false), (house: false, gate: true)])
+		let gateIsInStreets = random.percentChance(50)
+		let holds = random.element(of: [(house: true, gate: true), (house: true, gate: false), (house: false, gate: true), (house: false, gate: true)])
 		let gateHoldsBadge = random.percentChance(50)
 		let roomHoldsNook = random.percentChance(50)
 		let isReversed = random.percentChance(50)
@@ -215,7 +215,7 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 			GraphFuzzerTemplateDraw.ProbePath(
 				name: "\(round) house’s window",
 				expression: "{ (root: \(prefix)Root) -> String in var house = \(firstHouse); for _ in 0..<\(roundsBefore) { house = house.block.\(draw.blockForm.opening).houseBuilder.instantiate() as! \(prefix)House }; let room = house.denBuilder.instantiate() as! \(prefix)Room; return room.\(draw.roomHoldsNook ? "nook." : "")window == nil ? \"no window\" : \"a window\" }(\(prefix)Root())",
-				expected: roundsBefore == 0 || draw.answer != .handsTheFirstRoundItsWindow ? "a window" : "no window",
+				expected: "a window",
 			)
 		}
 	}

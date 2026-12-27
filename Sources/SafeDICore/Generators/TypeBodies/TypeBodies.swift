@@ -244,15 +244,14 @@ struct TypeBodies: Sendable {
 	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
-		// Read from the bodies beneath the root once, whichever number of levels it lacks.
-		lazy var isSendableFunctionBeneath = holdsSendableFunction(beneath: roots[position])
+		lazy var reasonOnTheWay: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason = holdsSendableFunction(beneath: roots[position]) ? .insideSendableFunction : .notHandedOnTheWay
 		for row in root.rows {
 			guard let level = values[Int(row.value)].level else { continue }
 			let holeType = level.keys[level.keys.count - 1].holeType
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
 			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
-				reasons[holeType] = isSendableFunctionBeneath ? .insideSendableFunction : .notHandedOnTheWay
+				reasons[holeType] = reasonOnTheWay
 			}
 		}
 		for holeType in root.library.flatMap({ holeTypesReadWithoutValues[$0] }) ?? [] where reasons[holeType] == nil {
@@ -262,12 +261,15 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whether a `@Sendable` function builds anything beneath the body at the index `root`. It is asked only for an error's
-	/// sentence, and visits each body beneath the root once.
+	/// sentence, at most once for each root, and visits each body beneath the root once.
 	private func holdsSendableFunction(beneath root: Int) -> Bool {
 		var visited = Set([root])
 		var toVisit = [root]
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
 		while let index = toVisit.popLast() {
 			for call in bodies[index].calls {
+				steps += 1
 				if call.isInSendableFunction || call.handsSendableClosure || bodies[Int(call.body)].isSendable {
 					return true
 				}
@@ -483,8 +485,10 @@ struct TypeBodies: Sendable {
 	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. Where the library’s signature lists the
 	/// values as handed on at each such place, no module that fills it could tell, so the library itself is refused.
 	private var holeTypesReadWithoutValues = [TypeDescription: Set<SeamSignature.HoleType>]()
-	/// `TypeBody.Library.plainLevels(readingFromAbove:forPlacesOf:)`, by what it is asked.
+	/// `TypeBody.Library.plainLevels(readingFromAbove:among:)`, by what it is asked.
 	private var levelsReadingFromAbove = [ReadFromAbove: Set<SeamSignature.ScopeEnum.Key>]()
+	/// `TypeBody.Library.casesOfPlainLevels()`, by the library.
+	private var casesOfPlainLevels = [TypeDescription: [SeamSignature.HoleType: [TypeBody.Library.PlainCase]]]()
 	/// `TypeBody.Library.labelsRefusedByHoleType()`, by the library.
 	private var labelsRefusedByHoleType = [TypeDescription: [SeamSignature.HoleType: Set<String>]]()
 
@@ -784,7 +788,9 @@ struct TypeBodies: Sendable {
 			guard labelsRefused[holeType]?.contains(field.property.label) != true else { continue }
 			if let levelReturned = returned?.keys.last {
 				let read = ReadFromAbove(library: library.type, holeType: holeType, label: field.property.label)
-				let levels = levelsReadingFromAbove[read] ?? library.plainLevels(readingFromAbove: read.label, forPlacesOf: holeType)
+				let cases = casesOfPlainLevels[library.type] ?? library.casesOfPlainLevels()
+				casesOfPlainLevels[library.type] = cases
+				let levels = levelsReadingFromAbove[read] ?? TypeBody.Library.plainLevels(readingFromAbove: read.label, among: cases[holeType] ?? [])
 				levelsReadingFromAbove[read] = levels
 				guard levels.contains(levelReturned) else { continue }
 			}
@@ -2253,15 +2259,6 @@ struct TypeBodies: Sendable {
 				if use == nil, bodies[index].isRoot, level.isReturnedByClosure, level.keys.count == 1, let library = bodies[index].library.flatMap({ libraries[$0] }) {
 					// The library's own plain member returns the level too, which the closure can't capture.
 					use = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: true, sendableFirst: true, in: library)
-					if use == nil {
-						// The way can lead through a place of a library that the type calls.
-						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
-						let ways = waysThroughFillsByLevel[ownKey] ?? library.waysThroughFills(from: ownKey)
-						waysThroughFillsByLevel[ownKey] = ways
-						use = ways.way(to: level, in: library).map { way in
-							TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), way: way, spot: made.spot)
-						}
-					}
 					use?.isMadeInClosure = true
 				}
 				if use == nil, !bodies[index].isRoot, item.property.propertyType.isSendable || level.isReturnedByClosure, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let typeOfLibrary = bodies[index].library, let library = libraries[typeOfLibrary] {
@@ -2306,8 +2303,22 @@ struct TypeBodies: Sendable {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: callsClosure), of: library), spot: made.spot, callsClosure: callsClosure)
 				}
 				defer {
-					use?.memberOfFillersLevel = memberOfFillersLevel
+					if let memberOfFillersLevel {
+						use?.memberOfFillersLevel = memberOfFillersLevel
+					}
 					use?.isMadeInClosure = memberOfFillersLevel != nil && isReturnedByClosure
+				}
+				// The library type's own `Sendable` level for what fills the place can lack a member for the called library's level,
+				// and have one for a level that this one holds: the closure then makes the called library's level around that.
+				if memberOfFillersLevel == nil, isReturnedByClosure, level.forwarded.isEmpty, level.keys.count > 1, case .libraryCall = bodies[body].kind, let place = bodies[index].members[Int(made.spot)].place, let ownLibrary = libraries[library] {
+					let filler = bodies[body].scope.instantiable.concreteInstantiable
+					let ownKey = SeamSignature.ScopeEnum.Key(seamType: library, holeType: level.keys[level.keys.count - 1].holeType, isSendable: true, describedType: filler)
+					for start in 1..<level.keys.count where use == nil {
+						GenerationWork.record(1, by: .findingMembersOfFillersLevels)
+						if let member = ownLibrary.member(returning: TypeBody.Level(keys: Array(level.keys[start...])), for: place.property.label, atPlace: place.property, of: ownKey), member.scopeEnum.cases[member.position].values?.fields.isEmpty != false {
+							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library), levelMadeAroundMember: level, spot: made.spot, memberOfFillersLevel: member)
+						}
+					}
 				}
 				guard !isReturnedByClosure else { break }
 				libraries[library]?.read(bodies[index].scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
@@ -2428,7 +2439,7 @@ struct TypeBodies: Sendable {
 		if forMockGeneration, readsOnlyIfAvailable || roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
-			let hasPublicMock = roots.contains { bodies[$0].isPublicMock }
+			noteLoopsOfMockedTypes(loops)
 			var rowsCapturedByBuilders = rowsCapturedByBuilders()
 			func noteSecondRows(_ secondRows: [RowOfBody: Int32]) {
 				for (row, secondRow) in secondRows where rowsCapturedByBuilders.contains(row) {
@@ -2436,25 +2447,25 @@ struct TypeBodies: Sendable {
 				}
 			}
 			noteSecondRows(splitRowsLeftToOverrides())
-			if hasPublicMock {
-				noteSecondRows(splitRowsPassedOnInLoops(loops))
-			}
+			noteSecondRows(splitRowsPassedOnInLoops(loops))
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
-			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
-			var rowsNotHandedOn = [RowOfBody]()
+			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
+			var rowsHandedOtherwise = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded, isHiddenFromReader) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+					rowsHandedOtherwise.append(RowOfBody(body: index, row: Int(above)))
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
 						bodies[index].calls[call].forms[row] = []
-						rowsNotHandedOn.append(RowOfBody(body: index, row: Int(above)))
 						continue
 					}
 					var value = values[Int(bodies[index].rows[Int(above)].value)]
 					value.isGivenOnlyByOverride = true
 					value.isHandedOnInLoop = true
-					value.isHiddenFromReader = hasPublicMock && isHiddenFromReader
+					value.isHiddenFromReaderInPublicMocks = isHiddenInPublicMocks
+					value.isHiddenFromReaderInOtherMocks = isHiddenInOtherMocks
+					value.loopEnteredFromOutside = loopEnteredFromOutside
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
@@ -2462,7 +2473,7 @@ struct TypeBodies: Sendable {
 				bodies[root].overridesReadUnderRename = overrides
 			}
 			handChangedRows()
-			leaveOutUnusedRows(rowsNotHandedOn)
+			leaveOutUnusedRows(rowsHandedOtherwise)
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
 		// Spelled once every function handed on is known. An actor's initializer takes only a level that is `Sendable`, or that
@@ -2869,8 +2880,21 @@ struct TypeBodies: Sendable {
 		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden, placesReadSecondRow: true)
 	}
 
+	/// Notes at each mocked type which of `loops` its type stands in where another type builds it. The work grows with the
+	/// bodies.
+	private mutating func noteLoopsOfMockedTypes(_ loops: [Int]) {
+		GenerationWork.record(2 * bodies.count, by: .answeringReadsFromAbove)
+		var loopsByType = [TypeDescription: Set<Int>]()
+		for index in bodies.indices where !bodies[index].isRoot {
+			loopsByType[bodies[index].scope.instantiable.concreteInstantiable, default: []].insert(loops[index])
+		}
+		for index in bodies.indices where bodies[index].isRoot {
+			bodies[index].loopsOfMockedType = loopsByType[bodies[index].scope.instantiable.concreteInstantiable, default: []]
+		}
+	}
+
 	/// Splits each row of a type in a loop of `loops` that both a reader outside the loop, or the type itself, reads and the
-	/// type passes on in the loop, where a type of the loop needs the label in another form: a public mock may hand the one a
+	/// type passes on in the loop, where a type of the loop needs the label in another form: a mock may hand the one a
 	/// value and the other `nil` (`rowsLeftToOverrides(ofBody:…)`). The work grows with the bodies' reads, what their calls hand
 	/// and the types' dependencies.
 	/// - Returns: The second row of each row split, which the loop passes on.

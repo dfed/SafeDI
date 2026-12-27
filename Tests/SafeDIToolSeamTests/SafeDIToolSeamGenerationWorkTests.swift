@@ -154,12 +154,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.seedingRootReadArrivals,
 			.settlingReadsOfMock,
 			.settlingLoopsOfLibraryTypes,
-			.readingTypesOfLoopsOfLibraryTypes,
 			.matchingReceiversToParameters,
 			.findingLabelsNoParameterCanPass,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
 			.sizingWorldFoldColumns,
+			.spellingAnswersMadeAgain,
 			.validatingMockRootChildrenRequiringEachOther,
 			.walkingCycleFunctionBodies,
 			.walkingMockRootCycleSubtrees,
@@ -315,6 +315,18 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders() async throws {
+		// `Session` makes a builder for each of N library types, and the one type that fills a place of each reads all N, so the
+		// loops of N calls make the N builders again. Spelling them at every call and read made it grow with N³.
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .spellingAnswersMadeAgain, ofModules: Self.fillReadingBuildersOfItsCallers(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [12, 24, 48, 96])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsInnerRoutesNoFasterThanLevelsAndLabelsPair_whenEachLevelHoldsALabelOfItsOwn() async throws {
 		// The seams of the test above, where each of the N pages holds a label of its own, which one of the N places reads: the
 		// k pages above a label's each lead to it, so N² / 2 pairs of a level and a label are read, each a fixed number of
@@ -388,7 +400,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_ordersWhatFillsHideInProportionToThePlaces_whenHiddenLabelsAndPlacesOfFillDouble() async throws {
 		// The N places of `Outer`’s fill share one sorted list of the N labels hidden from them; a list for each place would
-		// make it grow with N². The labels are built after the call, which can’t hand them on, so they are hidden.
+		// make it grow with N². Each label reads the call’s builder and is built
+		// after it, so the call can’t hand it on, and it is hidden.
 		var ordered = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
@@ -582,6 +595,23 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		]
 	}
 
+	/// A library type `House` whose `Session` builds `count` library types, each with a place that `Model` fills, which receives
+	/// the builders of them all.
+	private static func fillReadingBuildersOfItsCallers(count: Int) -> [ModuleFixture] {
+		let core = ["public protocol Service {}"] + (0..<count).map {
+			seamFixtureType(named: "Page\($0)", isSeam: true, declarations: ["@Instantiated public let service: any Service"])
+		}
+		let session = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Model", fulfilling: "Service", declarations: (0..<count).map { "@Received(onlyIfAvailable: true) public let page\($0)Builder: Instantiator<Page\($0)>?" }),
+			seamFixtureType(named: "Session", declarations: (0..<count).map { "@Instantiated public let page\($0)Builder: Instantiator<Page\($0)>" }),
+			seamFixtureType(named: "House", isSeam: true, declarations: ["@Instantiated public let session: Session"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+		]
+	}
+
 	/// The places beneath the fill of `Inner`’s second place in `fillsBesideReenteringFill(hiddenLabelCount:placeCount:places:)`.
 	private enum PlacesInsideFill {
 		/// The fill declares them, so they are `Outer`’s own.
@@ -615,7 +645,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			seamFixtureType(named: "Deep", isSeam: true, declarations: gadgets),
 		]
 		let session = pages + [
-			seamFixtureType(named: "Label", declarations: []),
+			seamFixtureType(named: "Label", declarations: areLabelsBuiltAfterCall ? ["@Received public let innerBuilder: Instantiator<Inner>"] : []),
 			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalFirst", fulfilling: "First", declarations: areLabelsBuiltAfterCall ? call + labels : labels + call),
 			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalSecond", fulfilling: "Second", declarations: secondDeclarations),
 			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),

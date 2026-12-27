@@ -214,9 +214,18 @@ extension MockLowering {
 			return names
 		}
 
-		/// The lines that bind the wrappers around the instances `mock()` is passed, at `indent`.
-		func lazilyInstantiatedBindingLines(indent: String) -> [String] {
-			lazilyInstantiatedBindings.map { "\(indent)let \($0.name) = \($0.value)" }
+		/// Of `overrides`, those that the mock binds: each but for those under one of `unreadNames` that no wrapper the mock binds
+		/// is made of.
+		func overridesBound(among overrides: [ScopeGenerator.OnlyIfAvailableOverride], leavingOut unreadNames: Set<String>) -> [ScopeGenerator.OnlyIfAvailableOverride] {
+			guard !unreadNames.isEmpty else { return overrides }
+			let wrapped = Set(lazilyInstantiatedBindings.lazy.filter { !unreadNames.contains($0.name) }.map { $0.value.prefix { $0 != "." } })
+			return overrides.filter { !unreadNames.contains($0.name) || wrapped.contains(Substring($0.name)) }
+		}
+
+		/// The lines that bind the wrappers around the instances `mock()` is passed, but for those under one of `unreadNames`, at
+		/// `indent`.
+		func lazilyInstantiatedBindingLines(leavingOut unreadNames: Set<String>, indent: String) -> [String] {
+			lazilyInstantiatedBindings.filter { !unreadNames.contains($0.name) }.map { "\(indent)let \($0.name) = \($0.value)" }
 		}
 
 		/// The properties the forwarded, received and uncovered parameters bind, which every node of the tree is built after.

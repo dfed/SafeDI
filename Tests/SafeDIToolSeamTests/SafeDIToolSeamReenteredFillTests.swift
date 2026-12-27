@@ -6810,6 +6810,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		init(
 			isSendable: Bool = false,
 			xIsFinalClass: Bool = false,
+			xDeclarations: [String] = [],
 			featureTypes: [String] = [],
 			subADeclarations: [String] = ["@Instantiated let first: any First"],
 			subBDeclarations: [String] = ["@Instantiated let second: any Second"],
@@ -6829,7 +6830,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			feature = [
 				"public protocol First\(protocolConformance) {}",
 				"public protocol Second\(protocolConformance) {}",
-				seamFixtureType(named: "X", isFinalClass: xIsFinalClass, declarations: [], conformances: conformance),
+				seamFixtureType(named: "X", isFinalClass: xIsFinalClass, declarations: xDeclarations, conformances: conformance),
 				seamFixtureType(named: "Label", declarations: [], conformances: conformance),
 				seamFixtureType(named: "SubA", isSeam: true, declarations: subADeclarations, conformances: conformance),
 				seamFixtureType(named: "SubB", isSeam: true, declarations: subBDeclarations, conformances: conformance),

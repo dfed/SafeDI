@@ -379,7 +379,7 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 			isBoundFromCallersArgument: reader.read(),
 			isBuildableAboveSeam: reader.read(),
 			labelsHeldAboveSeam: reader.read(),
-			placesInTree: (reader.read() as BinaryShared<[SeamSignature.Hole.Site]>).value,
+			placesInTree: (reader.read() as BinarySharedList<SeamSignature.Hole.Site>).value,
 			holdsPlaceFilledElsewhere: reader.read(),
 		)
 	}
@@ -405,8 +405,8 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 		writer.write(holdsPlaceFilledElsewhere)
 	}
 
-	private var sharedPlacesInTree: BinaryShared<[SeamSignature.Hole.Site]> {
-		BinaryShared(placesInTree)
+	private var sharedPlacesInTree: BinarySharedList<SeamSignature.Hole.Site> {
+		BinarySharedList(placesInTree)
 	}
 }
 
@@ -1223,7 +1223,7 @@ extension SeamSignature.Hole.Site: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("seamType", \.seamType),
-				BinaryLayoutField("path", \.path),
+				BinaryLayoutField("path", \.sharedPath),
 			],
 			unwrittenProperties: [],
 		)
@@ -1232,13 +1232,18 @@ extension SeamSignature.Hole.Site: BinarySchemaMember {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			seamType: reader.read(),
-			path: reader.read(),
+			path: (reader.read() as BinaryShared<[Property]>).value,
 		)
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(seamType)
-		writer.write(path)
+		writer.write(sharedPath)
+	}
+
+	/// The lists of the places beneath the types of a chain name one place each in full, so its path is written once.
+	private var sharedPath: BinaryShared<[Property]> {
+		BinaryShared(path)
 	}
 }
 

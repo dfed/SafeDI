@@ -63,6 +63,7 @@ extension TypeFactsGraph {
 			},
 			calls: sendabilityCalls,
 			keyCount: fillKeys.values.count,
+			readsWholeLoops: forMockGeneration,
 		)
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()

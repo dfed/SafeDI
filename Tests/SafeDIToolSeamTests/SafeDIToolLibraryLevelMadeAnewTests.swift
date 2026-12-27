@@ -52,12 +52,12 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
-	/// `Bolt`, which `Gate`’s plain builder opens, has the window and leads on to `Attic`. `Pole` opens `Attic` in a `@Sendable`
-	/// function, so the loop leads from there to `Gate`’s place too, whose plain way stays one.
-	@Test(arguments: [false, true])
+	/// `Bolt`, which `Gate`’s plain builder opens, leads on into the loop. `Pole` opens `Attic` in a `@Sendable` function, so the
+	/// loop leads from there to `Gate`’s place too, whose plain way stays one.
+	@Test(arguments: Loop.leadingOnBehindGate, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsLamp_whenThePlainWayLeadsThroughAnotherLibrary(reversed: Bool) async throws {
-		try await compareWithOneModule(Loop.withWindowBehindGate.app, reversed: reversed)
+	mutating func generate_handsEveryRoundItsLamp_whenThePlainWayLeadsThroughAnotherLibrary(loop: Loop, reversed: Bool) async throws {
+		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
 	@Test(arguments: Loop.losingLamp, [false, true])
@@ -160,6 +160,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		return work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 }
 	}
 
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func stepsOfLaterRounds(in loop: Loop) async throws -> Int {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
@@ -346,19 +347,47 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			),
 		]
 
-		static let withWindowBehindGate = Loop(
-			testDescription: "what fills the place of Gate has the window and opens Attic",
-			types: [
-				("Lamp", []),
-				("Room", ["@Instantiated let gate: Instantiator<Gate>"]),
-				("Attic", ["@Instantiated let next: Instantiator<Hall>"]),
-				("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: Porch"]),
-				("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
-				("Bolt", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
-				("House", ["@Instantiated let room: Instantiator<Room>"]),
-			],
-			pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-		)
+		static let leadingOnBehindGate = [
+			Loop(
+				testDescription: "what fills the place of Gate has the window and opens Attic",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let gate: Instantiator<Gate>"]),
+					("Attic", ["@Instantiated let next: Instantiator<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: Porch"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+			Loop(
+				testDescription: "Hall keeps a lazy Gate, whose place leads on to Room, and a Sendable builder of Porch",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let next: Instantiator<Attic>", "@Instantiated let window: any Window"]),
+					("Attic", ["@Instantiated let next: LazilyInstantiated<Hall>"]),
+					("Hall", ["@Instantiated let porch: SendableInstantiator<Porch>", "@Instantiated let gate: LazilyInstantiated<Gate>", "@Instantiated let lamp: Lamp"]),
+					("Pole", ["@Instantiated let back: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Instantiated let on: Room"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+			Loop(
+				testDescription: "Hall keeps a lazy Gate, whose place leads on to Room, and holds Porch",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let window: any Window", "@Instantiated let next: Instantiator<Attic>"]),
+					("Attic", ["@Instantiated let next: Instantiator<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let gate: LazilyInstantiated<Gate>", "@Instantiated let porch: Porch"]),
+					("Pole", ["@Instantiated let back: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Instantiated let on: Room"]),
+					("House", ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+			),
+		]
 
 		static let throughAnotherLibrary = Loop(
 			testDescription: "the way to Room’s plain level leads through Porch’s place",
