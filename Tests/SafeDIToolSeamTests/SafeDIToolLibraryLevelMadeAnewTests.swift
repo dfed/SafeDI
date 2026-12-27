@@ -52,6 +52,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
+	/// `Bolt`, which `Gate`’s plain builder opens, has the window and leads on to `Attic`. `Pole` opens `Attic` in a `@Sendable`
+	/// function, so the loop leads from there to `Gate`’s place too, whose plain way stays one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenThePlainWayLeadsThroughAnotherLibrary(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.withWindowBehindGate.app, reversed: reversed)
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -362,6 +370,20 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
 			),
 		]
+
+		static let withWindowBehindGate = Loop(
+			testDescription: "what fills the place of Gate has the window and opens Attic",
+			types: [
+				("Lamp", []),
+				("Room", ["@Instantiated let gate: Instantiator<Gate>"]),
+				("Attic", ["@Instantiated let next: Instantiator<Hall>"]),
+				("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: Porch"]),
+				("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+				("Bolt", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+				("House", ["@Instantiated let room: Instantiator<Room>"]),
+			],
+			pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
+		)
 
 		static let throughAnotherLibrary = Loop(
 			testDescription: "the way to Room’s plain level leads through Porch’s place",
