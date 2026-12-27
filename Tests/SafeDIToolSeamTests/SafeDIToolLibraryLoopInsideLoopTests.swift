@@ -66,6 +66,9 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		Loops(meeting: .atTypeOutsideWindow, numberOfLibraries: 2, sendableLoops: [.first]),
 		Loops(meeting: .atTypeOutsideWindow, numberOfLibraries: 2, sendableLoops: [.first, .second]),
 		Loops(meeting: .atTypeWithWindow, numberOfLibraries: 2, sendableLoops: [.first, .second]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 1, sendableLoops: [.first]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 1, sendableLoops: [.second]),
+		Loops(meeting: .atTypeWithBothBuilders, numberOfLibraries: 1, sendableLoops: [.first, .second]),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundOfBothLoopsItsPlace_whenBuilderOfOneLoopOrBothIsSendable(loops: Loops, reversed: Bool) async throws {
