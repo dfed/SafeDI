@@ -25,85 +25,71 @@ extension SeamSiteWalk {
 		if world.isMadeSendableByClosingCall(callee) {
 			// The world says it of the type wherever it is built. On this route the loop may lead through the library whose
 			// place is filled: that calls the library again, and its new levels hold what that round binds.
-			closings(of: key).insideSendableFunction.contains(world.cycle(of: world.declaration(of: callee)))
+			if let known = isClosedOnInSendableFunctionByKey[key] {
+				known
+			} else {
+				findWhetherIsClosedOnInSendableFunction(key, building: world.cycle(of: world.declaration(of: callee)))
+			}
 		} else {
 			false
 		}
 	}
 
-	/// What the calls beneath the scope of `key` close on above it, found once per key.
-	mutating func closings(of key: SeamRouteKey) -> Closings {
-		if let known = closingsByKey[key] {
-			known
-		} else {
-			findClosings(of: key)
-		}
-	}
-
-	/// Goes down each child, also one that leads to no place, since that may close the loop. A loop over a stack, as in
-	/// `children(of:)`.
-	private mutating func findClosings(of key: SeamRouteKey) -> Closings {
-		var frames = [ClosingsFrame(key: key, routeChildren: children(of: key))]
-		var openKeys: Set = [key]
-		var closings = Closings()
-		while let top = frames.indices.last {
-			guard frames[top].nextChild < frames[top].routeChildren.count else {
-				let frame = frames.removeLast()
-				openKeys.remove(frame.key)
-				closings = frame.closings
-				closingsByKey[frame.key] = closings
-				continue
+	/// Goes down each child, also one that leads to no place, since that may close the loop. A call that closes on another
+	/// type's scope beneath `key` goes on from there: where the call is inside a `@Sendable` function, that scope's function is
+	/// `@Sendable`, and so what it holds. Each scope is met at most once in each of its `Position`s, in whatever order the
+	/// types declare their properties, so the answer follows no order.
+	private mutating func findWhetherIsClosedOnInSendableFunction(_ key: SeamRouteKey, building builtCycle: CycleID) -> Bool {
+		var pending = [Position(key: key, isInSendableFunction: false, isBeneathAnotherScopeOfCycle: false)]
+		var met = Set(pending)
+		var positionsByCycle = [CycleID: [Position]]()
+		var cyclesClosedInSendableFunction = Set<CycleID>()
+		func meet(_ position: Position) {
+			if met.insert(position).inserted {
+				pending.append(position)
 			}
-			let child = frames[top].routeChildren[frames[top].nextChild]
-			let cycle = world.cycle(of: world.declaration(of: child.step.callee))
-			let step = child.step.step(after: nil)
-			let isSendableWrapper = !step.isFill && sitePathSegment(of: step).last?.propertyType.isSendable == true
-			let childKey = child.childKey.map(keyVisited(for:))
-			if let childKey, !openKeys.contains(childKey) {
-				guard let closingsOfChild = closingsByKey[childKey] else {
-					frames.append(ClosingsFrame(key: childKey, routeChildren: children(of: childKey)))
-					openKeys.insert(childKey)
+		}
+		var isClosedOn = false
+		while !isClosedOn, let position = pending.popLast() {
+			let children = children(of: position.key)
+			GenerationWork.record(children.count, by: .findingSeamRouteChildren)
+			for child in children {
+				let step = child.step.step(after: nil)
+				let isInSendableFunction = position.isInSendableFunction || !step.isFill && sitePathSegment(of: step).last?.propertyType.isSendable == true
+				let childKey = child.childKey.map(keyVisited(for:))
+				if step.isFill {
+					// The fill's own child is what it builds.
+					if let childKey {
+						meet(Position(key: childKey, isInSendableFunction: isInSendableFunction, isBeneathAnotherScopeOfCycle: position.isBeneathAnotherScopeOfCycle))
+					}
 					continue
 				}
-				frames[top].closings.add(closingsOfChild, ofScopeBuilding: step.isFill ? nil : cycle, inSendableFunction: isSendableWrapper)
-			} else if child.closesCycle || childKey != nil, !step.isFill {
-				frames[top].closings.close(cycle, inSendableFunction: isSendableWrapper)
+				let cycle = world.cycle(of: world.declaration(of: child.step.callee))
+				if cycle == builtCycle, child.closesCycle || childKey == key {
+					// Beneath another scope of the cycle the call closes on that one.
+					isClosedOn = isClosedOn || isInSendableFunction && !position.isBeneathAnotherScopeOfCycle
+				} else if let childKey {
+					let childPosition = Position(key: childKey, isInSendableFunction: isInSendableFunction || cyclesClosedInSendableFunction.contains(cycle), isBeneathAnotherScopeOfCycle: position.isBeneathAnotherScopeOfCycle || cycle == builtCycle)
+					if !met.contains(childPosition) {
+						positionsByCycle[cycle, default: []].append(childPosition)
+					}
+					meet(childPosition)
+				} else if child.closesCycle, isInSendableFunction, cyclesClosedInSendableFunction.insert(cycle).inserted {
+					for scope in positionsByCycle[cycle, default: []] {
+						meet(Position(key: scope.key, isInSendableFunction: true, isBeneathAnotherScopeOfCycle: scope.isBeneathAnotherScopeOfCycle))
+					}
+				}
 			}
-			frames[top].nextChild += 1
 		}
-		// The last frame done is `key`'s own.
-		return closings
+		isClosedOnInSendableFunctionByKey[key] = isClosedOn
+		return isClosedOn
 	}
 
-	/// The cycle identities above a scope that calls beneath it close on.
-	struct Closings {
-		private(set) var all = Set<CycleID>()
-		/// Those that a call inside a `@Sendable` function beneath the scope closes on.
-		private(set) var insideSendableFunction = Set<CycleID>()
-
-		mutating func close(_ cycle: CycleID, inSendableFunction: Bool) {
-			all.insert(cycle)
-			if inSendableFunction {
-				insideSendableFunction.insert(cycle)
-			}
-		}
-
-		/// Adds what the calls beneath a child close on. Loops on `builtCycle`, what the child builds, end there; `nil` for a
-		/// fill, whose own child is what it builds.
-		mutating func add(_ closings: Closings, ofScopeBuilding builtCycle: CycleID?, inSendableFunction isSendableWrapper: Bool) {
-			GenerationWork.record(closings.all.count, by: .findingSeamRouteChildren)
-			let opensSendableFunction = isSendableWrapper || builtCycle.map(closings.insideSendableFunction.contains) ?? false
-			for cycle in closings.all where cycle != builtCycle {
-				close(cycle, inSendableFunction: opensSendableFunction || closings.insideSendableFunction.contains(cycle))
-			}
-		}
-	}
-
-	/// A scope whose closings are being found: the walk's children of its key, the next to visit, and those found so far.
-	private struct ClosingsFrame {
+	/// A scope beneath the one that is asked about, as a way there leads to it.
+	private struct Position: Hashable {
 		let key: SeamRouteKey
-		let routeChildren: [SeamRouteChild]
-		var nextChild = 0
-		var closings = Closings()
+		let isInSendableFunction: Bool
+		/// Whether the way builds the asked type once more, as a fill's way can: a call beneath closes on that scope.
+		let isBeneathAnotherScopeOfCycle: Bool
 	}
 }
