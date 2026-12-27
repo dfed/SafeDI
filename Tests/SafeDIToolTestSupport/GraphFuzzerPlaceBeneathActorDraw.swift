@@ -274,10 +274,10 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			    }
 			    readBadge()
 			    \(draw.owner == .tabInLoop ? "for _ in 1..<\(rounds) {\n        owner = owner.sheetBuilder.instantiate()\(owner)\n        readBadge()\n    }" : "")
-			    return read.description
+			    return read.joined(separator: " ")
 			}()
 			""",
-			expected: Array(repeating: draw.isPlaceEmpty ? "none" : "true", count: rounds).description,
+			expected: Array(repeating: draw.isPlaceEmpty ? "none" : "true", count: rounds).joined(separator: " "),
 		)]
 	}
 }
