@@ -439,7 +439,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		#expect(joined == [12, 30, 60, 105])
 		// Each scope that a scope builds and each place that a list of the places in a tree is joined from, counted by itself for
 		// the same reason.
-		#expect(listed == [82, 130, 190, 262])
+		#expect(listed == [30, 46, 66, 90])
 		// Each field that the ways to a place carry, once for each of its three readers, for the same reason.
 		#expect(fieldsOfEveryWay == [36, 90, 180, 315])
 	}

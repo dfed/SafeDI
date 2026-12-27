@@ -1070,7 +1070,10 @@ struct SeamSiteWalk {
 			}
 		}
 		givenWalk.isClosedOnInSendableFunctionByKey = walk.isClosedOnInSendableFunctionByKey
-		lazy var placesByNode = placeTrees.placesByScope()
+		lazy var placesByNode = {
+			let childrenAskedFor = buildableTreesOutsideReenteredFills.map(\.child) + buildableTreesOutsideLevelsMadeAnew.map(\.child) + buildableTreesBySite.values.flatMap { $0.map(\.child) }
+			return placeTrees.placesByScope(of: childrenAskedFor.compactMap { nodeByChild[$0] })
+		}()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
 			nodeByChild[child].map { placesByNode[$0] } ?? []
 		}

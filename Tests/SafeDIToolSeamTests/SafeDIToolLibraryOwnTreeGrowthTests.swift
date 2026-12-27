@@ -251,7 +251,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
 		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
 		// So does the list of the places in each type’s tree.
-		#expect(work.map { $0[.listingPlacesInTrees] } == [254, 542, 1_150])
+		#expect(work.map { $0[.listingPlacesInTrees] } == [220, 476, 1_020])
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels && $0 != .listingPlacesInTrees } == [])
 	}
 
