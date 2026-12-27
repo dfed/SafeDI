@@ -1146,6 +1146,7 @@ extension DependencyTreeGenerator {
 				presented.fields += fieldsHandedOn
 			}
 			for index in presented.uncarriedDeclarations.indices where presented.uncarriedDeclarations[index].isBoundFromCallersArgument {
+				GenerationWork.record(1, by: .findingDeclarationsBoundOnPathsToCalls)
 				if let boundOnPath = declarationBoundOnPathToCall(presented.uncarriedDeclarations[index].property.label) {
 					presented.uncarriedDeclarations[index] = boundOnPath
 				}

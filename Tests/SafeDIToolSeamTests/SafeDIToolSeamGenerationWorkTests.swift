@@ -232,6 +232,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCallersOfVariants,
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,
+			.findingDeclarationsBoundOnPathsToCalls,
 			.findingDeclarationsHiddenByReenteringCalls,
 			.findingEntriesOfGroupsJoinedByTwins,
 			.findingEscapingTypeNames,
@@ -641,12 +642,16 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
 		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
 		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label. Reading all N
-		// for each of them made it grow with N².
+		// for each of them made it grow with N². It makes two look-ups per value, however many there are.
 		var steps = [Int]()
+		var lookUps = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
+			let modules = Self.publicMockCallReceivingValues(count: count)
+			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
+			try await lookUps.append(Self.work(in: .findingDeclarationsBoundOnPathsToCalls, ofModules: modules, under: .moduleInfo))
 		}
 		#expect(steps == [6, 10, 18, 34])
+		#expect(lookUps == [8, 16, 32, 64])
 	}
 
 	@Test(arguments: [true, false])

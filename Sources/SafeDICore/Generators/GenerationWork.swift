@@ -344,6 +344,9 @@ public struct GenerationWork: Sendable {
 		/// passes up share. A place keeps the first of each label, so this grows with the places times the hidden values, as in
 		/// 2.4.6, and not with the calls that present one place times what they hide.
 		case keepingHiddenValuesOfPlaces
+		/// Finding what a call that presents a place declares of each label the place’s mock takes from its caller
+		/// (`DependencyTreeGenerator.SiteAdditions.presenting(_:)`): each label looked up, one read of a dictionary.
+		case findingDeclarationsBoundOnPathsToCalls
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
