@@ -91,6 +91,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .cellar),
 			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .passage),
 			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: isWindowRequired, holderOfWindow: .cellar),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .attic, atticReceivesLamp: true),
 			Loop(entry: .room, makerOfLamp: .nobody, isWindowRequired: isWindowRequired, holderOfWindow: .roomAndPassage),
 			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, paneReads: .nothing, holderOfWindow: .roomAndPassage),
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .roomAndPassage),
