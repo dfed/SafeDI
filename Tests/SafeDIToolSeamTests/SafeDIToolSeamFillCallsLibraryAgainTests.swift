@@ -417,6 +417,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		var steps = [Int]()
 		var joined = [Int]()
 		var listed = [Int]()
+		var fieldsOfEveryWay = [Int]()
 		for places in [3, 4, 5, 6] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -424,8 +425,9 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees }.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
+			fieldsOfEveryWay.append(work.recorded.filter { $0.step == .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
 			listed.append(work.recorded.filter { $0.step == .listingPlacesInTrees }.reduce(0) { $0 + $1.elementCount })
 		}
 		// Of these, 28, 70, 126 and 196 look up the struct of each case that hands on values, `7 * (n * n - n - 2)`. They came with
@@ -438,6 +440,8 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// Each scope that a scope builds and each place that a list of the places in a tree is joined from, counted by itself for
 		// the same reason.
 		#expect(listed == [82, 130, 190, 262])
+		// Each field that the ways to a place carry, once for each of its three readers, for the same reason.
+		#expect(fieldsOfEveryWay == [36, 90, 180, 315])
 	}
 
 	@Test
