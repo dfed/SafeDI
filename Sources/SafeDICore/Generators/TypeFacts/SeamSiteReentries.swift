@@ -88,6 +88,38 @@ struct SeamCycleReentryMemo {
 			frames[frame].map { world.graph.nodes[Int($0)].scope.instantiable.concreteInstantiable }
 		}
 		var leavingNil = [(loop: SeamLoopsThroughFills.LoopInSendableFunction, places: Set<SeamLevelsOfSteps.DeclaredPlace>)]()
+		func handsOnPlainLevel(from frame: Int) -> Bool {
+			guard route.indices.contains(frame), case .property = route[frame].kind, let source = type(ofFrame: frame), let built = type(ofFrame: frame + 1), let property = world.graph.nodes[Int(SeamAssembledPlaces.target(of: route[frame].level, in: world))].property else { return false }
+			return loopsHandingSendableLevel.steps(reentering: built)?.handingOnPlainLevel.contains(SeamLevelsOfSteps.Step(type: source, property: property, fill: nil)) == true
+		}
+		// Whether every step that builds the type of `builtFrame` again hands it one of the levels that lead to the place, or hands
+		// on the one that its own type was handed: a loop of such steps alone starts with a step into a `@Sendable` function that has
+		// one. A type hands on only a level that the route takes beneath `builtFrame`: one of those above leads to a level that
+		// the step has no case for.
+		func isHandedLevel(_ builtType: TypeDescription, builtFrame: Int, _ levels: Set<SeamSignature.ScopeEnum.Key>, leadingTo holeType: SeamSignature.HoleType, butCallsOf ownFunctionsProperty: Property?, levelsByFrame: [Set<SeamSignature.ScopeEnum.Key>?]) -> Bool {
+			var levelsByType = [TypeDescription: Set<SeamSignature.ScopeEnum.Key>]()
+			for (frame, levels) in levelsByFrame.enumerated() where frame > builtFrame {
+				if let levels, let type = type(ofFrame: frame) {
+					levelsByType[type, default: []].formUnion(levels)
+				}
+			}
+			levelsByType[builtType] = levels
+			var visited: Set<TypeDescription> = [builtType]
+			var toVisit = [builtType]
+			var stepsRead = levelsByFrame.count - builtFrame
+			defer { GenerationWork.record(stepsRead, by: .findingValuesMadeAnew) }
+			while let next = toVisit.popLast() {
+				guard let steps = loopsHandingSendableLevel.steps(reentering: next) else { return false }
+				stepsRead += steps.all.count
+				for step in steps.all where (next != builtType || step.fill != nil || step.property != ownFunctionsProperty) && levelsOfSteps.levelsHandedInSendableFunctions(to: next, leadingTo: holeType, by: step).isDisjoint(with: levelsByType[next, default: []]) {
+					guard steps.handingOnPlainLevel.contains(step) else { return false }
+					if visited.insert(step.type).inserted {
+						toVisit.append(step.type)
+					}
+				}
+			}
+			return true
+		}
 		// For each place, the levels of each frame’s type that lead down the route to it, from the owner’s up.
 		let levelsByFrameAndPlace = optionalPlaces.map { place in
 			// `nil` for a frame between two rounds, whose levels the place doesn’t hang on.
@@ -110,7 +142,10 @@ struct SeamCycleReentryMemo {
 					while builtFrame + 2 < frames.count, frames[builtFrame + 1] == nil {
 						builtFrame += 2
 					}
-					if levelsOfSource.isEmpty, !levelsHandedOn.isEmpty, let builtType = type(ofFrame: builtFrame), let earlierFrame = frames[..<index].indices.last(where: { type(ofFrame: $0) == builtType }) {
+					if levelsOfSource.isEmpty, levelsHandedOn.isEmpty, !levels.isEmpty, builtFrame == index + 1, let builtType = type(ofFrame: builtFrame), let earlierFrame = frames[..<index].indices.last(where: { type(ofFrame: $0) == builtType }), (earlierFrame...index).allSatisfy({ handsOnPlainLevel(from: $0) }) {
+						// No function between the two rounds is `@Sendable`, so the round is handed the level of the one before.
+						index = earlierFrame
+					} else if levelsOfSource.isEmpty, !levelsHandedOn.isEmpty, let builtType = type(ofFrame: builtFrame), let earlierFrame = frames[..<index].indices.last(where: { type(ofFrame: $0) == builtType }) {
 						index = earlierFrame
 						levels = levelsHandedOn
 					} else {
@@ -130,6 +165,7 @@ struct SeamCycleReentryMemo {
 			let placesLeftNil = levelsByFrameAndPlace.filter { place, levelsByFrame in
 				guard let levels = levelsByFrame[loop.frame] else { return false }
 				return handedLevels(to: builtType, leadingTo: place.holeType, by: loop.reenteringSteps, butCallsOf: ownFunctionsProperty, in: levelsOfSteps).contains { $0.isDisjoint(with: levels) }
+					&& !isHandedLevel(builtType, builtFrame: loop.frame, levels, leadingTo: place.holeType, butCallsOf: ownFunctionsProperty, levelsByFrame: levelsByFrame)
 			}
 			if !placesLeftNil.isEmpty {
 				leavingNil.append((loop, Set(placesLeftNil.map(\.place))))

@@ -136,6 +136,8 @@ enum SeamDeclarationGraph {
 		/// the type that fill builds, which the enclosing call's own edge reads. The tree closes there by name, never by a
 		/// cycle, so the edge is never removed, and takes no part in which declarations dominate others.
 		var reusesEnclosingFill = false
+		/// Whether the called seam hands what the fill builds a value of its own tree.
+		let handsValues: Bool
 
 		/// The builder the fill is passed for, as its case of the calling type's enum carries it.
 		var filledBuilder: FilledBuilder {
@@ -376,7 +378,9 @@ enum SeamDeclarationGraph {
 			self.types = types
 			// Deliberate gap: a public mock’s levels keep the members they had, since a test can write such a level itself, and each
 			// further member is a parameter that its initializer requires.
-			declarationsReachedTogether = closesCycle && fulfillersHaveLevels ? Self.declarationsOfLoopsWithoutOneWayIn(types: types, successors: successors) : [:]
+			let declarationsOfLoops = closesCycle && fulfillersHaveLevels ? DeclarationsOfLoops(types: types, successors: successors) : DeclarationsOfLoops()
+			declarationsReachedTogether = declarationsOfLoops.enteredAtSeveralTypes
+			declarationsReachedTogetherInPlainCode = declarationsOfLoops.comingBackWithValuesOfFills
 			self.predecessorsByLeftEdges = predecessorsByLeftEdges
 			self.placesByHoleType = placesByHoleType
 			self.firstBuildsByType = firstBuildsByType
@@ -398,14 +402,14 @@ enum SeamDeclarationGraph {
 			var declarationsRead = 0
 			defer { GenerationWork.record(declarationsRead, by: .readingPlacesOfEveryHoleType) }
 			// The declarations of a type that `declarationsReachedTogether` holds are reached with the first of them.
-			func declarationsReached(with node: Int) -> [Int] {
-				guard let declarations = declarationsReachedTogether[node] else { return [node] }
+			func declarationsReached(with node: Int, inPlainCode: Bool) -> [Int] {
+				guard let declarations = declarationsReachedTogether[node] ?? (inPlainCode ? declarationsReachedTogetherInPlainCode[node] : nil) else { return [node] }
 				declarationsRead += declarations.count
 				return declarations
 			}
 			func reachPlain(_ node: Int) {
 				guard !reachesPlain[node] else { return }
-				for node in declarationsReached(with: node) {
+				for node in declarationsReached(with: node, inPlainCode: true) {
 					reachesPlain[node] = true
 					reachedNodes.append(node)
 					nodesToVisit.append(node)
@@ -423,7 +427,7 @@ enum SeamDeclarationGraph {
 			var reachesSendable = Array(repeating: false, count: types.count)
 			func reachSendable(_ node: Int) {
 				guard !reachesSendable[node] else { return }
-				for node in declarationsReached(with: node) {
+				for node in declarationsReached(with: node, inPlainCode: false) {
 					reachesSendable[node] = true
 					if !reachesPlain[node] {
 						reachedNodes.append(node)
@@ -506,50 +510,80 @@ enum SeamDeclarationGraph {
 			)
 		}
 
-		/// The declarations of each type that stands in a loop which no single type leads into, by each of them.
+		/// The declarations of the types of loops that a level needs a member for, whichever of a type’s declarations leads to the
+		/// place, by each of them.
 		///
 		/// A type has one enum for all its declarations. Where one type leads into a loop, the level that a way round comes back
-		/// to is that type’s, which holds nothing made on the way, so the round before’s serves again. Where a loop is opened at
-		/// two of its types, the way round to one of them passes the other, which can make a value anew. The edges left then lead
-		/// one declaration of a type to the place and another only back into the loop, and the level that the other makes needs
-		/// a member as well: without it, the next round is handed the level of the round before with that round’s values.
-		private static func declarationsOfLoopsWithoutOneWayIn(types: [TypeDescription?], successors: [[KindedEdge]]) -> [Int: [Int]] {
-			var declarationsByType = [TypeDescription: [Int]]()
-			var firstDeclarations = Array(types.indices)
-			for (node, type) in types.enumerated() {
-				guard let type else { continue }
-				declarationsByType[type, default: []].append(node)
-				firstDeclarations[node] = declarationsByType[type]?.first ?? node
-			}
-			let declarationsOfRepeatedTypes = declarationsByType.values.filter { $0.count > 1 }
-			guard !declarationsOfRepeatedTypes.isEmpty else { return [:] }
-			// The graph of the types, each at its first declaration. It reads each edge once more, which the walk that found it
-			// counted.
-			var successorsOfTypes = Array(repeating: Set<Int>(), count: types.count)
-			for (source, edges) in successors.enumerated() {
-				for edge in edges where !edge.kind.reusesEnclosingFill {
-					successorsOfTypes[firstDeclarations[source]].insert(firstDeclarations[edge.target])
+		/// to is that type’s, which holds nothing made on the way, so the round before’s serves again. Two kinds of loops hold
+		/// something made on the way. The edges left then lead one declaration of a type to the place and another only back
+		/// into the loop, and without a member for the other the next round is handed the level of the round before with that
+		/// round’s values.
+		private struct DeclarationsOfLoops {
+			/// Of each type that stands in a loop which no single type leads into. Where a loop is opened at two of its types, the
+			/// way round to one of them passes the other, which can make a value anew.
+			var enteredAtSeveralTypes = [Int: [Int]]()
+			/// Of the type that leads into a loop which fills a place of another library on the way, where that library hands the
+			/// fill a value of its own. Only the plain enum gets a member for each: a `Sendable` level can’t take the value.
+			var comingBackWithValuesOfFills = [Int: [Int]]()
+
+			init() {}
+
+			init(types: [TypeDescription?], successors: [[KindedEdge]]) {
+				var declarationsByType = [TypeDescription: [Int]]()
+				var firstDeclarations = Array(types.indices)
+				for (node, type) in types.enumerated() {
+					guard let type else { continue }
+					declarationsByType[type, default: []].append(node)
+					firstDeclarations[node] = declarationsByType[type]?.first ?? node
+				}
+				let declarationsOfRepeatedTypes = declarationsByType.values.filter { $0.count > 1 }
+				guard !declarationsOfRepeatedTypes.isEmpty else { return }
+				// The graph of the types, each at its first declaration. It reads each edge once more, which the walk that found it
+				// counted.
+				var successorsOfTypes = Array(repeating: Set<Int>(), count: types.count)
+				var fillsHandingValues = [(source: Int, target: Int)]()
+				for (source, edges) in successors.enumerated() {
+					for edge in edges where !edge.kind.reusesEnclosingFill {
+						let sourceType = firstDeclarations[source]
+						let targetType = firstDeclarations[edge.target]
+						successorsOfTypes[sourceType].insert(targetType)
+						if case let .fill(fillEdge) = edge.kind, fillEdge.handsValues {
+							fillsHandingValues.append((sourceType, targetType))
+						}
+					}
+				}
+				let dominatorTree = DominatorTree(immediateDominators: ImmediateDominators.find(from: entry, successors: successorsOfTypes.map { $0.sorted() }, target: \.self), root: entry)
+				var typesLeadingIntoLoops = Set<Int>()
+				let components = ScopeGenerator.stronglyConnectedComponents(of: successorsOfTypes.enumerated().map { source, targets in
+					let targetsClosingLoops = targets.filter { dominatorTree.dominates($0, source) }
+					typesLeadingIntoLoops.formUnion(targetsClosingLoops)
+					return targets.subtracting(targetsClosingLoops)
+				})
+				var typeCounts = [Int: Int]()
+				for (node, component) in components.enumerated() where firstDeclarations[node] == node {
+					typeCounts[component, default: 0] += 1
+				}
+				let loops = ScopeGenerator.stronglyConnectedComponents(of: successorsOfTypes)
+				let loopsWithValuesOfFills = Set(fillsHandingValues.lazy.filter { loops[$0.source] == loops[$0.target] }.map { loops[$0.source] })
+				for declarations in declarationsOfRepeatedTypes {
+					if typeCounts[components[declarations[0]], default: 0] > 1 {
+						for declaration in declarations {
+							enteredAtSeveralTypes[declaration] = declarations
+						}
+					} else if typesLeadingIntoLoops.contains(declarations[0]), loopsWithValuesOfFills.contains(loops[declarations[0]]) {
+						for declaration in declarations {
+							comingBackWithValuesOfFills[declaration] = declarations
+						}
+					}
 				}
 			}
-			let dominatorTree = DominatorTree(immediateDominators: ImmediateDominators.find(from: entry, successors: successorsOfTypes.map { $0.sorted() }, target: \.self), root: entry)
-			let components = ScopeGenerator.stronglyConnectedComponents(of: successorsOfTypes.enumerated().map { source, targets in
-				targets.filter { !dominatorTree.dominates($0, source) }
-			})
-			var typeCounts = [Int: Int]()
-			for (node, component) in components.enumerated() where firstDeclarations[node] == node {
-				typeCounts[component, default: 0] += 1
-			}
-			var declarationsReachedTogether = [Int: [Int]]()
-			for declarations in declarationsOfRepeatedTypes where typeCounts[components[declarations[0]], default: 0] > 1 {
-				for declaration in declarations {
-					declarationsReachedTogether[declaration] = declarations
-				}
-			}
-			return declarationsReachedTogether
 		}
 
 		/// By declaration of a type in a loop that no single type leads into, all declarations of that type.
 		private let declarationsReachedTogether: [Int: [Int]]
+		/// By declaration of a type that leads into a loop which comes back with a value of a library it fills, all declarations of
+		/// that type, which only plain code reaches together.
+		private let declarationsReachedTogetherInPlainCode: [Int: [Int]]
 		/// The type each node's declaration builds, by node, `nil` for the nodes of the places.
 		private let types: [TypeDescription?]
 		/// The left edges into each node from a declaration, the places' aside.

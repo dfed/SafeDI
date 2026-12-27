@@ -169,6 +169,12 @@ struct SeamLoopsThroughFills {
 		let reenteringSteps: Set<SeamLevelsOfSteps.Step>
 	}
 
+	/// The steps that build `type` again on a loop through a fill inside a `@Sendable` function, and those of them that open no
+	/// `@Sendable` function and fill no place: the function that takes such a step can hand on a level that isn’t `Sendable`.
+	mutating func steps(reentering type: TypeDescription) -> (all: Set<SeamLevelsOfSteps.Step>, handingOnPlainLevel: Set<SeamLevelsOfSteps.Step>)? {
+		findLoopsByType()[type].map { ($0.reenteringSteps, $0.reenteringSteps.subtracting($0.stepsHandingOnNoPlainLevel)) }
+	}
+
 	/// What the loops through a fill do to a type that they come back to.
 	private struct LoopsOfType {
 		let comingBack: ComingBack
@@ -178,6 +184,8 @@ struct SeamLoopsThroughFills {
 		var reenteringType: TypeDescription?
 		/// Every step that builds it again on one.
 		var reenteringSteps = Set<SeamLevelsOfSteps.Step>()
+		/// Those that open a `@Sendable` function, or fill a place.
+		var stepsHandingOnNoPlainLevel = Set<SeamLevelsOfSteps.Step>()
 	}
 
 	/// The loops through a fill that come back to a declaration below the root on the route `frames` inside a `@Sendable`
@@ -258,6 +266,9 @@ struct SeamLoopsThroughFills {
 					}
 					for step in stepsToType {
 						loopsByType[type]?.reenteringSteps.formUnion(levelsByStep[step, default: []])
+						if part.isPlace || parts[target].isPlace || stepsIntoSendableFunctions.contains(step) {
+							loopsByType[type]?.stepsHandingOnNoPlainLevel.formUnion(levelsByStep[step, default: []])
+						}
 					}
 				}
 			}

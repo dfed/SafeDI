@@ -1272,7 +1272,7 @@ extension DependencyTreeGenerator {
 					      let innerKey = DependencyTreeGenerator.filledRootKey(of: fill, in: call)
 					else { continue }
 					let inSendableFunction = callBuildsInSendableFunction || call.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
-					fillEdges.append((SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction), fulfiller))
+					fillEdges.append((SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction, handsValues: fill.fillHole?.fields.isEmpty == false), fulfiller))
 				}
 				// A call inside a fill that passes an enclosing call's fill by name re-enters it: an edge to the type that fill builds,
 				// whose case on the calling type returns the called seam's or public mock's struct over that type's level, which the
@@ -1281,7 +1281,7 @@ extension DependencyTreeGenerator {
 					guard let fulfiller = reused.fill.children.first else { continue }
 					let innerKey = DependencyTreeGenerator.filledRootKey(ofHole: reused.calledHole, in: call)
 					let inSendableFunction = callBuildsInSendableFunction || fulfiller.buildsInSendableFunction
-					var edge = SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction)
+					var edge = SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction, handsValues: !reused.calledHole.fields.isEmpty)
 					edge.reusesEnclosingFill = true
 					fillEdges.append((edge, fulfiller))
 				}
