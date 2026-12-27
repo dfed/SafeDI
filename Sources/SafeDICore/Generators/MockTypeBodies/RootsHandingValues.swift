@@ -24,13 +24,15 @@
 /// Each condition is asked of all the types a mock builds, and mocks share most of theirs, so none is asked with a walk per
 /// mock: what one body or call says is found once, with the set of the mocks beneath which it stands.
 ///
-/// Made once per module. For each of the module’s bodies and calls the work takes one more step per 64 mocks.
+/// Made once per module. For each of the module’s bodies and calls the work takes one more step per 64 mocks,
+/// and one for each value a mock takes that nothing in the module builds.
 struct RootsHandingValues {
 	/// - Parameters:
 	///   - roots: The bodies of the mocks to ask.
 	///   - callers: By body: the bodies that call it.
+	///   - closuresOfPlainValuesByRoot: By root: the closures its mock makes of what it takes plainly.
 	///   - valuesAnsweredApart: What the types that read a value only if available are handed.
-	init(among roots: [Int], in module: TypeBodies, callers: [Set<Int>], valuesAnsweredApart: MockUnprovidedValues.RowsAnsweredApart) {
+	init(among roots: [Int], in module: TypeBodies, callers: [Set<Int>], closuresOfPlainValuesByRoot: [Int: Set<Property>], valuesAnsweredApart: MockUnprovidedValues.RowsAnsweredApart) {
 		self.module = module
 		self.callers = callers
 		empty = PositionSet(count: roots.count)
@@ -38,6 +40,9 @@ struct RootsHandingValues {
 		var ownRoot = [PositionSet](repeating: empty, count: module.bodies.count)
 		for (position, root) in roots.enumerated() {
 			ownRoot[root].insert(position)
+			for closure in closuresOfPlainValuesByRoot[root, default: []] {
+				mocksMakingClosure[closure, default: empty].insert(position)
+			}
 			let scope = module.bodies[root].scope
 			mocksByRecord[ObjectIdentifier(scope.identity), default: empty].insert(position)
 			mocksByType[scope.instantiable.concreteInstantiable, default: empty].insert(position)
@@ -48,6 +53,7 @@ struct RootsHandingValues {
 		var handing = buildingSendableFunction
 		// Around a loop, a type outside `@Sendable` functions has to declare such a value.
 		handing = handing.subtracting(buildingLoop.subtracting(mocks { !$0.isSendable && $0.declaresUnprovidedValue }))
+		handing = handing.subtracting(mocksEvaluatingValueInFunction)
 		handing = handing.subtracting(mocksGivingNilToRenamingReaders(handingDeclaredValue: valuesAnsweredApart.rootsHandingDeclaredValue(reaching: mocks, startingWith: empty)))
 		handing = handing.subtracting(mocksBuildingSendableFunctionOtherwise())
 		self.roots = Set(roots.enumerated().lazy.filter { handing.contains($0.offset) }.map(\.element))
@@ -98,6 +104,8 @@ struct RootsHandingValues {
 	private let empty: PositionSet
 	/// By body: the mocks that build it, themselves or through the types they build.
 	private var mocks = [PositionSet]()
+	/// By closure of a value that nothing in the module builds: the mocks that make it of what they take plainly.
+	private var mocksMakingClosure = [Property: PositionSet]()
 	private var mocksByRecord = [ObjectIdentifier: PositionSet]()
 	private var mocksByType = [TypeDescription: PositionSet]()
 	/// By what is built: the types that build it, each with the mocks in which it does.
@@ -126,6 +134,27 @@ struct RootsHandingValues {
 				mocksOfAll.formUnion(mocks[body])
 			}
 		}
+	}
+
+	/// The mocks that build a type whose function evaluates a value each time it runs: one that nothing in the module builds
+	/// and that mock takes as a `@Sendable` closure, or the default of an initializer’s parameter declared as one. A mock that
+	/// takes the value or its builder plainly makes the closure itself, for the functions it shares with other mocks.
+	private var mocksEvaluatingValueInFunction: PositionSet {
+		var evaluating = empty
+		var steps = 0
+		for (index, body) in module.bodies.enumerated() where !body.isRoot {
+			steps += body.items.count + body.mockConstruction.fieldArguments.count
+			for case let .evaluated(closure, _, isBuilder: false) in body.items.lazy.map(\.kind) {
+				steps += empty.words.count
+				evaluating.formUnion(mocks[index].subtracting(mocksMakingClosure[closure, default: empty]))
+			}
+			if body.mockConstruction.fieldArguments.contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) }) {
+				steps += empty.words.count
+				evaluating.formUnion(mocks[index])
+			}
+		}
+		GenerationWork.record(steps, by: .findingMockValuesAnsweredApart)
+		return evaluating
 	}
 
 	private var buildingLoop: PositionSet {

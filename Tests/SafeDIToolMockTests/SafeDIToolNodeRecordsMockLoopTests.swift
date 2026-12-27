@@ -6990,7 +6990,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, cBuilder) } else { A(bBuilder: bBuilder, cBuilder: cBuilder) }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder)
 		        }
 		        let bBuilder = Instantiator<B> {
 		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder))
@@ -7136,7 +7136,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let holderBuilder = Instantiator<Holder> {
 		                __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.holderBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(holderBuilder, bBuilder) } else { A(holderBuilder: holderBuilder, bBuilder: bBuilder) }
+		            return A(holderBuilder: holderBuilder, bBuilder: bBuilder)
 		        }
 		        func __safeDI_bBuilder(aBuilder: Instantiator<A>, safeDIBuilder: ((Instantiator<A>) -> B)?) -> B {
 		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }

@@ -124,8 +124,17 @@ struct BitRows: Sendable {
 	func contains(_ id: Int32, inRow row: Int) -> Bool {
 		guard let column = column(of: id) else { return false }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
-		for index in wordRange(ofRow: row) where wordIndices[index] == Int32(word) {
-			return wordBits[index] & 1 << UInt64(bit) != 0
+		// A row's words are in increasing order.
+		var words = wordRange(ofRow: row)
+		while !words.isEmpty {
+			let middle = words.lowerBound + words.count / 2
+			if wordIndices[middle] == Int32(word) {
+				return wordBits[middle] & 1 << UInt64(bit) != 0
+			} else if wordIndices[middle] < Int32(word) {
+				words = middle + 1..<words.upperBound
+			} else {
+				words = words.lowerBound..<middle
+			}
 		}
 		return false
 	}
@@ -437,6 +446,27 @@ private struct RowAccumulator {
 	/// The row's one word, where it has no more.
 	private var onlyWord: UInt64 = 0
 	private var touchedWords = [Int32]()
+}
+
+extension BitRows {
+	/// What several rows hold together, gathered row by row, for rows with no space, whose columns are their IDs.
+	struct Union {
+		/// - Parameter rows: Rows of the columns the union holds.
+		init(columnsOf rows: BitRows) {
+			accumulator = RowAccumulator(columnCount: rows.columnCount)
+		}
+
+		mutating func add(row: Int, of rows: BitRows) {
+			accumulator.load(row: row, of: rows)
+		}
+
+		func contains(_ column: Int32) -> Bool {
+			let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
+			return accumulator.bits(ofWord: Int32(word)) & 1 << UInt64(bit) != 0
+		}
+
+		private var accumulator: RowAccumulator
+	}
 }
 
 /// For each node of a graph, what its subtree reads from above it, as a row of read IDs: what the node reads itself, and

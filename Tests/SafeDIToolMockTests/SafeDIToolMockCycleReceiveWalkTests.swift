@@ -160,7 +160,7 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		            let screen7Builder = Instantiator<Screen7> {
 		                __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen7Builder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen5Builder, screen7Builder) } else { Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder) }
+		            return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
 		        }
 		        let screen5Builder = Instantiator<Screen5> {
 		            __safeDI_screen5Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screen5Builder))
@@ -330,7 +330,7 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		            let screen7Builder = Instantiator<Screen7> {
 		                __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen7Builder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen5Builder, screen7Builder) } else { Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder) }
+		            return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
 		        }
 		        let screen5Builder = Instantiator<Screen5> {
 		            __safeDI_screen5Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screen5Builder))

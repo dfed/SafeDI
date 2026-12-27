@@ -85,7 +85,7 @@ extension MockLowering {
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
-		let namesDeclaredInBuilderFunctions: Set<String>
+		let namesDeclaredInBuilderFunctions: NamesBoundInMockTree
 		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
 		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
 		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
@@ -472,13 +472,13 @@ extension ScopeGenerator {
 			for: onlyIfAvailableReceivedProperties.filter { !onlyPublicMockCallsReceive.contains($0) },
 			namedAfter: wrapperByInstanceBesideForwardedProperty,
 			namesInMockScope: forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames),
-			reservedNames: Set(otherFlatReceivedNames).union(builderLabels).union(namesDeclaredInBuilderFunctions),
+			reservedNames: namesDeclaredInBuilderFunctions.union(otherFlatReceivedNames).union(builderLabels),
 		)
 		let overridesOnlyPublicMockCallsReceive = onlyPublicMockCallsReceive.isEmpty ? [] : Self.onlyIfAvailableOverrides(
 			for: onlyIfAvailableReceivedProperties.filter { onlyPublicMockCallsReceive.contains($0) },
 			namedAfter: wrapperByInstanceBesideForwardedProperty,
 			namesInMockScope: forwardedAndDefaultLabels.union(flatUncoveredNames).union(treeBindingNames).union(otherFlatReceivedNames).union(builderLabels).union(ownOverrides.map(\.name)),
-			reservedNames: Set(otherFlatReceivedNames).union(builderLabels).union(namesDeclaredInBuilderFunctions),
+			reservedNames: namesDeclaredInBuilderFunctions.union(otherFlatReceivedNames).union(builderLabels),
 		)
 		var ownOverridesInOrder = ownOverrides.makeIterator()
 		var overridesOnlyPublicMockCallsReceiveInOrder = overridesOnlyPublicMockCallsReceive.makeIterator()

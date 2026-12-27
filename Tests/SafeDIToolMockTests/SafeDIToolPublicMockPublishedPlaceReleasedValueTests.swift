@@ -946,6 +946,23 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Two types of a loop each build the mocked type again. Each of those halls takes the builder of its own position in every
+	/// round, not the one of the other hall, which is of the same type.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsBuilderOfItsOwnPosition_whenTwoTypesOfLoopHoldMockedType(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfMockedTypeHeldByTwoTypesOfItsLoop(builder: builder),
+			order: order,
+			printed: """
+			mock: the mock’s
+			round 1: a room’s hall’s and a nook’s hall’s
+			round 2: a room’s hall’s and a nook’s hall’s
+			round 3: a room’s hall’s and a nook’s hall’s
+			""",
+		)
+	}
+
 	/// `Hall` reaches its child `Room` by a member that takes no value in one property order and one in the other. A mock reads
 	/// the thread-safe builder in both, as SafeDI 2.4.6’s does; a running app of these types reads the plain one first.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

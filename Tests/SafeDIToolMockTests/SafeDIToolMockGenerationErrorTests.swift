@@ -113,7 +113,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        }
 			        func __safeDI_cachedItemBuilder(name: String, __safeDI_entered: __safeDI_Entered<CachedItem.SafeDIMockConfiguration>) -> CachedItem {
 			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.player))
-			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(player, name) } else { CachedItem(player: player, name: name) }
+			            return CachedItem(player: player, name: name)
 			        }
 			        let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.player))
 			        return CachedItem(player: player, name: name)

@@ -111,8 +111,7 @@ struct MockParameterFills {
 		}
 		let states = MockParameterStates(targets: targets)
 		self.places = places
-		self.labels = labels.values
-		labelRows = states.folded(columnCount: labels.values.count, ownLabels)
+		boundNames = NamesBoundInMockTree.Table(names: labels.values, ownNames: ownLabels, states: states)
 		lists = MockParameterLists(states: states, items: items.values, ownItems: ownItems, rows: states.folded(columnCount: items.values.count, ownItems), children: targets)
 		var fillStatesByCall = [Int: [Int32]]()
 		for node in graph.nodes.indices {
@@ -138,9 +137,9 @@ struct MockParameterFills {
 		(fillStatesByCall[node] ?? []).map { $0 / 2 }
 	}
 
-	/// The names the fills of the call at `node` bind that a name `mock()` gives can equal.
-	func names(ofCallAt node: Int) -> Set<String> {
-		Set(labelRows.union(of: fillStatesByCall[node] ?? []).map { labels[Int($0)] })
+	/// The names the fills of the calls at `nodes` bind that a name `mock()` gives can equal.
+	func names(ofCallsAt nodes: [Int]) -> NamesBoundInMockTree {
+		boundNames.names(beneath: nodes.flatMap { fillStatesByCall[$0] ?? [] })
 	}
 
 	/// Whether the call at `node` fills a builder.
@@ -198,8 +197,7 @@ struct MockParameterFills {
 
 	private let graph: OrderedGraph<TypeFactsDeclaration>
 	private let places: [[Dependency]]
-	private let labels: [String]
-	private let labelRows: MockParameterStates.Rows
+	private let boundNames: NamesBoundInMockTree.Table
 	private let lists: MockParameterLists<Item>
 	/// The states of the fills each call that passes one passes, the call made outside every `@Sendable` function.
 	private let fillStatesByCall: [Int: [Int32]]

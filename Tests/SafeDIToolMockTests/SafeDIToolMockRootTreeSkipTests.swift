@@ -116,7 +116,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            let ring1Builder = Instantiator<Ring1> {
 		                __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring1Builder) } else { Ring0(ring1Builder: ring1Builder) }
+		            return Ring0(ring1Builder: ring1Builder)
 		        }
 		        let ring1Builder = Instantiator<Ring1> {
 		            __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder))

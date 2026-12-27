@@ -297,7 +297,7 @@ public struct GenerationWork: Sendable {
 		case listingTypesBeneathLibraryTypes
 		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level
 		/// once, with the places and levels it holds, whose places are united as bits, 64 at a time. Each library type
-		/// makes the call of every one beneath it, so a chain of library types grows with its cube, where 2.4.6 grows with its
+		/// makes the calls its own tree holds, so a chain of library types grows with its square, where 2.4.6 grows with its
 		/// fourth power.
 		case findingPlacesOfCalledLevels
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
@@ -334,8 +334,15 @@ public struct GenerationWork: Sendable {
 		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
 		/// fills around the seam's own places hide from them, gathered once for all places told of the same fills and labels.
 		case presentingPassedUpPlaces
+		/// Gathering what the calls inside fills hide from a fill of a library call around them: for a call that passes places
+		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all
+		/// fills told of the same paths, and what each hole such a call passes a fill for leaves uncarried
+		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
+		/// hidden from it, each declaration that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
+		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
+		case gatheringHiddenValuesOfFills
 		/// Putting in source order what the calls inside fills hide from the seam's own places
-		/// (`DependencyTreeGenerator.ReenteringsInOrder`): each declaration of each list that is sorted. Places told of the same
+		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
 		case orderingHiddenValuesOfOwnPlaces
 		/// Keeping, until all calls of a seam are presented, what a fill of each place cannot read
@@ -629,7 +636,8 @@ public struct GenerationWork: Sendable {
 		case foldingPromotionRecordFacts
 		/// Folding, once per frozen mock scope map, the subtree of each record for a mock root's cycle validation
 		/// (`MockRootCycleSubtrees`): each label inserted into a subtree's set of labels that might close a cycle. A subtree
-		/// keeps its largest child's set, so a chain inserts each label once; a mock root reads the subtrees it shares.
+		/// keeps its largest child's set, so a chain inserts each label once, and inserts no label that another child shares
+		/// with that set; a mock root reads the subtrees it shares.
 		case foldingMockRootCycleSubtrees
 		/// Folding, once per frozen mock scope map, the labels each record's subtree may close a cycle on with a value that is
 		/// no builder, and whether one closes inside it (`MockRootCycleSubtrees.Subtree.errorLabels`, `closesInside`): each
@@ -727,7 +735,9 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`). In a module of mocks with a type that instantiates only if available what
 		/// nothing builds, each item, forwarded value and handed field of a body once, to find the labels that anything gives
-		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
+		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`). Where a mock’s `Sendable` builder makes a type that reads the
+		/// builder’s own label only if available, what every call hands a few times, to find which such types get the mock’s
+		/// override (`TypeBodies.answersWithoutValue()`), with one more step for each 64 mocks that have such a builder.
 		case answeringReadsFromAbove
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
@@ -778,6 +788,13 @@ public struct GenerationWork: Sendable {
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
 		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
 		case findingLoopsOfMock
+		/// Finding the functions of one mock that no override arrives at
+		/// (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`): each function the mock writes and each call in it.
+		case findingFunctionsWithoutOverrides
+
+		/// Walking back from a type that a library's tree builds and its module saw no declaration of, to the trees of the run
+		/// that reach it (`ModulesBeneathSelection.routes(to:callersOfVisits:)`): one element per visit on the way.
+		case walkingBackFromPlacesBeneath
 		/// Finding the places that a public mock's `Sendable` builder fills where a test hands in no plain one
 		/// (`PublicMockPlan.sendableBuildersSteppingIn(among:indent:)`): each member of the mock's levels once for the loops the
 		/// levels are in, each member of a type's two levels once more, where it has both, and each member of a level that a
@@ -1112,7 +1129,7 @@ public struct GenerationWork: Sendable {
 	}
 
 	/// Hands `observer`, when set, the work `step` did, when `step` is not `nil`.
-	static func record(_ elementCount: Int, by step: Step?) {
+	public static func record(_ elementCount: Int, by step: Step?) {
 		if let observer, let step {
 			observer(GenerationWork(step: step, elementCount: elementCount))
 		}

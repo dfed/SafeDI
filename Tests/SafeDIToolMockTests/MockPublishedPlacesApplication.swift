@@ -728,6 +728,66 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// Two types of a thread-safe loop each hold the mocked type, which holds the place. The mock is handed a builder per
+	/// position, as a mock of another module does, and what each builds is named after its position. `builder` opens the loop.
+	static func publishedPlaceOfMockedTypeHeldByTwoTypesOfItsLoop(builder: String) -> Self {
+		Self(
+			modules: [
+				Module(name: "Feature", dependencies: [], types: #"""
+				public final class Badge: Sendable {
+				    public init(name: String) { self.name = name }
+				    public let name: String
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Hall: Instantiable {
+				    public init(badge: Badge, roomBuilder: \#(builder)<Room>) {
+				        self.badge = badge
+				        self.roomBuilder = roomBuilder
+				    }
+				    @Instantiated public let badge: Badge
+				    @Instantiated public let roomBuilder: \#(builder)<Room>
+				}
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    public init(nookBuilder: SendableInstantiator<Nook>, hall: Hall) {
+				        self.nookBuilder = nookBuilder
+				        self.hall = hall
+				    }
+				    @Instantiated public let nookBuilder: SendableInstantiator<Nook>
+				    @Instantiated public let hall: Hall
+				}
+
+				@Instantiable
+				public final class Nook: Instantiable {
+				    public init(hall: Hall) {
+				        self.hall = hall
+				    }
+				    @Instantiated public let hall: Hall
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			let mock = Hall.__safeDI_mock(
+			    badgeBuilder: .init(badge: { _ in Badge(name: "the mock’s") }),
+			    badgeSendableBuilder: .init(
+			        roomBuilder: { _ in .init(hall: { _ in .init(badge: { _ in Badge(name: "a room’s hall’s") }) }) },
+			        roomBuilder_Sendable: { _ in .init(nookBuilder: { _ in .init(hall: { _ in .init(badge: { _ in Badge(name: "a nook’s hall’s") }) }) }) },
+			    ),
+			)
+			print("mock:", mock.badge.name)
+			var hall = mock
+			for round in 1...3 {
+			    let room = hall.roomBuilder.instantiate()
+			    let nook = room.nookBuilder.instantiate()
+			    print("round \(round):", room.hall.badge.name, "and", nook.hall.badge.name)
+			    hall = round.isMultiple(of: 2) ? room.hall : nook.hall
+			}
+			"""# },
+		)
+	}
+
 	/// A mocked type is in thread-safe loops with a type it builds by value, with that type’s child, which holds a place, and with
 	/// another type beside them.
 	static let publishedPlaceTwoTypesBeneathMockedTypeInThreadSafeLoop = Self(

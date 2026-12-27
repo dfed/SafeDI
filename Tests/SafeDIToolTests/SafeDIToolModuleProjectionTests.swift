@@ -359,9 +359,64 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 		#expect(fromProjections.modules["App"]?.unusedInputs?.contains { $0.hasSuffix("Deep.safedi") } == false)
 	}
 
+	// MARK: Tests – What the choice of files costs
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksBackFromPlaceTheAppFillsAlone_whenListedLibrarysTreeBuildsTypesOfModuleItLists() async throws {
+		// `App` lists `Library` alone. Whether it can read `Base` by its projection is decided before anything of `Base` is
+		// read, so each type of the library's chain then builds a type that nothing declares. Only the library's one open
+		// place, which `App` fills, is worth the way back to `App`'s root.
+		var counts = [Int]()
+		for typeCount in [4, 8, 16] {
+			let work = GenerationWorkCount(of: [.walkingBackFromPlacesBeneath])
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.libraryThatBuildsTypesOfModuleItLists(typeCount: typeCount),
+					integration: .moduleInfo,
+					modulesBeneath: { $0 },
+					viewsReferToModules: true,
+					writesModuleTypes: true,
+					writesModuleProjections: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			counts.append(work.elementCount)
+		}
+		#expect(counts == [4, 4, 4])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Library`, whose screen builds a chain of `typeCount` types that each build a type of `Base`, and leaves its footer to
+	/// the app. Its second library type calls one that takes a builder, so that a run above asks whether its trees reach that.
+	private static func libraryThatBuildsTypesOfModuleItLists(typeCount: Int) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: (0..<typeCount).map { seamFixtureType(named: "Part\($0)", declarations: []) }),
+			ModuleFixture(name: "Low", packageName: "Low", swiftFileContent: ["public protocol Row {}\n", seamFixtureType(named: "Table", isSeam: true, declarations: ["@Instantiated let row: any Row"])]),
+			ModuleFixture(name: "Library", packageName: "Library", swiftFileContent: (0..<typeCount).map { index in
+				let next = index + 1 < typeCount ? ["@Instantiated let link\(index + 1): Link\(index + 1)"] : []
+				return "import Base\n\n" + seamFixtureType(named: "Link\(index)", declarations: ["@Instantiated let part\(index): Part\(index)"] + next)
+			} + [
+				"public protocol Footer {}\n",
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let link0: Link0", "@Instantiated let footer: any Footer"]),
+				"import Low\n\n" + seamFixtureType(named: "TableScreen", isSeam: true, declarations: ["@Instantiated let table: Table"]),
+			], dependencies: ["Base", "Low"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+				"import Library\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Library
+
+				@Instantiable(fulfillingAdditionalTypes: [Footer.self])
+				struct AppFooter: Footer, Instantiable {
+				    init() {}
+				}
+				""",
+			], dependencies: ["Library"]),
+		]
+	}
 
 	/// The name of each file of another module that a run of `modules` opens, once for each time it does, sorted.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

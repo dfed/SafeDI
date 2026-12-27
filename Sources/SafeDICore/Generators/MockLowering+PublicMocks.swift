@@ -47,7 +47,7 @@ extension ScopeGenerator {
 			hasOverrides: false,
 			typesDeclaredEscaping: [],
 			// A mock root that builds nothing has no receivers.
-			receiverModulesByLabel: [:],
+			receiverModulesByLabel: ReceiverModules([:]),
 			context: publicMockContext,
 		)
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -177,8 +177,8 @@ extension ScopeGenerator {
 		signature: MockLowering.RootSignature,
 		promotedNodes: [(property: Property, name: String)],
 		builders: DependencyTreeGenerator.ShapedBuilders?,
-		receiverModulesByLabel: [String: Set<String?>],
-		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		receiverModulesByLabel: ReceiverModules,
+		filledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)?,
 		hasOverrides: Bool,
 		context: MockContext,
 		publicMockContext: PublicMockContext,

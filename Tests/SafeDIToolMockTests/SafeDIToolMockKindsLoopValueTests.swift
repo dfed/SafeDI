@@ -484,13 +484,13 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		            }
 		            let pageBuilder = __safeDI_make_pageBuilder()
 		            let screenBuilder = __safeDI_make_screenBuilder()
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, screenBuilder, items_Instantiator__Value, token) } else { Holder(pageBuilder: pageBuilder, screenBuilder: screenBuilder, items: items_Instantiator__Value, token: token) }
+		            return Holder(pageBuilder: pageBuilder, screenBuilder: screenBuilder, items: items_Instantiator__Value, token: token)
 		        }
 		        func __safeDI_screenBuilder(part: Part?, pageBuilder: Instantiator<Page>, part_above: Part, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
 		            let rowBuilder = ErasedInstantiator<(), AnyRow> {
 		                __safeDI_rowBuilder(pageBuilder: pageBuilder, part: part_above, safeDIBuilder: safeDIOverrides.rowBuilder)
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(rowBuilder, nil, part) } else { Screen(rowBuilder: rowBuilder, items: nil, part: part) }
+		            return Screen(rowBuilder: rowBuilder, items: nil, part: part)
 		        }
 		        func __safeDI_rowBuilder(pageBuilder: Instantiator<Page>, part: Part, safeDIBuilder: ((Instantiator<Page>, Part) -> AnyRow)?) -> AnyRow {
 		            let pageBuilderAlias: Instantiator<Page> = pageBuilder // Declared as Row.pageBuilderAlias

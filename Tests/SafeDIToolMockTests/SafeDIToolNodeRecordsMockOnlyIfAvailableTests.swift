@@ -650,7 +650,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let screenBuilder = Instantiator<Screen> {
 		                __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screenBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, session) } else { Detail(screenBuilder: screenBuilder, session: session) }
+		            return Detail(screenBuilder: screenBuilder, session: session)
 		        }
 		        func __safeDI_session(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
 		            let badgeBuilder = Instantiator<Badge> {
@@ -2317,11 +2317,11 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { X(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(renamed: X?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder(renamed) } else { Leaf(renamed: renamed) }
+		            let leaf = Leaf(renamed: renamed)
 		            let midBuilder = Instantiator<Mid> {
 		                __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(renamed, leaf, midBuilder) } else { A(renamed: renamed, leaf: leaf, midBuilder: midBuilder) }
+		            return A(renamed: renamed, leaf: leaf, midBuilder: midBuilder)
 		        }
 		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
 		            let source: X = __safeDI_renamed(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.source, nearestOfType: true))
@@ -2329,7 +2329,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(source, renamed, aBuilder) } else { Mid(source: source, renamed: renamed, aBuilder: aBuilder) }
+		            return Mid(source: source, renamed: renamed, aBuilder: aBuilder)
 		        }
 		        let renamed: X = __safeDI_renamed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.renamed))
 		        return Root(renamed: renamed)
@@ -3052,13 +3052,13 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let topBuilder = Instantiator<Top> {
 		                __safeDI_topBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.topBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(topBuilder, token_Token, other) } else { Inner(topBuilder: topBuilder, token: token_Token, other: other) }
+		            return Inner(topBuilder: topBuilder, token: token_Token, other: other)
 		        }
 		        func __safeDI_topBuilder(__safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
 		            let middleBuilder = Instantiator<Middle> {
 		                __safeDI_middleBuilder(token: token_Token, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middleBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middleBuilder) } else { Top(middleBuilder: middleBuilder) }
+		            return Top(middleBuilder: middleBuilder)
 		        }
 		        let middleBuilder = Instantiator<Middle> {
 		            __safeDI_middleBuilder(token: token_Token_, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.middleBuilder))
@@ -3269,13 +3269,13 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let topBuilder = Instantiator<Top> {
 		                __safeDI_topBuilder(token: token_Token, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.topBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(topBuilder, token_Token, other) } else { Inner(topBuilder: topBuilder, token: token_Token, other: other) }
+		            return Inner(topBuilder: topBuilder, token: token_Token, other: other)
 		        }
 		        func __safeDI_topBuilder(token: Token?, __safeDI_entered: __safeDI_Entered<Top.SafeDIMockConfiguration>) -> Top {
 		            let middleBuilder = Instantiator<Middle> {
 		                __safeDI_middleBuilder(token: token, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middleBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middleBuilder) } else { Top(middleBuilder: middleBuilder) }
+		            return Top(middleBuilder: middleBuilder)
 		        }
 		        func __safeDI_sideBuilder(token: Token?, __safeDI_entered: __safeDI_Entered<Side.SafeDIMockConfiguration>) -> Side {
 		            let topBuilder = Instantiator<Top> {

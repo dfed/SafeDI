@@ -3302,7 +3302,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            let rowBuilder = Instantiator<Row> {
 		                __safeDI_row(handler: handler, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.rowBuilder, nearestOfType: true))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(home, rowBuilder) } else { Cell(home: home, rowBuilder: rowBuilder) }
+		            return Cell(home: home, rowBuilder: rowBuilder)
 		        }
 		        func __safeDI_home(handler: @escaping Handler, safeDIOverrides: Home.SafeDIOverrides) -> Home {
 		            _ = Home.__safeDI_Home_mock_B7865F8EAA7688E9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3642,7 +3642,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            let rowBuilder = SendableInstantiator<Row> {
 		                __safeDI_row(handler: handler, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_rowBuilder__overrides, nearestOfType: true))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(home, rowBuilder) } else { Cell(home: home, rowBuilder: rowBuilder) }
+		            return Cell(home: home, rowBuilder: rowBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_home(handler: @escaping Handler, safeDIOverrides: Home.SafeDIOverrides) -> Home {
 		            _ = Home.__safeDI_Home_mock_B7865F8EAA7688E9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3976,7 +3976,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            let rowBuilder = Instantiator<Row> {
 		                __safeDI_row(handler: handler, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.rowBuilder, nearestOfType: true))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(home, rowBuilder) } else { Cell(home: home, rowBuilder: rowBuilder) }
+		            return Cell(home: home, rowBuilder: rowBuilder)
 		        }
 		        func __safeDI_home(handler: @escaping Handler, safeDIOverrides: Home.SafeDIOverrides) -> Home {
 		            _ = Home.__safeDI_Home_mock_6C3E897F435FD8A4.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -4334,7 +4334,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            let rowBuilder = SendableInstantiator<Row> {
 		                __safeDI_row(handler: handler, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_rowBuilder__overrides, nearestOfType: true))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(home, rowBuilder) } else { Cell(home: home, rowBuilder: rowBuilder) }
+		            return Cell(home: home, rowBuilder: rowBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_home(handler: @escaping Handler, safeDIOverrides: Home.SafeDIOverrides) -> Home {
 		            _ = Home.__safeDI_Home_mock_6C3E897F435FD8A4.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

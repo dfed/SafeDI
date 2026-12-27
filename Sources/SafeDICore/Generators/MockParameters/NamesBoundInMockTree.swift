@@ -1,0 +1,112 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// Names a mock's tree binds, which a name `mock()` gives is told apart from: names listed for this mock, and names read
+/// from the rows the module's mocks share, asked of the rows and never listed.
+///
+/// A mock lists the names beneath it nowhere, since mocks that build one type share the names beneath that type: listing
+/// them would grow with the mocks times the names. Each question asks the rows of the mock's own children, and of the fills
+/// of the calls the mock takes builders for.
+struct NamesBoundInMockTree: Sendable {
+	/// The names each state of a module's facts binds, and the states beneath it.
+	struct Table: Sendable {
+		/// - Parameter ownNames: The names each state binds itself, as positions in `names`.
+		init(names: [String], ownNames: [[Int32]], states: MockParameterStates) {
+			var columnByName = [String: Int32](minimumCapacity: names.count)
+			for (column, name) in names.enumerated() {
+				columnByName[name] = Int32(column)
+			}
+			self.names = names
+			self.columnByName = columnByName
+			rows = states.folded(columnCount: names.count, ownNames)
+		}
+
+		/// The names the trees of `states` bind.
+		func names(beneath states: [Int32]) -> NamesBoundInMockTree {
+			var bound = NamesBoundInMockTree()
+			if !names.isEmpty, !states.isEmpty {
+				bound.beneath.append((self, states))
+			}
+			return bound
+		}
+
+		fileprivate let names: [String]
+		fileprivate let columnByName: [String: Int32]
+		fileprivate let rows: MockParameterStates.Rows
+	}
+
+	init(_ names: some Sequence<String> = []) {
+		listed = Set(names)
+	}
+
+	func contains(_ name: String) -> Bool {
+		if listed.contains(name) {
+			true
+		} else {
+			beneath.contains { table, states in
+				guard let column = table.columnByName[name] else { return false }
+				GenerationWork.record(states.count, by: .workingOutMockParameters)
+				return states.contains { table.rows.contains(column, of: $0) }
+			}
+		}
+	}
+
+	/// Whether no name of `names` is bound.
+	func isDisjoint(with names: Set<String>) -> Bool {
+		!names.contains(where: contains)
+	}
+
+	mutating func insert(_ name: String) {
+		listed.insert(name)
+	}
+
+	mutating func formUnion(_ names: some Sequence<String>) {
+		listed.formUnion(names)
+	}
+
+	mutating func formUnion(_ other: NamesBoundInMockTree) {
+		listed.formUnion(other.listed)
+		beneath += other.beneath
+	}
+
+	func union(_ names: some Sequence<String>) -> NamesBoundInMockTree {
+		var union = self
+		union.formUnion(names)
+		return union
+	}
+
+	func union(_ other: NamesBoundInMockTree) -> NamesBoundInMockTree {
+		var union = self
+		union.formUnion(other)
+		return union
+	}
+
+	/// Every name, sorted: only for a test that observes them, since it lists what mocks share.
+	func sortedForObservation() -> [String] {
+		beneath.reduce(into: listed) { names, beneath in
+			for state in beneath.states {
+				names.formUnion(beneath.table.rows.columns(of: state).map { beneath.table.names[Int($0)] })
+			}
+		}.sorted()
+	}
+
+	private var listed: Set<String>
+	private var beneath = [(table: Table, states: [Int32])]()
+}

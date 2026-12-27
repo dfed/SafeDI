@@ -685,7 +685,7 @@ extension ScopeGenerator {
 		rootLevelProperties: [Property],
 		builtInstantiables: [Instantiable],
 		calls: PublicMockPlanCalls,
-		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		filledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)?,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		var plan = publicMockPlan(
@@ -721,7 +721,7 @@ extension ScopeGenerator {
 	/// which its optional builders are named, as `publicMockOptionalBuilders` reads them from a tree's nodes: the builder
 	/// function of each property the tree builds, the labels each type it builds declares, and the labels its calls' fills
 	/// declare. `nil` where the world's calls fill nothing (`MockTreeNames.filledFamiliesOfWorld`).
-	static func publicMockFilledFamilies(ofWorldNames names: MockTreeNames) -> (families: [FilledFamily], namesInBody: Set<String>)? {
+	static func publicMockFilledFamilies(ofWorldNames names: MockTreeNames) -> (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? {
 		names.filledFamiliesOfWorld.map { families in
 			(families: families, namesInBody: names.builderFunctionNames.union(names.namesDeclaredInBuilderFunctions).union(names.namesDeclaredInFills))
 		}
@@ -799,9 +799,9 @@ extension ScopeGenerator {
 		builders shapedBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		hasOverrides: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		receiverModulesByLabel: [String: Set<String?>],
+		receiverModulesByLabel: ReceiverModules,
 		// D1 lane hook (lane C): and the families its calls fill, with the names the narrowest tier's body declares.
-		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? = nil,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -1007,7 +1007,7 @@ extension ScopeGenerator {
 	/// among themselves; a label a parameter of the tier has takes `_`. Each is as visible as the type it builds.
 	static func publicMockOptionalBuilders(
 		// D1 lane hook (lane C): the mock lowering hands the families and the body's names.
-		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? = nil,
 		requiredBuilders: [SeamSignature.Builder],
 		otherParameters: [(label: String, access: AccessLevel)],
 		widestTier: AccessLevel,
@@ -1028,9 +1028,9 @@ extension ScopeGenerator {
 			requiredStems: requiredStems,
 		)
 		// The names the narrowest tier's function takes the builders under, apart from every name its body declares.
-		var namesInBody = Set<String>(otherParameters.map(\.label))
+		var namesInBody = NamesBoundInMockTree(otherParameters.map(\.label))
 		namesInBody.formUnion(requiredBuilders.map(\.internalName))
-		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? [])
+		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? NamesBoundInMockTree())
 		var internalNames = GeneratedNameAllocator(reserving: namesInBody)
 		var claimedLabels = [(label: String, access: AccessLevel)]()
 		var parameters = [PublicMockParameter]()
@@ -1080,17 +1080,17 @@ extension ScopeGenerator {
 		ofType type: TypeDescription,
 		receivedAs label: String?,
 		mockedType: Instantiable,
-		receiverModulesByLabel: [String: Set<String?>],
+		receiverModulesByLabel: ReceiverModules,
 		context: PublicMockContext,
 	) -> TypeAccessProof.ParameterAccess {
 		let ownModules: Set<String?> = [context.moduleName, mockedType.moduleName]
-		let admittedModules = ownModules.union(label.map { receiverModulesByLabel[$0, default: []] } ?? [])
+		let admittedModules = ownModules.union(label.map { receiverModulesByLabel[$0] } ?? [])
 		return context.access(ofTypes: [type], admittedModules: admittedModules)
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
 	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
-	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> [String: Set<String?>] {
+	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> ReceiverModules {
 		var modulesByLabel = [String: Set<String?>]()
 		for instantiable in instantiables {
 			let moduleName = context.moduleNameByType[instantiable.concreteInstantiable]
@@ -1105,7 +1105,7 @@ extension ScopeGenerator {
 				}
 			}
 		}
-		return modulesByLabel
+		return ReceiverModules(modulesByLabel)
 	}
 
 	/// The tiers of a public mock: the `mock()` of each tier of `plan`, widest first, all carrying `attributesPrefix`, each
@@ -1182,7 +1182,7 @@ extension ScopeGenerator {
 			}
 			let leftOutOverrides = plan.parameters.compactMap { parameter in
 				membersByPassedParameter[parameter.name].map { member in
-					"\(member): \(parameter.access >= tier ? "\(parameter.name) != nil" : "false")"
+					"\(member.spelledAsArgumentLabel): \(parameter.access >= tier ? "\(parameter.name) != nil" : "false")"
 				}
 			}
 			let steppingIn = plan.sendableBuildersSteppingIn(among: parameters, indent: bodyIndent)
@@ -1471,7 +1471,7 @@ extension ScopeGenerator {
 			} else {
 				false
 			}
-			let admittedModules = isForwarded ? ownModules : ownModules.union(receiverModulesByLabel[property.label, default: []])
+			let admittedModules = isForwarded ? ownModules : ownModules.union(receiverModulesByLabel[property.label])
 			let access = context.access(ofTypes: [property.typeDescription], admittedModules: admittedModules)
 			guard access.level < .public, let cause = access.cause else { return }
 			omittedParameters.append(PublicMockFinding.OmittedRequiredParameter(
@@ -1717,6 +1717,31 @@ struct PublicMockCall: Sendable {
 		let calledBuilders = calledBuilders
 		let filledSites = calledBuilders.siteNumbers(of: Set(filledHoles.map(\.site)))
 		return builders.filter { !calledBuilders.routesReachOnly(filledSites, by: $0) }
+	}
+
+	/// For each plain builder of `passedUpBuilders` that the called mock reads nothing from, the label of the `@Sendable`
+	/// builder it reads every such place from: in a loop with a plain and a `@Sendable` way back, both builders reach a
+	/// place, and the mock reads it from the `@Sendable` one in every round. The caller's `mock()` takes the `@Sendable`
+	/// builder alone, as with SafeDI 2.4.6, and the call passes it for both. Without it the plain one would be a parameter
+	/// whose value reaches no type.
+	var sendableLabelByUnreadPlainLabel: [String: String] {
+		let passedUpBuilders = passedUpBuilders
+		let sendableBuilders = passedUpBuilders.filter(\.enumKey.isSendable)
+		guard !sendableBuilders.isEmpty else { return [:] }
+		let labelByHoleType = Dictionary(sendableBuilders.map { ($0.enumKey.holeType, $0.label) }, uniquingKeysWith: { first, _ in first })
+		let filledSites = calledBuilders.siteNumbers(of: Set(filledHoles.map(\.site)))
+		var labels = [String: String]()
+		for builder in passedUpBuilders where !builder.enumKey.isSendable && calledBuilders.routesReachOnlySitesOfBothFamilies(besides: filledSites, by: builder) {
+			labels[builder.label] = labelByHoleType[builder.enumKey.holeType]
+		}
+		return labels
+	}
+
+	/// The builders the call passes up that its leaf receives: `passedUpBuilders`, without a plain one the called mock reads
+	/// nothing from (`sendableLabelByUnreadPlainLabel`).
+	var receivedBuilders: [SeamSignature.Builder] {
+		let unreadLabels = sendableLabelByUnreadPlainLabel
+		return passedUpBuilders.filter { unreadLabels[$0.label] == nil }
 	}
 
 	/// Whether the leaf that makes the call receives `property` as a builder it passes up, which an internal mock takes as a

@@ -356,7 +356,9 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 				collectedScopeCount += 1
 			case .validatedScope,
 			     .skippedCleanSubtree,
-			     .keyedSubtree:
+			     .keyedSubtree,
+			     .startedWalkOfEveryRoute,
+			     .endedWalkOfEveryRoute:
 				break
 			}
 		}
@@ -504,7 +506,9 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 				collectedScopeCount += 1
 			case .validatedScope,
 			     .skippedCleanSubtree,
-			     .keyedSubtree:
+			     .keyedSubtree,
+			     .startedWalkOfEveryRoute,
+			     .endedWalkOfEveryRoute:
 				break
 			}
 		}

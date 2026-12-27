@@ -27,6 +27,8 @@ struct MockParameterReach {
 	struct Creation: Sendable {
 		let property: Int32
 		let creatingType: TypeDescription
+		/// The type’s own declaration of the value: another type may name another `fulfilledByType` for an equal property.
+		let dependency: Dependency
 	}
 
 	/// What a state adds to a list.
@@ -43,7 +45,6 @@ struct MockParameterReach {
 		let nodeCount = graph.nodes.count
 		var propertyIDs = TypeFactsInterner<Property>()
 		var labelIDs = TypeFactsInterner<String>()
-		var dependencyByProperty = [Dependency]()
 
 		// A build that enters a loop holding a `Sendable` wrapper builds the member it enters by in a `@Sendable` function,
 		// and so every member: some way round from it passes the wrapper and closes, inside the wrapper's function, on it or
@@ -65,7 +66,7 @@ struct MockParameterReach {
 			Int32(2 * child.node + (isInside || child.property.propertyType.isSendable || isBuiltInside[child.node] ? 1 : 0))
 		}
 
-		var uncovered = [[(property: Int32, label: String)]]()
+		var uncovered = [[(property: Int32, dependency: Dependency)]]()
 		var declaredLabels = [Set<MockParameterHiding.Label>]()
 		for node in 0..<nodeCount {
 			let declaration = graph.nodes[node]
@@ -74,18 +75,14 @@ struct MockParameterReach {
 				declaredLabels.append([])
 				continue
 			}
-			var ownUncovered = [(property: Int32, label: String)]()
+			var ownUncovered = [(property: Int32, dependency: Dependency)]()
 			var labels = Set<MockParameterHiding.Label>()
 			// A type that takes an override of `mock()` itself declares its label for a parameter beneath it, and not for
 			// another override: both read the one override there.
 			let labelsOfOverrides = Set(children[node].unavailable.map(\.label))
 			for dependency in declaration.scope.instantiable.dependencies {
 				if dependency.source.isInstantiated, !children[node].labels.contains(dependency.property.label) {
-					let id = propertyIDs.id(of: dependency.property)
-					if Int(id) == dependencyByProperty.count {
-						dependencyByProperty.append(dependency)
-					}
-					ownUncovered.append((id, dependency.property.label))
+					ownUncovered.append((propertyIDs.id(of: dependency.property), dependency))
 				} else {
 					let label = dependency.property.label
 					labels.insert(MockParameterHiding.label(labelIDs.id(of: label), isOfOverride: false))
@@ -132,15 +129,12 @@ struct MockParameterReach {
 					ownItems[state].append(id(of: .call(Int32(state))))
 				}
 				for dependency in uncovered[node] {
-					ownItems[state].append(id(of: .creation(Creation(property: dependency.property, creatingType: type))))
+					ownItems[state].append(id(of: .creation(Creation(property: dependency.property, creatingType: type, dependency: dependency.dependency))))
 					if isInside {
 						ownInside[state].append(dependency.property)
 					}
 				}
 			}
-		}
-		while dependencyByProperty.count < propertyIDs.values.count {
-			dependencyByProperty.append(Dependency(property: propertyIDs.values[dependencyByProperty.count], source: .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: false)))
 		}
 
 		var targets = [[Int32]]()
@@ -178,6 +172,7 @@ struct MockParameterReach {
 		// underscore, and a builder's label ends as a builder does.
 		var reservedLabels = TypeFactsInterner<String>()
 		var ownReservedLabels = [[Int32]]()
+		var reservedBuilders = TypeFactsInterner<String>()
 		var ownReservedBuilders = [[Int32]]()
 		for state in 0..<2 * nodeCount {
 			let declaration = graph.nodes[state / 2]
@@ -187,11 +182,10 @@ struct MockParameterReach {
 				continue
 			}
 			ownReservedLabels.append(declaration.scope.instantiable.dependencies.map(\.property.label).filter(Self.canBeGenerated).map { reservedLabels.id(of: $0) })
-			ownReservedBuilders.append(Self.canBeGenerated(property.label) ? [reservedLabels.id(of: property.label)] : [])
+			ownReservedBuilders.append(Self.canBeGenerated(property.label) ? [reservedBuilders.id(of: ScopeGenerator.functionName(toBuildPropertyNamed: property.label))] : [])
 		}
-		reservedLabelRows = states.folded(columnCount: reservedLabels.values.count, ownReservedLabels)
-		reservedBuilderRows = states.folded(columnCount: reservedLabels.values.count, ownReservedBuilders)
-		self.reservedLabels = reservedLabels.values
+		declaredNames = NamesBoundInMockTree.Table(names: reservedLabels.values, ownNames: ownReservedLabels, states: states)
+		builderFunctionNames = NamesBoundInMockTree.Table(names: reservedBuilders.values, ownNames: ownReservedBuilders, states: states)
 
 		// A value is hidden where it is instantiated if a declaration between the root and there declares its label. Beneath
 		// a declaration on no cycle, every path to a creator beneath it is one.
@@ -229,7 +223,6 @@ struct MockParameterReach {
 
 		self.insideRows = insideRows
 		propertyValues = propertyIDs.values
-		self.dependencyByProperty = dependencyByProperty
 		self.isBuiltInside = isBuiltInside
 		inBuildOrder = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targets)
 		asDeclared = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targetsAsDeclared)
@@ -257,40 +250,35 @@ struct MockParameterReach {
 		insideRows.union(of: states)
 	}
 
-	/// Of the values the trees of `states` instantiate, those a declaration above hides where they are, and of those they
-	/// instantiate only if available, the same.
-	func hidden(from states: [Int32]) -> (instantiated: Set<Int32>, unavailable: Set<Int32>) {
+	/// Of the values the trees of `states` instantiate, those a declaration above hides where they are, or may, and of those
+	/// they instantiate only if available, the same; and of the first, those of which SafeDI knows only that one may.
+	func hidden(from states: [Int32]) -> (instantiated: Set<Int32>, unavailable: Set<Int32>, unsettled: Set<Int32>) {
 		var instantiated = Set<Int32>()
 		var unavailable = Set<Int32>()
 		let propertyCount = Int32(propertyValues.count)
-		for column in hiding.hidden(from: states) {
+		let hidden = hiding.hidden(from: states)
+		for column in hidden.known.union(hidden.unsettled) {
 			if column < propertyCount {
 				instantiated.insert(column)
 			} else {
 				unavailable.insert(column - propertyCount)
 			}
 		}
-		return (instantiated, unavailable)
+		return (instantiated, unavailable, hidden.unsettled.filter { $0 < propertyCount })
 	}
 
 	/// The names the trees of `states` bind that a name `mock()` gives can equal: those their types declare, and those
 	/// their builder functions are named for.
-	func reservedNames(from states: [Int32]) -> (declared: Set<String>, builderFunctions: Set<String>) {
-		(
-			Set(reservedLabelRows.union(of: states).map { reservedLabels[Int($0)] }),
-			Set(reservedBuilderRows.union(of: states).map { ScopeGenerator.functionName(toBuildPropertyNamed: reservedLabels[Int($0)]) }),
-		)
+	func reservedNames(from states: [Int32]) -> (declared: NamesBoundInMockTree, builderFunctions: NamesBoundInMockTree) {
+		(declaredNames.names(beneath: states), builderFunctionNames.names(beneath: states))
 	}
 
 	/// Each value `mock()` may take, by the ID items name it by.
 	let propertyValues: [Property]
-	/// The dependency that instantiates each.
-	let dependencyByProperty: [Dependency]
 	private let insideRows: MockParameterStates.Rows
 	private let hiding: MockParameterHiding
-	private let reservedLabels: [String]
-	private let reservedLabelRows: MockParameterStates.Rows
-	private let reservedBuilderRows: MockParameterStates.Rows
+	private let declaredNames: NamesBoundInMockTree.Table
+	private let builderFunctionNames: NamesBoundInMockTree.Table
 	private let isBuiltInside: [Bool]
 	private let inBuildOrder: MockParameterLists<Item>
 	private let asDeclared: MockParameterLists<Item>

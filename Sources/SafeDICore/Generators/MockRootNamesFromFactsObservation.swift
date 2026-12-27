@@ -306,8 +306,8 @@ extension MockRootNamesProjection {
 			treeRootProperties: treeNames.rootProperties.map(\.asSource),
 			mockedTypeUncoveredDependencies: treeNames.mockedTypeUncoveredDependencies.map(dependency),
 			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.sorted(),
-			builderFunctionNames: treeNames.builderFunctionNames.sorted(),
+			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.sortedForObservation(),
+			builderFunctionNames: treeNames.builderFunctionNames.sortedForObservation(),
 			unavailableDependencyProperties: treeNames.unavailableDependencyProperties.map(\.asSource),
 			rootHoleSiteProperties: treeNames.rootHoleSiteProperties.map(\.asSource),
 		)

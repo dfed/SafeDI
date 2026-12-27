@@ -290,7 +290,7 @@ struct TypeBody: Sendable {
 	}
 
 	/// What a read finds where it is made.
-	enum Answer: Equatable, Sendable {
+	enum Answer: Hashable, Sendable {
 		/// The body's item of the index, bound before the read.
 		case item(Int32)
 		/// The loop member of the index, made again at the read.
@@ -410,7 +410,8 @@ struct TypeBody: Sendable {
 		/// Whether the value is a level that goes to the initializer of an `actor`, the body's own or one beneath it, and that
 		/// every caller can give away (`TypeBodies.markLevelsSentToActors()`).
 		var isSentToActor = false
-		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
+		/// Whether only types beneath the body's, or what fills its open places, read the value here, where the body's own type
+		/// reads it through another row.
 		var isReadOnlyBeneath = false
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false

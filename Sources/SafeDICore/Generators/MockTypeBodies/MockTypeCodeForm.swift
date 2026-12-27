@@ -23,13 +23,17 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:]) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil) {
 		self.types = types
+		self.bodiesWithoutOverrides = bodiesWithoutOverrides
 		self.publicMock = publicMock
 		self.builders = builders
 	}
 
 	let types: MockTypeBodies
+	/// The bodies whose functions construct their type, and those they build in place, without asking for a closure instead of
+	/// an initializer, since no override arrives there (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`).
+	let bodiesWithoutOverrides: Set<Int>?
 	/// What the root of a public mock names; `nil` for an internal mock and for a function that mocks share.
 	let publicMock: PublicMockRootNames?
 	/// The builders `mock()` takes for the places that its calls of other modules' public mocks fill.
@@ -37,9 +41,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
-	var namesAroundFunctions: Set<String> {
-		Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] } + types.inlinePlaces.flagNames)
+	var namesAroundFunctions: [Set<String>] {
+		[Self.namesOfPlacesEntered, types.inlinePlaces.flagNames]
 	}
+
+	private static let namesOfPlacesEntered = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
 
 	/// A mock’s plain levels hold builders a test passes. Swift 6.2 takes what a level’s member returns for a value nothing else
 	/// holds, so an `actor` whose wrapper captured such a level could call the test’s builder while the test uses what the
@@ -202,7 +208,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}
 		let configuredOverride = "let \(override) = \(configuration).\(override)"
 		let overridden = Self.spelled(configured, replacedBy: configuredOverride)
-		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return (locals, overridden) }
+		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else {
+			return (locals, bodiesWithoutOverrides?.contains(index) == true ? configured.expression.spelled : overridden)
+		}
 		let instantiable = bodies[index].scope.instantiable
 		let readAfresh = NodeRecords.mockFieldArgumentsReadAfresh(of: instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments)
 		let leftOut = Self.adding(readAfresh, to: construction, omitting: mockConstruction.fieldArguments) { field in
@@ -230,7 +238,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		case .overridesOfCalledMock:
 			return Self.handingOverridesOfCalledMock(to: construction)
 		case .configuration, .closure, .closureInPlaceOfCall:
-			guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
+			guard !types.places.calls[call.caller][Int(call.call)].isCut, bodiesWithoutOverrides?.contains(call.caller) != true else { return construction.expression.spelled }
 			return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 		}
 	}

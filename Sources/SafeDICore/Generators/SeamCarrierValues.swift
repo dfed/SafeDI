@@ -47,7 +47,7 @@ struct SeamCarrierValues: Sendable {
 	/// The sequences cut into runs, in the order the enums first meet them, never by name: renaming a type reorders nothing.
 	private let sequences: [Sequence]
 	/// How a member takes the values of each case, by where they end.
-	private let useByEnd: [End: Use]
+	private let usesByEnd: [End: [(fields: ArraySlice<SeamSignature.Hole.Field>, use: Use)]]
 
 	/// The struct of what each library type is forwarded, by the library type.
 	private let runByForwardingLibrary: [TypeDescription: Run]
@@ -55,7 +55,7 @@ struct SeamCarrierValues: Sendable {
 	/// No level: a tree whose seam declares no carrier with values.
 	init() {
 		sequences = []
-		useByEnd = [:]
+		usesByEnd = [:]
 		runByForwardingLibrary = [:]
 	}
 
@@ -63,7 +63,7 @@ struct SeamCarrierValues: Sendable {
 	/// A level whose enums take their values positionally (`ScopeEnum.takesValuesPositionally`) takes no struct.
 	init(scopeEnums: [SeamSignature.ScopeEnum]) {
 		var sequences = [Sequence]()
-		var useByEnd = [End: Use]()
+		var usesByEnd = [End: [(fields: ArraySlice<SeamSignature.Hole.Field>, use: Use)]]()
 		var runByForwardingLibrary = [TypeDescription: Run]()
 		var takenNames = Set<String>()
 		func name(_ name: String) -> String {
@@ -76,7 +76,8 @@ struct SeamCarrierValues: Sendable {
 				Run(end: end, typeName: name("\(sequence.level.name)Values\(end)"), bindingName: name("\(sequence.level.name)_values\(end)"))
 			}
 			for run in sequence.runs {
-				useByEnd[End(of: sequence.level, fields: sequence.longest[..<run.end])] = Use(run: run, runs: sequence.runs, count: run.end)
+				let fields = sequence.longest[..<run.end]
+				usesByEnd[End(of: sequence.level, fields: fields), default: []].append((fields, Use(run: run, runs: sequence.runs, count: run.end)))
 			}
 			if let library = sequence.level.forwardingLibrary {
 				runByForwardingLibrary[library] = sequence.runs.last
@@ -84,7 +85,7 @@ struct SeamCarrierValues: Sendable {
 			sequences.append(sequence)
 		}
 		self.sequences = sequences
-		self.useByEnd = useByEnd
+		self.usesByEnd = usesByEnd
 		self.runByForwardingLibrary = runByForwardingLibrary
 	}
 
@@ -141,17 +142,21 @@ struct SeamCarrierValues: Sendable {
 		var takesValuesPositionally = false
 		var runs = [Run]()
 
-		/// Whether `fields`, the values of a case of the level, begin the sequence or are begun by it. Both are values the type
-		/// binds, in its order, and one of them is the first ones it binds, so they agree where they agree on the last value of
-		/// the shorter.
+		/// Whether `fields`, the values of a case of the level, begin the sequence or are begun by it. Two cases can agree on
+		/// how many values they take and on the last of them and still take others: each of two calls takes what the type
+		/// forwards but for what the library type it calls is forwarded again.
 		func isBegun(by fields: [SeamSignature.Hole.Field]) -> Bool {
 			let last = min(fields.count, longest.count) - 1
-			return fields[last].property.label == longest[last].property.label
+			return fields[last].property.label == longest[last].property.label && SeamCarrierValues.takeTheSame(fields[..<last], longest[..<last])
 		}
 	}
 
-	/// Where the values of a case end: how many they are, and the last one's label, which tells apart two sequences of the
-	/// level.
+	/// Whether values of one level are the same ones, which their labels tell.
+	private static func takeTheSame(_ fields: ArraySlice<SeamSignature.Hole.Field>, _ others: ArraySlice<SeamSignature.Hole.Field>) -> Bool {
+		fields.elementsEqual(others) { $0.property.label == $1.property.label }
+	}
+
+	/// Where the values of a case end: how many they are, and the last one's label. Few sequences of a level share one.
 	private struct End: Hashable {
 		init(of level: Level, fields: some BidirectionalCollection<SeamSignature.Hole.Field>) {
 			self.level = level
@@ -165,8 +170,8 @@ struct SeamCarrierValues: Sendable {
 	}
 
 	/// The sequences of the levels of `scopeEnums`' carriers that take values, but for those a `@Sendable` one takes positionally, in the order the enums first meet them,
-	/// never by name: renaming a type reorders nothing. A level of the plain carriers has at most two, and a library type's
-	/// forwarded values are one, so this grows with the cases.
+	/// never by name: renaming a type reorders nothing. A level of the plain carriers has one for what the type binds and one
+	/// for each choice of the forwarded values that its calls take, and a library type's forwarded values are one.
 	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum]) -> [Sequence] {
 		var sequences = [Sequence]()
 		var indicesByLevel = [Level: [Int]]()
@@ -216,7 +221,8 @@ struct SeamCarrierValues: Sendable {
 	func use(ofEnum enumType: TypeDescription, fields: [SeamSignature.Hole.Field]) -> Use? {
 		guard let carrier = ReservedName.seamCarrier(ofEnum: enumType) else { return nil }
 		return Self.level(ofEnum: enumType, isSendable: carrier.isSendable, fields: fields).map { level in
-			useByEnd[End(of: level, fields: fields)] ?? Use(run: nil, runs: [], count: fields.count)
+			let uses = usesByEnd[End(of: level, fields: fields), default: []]
+			return (uses.count == 1 ? uses.first : uses.first { Self.takeTheSame(fields[...], $0.fields) })?.use ?? Use(run: nil, runs: [], count: fields.count)
 		}
 	}
 

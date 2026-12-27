@@ -28,7 +28,7 @@ struct MockRootParameterNames {
 	/// The names of the tree's bindings at the mock root's level.
 	let treeBindingNames: Set<String>
 	/// The names the builder functions beneath the mock root's level declare, which no parameter takes.
-	let namesDeclaredInBuilderFunctions: Set<String>
+	let namesDeclaredInBuilderFunctions: NamesBoundInMockTree
 	/// The labels of the forwarded, default-valued, uncovered and only-if-available parameters, which keep them.
 	let otherFlatLabels: [String]
 	/// The name of each of `MockRootParameters.flatReceivedProperties`, in order.

@@ -216,6 +216,11 @@ struct ModulesBeneathSelection {
 			projectedSeamTypesTakingNoBuilderByModuleName[moduleName]
 		}
 
+		/// Whether one of the modules added declares one of `types` in production.
+		func declare(anyOf types: [TypeDescription]) -> Bool {
+			types.contains { productionDeclarationsByType[$0] != nil }
+		}
+
 		/// The production declaration of the first of `types` that one of the modules the run of the module named
 		/// `moduleName` read declares. That run rejected two of them, so which is found decides nothing.
 		func declaration(amongTypes types: [TypeDescription], readByRunOfModuleNamed moduleName: String) -> Declaration? {
@@ -364,6 +369,13 @@ struct ModulesBeneathSelection {
 				}
 			}
 			for hole in walkState.holes {
+				guard otherModules.declare(anyOf: hole.types) || hole.types.contains(where: { declarationIndicesByType[$0] != nil }) else {
+					// Nothing fills the hole on any route, and a tree of this run leads to each visit, so the hole is open there.
+					// Walking back from each such hole costs the holes times the visits above them.
+					reachesTypeNothingReadDeclares = true
+					fileIndicesToRead.formUnion(hole.types.lazy.compactMap { fileIndicesDeclaringType[$0] }.first ?? [])
+					continue
+				}
 				let routes = routes(to: hole, callersOfVisits: walkState.callersOfVisits)
 				for fill in routes.fillsOfSeamsBetween {
 					walkState.callersOfVisits[fill.visit.key, default: []].insert(fill.callerKey)
@@ -440,6 +452,7 @@ struct ModulesBeneathSelection {
 			guard keysFromThisRunsTrees.insert(key).inserted else { continue }
 			keysToWalk += calleesOfKeys[key, default: []].filter { !keysFilledBySeam.contains($0) }
 		}
+		GenerationWork.record(keysWalked.count, by: .walkingBackFromPlacesBeneath)
 		return (keysFromThisRunsTrees: keysFromThisRunsTrees, fillsOfSeamsBetween: fillsOfSeamsBetween)
 	}
 

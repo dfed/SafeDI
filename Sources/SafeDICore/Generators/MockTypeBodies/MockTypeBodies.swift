@@ -72,7 +72,10 @@ struct MockTypeBodies: Sendable {
 		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
 		loopsWithSendableWay = MockLoopsWithSendableWay(in: module, buildsPlacesInline: !inlinePlaces.bodies.isEmpty)
 		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, sendableConfigurationTypeNames: sendableConfigurationTypeNames, isDeclaredInModule: isDeclaredInModule)
-		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		let closuresOfPlainValuesByRoot = zip(module.roots, closuresOfValuesByRoot).reduce(into: [Int: Set<Property>]()) { closures, root in
+			closures[root.0] = Set(root.1.lazy.filter(\.isOfPlainValue).map(\.closure))
+		}
+		unprovidedValues = MockUnprovidedValues(of: module, closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
 		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
@@ -145,6 +148,14 @@ struct MockTypeBodies: Sendable {
 			case value(name: String, type: TypeDescription)
 			/// The parameter bound under the given name builds the value, or what `wrapper` holds.
 			case builder(name: String, wrapper: String?)
+		}
+
+		/// Whether the mock takes the value, or the builder of it, in a form that a `@Sendable` function can’t call.
+		var isOfPlainValue: Bool {
+			switch source {
+			case .value: true
+			case .builder: !closure.typeDescription.isSendableFunction
+			}
 		}
 
 		/// The line of `mock()` that makes the closure.

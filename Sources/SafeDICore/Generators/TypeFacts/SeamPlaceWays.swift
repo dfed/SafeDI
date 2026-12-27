@@ -515,16 +515,22 @@ struct SeamPlaceWays {
 	private var stopsLeadingToPlacesByPublicMock = [TypeDescription: Set<Stop>]()
 
 	/// The properties the public mock of `type` builds at its root for the types of its tree that receive them, by the cases
-	/// of its root enums among `scopeEnums` that no property the mocked type instantiates has. A mock without such a case
+	/// of its root enums among `scopeEnums` that no property the mocked type instantiates has, by label and type. A mock without such a case
 	/// has none. Work: each type of the mock's tree once.
 	private func stepsForReceivers(ofPublicMockOf type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum]) -> [Step] {
 		let root = Stop(type: type, seamType: type)
-		let instantiatedLabels = Set(instantiatedSteps(from: root, inTreeOf: type).map(\.property.label))
+		// The mocked type can instantiate a label as another type than a type of its tree receives it as.
+		let instantiatedTypesByLabel = instantiatedSteps(from: root, inTreeOf: type).reduce(into: [String: Set<TypeDescription>]()) { typesByLabel, step in
+			typesByLabel[step.property.label, default: []].formUnion([step.stop?.type].compactMap(\.self))
+		}
 		var builtTypesByLabel = [String: Set<TypeDescription>]()
-		for enumCase in scopeEnums.filter({ $0.key.describedType == nil && $0.key.seamType == type }).flatMap(\.cases) where !instantiatedLabels.contains(enumCase.name) {
+		for enumCase in scopeEnums.filter({ $0.key.describedType == nil && $0.key.seamType == type }).flatMap(\.cases) {
 			switch enumCase.kind {
 			case let .nested(enumKey, _, _), let .inner(enumKey, _, _):
-				builtTypesByLabel[enumCase.name, default: []].insert(enumKey.describedType ?? enumKey.seamType)
+				let builtType = enumKey.describedType ?? enumKey.seamType
+				if instantiatedTypesByLabel[enumCase.name]?.contains(builtType) != true {
+					builtTypesByLabel[enumCase.name, default: []].insert(builtType)
+				}
 			case .place, .fill:
 				continue
 			}

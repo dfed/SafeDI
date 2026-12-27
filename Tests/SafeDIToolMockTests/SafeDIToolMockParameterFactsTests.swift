@@ -1074,18 +1074,19 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		}
 	}
 
-	/// The searches of one loop share their steps. Past them, a mock names every value it was still asking about apart, so its
-	/// names stay the same whichever type the loop is searched from first, and code that uses them compiles.
+	/// Every type’s ways are searched one type further at a time, so what a short way answers is found although the loop has
+	/// far more ways than SafeDI follows.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func mockParameterFacts_namesEveryOpenValueApart_whenALoopTakesMoreStepsThanItsSearchesShare() async throws {
+	func mockParameterFacts_findsWhatShortWaysHide_whenALoopHasMoreWaysThanItsSearchesShare() async throws {
 		let size = 28
 		let count = GenerationWorkCount(of: [.workingOutMockParameters])
 		let answers = try await GenerationWork.$observer.withValue(count.observer) {
 			try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: size))
 		}
 
-		#expect(count.elementCount > 1 << 22, "\(count.elementCount) steps")
+		// No way is longer than the loop.
+		#expect(count.elementCount < size << 18, "\(count.elementCount) steps")
 		// The names a complete search gives this shape at a size it finishes: a leaf's value takes the plain label where the
 		// mock's type stands past the label's declaration.
 		let expectedParameters = Dictionary((0..<size).map { type in

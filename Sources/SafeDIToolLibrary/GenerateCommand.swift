@@ -1002,6 +1002,7 @@ public struct Generate: AsyncParsableCommand {
 				// with "freed pointer was not the last allocation" when it frees the child's context (seen in a debug build running
 				// four modules at once). A child task allocates from its own allocator, so the scopes either generator opens are
 				// its own. An error in the trees is thrown first, as one generator threw it before building any mock.
+				let endOfTreesWalk = EndOfTreesWalk()
 				let generated = await Self.generatingTreesAndMocks(
 					treesGenerator: generator,
 					treesRequest: DependencyTreeGenerator.GenerationRequest(
@@ -1009,6 +1010,7 @@ public struct Generate: AsyncParsableCommand {
 						mocks: nil,
 						generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
 						namesNodeRecordRefusals: treeForcersOutput != nil,
+						endOfTreesWalk: endOfTreesWalk,
 					),
 					mocksGenerator: mockRequest.map { _ in makeGenerator() },
 					mocksRequest: DependencyTreeGenerator.GenerationRequest(
@@ -1016,6 +1018,7 @@ public struct Generate: AsyncParsableCommand {
 						mocks: mockRequest,
 						generatesDOTTree: false,
 						namesNodeRecordRefusals: treeForcersOutput != nil,
+						endOfTreesWalk: endOfTreesWalk,
 					),
 				)
 				let results = try generated.trees.get()
@@ -1394,6 +1397,9 @@ public struct Generate: AsyncParsableCommand {
 	///
 	/// Where the trees throw, the mocks are cancelled, since the caller reads nothing of them: the walk of the mocks' routes,
 	/// which on a large loop takes far longer than finding the trees' error, stops at its next step.
+	///
+	/// The mocks' walk of every route starts once the trees' has ended (`EndOfTreesWalk`), or here at the latest, where an
+	/// earlier error left the trees without one.
 	private static func generatingTreesAndMocks(
 		treesGenerator: DependencyTreeGenerator,
 		treesRequest: DependencyTreeGenerator.GenerationRequest,
@@ -1407,6 +1413,7 @@ public struct Generate: AsyncParsableCommand {
 				}
 			}
 			let trees = await result(of: treesRequest, on: treesGenerator)
+			treesRequest.endOfTreesWalk?.reach()
 			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`),
 			// one of the exceptions "Observers record and never choose a path" in `.claude/rules/test-design.md` names.
 			if case .failure = trees, ValidationWalkObservation.foldComparison == nil {

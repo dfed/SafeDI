@@ -1320,6 +1320,30 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Kiosk` reads `leaf` only to hand it to its open place, so that `Shelf`, which it builds, requires the label in another
+	/// form hides nothing from the place, in the round that `mock()` builds and in those of the loop alike.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFillInEveryRound_whenTypeBesidePlaceRequiresItsLabelInAnotherForm(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: false),
+			order: order,
+			printed: Self.printOfPublicMockWithPlaceInLoop,
+		)
+	}
+
+	/// `Kiosk` reads `leaf` itself too. `Shelf` hides the label from `Kiosk`’s own read, which gets `nil` in every round, and not
+	/// from what fills its place.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFillAndNotToMockedType_whenTypeBesidePlaceRequiresItsLabelInAnotherForm(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: true),
+			order: order,
+			printed: Self.printOfPublicMockWithPlaceInLoop,
+		)
+	}
+
 	/// `Panel`, a type of another module’s public mock, is forwarded `leaf` as a `LazilyInstantiated`, and what fills the place
 	/// beneath it reads `leaf` as a `Leaf` only if available. `Panel` is nearer to the fill than the `Leaf` a test sets.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
@@ -2088,9 +2112,70 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Each lamp comes from the `Sendable` builder, the only one `mock()` takes, though the called mock takes the lamp of its first
+	/// round from its plain builder too. With a required lamp, the code of SafeDI 2.4.6 takes the same builder and doesn’t compile,
+	/// since it hands the called mock no plain one.
+	@Test(arguments: [false, true], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilderAlone_whenCalledMockTakesOnePlaceFromBothItsBuilders(isRequired: Bool, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .calledMockTakesOnePlaceFromBothBuilders(isRequired: isRequired),
+			order: order,
+			printed: #"""
+			Window.mock: Window 1
+			  screen: Screen 2
+			    ownBuilder(): Screen 3
+			      ownBuilder(): Screen 4
+			        reader: Reader 5
+			          lamp: Lamp 6 title=sendable
+			      reader: Reader 7
+			        lamp: Lamp 8 title=sendable
+			        screenBuilder(): Screen 9
+			          reader: Reader 10
+			            lamp: Lamp 11 title=sendable
+			    reader: Reader 12
+			      lamp: Lamp 13 title=sendable
+			      screenBuilder(): Screen 14
+			        ownBuilder(): Screen 15
+			          reader: Reader 16
+			            lamp: Lamp 17 title=sendable
+			        reader: Reader 18
+			          lamp: Lamp 19 title=sendable
+			          screenBuilder(): Screen 20
+			            reader: Reader 21
+			              lamp: Lamp 22 title=sendable
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Motor`, which fills the place, requires the label as `Shelf` does. The place holds the label in the form that `Gauge` reads,
+	/// which gives `Motor` nothing, so `Home`’s mock builds the `Oak` before it calls the mock of `Kiosk`.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsValueBeforeCall_whenFillRequiresLabelItsPlaceHoldsInAnotherForm(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: false, motorRequiresLeaf: true),
+			order: order,
+			printed: """
+			Home.mock, round 1: engine Oak, gauge nil, kiosk nil
+			Home.mock, round 2: engine Oak, gauge nil, kiosk nil
+			Home.mock, round 3: engine Oak, gauge nil, kiosk nil
+			""",
+		)
+	}
+
+	private static let printOfPublicMockWithPlaceInLoop = #"""
+	Home.mock, round 1: engine nil, gauge nil, kiosk nil
+	Home.mock, round 2: engine nil, gauge nil, kiosk nil
+	Home.mock, round 3: engine nil, gauge nil, kiosk nil
+	Home.mock, leaf set, round 1: engine SetLabel, gauge SetLabel, kiosk nil
+	Home.mock, leaf set, round 2: engine SetLabel, gauge SetLabel, kiosk nil
+	Home.mock, leaf set, round 3: engine SetLabel, gauge SetLabel, kiosk nil
+	"""#
 
 	/// Expects `application`, with each type’s properties in `order`, to print `expected`.
 	private mutating func expectReleasedPrint(of application: MockLibraryTypesApplication, order: MockLibraryTypesApplication.PropertyOrder, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {

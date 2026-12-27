@@ -155,9 +155,14 @@ struct MockParameterFacts {
 				hidden: BitRows(rowCount: graph.nodes.count, columnCount: omittedProperties.values.count) { _, _ in },
 			).rowsCountedForMockParameters
 		}
-		omittedReads = OmittedReads(properties: omittedProperties.values, columns: idByOmittedProperty, rows: foldedOverEveryEdge { omittedByCall[$0] })
+		omittedReads = OmittedReads(
+			properties: omittedProperties.values,
+			columns: idByOmittedProperty,
+			rows: foldedOverEveryEdge { omittedByCall[$0] },
+			own: BitRows(rowCount: graph.nodes.count, columnCount: omittedProperties.values.count) { node, insert in omittedByCall[node].forEach(insert) },
+		)
 		readPropertyRows = foldedOverEveryEdge(ownPropertiesRead(of:))
-		rootsThatMayOmitProvidedValues = Self.rootsThatMayOmitProvidedValues(self.roots, in: graph, edgeIsFill: edgeIsFill, fillHoles: walk.fillHoles, omittedReads: omittedReads)
+		rootsThatMayOmitProvidedValues = Self.rootsThatMayOmitProvidedValues(self.roots, in: graph, edgeIsFill: edgeIsFill, fillHoles: walk.fillHoles, omittedReads: omittedReads, positions: positions, loops: loops)
 
 		// The names each declaration's tree declares `@escaping`, in its fills too.
 		var typeIndices = TypeFactsInterner<TypeDescription>()

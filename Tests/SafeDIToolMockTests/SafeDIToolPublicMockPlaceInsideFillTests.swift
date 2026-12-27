@@ -916,6 +916,80 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_throwsFillError_whenPublicMockHoldsReceiversLabelAsAnotherType() async {
+		// `Vault` holds `shelfBuilder` as a builder of `Pot`; the `shelfBuilder` that `Guide` receives builds a `Shelf`, which
+		// leads to the place.
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "libraries", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Keeping {}
+
+			@Instantiable(generateMock: .public)
+			public final class Vault: Instantiable {
+			    package init(shelf: Shelf, shelfBuilder: Instantiator<Pot>, guideBuilder: Instantiator<Guide>) {
+			        self.shelf = shelf
+			        self.shelfBuilder = shelfBuilder
+			        self.guideBuilder = guideBuilder
+			    }
+			    @Instantiated let shelf: Shelf
+			    @Instantiated let shelfBuilder: Instantiator<Pot>
+			    @Received let guideBuilder: Instantiator<Guide>
+			}
+
+			@Instantiable
+			public final class Pot: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Guide: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(keeper: any Keeping) {
+			        self.keeper = keeper
+			    }
+			    @Instantiated(fulfilledByType: "Keeper") let keeper: any Keeping
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Keeper: Keeping, Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(vault: Vault) {
+			        self.vault = vault
+			    }
+			    @Instantiated let vault: Vault
+			}
+			"""], dependencies: ["Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Shelf`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`; declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies; or give `shelfBuilder` on `Keeper` another label, so the cycle closes at `keeper` itself.
+			\(fixtures["Library"]!["Library.swift"]):27:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>`, which `Guide` receives here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
 		// `Vault`'s mock builds each `Guide` for the one before it, and the `Shelf` that leads to the place for the last.

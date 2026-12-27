@@ -38,12 +38,16 @@ struct MockTypeHomes: Sendable {
 		let staysLocal = Self.bodiesEachMockWrites(in: module, inlinePlaces: inlinePlaces, callers: callers)
 		let reachesLoop = Self.reaching(module.bodies.indices.filter { places.takesPlaces[$0] || module.bodies[$0].isInLoopOfCalls }, callers: callers)
 		let mockedTypes = Set(roots.map(\.mockedType))
-		let homes = module.bodies.indices.filter { index in
+		let candidates = module.bodies.indices.filter { index in
 			let body = module.bodies[index]
 			return !staysLocal[index] && !reachesLoop[index] && !body.isRoot && !body.isSendable && body.mockConstruction.hasConfiguration
 				&& shared.contains(ObjectIdentifier(body.scope.identity))
 				&& Self.mayDeclareHome(body.scope.instantiable, mockedTypes: mockedTypes, isDeclaredInModule: isDeclaredInModule)
 		}
+		// The home’s name is the type’s alone, so two of one type, such as one built with its hand-written mock and one without,
+		// would be ambiguous. Each mock writes both itself, and with them what builds them.
+		let typesWithHomes = candidates.reduce(into: [TypeDescription: Int]()) { $0[module.bodies[$1].scope.instantiable.concreteInstantiable, default: 0] += 1 }
+		let homes = candidates.filter { typesWithHomes[module.bodies[$0].scope.instantiable.concreteInstantiable] == 1 }
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
 		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
@@ -129,27 +133,29 @@ struct MockTypeHomes: Sendable {
 	/// found with no walk per root: from each type that no two mocks share (`childrenBuiltWithoutRoot`), and from each type
 	/// that several roots build.
 	///
-	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and per
-	/// root with the edges among its own children.
+	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and, for
+	/// each two sets of roots that meet at an edge, with one step per 64 roots: types that the same roots build hold one set.
 	private static func typesBuiltAsOnePropertyBeneathChildren(among types: Set<TypeDescription>, in table: MockWorldsTable) -> Set<TypeDescription> {
 		guard !types.isEmpty else { return [] }
 		var visitCount = table.declarationCount
 		var childrenByRoot = [Int32: Set<Int32>]()
-		var rootsByChild = [Int32: [Int32]]()
-		for root in (0..<table.worldCount).map(table.rootDeclaration(ofWorld:)) {
+		var rootsByChild = [Int32: PositionSet]()
+		for (position, root) in (0..<table.worldCount).map(table.rootDeclaration(ofWorld:)).enumerated() {
 			childrenByRoot[root] = Set(table.edges(of: root))
 			for child in table.edges(of: root) {
-				rootsByChild[child, default: []].append(root)
+				visitCount += 1
+				rootsByChild[child, default: PositionSet(count: table.worldCount)].insert(position)
 			}
 		}
+		var setsOfRoots = SetsHeldOnce()
+		let noRoots = setsOfRoots.add(PositionSet(count: table.worldCount))
+		let rootsOfChild = rootsByChild.mapValues { setsOfRoots.add($0) }
 		var pending = childrenBuiltWithoutRoot(childrenByRoot, in: table, visitCount: &visitCount)
 		// What a shared parent beneath a root’s children builds is found from the parent.
-		for parent in rootsByChild.keys.sorted() where table.shareableByDeclaration[Int(parent)] {
-			let roots = rootsByChild[parent, default: []]
+		for (parent, roots) in rootsOfChild where table.shareableByDeclaration[Int(parent)] {
 			for child in table.edges(of: parent) {
-				let rootWithoutChild = roots.firstIndex { childrenByRoot[$0]?.contains(child) != true }
-				visitCount += rootWithoutChild ?? roots.count
-				if rootWithoutChild != nil {
+				visitCount += 1
+				if setsOfRoots.intersection(of: roots, and: rootsOfChild[child, default: noRoots], visitCount: &visitCount) != roots {
 					pending.append(child)
 				}
 			}
@@ -175,7 +181,7 @@ struct MockTypeHomes: Sendable {
 	/// children that all of those roots have in common. A type’s common children are those of the types that build it, so one
 	/// pass finds them, callers first, a loop of types as one. No set is kept per root and type: types that the same roots
 	/// lead to hold one, and two sets are compared once. The work grows with the declarations and the edges between them,
-	/// and, for each two sets that meet, with the children in the smaller.
+	/// and, for each two sets that meet, with one step per 64 shared types.
 	private static func childrenBuiltWithoutRoot(_ childrenByRoot: [Int32: Set<Int32>], in table: MockWorldsTable, visitCount: inout Int) -> [Int32] {
 		var arrows = [Set<Int>](repeating: [], count: table.declarationCount)
 		var sharedChildren = Set<Int32>()
@@ -195,10 +201,11 @@ struct MockTypeHomes: Sendable {
 		for (declaration, component) in componentByDeclaration.enumerated() {
 			declarationsByComponent[component].append(Int32(declaration))
 		}
-		var childrenInCommon = CommonChildren()
+		let positions = Dictionary(uniqueKeysWithValues: sharedChildren.sorted().enumerated().map { ($1, $0) })
+		var childrenInCommon = SetsHeldOnce()
 		var commonByComponent = [Int?](repeating: nil, count: table.declarationCount)
 		func note(_ common: Int, of component: Int) {
-			commonByComponent[component] = commonByComponent[component].map { childrenInCommon.children(in: $0, and: common, visitCount: &visitCount) } ?? common
+			commonByComponent[component] = commonByComponent[component].map { childrenInCommon.intersection(of: $0, and: common, visitCount: &visitCount) } ?? common
 		}
 		var children = Set<Int32>()
 		// A component comes after each one it leads to.
@@ -206,7 +213,9 @@ struct MockTypeHomes: Sendable {
 			for root in declarations {
 				if let childrenOfRoot = childrenByRoot[root] {
 					visitCount += childrenOfRoot.count
-					note(childrenInCommon.add(childrenOfRoot.intersection(sharedChildren)), of: component)
+					var shared = PositionSet(count: positions.count)
+					childrenOfRoot.lazy.compactMap { positions[$0] }.forEach { shared.insert($0) }
+					note(childrenInCommon.add(shared), of: component)
 				}
 			}
 			// No root leads here through types that no mocks share alone.
@@ -216,44 +225,45 @@ struct MockTypeHomes: Sendable {
 					note(common, of: componentByDeclaration[Int(child)])
 				}
 				if childrenByRoot[parent] == nil {
-					children.formUnion(table.edges(of: parent).filter { table.shareableByDeclaration[Int($0)] && !childrenInCommon.sets[common].contains($0) })
+					children.formUnion(table.edges(of: parent).filter { child in positions[child].map { !childrenInCommon.sets[common].contains($0) } ?? false })
 				}
 			}
 		}
 		return children.sorted()
 	}
 
-	/// The children that several roots have in common, each set held once.
-	private struct CommonChildren {
-		private(set) var sets = [Set<Int32>]()
-		private var indexByPair = [Pair: Int]()
+	/// Sets of positions, equal ones held once, so that two of them are compared once.
+	private struct SetsHeldOnce {
+		private(set) var sets = [PositionSet]()
 
-		private struct Pair: Hashable {
-			let first: Int
-			let second: Int
+		/// The index of `set` among `sets`.
+		mutating func add(_ set: PositionSet) -> Int {
+			if let index = indexBySet[set] {
+				return index
+			} else {
+				sets.append(set)
+				indexBySet[set] = sets.count - 1
+				return sets.count - 1
+			}
 		}
 
-		mutating func add(_ children: Set<Int32>) -> Int {
-			sets.append(children)
-			return sets.count - 1
-		}
-
-		/// The index of the children that are in both sets.
-		mutating func children(in first: Int, and second: Int, visitCount: inout Int) -> Int {
-			let pair = Pair(first: min(first, second), second: max(first, second))
+		/// The index of the positions that are in both sets.
+		mutating func intersection(of first: Int, and second: Int, visitCount: inout Int) -> Int {
+			let pair = RowPair(first: Int32(min(first, second)), second: Int32(max(first, second)))
 			if first == second {
 				return first
 			} else if let index = indexByPair[pair] {
 				return index
 			} else {
-				let (smaller, larger) = sets[first].count <= sets[second].count ? (first, second) : (second, first)
-				visitCount += sets[smaller].count
-				let inBoth = sets[smaller].filter(sets[larger].contains)
-				let index = inBoth.count == sets[smaller].count ? smaller : add(inBoth)
+				visitCount += sets[first].words.count
+				let index = add(sets[first].intersection(sets[second]))
 				indexByPair[pair] = index
 				return index
 			}
 		}
+
+		private var indexBySet = [PositionSet: Int]()
+		private var indexByPair = [RowPair: Int]()
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
