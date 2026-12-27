@@ -1512,7 +1512,19 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, rootVariants: seeds == nil ? variants.seedVariants.map(Int.init) : [0], graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: !forMockGeneration)
+		let rootVariants = seeds == nil ? variants.seedVariants.map(Int.init) : [0]
+		let (closingCallMarks, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, rootVariants: rootVariants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: !forMockGeneration)
+		var variantIsMadeSendableByClosingCall = closingCallMarks
+		if !forMockGeneration {
+			let isBuiltInEachRound = variantsBuiltInEachRound(among: closingCallMarks, of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups)
+			if isBuiltInEachRound.contains(true) {
+				// A variant that a closing of the whole tree marks too stays marked.
+				let marksOfWholeTree = closingCallSendableMarks(of: variants, rootVariants: rootVariants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: false).marks
+				for variant in 0..<variants.count where isBuiltInEachRound[variant] && !marksOfWholeTree[variant] {
+					variantIsMadeSendableByClosingCall[variant] = false
+				}
+			}
+		}
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
