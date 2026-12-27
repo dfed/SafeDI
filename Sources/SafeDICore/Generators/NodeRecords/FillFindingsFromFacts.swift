@@ -850,7 +850,7 @@ enum FillFindingsFromFacts {
 						guard visited.insert(way).inserted, let level = calledBuilders.enumsByKey[way.level] else { continue }
 						GenerationWork.record(1 + level.cases.count, by: .findingReadsOfValuesPlacesLeaveOut)
 						for enumCase in level.cases {
-							let isBound = way.isBound || enumCase.values?.fields.contains { $0.property == key.property } == true
+							let isBound = way.isBound || enumCase.values?.fields.contains { holds([$0.property], key.property) } == true
 							if let heldKey = SeamSignature.ScopeEnum.heldKey(of: enumCase) {
 								pending.append(WayToLevel(level: heldKey, isBound: isBound))
 							} else if isBound {
