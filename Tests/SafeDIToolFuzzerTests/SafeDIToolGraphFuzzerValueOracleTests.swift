@@ -1461,6 +1461,58 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S154_T0+SafeDIMock.swift"])
 	}
 
+	/// A loop's further round reads a mocked type's overrides where a root's mock configures that type, and has none to read
+	/// where no drawn mock does. 1791's root's mock also adds a home, and 3826's makes the overrides' storage `Sendable`.
+	@Test(arguments: [241, 1_764, 1_791, 3_502, 3_826] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockConfiguresATypeThatALoopOfDrawnMockBuildsAgain(seed: UInt64) async throws {
+		let runs = try await Self.valueOracleToolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed))
+
+		#expect(runs.valueOracle?.drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds.isEmpty == false)
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	/// What else changes in a mock that `matchOnceFurtherRoundsReadNoOverrides` reads is still reported: a parameter more,
+	/// another call in place of an override's, and another call beside it.
+	@Test(arguments: [
+		(original: "    static func mock(\n", replacement: "    static func mock(\n        extra: Int = 0,\n"),
+		(original: "} else { S1764_T1(t0: t0, anyT0Builder: anyT0Builder) }", replacement: "} else { S1764_T1.other(t0: t0, anyT0Builder: anyT0Builder) }"),
+		(original: "S1764_T1.SafeDIMockConfiguration()", replacement: "__safeDI_entered.configuration.t1Builder"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenMoreThanTheOverridesOfALoopsFurtherRoundsChanges(change: (original: String, replacement: String)) async throws {
+		let runs = try await Self.valueOracleToolRuns(
+			of: GraphFuzzerGenerator.fixture(forSeed: 1_764),
+			editingValueOracleFile: "S1764_T1+SafeDIMock.swift",
+			replacing: change.original,
+			with: change.replacement,
+		)
+
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1764_T1+SafeDIMock.swift"])
+		#expect(runs.valueOracleFixtureFailure?.kind == .valueOracleFixtureChangesDrawnMocks)
+	}
+
+	@Test
+	func matchOnceFurtherRoundsReadNoOverrides_isFalse_whenOnlyTheCorpusRunReadsTheOverride() {
+		let reading = "return if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { S1_Leaf() }"
+		let building = "return S1_Leaf()"
+
+		#expect(GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(reading, building))
+		#expect(!GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(building, reading))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func init_writesNoSampleThatCallsAnInitializerOnlyTheDrawnFixtureHas_whenAForwardedValuesTypeStoresAParameterItReceives() {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 4_023)
+		let callOfDrawnInitializer = "S4023_Ext()"
+
+		// The drawn graph's `S4023_Ext` takes nothing. The storing graph's, which the comparator compiles, takes what it stores.
+		let drawnSamples = GraphFuzzerSampleValues(fixture: fixture, model: GraphFuzzerMockMirrorModel(fixture: fixture)).forwardedPropertiesSamples
+		#expect(drawnSamples.contains { $0.expression.contains(callOfDrawnInitializer) })
+		#expect(!GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:]).forwardedPropertiesSamples.contains { $0.expression.contains(callOfDrawnInitializer) })
+	}
+
 	/// Each graph's mock hands a builder a function that takes nothing in one run, and calls it in the builder's closure in
 	/// the other (252, 749, 2413, 2969, 4164), or shares two functions of one name (4077).
 	@Test(arguments: [252, 749, 2_413, 2_969, 4_077, 4_164] as [UInt64])
