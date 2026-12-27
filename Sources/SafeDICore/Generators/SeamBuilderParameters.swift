@@ -617,7 +617,7 @@ extension DependencyTreeGenerator {
 		struct ClosedOnScope {
 			/// The declarations between its function and the calls that close on it
 			/// (`declarationsBetween(closedOnScope:closedOnDeclaration:)`).
-			let declarationsBetween: [DeclarationBetween]
+			let declarationsBetween: [SeamCycleReentryBetween]
 			/// The concrete type the scope builds.
 			let builtType: TypeDescription
 			/// The type that declares the scope's property.
@@ -1189,20 +1189,6 @@ extension DependencyTreeGenerator {
 		case .instantiated, .forwarded, .aliased:
 			false
 		}
-	}
-
-	/// A declaration between the builder function of a scope a cycle closes on and a cycle-closing scope that calls it.
-	struct DeclarationBetween {
-		let property: Property
-		let declaringType: TypeDescription
-		let declarationLocation: Dependency.DeclarationLocation?
-		/// The type whose builder function takes the label as a parameter between the two, when a cycle nested inside passes
-		/// it the declaration above, or `nil` when `declaringType` is between the two itself.
-		let parameterTakingType: TypeDescription?
-		/// The property whose builder function the cycle closes on.
-		let closedOnProperty: Property
-		/// The type that instantiates `closedOnProperty` again.
-		let reenteringType: TypeDescription
 	}
 }
 

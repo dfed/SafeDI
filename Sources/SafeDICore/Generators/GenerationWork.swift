@@ -245,13 +245,12 @@ public struct GenerationWork: Sendable {
 		/// hands a value, each value a row takes from several callers, and each value a receive finds. A body stands for every place of its type, so a
 		/// tree of n layers of screens that each open screens of the next layer counts its calls, not its paths.
 		case findingReceivedValueSupplies
-		/// Collecting what the scopes of a lazy cycle in a seam's tree declare between the builder function the cycle closes
-		/// on and the scopes that call it again (`DependencyTreeGenerator.declarationsBetween(closedOnScope:closedOnDeclaration:)`):
-		/// each generator a walk reads. A walk reads a generator once, so the generators count, not the paths through
-		/// them; walked along every path, layers of screens that each build every screen of the next layer were read
-		/// once per path.
+		/// Listing what is declared between the function of a scope a cycle closes on and the calls that close on it
+		/// (`SeamAssembledPlaces.declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`): each declaration listed, once per
+		/// scope of a library's tree. The calls on the routes through the scope share the list: found for each call, it grew
+		/// with the calls times the scopes above them times what the loop declares.
 		case collectingDeclarationsOfACycle
-		/// Collecting the same from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
+		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts

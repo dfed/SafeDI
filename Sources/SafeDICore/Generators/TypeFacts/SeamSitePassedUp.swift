@@ -336,16 +336,7 @@ extension SeamSiteWalk {
 			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, handingOnPlacesOf: .of(node.scope.holeArguments.compactMap { $0.passedUpHole.map(SeamLevelsOfSteps.DeclaredPlace.init) }), memo: &reentryMemo) {
 				guard let declaredAbove = declarations(boundAlong: met.route[..<scope.frame], startsAtRoot: true) else { return nil }
 				closedOnScopes.append(DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope(
-					declarationsBetween: scope.declarationsBetween.map { between in
-						DependencyTreeGenerator.DeclarationBetween(
-							property: between.property,
-							declaringType: between.declaringType,
-							declarationLocation: between.declarationLocation,
-							parameterTakingType: between.parameterTakingType,
-							closedOnProperty: between.closedOnProperty,
-							reenteringType: between.reenteringType,
-						)
-					},
+					declarationsBetween: scope.declarationsBetween,
 					builtType: scope.builtType,
 					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
 					firstDeclarationInside: declaredAbove.count,

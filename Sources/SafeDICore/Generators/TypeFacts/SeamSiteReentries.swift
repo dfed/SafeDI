@@ -49,6 +49,9 @@ struct SeamCycleReentryMemo {
 	fileprivate var labelsDeclaredByDeclaration = [DeclarationID: Set<String>]()
 	/// The same without the cycles nested deeper: what the ways down themselves declare.
 	fileprivate var declarationsOnPaths = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
+	/// For each scope, what a place in a call beneath it is told (`SeamAssembledPlaces.declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`).
+	/// Every call on a route through the scope holds this one list, not a copy of its own.
+	fileprivate var declarationsBetween = [ScopeID: [SeamCycleReentryBetween]]()
 	/// The loops that come back through what fills another library type's place, around which a `Sendable` level is handed on.
 	private var loopsHandingSendableLevel = SeamLoopsThroughFills(.sendableLevel)
 	/// The same for a level that isn't `Sendable`.
@@ -695,6 +698,19 @@ extension SeamAssembledPlaces {
 	/// scope's own property and the labels it declares itself; a parameter of a scope between, which a cycle nested
 	/// inside passes, is reported as the declaration that cycle's closing call passes it.
 	private func declarationsBetween(closedOn scope: SeamCycleReentryMemo.ScopeID, closedOnProperty: Property, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryBetween] {
+		if let known = memo.declarationsBetween[scope] {
+			return known
+		} else {
+			let found = findDeclarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
+			memo.declarationsBetween[scope] = found
+			GenerationWork.record(found.count, by: .collectingDeclarationsOfACycle)
+			return found
+		}
+	}
+
+	/// `declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`, found anew. `closedOnProperty` is the property that the
+	/// scope's own declaration builds.
+	private func findDeclarationsBetween(closedOn scope: SeamCycleReentryMemo.ScopeID, closedOnProperty: Property, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryBetween] {
 		let world = drafts.world
 		let instantiable = world.graph.nodes[Int(world.declaration(of: memo.scopes[Int(scope)].variant))].scope.instantiable
 		var ownLabels: Set<String> = [closedOnProperty.label]
