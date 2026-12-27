@@ -81,6 +81,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			}
 		}
 		#expect(actors.count(where: \.isHeldByPage) >= 10)
+		for tray in [nil] + GraphFuzzerLibraryActorDraw.Tray.allCases {
+			for isRootOnMainActor in [false, true] {
+				#expect(actors.contains { $0.tray == tray && $0.isRootOnMainActor == isRootOnMainActor && $0.loopThroughPage == nil }, "\(String(describing: tray)), root on the main actor \(isRootOnMainActor)")
+			}
+			for isInPlace in [false, true] {
+				#expect(actors.contains { $0.tray == tray && ($0.place != nil) == isInPlace }, "\(String(describing: tray)), in a place \(isInPlace)")
+			}
+		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
 				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")
