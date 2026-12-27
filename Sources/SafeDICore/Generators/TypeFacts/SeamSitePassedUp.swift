@@ -523,6 +523,23 @@ extension SeamSiteWalk {
 				}
 			}
 
+			// What a library type binds around its place is handed on, by the level that the caller’s own code makes of it for the
+			// fill, up to the next `@Sendable` function.
+			var areLevelsHandedOn = [Bool]()
+			var isBeforeSendableFunction = false
+			for step in met.route.reversed() {
+				switch step.kind {
+				case .property:
+					areLevelsHandedOn.append(false)
+				case .fill:
+					areLevelsHandedOn += [!isBeforeSendableFunction, !isBeforeSendableFunction]
+				case .filled:
+					break
+				}
+				isBeforeSendableFunction = isBeforeSendableFunction || step.opensSendableFunction
+			}
+			areLevelsHandedOn.reverse()
+
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
 				isPublicMockCall: node.scope.publicMockCall != nil,
@@ -531,6 +548,7 @@ extension SeamSiteWalk {
 				typesToCall: typesToCall,
 				route: route,
 				pathDeclarations: pathDeclarations,
+				areLevelsHandedOn: areLevelsHandedOn,
 				isBeneathPlaceLeftNil: !casesLeftNil.isEmpty && met.route.contains(where: isLeftNil),
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,
