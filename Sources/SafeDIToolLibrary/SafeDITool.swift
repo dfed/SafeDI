@@ -112,20 +112,6 @@ extension [UInt8] {
 }
 
 extension String {
-	/// `pieces` joined by `separator`: the same text as `pieces.joined(separator: separator)`, written once into a string of
-	/// its exact size rather than one grown by doubling beside the pieces it copies.
-	init(joining pieces: [String], separator: String) {
-		var text = ""
-		text.reserveCapacity(pieces.reduce(0) { $0 + $1.utf8.count } + separator.utf8.count * Swift.max(pieces.count - 1, 0))
-		for (index, piece) in pieces.enumerated() {
-			if index > 0 {
-				text += separator
-			}
-			text += piece
-		}
-		self = text
-	}
-
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func write(toPath filePath: String) throws {
 		try Data(utf8).write(toPath: filePath)
