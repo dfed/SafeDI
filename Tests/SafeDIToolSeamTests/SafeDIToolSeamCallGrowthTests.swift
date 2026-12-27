@@ -179,6 +179,18 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(workBesideChain > 0)
 	}
 
+	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
+	/// through each other. The trees of the rooms on all those ways hold the same places, which are listed once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsPlacesInTreesOnce_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
+		var work = [Int]()
+		for rooms in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
+		}
+		#expect(work == [0, 0, 0])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -907,6 +919,15 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			module("Middle", [placeProtocol("Badge"), fill("Shelf", of: "Slot", ["@Instantiated let link0: Link0"] + (placeStandsBesideChain ? badge : []))] + links + (0..<types).map { finalClass("Value\($0)") } + [
 				seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
 			], importing: ["Lib"]),
+		]
+	}
+
+	private static func libraryWhoseTypesEachOpenALibraryType(_ count: Int) -> [ModuleFixture] {
+		let builtRooms = (0..<count).map { "@Instantiated let room\($0): Room\($0)" }
+		let rooms = (0..<count).map { finalClass("Room\($0)", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let door: SendableInstantiator<Door>"]) }
+		return [
+			module("Doors", [placeProtocol("Hall"), seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: any Hall"])]),
+			module("Houses", [placeProtocol("Window"), fill("Passage", of: "Hall", builtRooms)] + rooms + [seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: builtRooms)], importing: ["Doors"]),
 		]
 	}
 

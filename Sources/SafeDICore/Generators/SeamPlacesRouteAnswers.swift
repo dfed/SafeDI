@@ -56,8 +56,11 @@ extension SeamSignature.Places {
 		///   the calls of its loop hand that function, which the builders of its places are handed on.
 		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
-			// The order the labels are bound in: a label bound again moves to its later place.
-			var labelsInBindingOrder = [String]()
+			// Every label in the order the levels bind it, once for each time one does.
+			var labelsBound = [String]()
+			// Where in `labelsBound` a label's last place is: a label bound again moves to its later place, without a look at
+			// the labels between.
+			var lastPlaceByLabel = [String: Int]()
 			for (position, level) in route.levels.enumerated() {
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				var indices = Array(declarations.indices)
@@ -72,12 +75,12 @@ extension SeamSignature.Places {
 					if !declaration.isCycleParameter || !positionsOfLaterRounds.contains(position) {
 						positionBoundAt[label] = position
 					}
-					if nearest.updateValue((position, index), forKey: label) != nil {
-						labelsInBindingOrder.removeAll { $0 == label }
-					}
-					labelsInBindingOrder.append(label)
+					nearest[label] = (position, index)
+					lastPlaceByLabel[label] = labelsBound.count
+					labelsBound.append(label)
 				}
 			}
+			let labelsInBindingOrder = labelsBound.enumerated().filter { lastPlaceByLabel[$1] == $0 }.map(\.element)
 			labels = Set(labelsInBindingOrder)
 			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
 			// function it opens.
