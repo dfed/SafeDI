@@ -89,6 +89,11 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				#expect(actors.contains { $0.tray == tray && ($0.place != nil) == isInPlace }, "\(String(describing: tray)), in a place \(isInPlace)")
 			}
 		}
+		for tray in GraphFuzzerLibraryActorDraw.Tray.allCases {
+			for isBuiltByPage in [false, true] {
+				#expect(actors.contains { $0.holdsBooth && $0.tray == tray && $0.isBuiltByPage == isBuiltByPage }, "booth, \(tray), built by Page \(isBuiltByPage)")
+			}
+		}
 		for buildsDiary in [false, true] {
 			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
 				#expect(actors.contains { $0.buildsDiary == buildsDiary && $0.again == again }, "diary \(buildsDiary), \(String(describing: again))")

@@ -41,6 +41,9 @@ import Foundation
 /// - Whether a sheet builds the page again, and the app's `Pin` too, which receives the builder: drawn.
 /// - Whether `Sheet` holds a `Tray`, a class with a place in a `LazilyInstantiated`, which the app’s `Quill` fills: drawn, with or
 ///   without a value that `Sheet` builds before it and `Quill` reads.
+/// - Whether `Page` holds a `Booth`, an actor that isn’t a library type and holds a `Tray` as `Sheet` does: drawn where `Sheet`
+///   holds one. Beside a `Sheet` that stands in the place of `Frame` alone, `Quill` is then filled on two ways, one of them
+///   without a level of the actor.
 /// - Whether `Sheet` builds a `Diary`, which isn't `Sendable`, beside a `Folder`, a class whose place the app's `Card` fills, and
 ///   `Card` reads the diary: drawn. Nobody but the sheet has it, also where the sheet builds the next one or the page again.
 /// - Whether the app's root is on the main actor: drawn.
@@ -161,6 +164,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let shelf: Shelf?
 		/// Whether `Shelf` holds a `Rack` of the other library.
 		let shelfHoldsRack: Bool
+		/// Whether `Page` holds a `Booth`, which holds a `Tray`.
+		let holdsBooth: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -185,6 +190,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let isHeldByPage = isBuiltByPage && !forwardsNote && random.percentChance(50)
 		let ledger = random.percentChance(50) ? Ledger.sendable : nil
 		let loopThroughPage = place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil
+		let declaresPlainInitializers = random.percentChance(50)
+		let tray = random.percentChance(50) ? random.element(of: Tray.allCases) : nil
 		return Draw(
 			seed: seed,
 			isActor: isActor,
@@ -197,12 +204,14 @@ enum GraphFuzzerLibraryActorDraw {
 			isHeldByPage: isHeldByPage,
 			ledger: ledger,
 			loopThroughPage: loopThroughPage,
-			declaresPlainInitializers: random.percentChance(50),
-			tray: random.percentChance(50) ? random.element(of: Tray.allCases) : nil,
+			declaresPlainInitializers: declaresPlainInitializers,
+			tray: tray,
 			isRootOnMainActor: loopThroughPage == .fromMainActor || loopThroughPage == nil && random.percentChance(50),
 			buildsDiary: random.percentChance(50),
 			shelf: random.percentChance(50) ? random.element(of: Shelf.allCases) : nil,
 			shelfHoldsRack: random.percentChance(50),
+			// The last axis drawn, so that no seed’s other axes change with it.
+			holdsBooth: random.percentChance(50) && tray != nil,
 		)
 	}
 
@@ -275,9 +284,10 @@ enum GraphFuzzerLibraryActorDraw {
 		let pageAgain = draw.loopThroughPage == nil ? [] : [(label: "pageBuilder", type: "Instantiator<\(prefix)Page>")]
 		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
 		var sheetMembers: [(attribute: String, label: String, type: String)] = [("@Received", "user", "\(prefix)User")] + forwardedNote + [("@Instantiated", "badge", "any \(prefix)Badge")]
-		if let tray = draw.tray {
-			sheetMembers += (tray == .besideMat ? [("@Instantiated", "mat", "\(prefix)Mat")] : []) + [("@Instantiated", "tray", "\(prefix)Tray")]
-		}
+		let trayMembers: [(attribute: String, label: String, type: String)] = draw.tray.map { tray in
+			(tray == .besideMat ? [("@Instantiated", "mat", "\(prefix)Mat")] : []) + [("@Instantiated", "tray", "\(prefix)Tray")]
+		} ?? []
+		sheetMembers += trayMembers
 		if draw.buildsDiary {
 			sheetMembers += [("@Instantiated", "diary", "\(prefix)Diary"), ("@Instantiated", "folder", "\(prefix)Folder")]
 		}
@@ -293,6 +303,7 @@ enum GraphFuzzerLibraryActorDraw {
 
 
 		""" + declaration("\(prefix)Tray: Instantiable, @unchecked Sendable", members: [(attribute: "@Instantiated", label: "ink", type: "LazilyInstantiated<any \(prefix)Ink>")]) + "\n"
+		let booth = !draw.holdsBooth ? "" : declaration("\(prefix)Booth: Instantiable", isActor: true, isReversed: draw.isReversed[2], members: trayMembers) + "\n"
 		let folder = !draw.buildsDiary ? "" : """
 		public protocol \(prefix)Slip {}
 
@@ -341,13 +352,14 @@ enum GraphFuzzerLibraryActorDraw {
 		}
 
 
-		""" + tray + folder + shelf + declaration(
+		""" + tray + booth + folder + shelf + declaration(
 			"\(prefix)Page: Instantiable",
 			macro: libraryMacro,
 			isReversed: draw.isReversed[1],
 			members: [(attribute: "@Forwarded", label: "user", type: "\(prefix)User")]
 				+ (draw.place == nil ? [] : [(attribute: "@Instantiated", label: "frame", type: "\(prefix)Frame")])
-				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: draw.isHeldByPage ? "sheet" : "sheetBuilder", type: draw.isHeldByPage ? "\(prefix)Sheet" : "Instantiator<\(prefix)Sheet>")] : []),
+				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: draw.isHeldByPage ? "sheet" : "sheetBuilder", type: draw.isHeldByPage ? "\(prefix)Sheet" : "Instantiator<\(prefix)Sheet>")] : [])
+				+ (draw.holdsBooth ? [(attribute: "@Instantiated", label: "booth", type: "\(prefix)Booth")] : []),
 		) + "\n" + declaration(
 			"\(prefix)Sheet: Instantiable, \(prefix)Content",
 			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
@@ -449,7 +461,24 @@ enum GraphFuzzerLibraryActorDraw {
 
 	/// The probes of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		probePathsToSheets(of: draw) + probePathsToShelves(of: draw)
+		probePathsToSheets(of: draw) + probePathsToBooth(of: draw) + probePathsToShelves(of: draw)
+	}
+
+	/// The probe of the `Booth` that `Page` holds, if any: the user of the page, and the booth’s own mat, reach what fills its tray.
+	static func probePathsToBooth(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		return !draw.holdsBooth ? [] : [GraphFuzzerTemplateDraw.ProbePath(
+			name: "booth",
+			expression: """
+			{ () -> String in
+			    let user = \(prefix)User()
+			    let booth = \(prefix)Root().pageBuilder.instantiate(user).booth
+			    let quill = booth.tray.ink.instance as! \(prefix)Quill
+			    return [quill.user === user\(draw.tray == .besideMat ? ", quill.mat === booth.mat" : "")].description
+			}()
+			""",
+			expected: Array(repeating: true, count: draw.tray == .besideMat ? 2 : 1).description,
+		)]
 	}
 
 	/// The probe of the root's `Shelf`, if any: three shelves deep, each with a cup of its own, and one of its rack’s sticker.
