@@ -3061,7 +3061,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func remedyRuns_receiveTheValueOnTheTypeTheCycleBuildsAgainAndLeaveNoErrorAtTheReceive_whenOnlyTheDeclarationTheCycleRepeatsDeclaresTheLabel() async throws {
+	func remedyRuns_receiveTheValueOnTheTypeTheCycleBuildsAgainAndLeaveNoErrorAtTheReceive_whenOnlyTheLibraryDeclaresTheLabel() async throws {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: Self.cycleRedeclarationGraph(rootDeclaresCache: false))
 
 		let runs = try await Self.remedyRuns(of: fixture)
@@ -3750,9 +3750,10 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		return files
 	}
 
-	/// A seam of `FuzzFeature`, `S1_Home`, whose `S1_Screen` declares `cache: S1_Cache` and builds `S1_Step`, the owner of a
-	/// place of `S1_Service`, which builds `S1_Screen` again: a cycle that declares `cache` again at every level, while the
-	/// fill, `S1_Impl` in `FuzzApp`, reads `cache` from a scope that holds the same values at every level. The root declares
+	/// A seam of `FuzzFeature`, `S1_Home`, which declares `cache: S1_Cache` and builds `S1_Step`, the owner of a place of
+	/// `S1_Service`. That builds `S1_Screen`, which declares `cache` too and builds `S1_Step` again: a cycle that declares
+	/// `cache` again at every level. The cycle is entered at `S1_Step` alone, so `S1_Screen` opens no level for its `cache`, and
+	/// the fill, `S1_Impl` in `FuzzApp`, would read it from a scope that holds the same values at every level. The root declares
 	/// `cache` too where `rootDeclaresCache` is `true`.
 	private static func cycleRedeclarationGraph(rootDeclaresCache: Bool) -> [String] {
 		let rootProperties = rootDeclaresCache ? [(label: "cache", type: "S1_Cache"), (label: "home", type: "S1_Home")] : [(label: "home", type: "S1_Home")]
@@ -3762,11 +3763,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Home: Instantiable {
-				public init(screen: S1_Screen) {
-					self.screen = screen
+				public init(cache: S1_Cache, step: S1_Step) {
+					self.cache = cache
+					self.step = step
 				}
 
-				@Instantiated let screen: S1_Screen
+				@Instantiated let cache: S1_Cache
+				@Instantiated let step: S1_Step
 			}
 
 			public protocol S1_Service {}
@@ -3776,13 +3779,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 			@Instantiable
 			public final class S1_Screen: Instantiable {
-				public init(cache: S1_Cache, stepBuilder: Instantiator<S1_Step>) {
+				public init(cache: S1_Cache, step: S1_Step) {
 					self.cache = cache
-					self.stepBuilder = stepBuilder
+					self.step = step
 				}
 
 				@Instantiated let cache: S1_Cache
-				@Instantiated let stepBuilder: Instantiator<S1_Step>
+				@Instantiated let step: S1_Step
 			}
 			""",
 			"""
