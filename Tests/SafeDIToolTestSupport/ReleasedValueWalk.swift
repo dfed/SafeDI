@@ -75,7 +75,7 @@ func expectReleasedValues(
 				name: module.name,
 				packageName: module.packageName,
 				dependencyModuleNames: module.dependencies,
-				fixtureFiles: Dictionary(uniqueKeysWithValues: module.swiftFileContent.enumerated().map { ("Type\($0.offset).swift", $0.element) }),
+				fixtureFiles: Dictionary(uniqueKeysWithValues: (module.swiftFileContent + module.swiftFileContentByFilePath.sorted { $0.key < $1.key }.map(\.value)).enumerated().map { ("Type\($0.offset).swift", $0.element) }),
 				generatedFiles: #require(output.modules[module.name]?.generatedFiles, sourceLocation: sourceLocation),
 			)
 		}),
