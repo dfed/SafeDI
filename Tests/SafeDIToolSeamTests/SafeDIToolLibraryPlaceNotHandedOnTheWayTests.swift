@@ -54,6 +54,21 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		try await compareWithOneModule(Self.app(declaringPaneIn: .homes), reversed: reversed)
 	}
 
+	/// Each `Foyer` makes a `Mat`, which the `Pane` of the next `Passage` reads. With the properties of every type in reverse,
+	/// SafeDI builds the app and hands it on.
+	@Test
+	mutating func generate_throwsUnreachableOpenPlace_whenPlacesTypeReadsWhatEachRoundMakes() async {
+		await withKnownIssue("SafeDI builds the app, and from the second round on `Pane` gets `nil` for the `Mat` that `Foyer` makes.") {
+			await assertThrowsMultiModuleError(inModule: "Homes", diagnostics: { fixtures in
+				"""
+				\(fixtures["Homes"]!["Homes.swift"]):12:5: error: SafeDI cannot hand every `Passage` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Passage` again where the types on the way to it are not handed it
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+		}
+	}
+
 	// MARK: Apps
 
 	private enum ModuleOfPane {
@@ -61,10 +76,16 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		case app
 	}
 
-	private static func app(declaringPaneIn pane: ModuleOfPane) -> LibraryOwnTreeApp {
+	private static func app(declaringPaneIn pane: ModuleOfPane, foyerMakesMatThatPaneReads readsMat: Bool = false) -> LibraryOwnTreeApp {
 		let paneDeclaration = """
 		@Instantiable(fulfillingAdditionalTypes: [Window.self])
 		public final class Pane: Instantiable, Window {
+		    \(readsMat ? "public init(mat: Mat?) { self.mat = mat }\n    @Received(onlyIfAvailable: true) public let mat: Mat?" : "public init() {}")
+		}
+		"""
+		let matDeclaration = """
+		@Instantiable
+		public final class Mat: Instantiable {
 		    public init() {}
 		}
 		"""
@@ -82,6 +103,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		import SafeDI
 		public protocol Window: AnyObject {}
 		\(pane == .homes ? paneDeclaration : "")
+		\(readsMat ? matDeclaration : "")
 		@Instantiable
 		public final class Passage: Instantiable {
 		    public init(window: any Window, door: Instantiator<Door>) { self.window = window; self.door = door }
@@ -90,7 +112,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		}
 		@Instantiable(fulfillingAdditionalTypes: [Hall.self])
 		public final class Foyer: Instantiable, Hall {
-		    public init(yard: Yard) { self.yard = yard }
+		    \(readsMat ? "public init(mat: Mat, yard: Yard) { self.mat = mat; self.yard = yard }\n    @Instantiated public let mat: Mat" : "public init(yard: Yard) { self.yard = yard }")
 		    @Instantiated public let yard: Yard
 		}
 		@Instantiable
