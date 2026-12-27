@@ -85,10 +85,10 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsBuilderBuiltWhereItIsCalled_whenLibraryBuildsNearerBuilderOfTheFill(reversed: Bool) async throws {
-		// Not claimed by the rewrite: where it is not built, it keeps 2.4.6's error.
-		let modules = Self.nearerBuilder.modules(reversed: reversed)
-		let error = try #require(await messages(ofRunning: modules))
-		#expect(error.first == Self.nearerBuilderRejection)
+		// Not claimed by the rewrite: where `Panel`’s builder is not built, it keeps 2.4.6's error. `DefaultWidget` asks for a
+		// builder of another type, which one module hands it `nil` for, so no message names it as the reader.
+		let error = try #require(await messages(ofRunning: Self.nearerBuilder.modules(reversed: reversed)))
+		#expect(error == Self.nearerBuilderRejection)
 	}
 
 	@Test(arguments: librariesThatBuildLibraries, [false, true])
@@ -271,8 +271,14 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// the fill's builder. 2.4.6 refuses it in both orders.
 	private static let nearerBuilder = app("nearer-builder-erased_panelpass_othertype_decl_mid")
 
-	/// 2.4.6's first message for `nearerBuilder`, in both orders.
-	private static let nearerBuilderRejection = "error: `DefaultWidget` receives `detailBuilder: Instantiator<Other>?`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `DefaultWidget` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies."
+	/// What `generate` refuses `nearerBuilder` with, in both orders.
+	private static let nearerBuilderRejection = [
+		"error: SafeDI cannot generate the dependency tree of `Panel`: its tree receives `detailBuilder` as `detailBuilder: ErasedInstantiator<(), any Detail>` on `Panel` and `detailBuilder: Instantiator<Other>?` on `DefaultWidget`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.",
+		"note: `Panel` receives `detailBuilder: ErasedInstantiator<(), any Detail>` here.",
+		"note: `DefaultWidget` receives `detailBuilder: Instantiator<Other>?` here.",
+		"error: `Panel` receives `detailBuilder: ErasedInstantiator<(), any Detail>`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `Panel` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.",
+		"note: `Screen` instantiates `detailBuilder: ErasedInstantiator<(), any Detail>` here.",
+	]
 
 	/// A library declares a value and builds another library of its module whose place the app fills with a type that reads
 	/// it; in `inner-library-value-declared` the app builds the inner library itself too, beneath a type of its own.
