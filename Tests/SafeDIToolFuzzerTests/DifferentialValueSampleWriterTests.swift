@@ -181,6 +181,24 @@ struct DifferentialValueSampleWriterTests: ~Copyable {
 		""")
 	}
 
+	/// Swift makes a C function from a literal closure alone, not from the closure that a call returns.
+	@Test
+	func forwardedPropertiesSamples_writeALiteralClosure_forACFunctionInATuple() {
+		let path = DifferentialValuePath(fixtureFiles: ["Screen.swift": """
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(callbacks: (start: @convention(c) () -> Void, isLimit: @convention(c) (Int, Int) -> Bool, finish: () -> Void)) { self.callbacks = callbacks }
+		    @Forwarded let callbacks: (start: @convention(c) () -> Void, isLimit: @convention(c) (Int, Int) -> Bool, finish: () -> Void)
+		}
+		"""])
+		#expect(DifferentialValueSampleWriter(path: path).forwardedPropertiesSamples == [
+			DifferentialValueSample(
+				type: "SafeDICodegenVerification.Screen.ForwardedProperties",
+				expression: "(start: { () }, isLimit: { _, _ in (differentialValueOpeningNumber() % 2 == 1) }, finish: differentialValueAction())",
+			),
+		])
+	}
+
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code."))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_opensAScreen_whenItsForwardedTypeSharesItsNameWithATypeAliasOutside() async throws {

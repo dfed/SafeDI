@@ -188,14 +188,19 @@ struct DifferentialValueSampleWriter {
 			expression(of: SpelledType(type: type, scope: spelled.scope, genericArguments: spelled.genericArguments), visiting: visiting)
 		}
 		if let attributed = spelled.type.as(AttributedTypeSyntax.self) {
-			return sample(ofType: attributed.baseType)
+			// Swift makes a C function from a literal closure alone (“a C function pointer can only be formed from a reference
+			// to a 'func' or a literal closure”), not from the closure that `differentialValueAction()` returns.
+			if attributed.isCFunction, let function = attributed.baseType.as(FunctionTypeSyntax.self) {
+				return sample(ofType: function.returnClause.type).map { Self.literalClosure(taking: function.parameters, returning: $0) }
+			} else {
+				return sample(ofType: attributed.baseType)
+			}
 		} else if let optional = spelled.type.as(OptionalTypeSyntax.self) {
 			return sample(ofType: optional.wrappedType) ?? "nil"
 		} else if let optional = spelled.type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
 			return sample(ofType: optional.wrappedType)
 		} else if let function = spelled.type.as(FunctionTypeSyntax.self) {
-			let parameters = function.parameters.isEmpty ? "" : "\(function.parameters.map { _ in "_" }.joined(separator: ", ")) in "
-			return sample(ofType: function.returnClause.type).map { $0 == "()" && function.parameters.isEmpty ? "differentialValueAction()" : "{ \(parameters)\($0) }" }
+			return sample(ofType: function.returnClause.type).map { $0 == "()" && function.parameters.isEmpty ? "differentialValueAction()" : Self.literalClosure(taking: function.parameters, returning: $0) }
 		} else if let tuple = spelled.type.as(TupleTypeSyntax.self) {
 			if tuple.elements.count == 1, let element = tuple.elements.first {
 				return sample(ofType: element.type)
@@ -217,6 +222,11 @@ struct DifferentialValueSampleWriter {
 		} else {
 			return nil
 		}
+	}
+
+	/// A closure that ignores what it takes and returns `value`.
+	private static func literalClosure(taking parameters: TupleTypeElementListSyntax, returning value: String) -> String {
+		"{ \(parameters.isEmpty ? "" : "\(parameters.map { _ in "_" }.joined(separator: ", ")) in ")\(value) }"
 	}
 
 	private func expression(of named: NamedType, spelled: SpelledType, visiting: Set<String>) -> String? {
@@ -583,5 +593,15 @@ extension String {
 
 	fileprivate func droppingSuffix(_ suffix: String) -> String? {
 		hasSuffix(suffix) ? String(dropLast(suffix.count)) : nil
+	}
+}
+
+extension AttributedTypeSyntax {
+	/// Whether the type is that of a C function, as `@convention(c) () -> Void` spells it.
+	fileprivate var isCFunction: Bool {
+		attributes.contains { attribute in
+			guard let attribute = attribute.as(AttributeSyntax.self), attribute.attributeName.trimmedDescription == "convention" else { return false }
+			return attribute.arguments?.trimmedDescription.hasPrefix("c") == true
+		}
 	}
 }
