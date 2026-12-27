@@ -474,9 +474,7 @@ enum SeamDeclarationGraph {
 			if !typesHandedFromSendableLevels.isEmpty {
 				for node in reachedNodes where reachesPlain[node] {
 					for predecessor in predecessorsByLeftEdges[node] where isHandedFromSendableLevel(node, by: predecessor.source) {
-						if case .declaration = predecessor.kind {
-							reachSendable(predecessor.source)
-						}
+						reachSendable(predecessor.source)
 					}
 				}
 				visitNodes()
@@ -509,6 +507,9 @@ enum SeamDeclarationGraph {
 								sendableOwnFillCasesByType[type, default: []].insert(fillCase)
 							} else {
 								plainFillCasesByType[type, default: []].insert(fillCase)
+								if isHandedFromSendableLevel(target, by: edge.source) {
+									sendableOwnFillCasesByType[type, default: []].insert(fillCase)
+								}
 							}
 						}
 						if reachesSendable[target] {
@@ -549,9 +550,10 @@ enum SeamDeclarationGraph {
 		/// The loops with a type that they build again in plain code, where no `Sendable` level of the loop has a way to the type’s
 		/// plain one: the edges left from the loop’s `@Sendable` functions reach none of its declarations. Each with the types whose
 		/// plain level is handed on from a `Sendable` one: those that its `@Sendable` functions read. Where the loop isn’t opened at
-		/// each of them, `Sendable` levels lead from the types it is opened at to the others, so that what a type on the way makes
-		/// reaches the places of the next round. Where such a way leads through what fills a library’s place, whoever opens the loop
-		/// hands on the plain level of every type it is opened at instead, and the library writes the levels between out.
+		/// each of them, `Sendable` levels lead from the types it is opened at to the others, also through what fills a library’s
+		/// place, so that what a type on the way makes reaches the places of the next round. A type that itself fills a library’s
+		/// place gets its case beside the fill’s. Where no such way leads to one of them, whoever opens the loop hands on the plain
+		/// level of every type it is opened at instead, and the library writes the levels between out.
 		private func typesHandedFromSendableLevels(reachedNodes: [Int], reachesPlain: [Bool], declarationsRead: inout Int) -> [Int: TypesHandedOn] {
 			guard !loopsThroughFills.loops.isEmpty else { return [:] }
 			declarationsRead += reachedNodes.count
@@ -559,7 +561,7 @@ enum SeamDeclarationGraph {
 			var nodesToVisit = [Int]()
 			var nodesBehindSendableFunctions = Set<Int>()
 			var typesOpenedByLoop = [Int: Set<TypeDescription>]()
-			var typesDeclaredInPlainCode = [TypeDescription: Set<TypeDescription>]()
+			var typesBuiltInPlainCodeByLoop = [Int: [TypeDescription: Set<TypeDescription>]]()
 			for target in reachedNodes where reachesPlain[target] {
 				guard let loop = loopsThroughFills.loops[target] else { continue }
 				declarationsRead += predecessorsByLeftEdges[target].count
@@ -570,8 +572,8 @@ enum SeamDeclarationGraph {
 						}
 					} else if !SeamDeclarationGraph.buildsInSendableFunction(edge.kind) {
 						plainTargets[edge.source, default: []].append(target)
-						if case .declaration = edge.kind, let type = types[edge.source], let builtType = types[target] {
-							typesDeclaredInPlainCode[type, default: []].insert(builtType)
+						if let type = types[edge.source], let builtType = types[target] {
+							typesBuiltInPlainCodeByLoop[loop, default: [:]][type, default: []].insert(builtType)
 						}
 					} else if nodesBehindSendableFunctions.insert(target).inserted {
 						nodesToVisit.append(target)
@@ -594,7 +596,7 @@ enum SeamDeclarationGraph {
 				var typesReached = typesOpened
 				var typesToVisit = typesOpened.isSuperset(of: typesRead) ? [] : Array(typesOpened)
 				while let type = typesToVisit.popLast() {
-					let builtTypes = typesDeclaredInPlainCode[type, default: []]
+					let builtTypes = typesBuiltInPlainCodeByLoop[loop, default: [:]][type, default: []]
 					declarationsRead += 1 + builtTypes.count
 					typesToVisit += builtTypes.filter { typesReached.insert($0).inserted }
 				}
