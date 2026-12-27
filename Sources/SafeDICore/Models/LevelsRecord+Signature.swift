@@ -60,6 +60,7 @@ extension LevelsRecord {
 					typeName: scopeEnum.typeName,
 					rootTypeName: scopeEnum.rootTypeName,
 					builderLabel: scopeEnum.builderLabel,
+					describesActor: scopeEnum.describesActor,
 					takesValuesPositionally: scopeEnum.takesValuesPositionally,
 					labelsWithheld: labelsWithheld.filter { label in
 						scopeEnum.cases.contains { enumCase in
@@ -83,6 +84,7 @@ extension LevelsRecord {
 							},
 							memberValuesTypeName: enumCase.memberValuesTypeName,
 							fillsPlaceNeverAskedForBefore: enumCase.fillsPlaceNeverAskedForBefore,
+							isLevelSentToActor: enumCase.isLevelSentToActor,
 						)
 					},
 				)
@@ -107,6 +109,7 @@ extension LevelsRecord {
 					typeName: level.typeName,
 					rootTypeName: level.rootTypeName,
 					builderLabel: level.builderLabel,
+					describesActor: level.describesActor,
 					takesValuesPositionally: level.takesValuesPositionally,
 					labelsWithheld: level.labelsWithheld,
 					members: level.members.map { member in
@@ -119,6 +122,7 @@ extension LevelsRecord {
 							values: member.values,
 							memberValuesTypeName: member.memberValuesTypeName,
 							fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
+							isLevelSentToActor: member.isLevelSentToActor,
 						)
 					},
 				)
