@@ -1151,36 +1151,40 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsValueBoundOutsideSendableFunction_whenSendableInstantiatorTangleBuildsTypeAgainBeneathTypeThatDeclaresValue() async {
+	mutating func generate_handsFillTheValueOfItsOwnRound_whenSendableInstantiatorTangleBuildsTypeAgainBeneathTypeThatDeclaresValue(reversed: Bool) async throws {
 		// The tangle of the graph fuzzer's seed 605 through a `SendableInstantiator`: the `T` that `C` builds again reads
-		// `C`'s `mark` inline, which `C` declares outside the `@Sendable` function that builds that `T`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `mark: Mark?`, which `C` declares outside the `@Sendable` function that builds `tBuilder: SendableInstantiator<T>`, and SafeDI hands the builder for `T`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let mark: Mark` on `T`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `mark: Mark` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: SafeDIToolSeamBuilderParameterTests.modules(
-					feature: [
-						"public protocol Api {}",
-						seamFixtureType(named: "Mark", declarations: []),
-						seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-						seamFixtureType(named: "T", declarations: ["@Instantiated public let reader: MarkReader", "@Instantiated public let cBuilder: Instantiator<C>", "@Instantiated public let api: any Api"]),
-						seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: SendableInstantiator<T>"]),
-						seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tBuilder: SendableInstantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
-					],
-					app: [
-						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"]),
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		// `C`'s `mark`, which the `@Sendable` function that builds that `T` captures, so `Mark` is `Sendable`.
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.type
+		let app = LibraryOwnTreeApp(
+			name: "sendable-tangle",
+			text: """
+			// module: Feature package: shop
+			public protocol Api {}
+			\(type("Mark", false, false, nil, nil, []))
+			\(type("MarkReader", false, false, nil, nil, ["@Received(onlyIfAvailable: true) let mark: Mark?"]))
+			\(type("T", false, false, nil, nil, ["@Instantiated let reader: MarkReader", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let api: any Api"]))
+			\(type("C", false, false, nil, nil, ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: SendableInstantiator<T>"]))
+			\(type("Hub", true, false, nil, nil, ["@Instantiated let tBuilder: SendableInstantiator<T>", "@Instantiated let cBuilder: Instantiator<C>"]))
+			// module: App package: shop
+			import Feature
+			\(type("LiveApi", false, false, "Api", "Api", ["@Received(onlyIfAvailable: true) let mark: Mark?"]))
+			\(type("Root", false, true, nil, nil, ["@Instantiated let hub: Hub"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

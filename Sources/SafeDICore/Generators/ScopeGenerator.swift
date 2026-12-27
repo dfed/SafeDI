@@ -836,6 +836,7 @@ actor ScopeGenerator: Sendable {
 				levelForms: &levelForms,
 				calledRootsTakingValue: calledRootsTakingValue,
 				carrierValues: carrierValues,
+				maySendLevel: { _ in false },
 				builder: builderParameter,
 				building: { _, builder in ".init(\(ReservedName.noScopeArgumentLabel): \(builder))" },
 				buildingCalledRoot: { _, takesValue, fillLevel in ".init(\(ReservedName.noScopeArgumentLabel): { \(takesValue ? "_ in " : "")\(fillLevel) })" },
@@ -934,14 +935,16 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierStatements`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
+	/// `narrowestTierStatements`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
+	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierStatements: [GeneratedCode],
+		labelsReadOfParameters: Set<String>,
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		instantiables: [TypeDescription: Instantiable],
 	) throws -> String {
 		let signature = seamRoot.signature
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -965,10 +968,11 @@ actor ScopeGenerator: Sendable {
 			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
 		}
 		// The narrowest tier holds each deferred parameter in a `LazilyInstantiated` under its label, which the tree reads
-		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads.
+		// wherever it reads the label, in parameter order – except a parameter the seam's own alias of its label reads, and one
+		// that only the types beneath read whose own declarations hide it.
 		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
 		let memoLines = signature.parameters.compactMap { parameter -> String? in
-			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil else { return nil }
+			guard case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil, labelsReadOfParameters.contains(parameter.property.label) else { return nil }
 			let wrapperType = TypeDescription.simple(
 				name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
 				generics: [parameter.property.typeDescription],
@@ -1049,9 +1053,9 @@ actor ScopeGenerator: Sendable {
 			\(body)
 			\(Self.standardIndent)}
 			"""
-			/// An initializer for people that takes `builderLabels`, each under its builder's key, and gives `nil` for the
-			/// signature's other builders. It hands its values to the tier's other initializer for people, or, `toGeneratedOnly`, to
-			/// the one only generated code calls.
+			/// An initializer for people that takes `builderLabels`, each under its builder's key. For each other builder of the
+			/// signature it gives the `@Sendable` builder of the same places, where it takes that one, or `nil`. It hands its values
+			/// to the tier's other initializer for people, or, `toGeneratedOnly`, to the one only generated code calls.
 			func plainInitializer(documentation: String, builderLabels: [SeamSignature.ScopeEnum.Key: String], toGeneratedOnly: Bool) -> String {
 				let plainParameters = parameters.map { $0.plainSpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) }
 					+ signature.builders.compactMap { builder in
@@ -1064,7 +1068,7 @@ actor ScopeGenerator: Sendable {
 					// and never what its caller wrote.
 					// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
 					// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
-					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums)
+					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums, knownTypes: LevelsWithoutScope.KnownTypes(instantiables: instantiables, moduleName: instantiable.moduleName))
 					bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
 					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
 						+ signature.builders.map { builder in
@@ -1072,7 +1076,7 @@ actor ScopeGenerator: Sendable {
 						}
 				} else {
 					forwardedArguments = parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.label)" }
-						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? ReservedName.nilBuilderSource)" }
+						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? builderLabels[$0.enumKey.ofSendableFamily] ?? ReservedName.nilBuilderSource)" }
 				}
 				bodyLines.append("\(bodyIndent)self.init(\(forwardedArguments.joined(separator: ", ")))")
 				return """
@@ -1095,16 +1099,24 @@ actor ScopeGenerator: Sendable {
 			if let buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels,
 			   seamRoot.generatesPlainInitializers || parameters.isEmpty && buildersBesideFulfillersLevels.isEmpty
 			{
-				let labelsLeftNil = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels).map { "`\($0.label(inTierAt: tier))`" }
+				let labelsByKey = Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first })
+				let buildersNotTaken = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels)
+				let labelsNotTaken = buildersNotTaken.map { "`\($0.label(inTierAt: tier))`" }
+				let labelsLeftNil = buildersNotTaken.filter { labelsByKey[$0.enumKey.ofSendableFamily] == nil }.map { "`\($0.label(inTierAt: tier))`" }
+				let sentences = (labelsLeftNil.isEmpty ? [] : ["every place that \(labelsLeftNil == labelsNotTaken ? labelsNotTaken.count == 1 ? "it builds" : "they build" : labelsLeftNil.joined(separator: " or ") + " builds") is `nil`"])
+					+ buildersNotTaken.compactMap { builder in
+						labelsByKey[builder.enumKey.ofSendableFamily].map { "`\($0)` also builds what `\(builder.label(inTierAt: tier))` would" }
+					}
+				let pronoun = labelsNotTaken.count == 1 ? "it" : "them"
 				let howToGiveThem = seamRoot.generatesPlainInitializers
-					? "call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
-					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
+					? "call the initializer that takes \(pronoun)"
+					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(pronoun)"
 				initializers.append(plainInitializer(
 					documentation: """
-					\(Self.standardIndent)/// For code you write that gives no \(labelsLeftNil.joined(separator: " or ")): every place that \(labelsLeftNil.count == 1 ? "it builds" : "they build") is `nil`.
-					\(Self.standardIndent)/// To give \(labelsLeftNil.count == 1 ? "it" : "them"), \(howToGiveThem).
+					\(Self.standardIndent)/// For code you write that gives no \(labelsNotTaken.joined(separator: " or ")): \(sentences.joined(separator: ", and ")).
+					\(Self.standardIndent)/// To give \(pronoun), \(howToGiveThem).
 					""",
-					builderLabels: Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first }),
+					builderLabels: labelsByKey,
 					toGeneratedOnly: !seamRoot.generatesPlainInitializers,
 				))
 			}

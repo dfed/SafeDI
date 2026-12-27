@@ -91,6 +91,15 @@ struct RootCode {
 				functionsByPlace[place.function, default: [:]][place.item, default: []].append(function)
 			}
 		}
+		for function in reads.functions {
+			let body = module.bodies[function.body]
+			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
+				let libraries = Self.libraries(ofLevel: level, in: body)
+				if levelsWithoutScope[libraries] == nil {
+					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [], knownTypes: nil)
+				}
+			}
+		}
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
@@ -108,6 +117,7 @@ struct RootCode {
 	private let form: any TypeCodeForm
 	private let reads: RootReads
 	private let module: TypeBodies
+	private let knownTypes: ScopeGenerator.LevelsWithoutScope.KnownTypes
 	/// The name of each of the root's functions; the root's own is empty.
 	private let functionNames: [String]
 	/// The name under which each function of a library's call binds the struct of what it is forwarded, which it hands to each
@@ -419,6 +429,15 @@ struct RootCode {
 		}
 	}
 
+	/// What builds the levels of `libraries(ofLevel:in:)` around a builder with no scope. A function builds one for each place that
+	/// it leaves `nil`, so the libraries' enums are read once here, not once for each of those places.
+	private var levelsWithoutScope = [[TypeDescription?]: ScopeGenerator.LevelsWithoutScope]()
+
+	/// The library whose tree `body` is of, and then those whose levels `level` is made of.
+	private static func libraries(ofLevel level: TypeBody.Level, in body: TypeBody) -> [TypeDescription?] {
+		[body.library] + level.keys.map(\.seamType)
+	}
+
 	/// The functions declared in another function, by that function and the item they stand before.
 	private var functionsByPlace = [Int: [Int: [Int]]]()
 
@@ -552,6 +571,27 @@ struct RootCode {
 	}
 
 	// MARK: Statements
+
+	/// The labels of the values a library's initializer takes that its code reads: in the root's own body, as an argument of a
+	/// function it calls, or captured by one of its functions. A deferred value of no other label needs a wrapper, and Swift
+	/// 6.2 warns of one that nothing reads: "initialization of immutable value 'leaf' was never used".
+	func labelsReadOfForwarded() -> Set<String> {
+		guard let root = reads.functions.first else { return [] }
+		let body = module.bodies[root.body]
+		var positions = reads.forwardedPositionsCaptured.union(body.forwardedPositionsRead)
+		var steps = positions.count
+		for call in body.calls {
+			steps += call.answers.count
+			let called = call.isInPlace ? nil : reads.function(ofBody: call.body)
+			for (row, answer) in call.answers.enumerated() where called.map({ reads.rows[reads.index(ofRow: Int32(row), in: $0)].isParameter }) ?? true {
+				if case let .forwarded(position) = answer {
+					positions.insert(Int(position))
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .settlingReadsOfRoot)
+		return Set(positions.map { body.forwarded[$0].label })
+	}
 
 	/// The root's statements, each indented as a root's are.
 	func statements() throws -> [GeneratedCode] {

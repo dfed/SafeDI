@@ -295,6 +295,9 @@ struct TypeFactsGraph: Sendable {
 	private struct Fields: Sendable {
 		let cycleIDs: [CycleID]
 		let aliasHiddenColumnCount: Int
+		/// The places whose fills the world asks its caller nothing for, since filling them is an error or leads to one
+		/// (`PlacesLeftNil`).
+		let placesLeftNil: [PlaceOfCallLeftNil]
 		let readColumn: [Int32]
 		let readOffsets: [Int32]
 		let labelColumn: [Int32]
@@ -444,6 +447,7 @@ struct TypeFactsGraph: Sendable {
 			let ownEscapingTypeOffsets = receiveColumns.ownEscapingTypeOffsets
 			let frontierTypesBeneath = receiveColumns.frontierTypesBeneath
 			aliasHiddenColumnCount = receiveColumns.aliasHiddenColumnCount
+			placesLeftNil = receiveColumns.placesLeftNil
 
 			let moduleDeclarationIDs = ids.moduleDeclarationIDs(of: nodes)
 			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, carrierEdges: walk.carrierEdges, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
@@ -736,6 +740,11 @@ struct TypeFactsGraph: Sendable {
 	/// tests costs less than a hook threaded through `GenerationWork` for one number.
 	var aliasHiddenColumnCount: Int {
 		storage.fields.aliasHiddenColumnCount
+	}
+
+	/// The places left `nil` (`Fields.placesLeftNil`).
+	var placesLeftNil: [PlaceOfCallLeftNil] {
+		storage.fields.placesLeftNil
 	}
 
 	/// Each node's reads from above, in increasing read ID, one run per node at `readOffsets`: what `reads(of:)` slices.
@@ -3917,6 +3926,16 @@ struct TypeFactsGraph: Sendable {
 			let depth: Int
 			let escapes: [Escape]
 		}
+		// A fill's mark says nothing of the function outside the fill that builds the same type. A call beneath the fill reaches
+		// that function too where the library type holds the filling type itself, but never from inside a `@Sendable` function,
+		// which is all that a mark records: each type has a body for `@Sendable` functions beside its plain one, and a call
+		// from inside such a function builds that body (`TypeBodies.Key.type`).
+		let groupsSharingMark = isLibrarysOwnTree
+			? oneFunctionGroups.flatMap { members in
+				let isFill = members.map { graph.nodes[Int(variants.node(of: $0))].key.isFill }
+				return [true, false].map { side in zip(members, isFill).filter { $0.1 == side }.map(\.0) }
+			}
+			: oneFunctionGroups
 		// Walks a tree again while a walk or a group adds a mark in it (see above).
 		var isWalkedNext = [Bool](repeating: true, count: treeCount)
 		while isWalkedNext.contains(true) {

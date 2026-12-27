@@ -529,7 +529,8 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		}
 	}
 
-	private static func expectingKnownIssue(_ reason: String?, _ body: () async throws -> Void) async throws {
+	/// Runs `body`, which is expected to get an error of the tool where `reason` says until when.
+	static func expectingKnownIssue(_ reason: String?, _ body: () async throws -> Void) async throws {
 		if let reason {
 			try await withKnownIssue(Comment(rawValue: reason)) { try await body() } matching: { $0.error is SafeDIToolMultiModuleTestError }
 		} else {

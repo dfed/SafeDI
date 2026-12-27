@@ -416,7 +416,7 @@ extension SeamSiteWalk {
 
 			// The scopes on the path that a cycle closes on, each with the path's declarations bound above its function.
 			var closedOnScopes = [DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope]()
-			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, memo: &reentryMemo) {
+			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, handingOnPlacesOf: .of(node.scope.holeArguments.compactMap { $0.passedUpHole.map(SeamLevelsOfSteps.DeclaredPlace.init) }), memo: &reentryMemo) {
 				guard let declaredAbove = declarations(boundAlong: met.route[..<scope.frame], startsAtRoot: true) else { return nil }
 				closedOnScopes.append(DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope(
 					declarationsBetween: scope.declarationsBetween.map { between in

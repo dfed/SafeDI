@@ -83,6 +83,12 @@ extension SeamSignature.Places {
 		private func sendableFunction(at functionLevel: Int, of caseIndex: Int, levelOfFillOpened: Int?) -> SeamSignature.Places.SendableFunctionOpened {
 			if functionLevel != SeamSignature.Places.Answer.siteFunction, let opened = places.levels[functionLevel].opensSendableFunction {
 				opened
+			} else if functionLevel != SeamSignature.Places.Answer.siteFunction,
+			          let builtType = places.levels[functionLevel].key.builtType,
+			          let filledProperty = levelOfFillOpened.flatMap({ places.levels[$0].key.nextProperty })
+			{
+				// What a fill builds is built in a `@Sendable` function where a call closes a loop on it, which its level doesn't say.
+				SeamSignature.Places.SendableFunctionOpened(property: filledProperty, function: DependencyTreeGenerator.sendableFunction(openedBy: filledProperty, building: builtType))
 			} else {
 				// A `Sendable` wrapper the seam builds around the builder is a function of its own, which binds nothing.
 				SeamSignature.Places.SendableFunctionOpened(property: sitePropertyOrPlaceholder(along: route), function: .other)
