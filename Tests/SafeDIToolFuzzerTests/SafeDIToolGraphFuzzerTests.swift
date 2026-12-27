@@ -5029,12 +5029,57 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.isEmpty && aspects.allSatisfy { $0 == .mockCode })
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenAFunctionBothWaysIntoACycleShareIsHandedTheDroppedField() async throws {
+		// Public mock seed 612's `ShareHolderA`: under one naming `ShareService`'s function hands `ShareTicker`'s the
+		// `shareTickerBuilder` override; under the other that field is gone, and it hands the places entered left out, while
+		// `ShareTicker`'s passes on its own field `shareApi`, which the first naming lacks.
+		let toolRuns = try await Self.functionSharedByTwoWaysIntoACycleRuns.value
+
+		let differences = Self.sharedConstructionCycleDifferences(toolRuns)
+
+		#expect(differences.filter { $0.fileName == Self.functionSharedByTwoWaysIntoACycleFileName }.map(\.aspect) == [.mockConfigurationFieldPresence])
+	}
+
+	/// The same pair, with one read changed that is no part of the dropped fields' own: no reason explains it.
+	@Test(arguments: [
+		// The function no longer reads the override its caller hands it.
+		("shareApi: shareApi, safeDIBuilder: safeDIOverrides.safeDIBuilder", "shareApi: shareApi, safeDIBuilder: nil"),
+		// The function hands on the places entered as if none were left out.
+		("__safeDI_entered.leavingOut.passing(", "__safeDI_entered.passing("),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenAFunctionBothWaysIntoACycleShareReadsOtherwise(read: String, otherRead: String) async throws {
+		let toolRuns = try await Self.functionSharedByTwoWaysIntoACycleRuns.value
+		guard case let .accepted(generatedFiles, warnings) = toolRuns.firstOutcome else {
+			Issue.record("Seed 612 is rejected: \(toolRuns.firstOutcome.description)")
+			return
+		}
+		let fileName = Self.functionSharedByTwoWaysIntoACycleFileName
+		var editedFiles = generatedFiles
+		editedFiles[fileName] = Self.replacing(read, with: otherRead, in: generatedFiles[fileName])
+
+		let differences = Self.sharedConstructionCycleDifferences(toolRuns, first: .accepted(generatedFiles: editedFiles, warnings: warnings))
+
+		let aspects = differences.filter { $0.fileName == fileName }.map(\.aspect)
+		#expect(!aspects.isEmpty && aspects.allSatisfy { $0 == .mockCode })
+	}
+
+	/// Public mock seed 612's runs, whose cycle through `ShareService` and `ShareTicker` is entered at both types, so that its
+	/// mock's functions are shared, and drops a field by type name.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let functionSharedByTwoWaysIntoACycleRuns = SharedTestWork {
+		try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 612, features: [.generateMockPublic]))
+	}
+
+	private static let functionSharedByTwoWaysIntoACycleFileName = "FuzzApp/S612_ShareHolderA+SafeDIMock.swift"
+
 	/// Public mock seed 566's runs, whose cycle through `ShareService` and `ShareTicker` drops a field by type name.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let sharedConstructionCycleRuns = SharedTestWork {
 		try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 566, features: [.generateMockPublic]))
 	}
 
-	/// The differences between `first`, seed 566's own outcome by default, and each renamed outcome of `toolRuns`.
+	/// The differences between `first`, the seed's own outcome by default, and each renamed outcome of `toolRuns`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func sharedConstructionCycleDifferences(_ toolRuns: GraphFuzzerToolRuns, first: GraphFuzzerToolOutcome? = nil) -> [GraphFuzzerOutcomeDifference] {
 		toolRuns.renamedOutcomes.flatMap { renaming, outcome in
@@ -6080,6 +6125,87 @@ struct SafeDIToolGraphFuzzerTests {
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
 	}
+
+	/// `T9`'s function reads the override of `T8`'s builder into a local that only the nested `__safeDI_make_t8Builder…`
+	/// uses, in a mock whose cycle through `T7` and `T9` drops a field.
+	@Test(arguments: [
+		("t8Builder", GraphFuzzerOutcomeDifference.Aspect.mockConfigurationFieldPresence),
+		("safeDIBuilder", .mockCode),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenTheLocalANestedFunctionUsesReadsAnotherFieldBesideADroppedOne(fieldRead: String, aspect: GraphFuzzerOutcomeDifference.Aspect) async throws {
+		let prefix = Self.mockDifferencePrefix
+		func type(_ name: String, attribute: String = "@Instantiable", properties: [(macro: String, label: String, builds: String)]) -> String {
+			let parameters = properties.map { "\($0.label): SendableInstantiator<\(prefix)\($0.builds)>" }.joined(separator: ", ")
+			let assignments = properties.map { "\t\tself.\($0.label) = \($0.label)\n" }.joined()
+			let declarations = properties.map { "\t@\($0.macro) let \($0.label): SendableInstantiator<\(prefix)\($0.builds)>\n" }.joined()
+			return "\(attribute)\npublic final class \(prefix)\(name): Instantiable, Sendable {\n\tpublic init(\(parameters)) {\n\(assignments)\t}\n\(declarations)}\n"
+		}
+		let fixture = GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: [
+			type("T0", attribute: "@Instantiable(generateMock: true)", properties: [("Instantiated", "t7Builder", "T7"), ("Instantiated", "t8Builder", "T8")]),
+			type("T7", properties: [("Received", "t8Builder", "T8"), ("Instantiated", "t9Builder", "T9")]),
+			type("T8", properties: [("Received", "t7Builder", "T7")]),
+			type("T9", properties: [("Instantiated", "t7Builder", "T7"), ("Instantiated", "t8Builder", "T8")]),
+		])
+		let fileName = Self.mockFileName(of: "T0")
+		let read = "let __safeDI_t8Builder__overrides = __safeDI_entered.configuration."
+
+		let differences = try await Self.differences(of: fixture, under: Self.reversalOfTypeNames, editingRenamedOutcome: { files in
+			#expect(files[fileName]?.contains("__safeDI_make_t8Builder") == true)
+			files[fileName] = Self.replacing("\(read)t8Builder", with: "\(read)\(fieldRead)", in: files[fileName])
+		})
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [aspect])
+	}
+
+	/// A function nested in the one that reads a field uses its local, so a read of another field there shows in the text.
+	@Test
+	func readingHandedFieldsInPlace_readsTheFieldWhereANestedFunctionUsesTheLocal() {
+		#expect(GraphFuzzerMockDifference.readingHandedFieldsInPlace(Self.functionThatReadsAFieldForANestedOne) == """
+		func __safeDI_t9Builder(__safeDI_entered: Entered<T9>) -> T9 {
+		    func __safeDI_make_t8Builder() -> Instantiator<T8> {
+		        __safeDI_t8Builder(safeDIBuilder: __safeDI_entered.configuration.t8Builder)
+		    }
+		    return T9(t8Builder: __safeDI_make_t8Builder(), other: __safeDI_entered.configuration.t8Builder)
+		}
+		let __safeDI_t8Builder__overrides = 1
+		""")
+	}
+
+	/// A nested function handed places of its own would read another field in the local's place, so both the local and the
+	/// line that binds it stay, as does a line whose local nothing uses.
+	@Test
+	func readingHandedFieldsInPlace_keepsTheLocalAndItsLine_whereItsReadWouldMeanAnotherFieldOrIsUsedNowhere() {
+		let code = """
+		func __safeDI_t9Builder(__safeDI_entered: Entered<T9>) -> T9 {
+		    let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.t7Builder
+		    let __safeDI_t8Builder__overrides = __safeDI_entered.configuration.t8Builder
+		    func __safeDI_t8Builder(__safeDI_entered: Entered<T8>) -> T8 {
+		        T8(safeDIBuilder: __safeDI_t8Builder__overrides)
+		    }
+		    return T9()
+		}
+		"""
+		#expect(GraphFuzzerMockDifference.readingHandedFieldsInPlace(code) == code)
+	}
+
+	@Test
+	func readingHandedFieldsInPlace_differs_whenTheLocalANestedFunctionUsesReadsAnotherField() {
+		let code = Self.functionThatReadsAFieldForANestedOne
+		let otherCode = Self.replacing("__safeDI_entered.configuration.t8Builder", with: "__safeDI_entered.configuration.t7Builder", in: code)
+		#expect(GraphFuzzerMockDifference.readingHandedFieldsInPlace(code) != GraphFuzzerMockDifference.readingHandedFieldsInPlace(otherCode))
+	}
+
+	private static let functionThatReadsAFieldForANestedOne = """
+	func __safeDI_t9Builder(__safeDI_entered: Entered<T9>) -> T9 {
+	    let __safeDI_t8Builder__overrides = __safeDI_entered.configuration.t8Builder
+	    func __safeDI_make_t8Builder() -> Instantiator<T8> {
+	        __safeDI_t8Builder(safeDIBuilder: __safeDI_t8Builder__overrides)
+	    }
+	    return T9(t8Builder: __safeDI_make_t8Builder(), other: __safeDI_t8Builder__overrides)
+	}
+	let __safeDI_t8Builder__overrides = 1
+	"""
 
 	/// A lazy cycle through `@Sendable` builders whose types each have default-valued parameters.
 	private static var lazyCycleOfSendableBuildersWithDefaultsFixture: GraphFuzzerFixture {
@@ -8106,10 +8232,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_441,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
-		mirroredPairCount: 7_179,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
+		rootPairCount: 6_449,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xD191558301FF47AE),
+		mirroredPairCount: 7_188,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xA4AE137819F85D11),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -8118,33 +8244,33 @@ struct SafeDIToolGraphFuzzerTests {
 			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_918,
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
-			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
-			.onlyIfAvailableAliasOfPromotedDependency: 122,
+			.promotedDependencyReceivedByTwoOrMoreTypes: 567,
+			.onlyIfAvailableAliasOfPromotedDependency: 123,
 			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
-			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_077,
+			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 1_080,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
-		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 9_260,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
+		mirroredPairsTakingSamplesCount: 974,
+		forwardedPropertiesSampleCount: 2_822,
+		overridePairCount: 9_275,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xC206C6FA5C7617F3),
 		overrideFieldKindCounts: [
-			.builder: 5_689,
-			.configuration: 3_571,
+			.builder: 5_695,
+			.configuration: 3_580,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_987,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x29339E79F9273573),
-		everyDepthOverrideFieldCount: 28_781,
-		everyDepthOverrideNestedFieldCount: 9_642,
-		everyDepthOverrideInstantiatedFieldCount: 13_435,
-		everyDepthOverrideEveryLapFieldCount: 6_017,
-		everyDepthOverrideLeafPairCount: 4_552,
+		everyDepthOverridePairCount: 8_001,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x317ABCFF98249B71),
+		everyDepthOverrideFieldCount: 28_831,
+		everyDepthOverrideNestedFieldCount: 9_659,
+		everyDepthOverrideInstantiatedFieldCount: 13_453,
+		everyDepthOverrideEveryLapFieldCount: 6_027,
+		everyDepthOverrideLeafPairCount: 4_560,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
@@ -10079,7 +10205,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x2F92F6006196A20F
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x962DFB81F3E11B85
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -10193,17 +10319,8 @@ struct SafeDIToolGraphFuzzerTests {
 		),
 	]
 
-	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds, and
-	/// `cycleEdgeChosenByNameReason`'s shape for `publicMockCycleEdgeChosenByNameSeeds`.
-	static let publicMockKnownIssues = addingLaidOutMockShapes(
-		seeds: publicMockCycleEdgeChosenByNameSeeds,
-		to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface),
-	)
-
-	/// The public mock corpus's seeds whose mocks show `cycleEdgeChosenByNameReason`: in the shared-construction draw's cycle
-	/// through `ShareService` and `ShareTicker`, one naming keeps the override of `ShareTicker` and the other
-	/// `ShareService`'s. 2.4.6 leaves the same fields out under both namings.
-	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [612, 649]
+	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
+	static let publicMockKnownIssues = addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface)
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool

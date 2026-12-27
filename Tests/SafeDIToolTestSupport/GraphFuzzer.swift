@@ -18597,9 +18597,18 @@ struct GraphFuzzerToolRuns {
 		)
 	}
 
+	/// Whether the values of a base corpus graph's value-oracle graph are compared: where nothing is wrong with its fixture,
+	/// and where the fixture changes the text of a mock the graph generates. That text says no longer what the corpus run's
+	/// mock builds, but the values say whether the mocks of the fixture still build what production does, so a known change
+	/// of the text hides no wrong value.
+	var valueOracleGraphIsCompared: Bool {
+		valueOracleFixtureFailure.map { $0.kind == .valueOracleFixtureChangesDrawnMocks } ?? true
+	}
+
 	/// The failure of a base corpus graph's value oracle before anything is compiled, or `nil`: the mirror model
 	/// disagrees with a generated mock, the tool rejects the value-oracle fixture, the fixture changes a mock the graph
-	/// generates, or a root's mock takes a parameter. Such a graph is not compared.
+	/// generates, or a root's mock takes a parameter. Such a graph is not compared, but for one whose fixture changes a
+	/// mock (`valueOracleGraphIsCompared`).
 	var valueOracleFixtureFailure: GraphFuzzerFailure? {
 		guard let valueOracle else { return nil }
 		let plan = valueOracle.plan
@@ -19405,9 +19414,9 @@ enum GraphFuzzerOracle {
 			guard case .accepted = runs.firstOutcome, case .accepted = runs.visibleOutcome else { return false }
 			return true
 		}
-		// A base corpus graph whose value-oracle fixture the tool accepts as planned.
+		// A base corpus graph whose value-oracle fixture the tool accepts.
 		let valueOracleGraphs = toolRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
-			guard runs.valueOracleFixtureFailure == nil, let graph = runs.valueOracle?.valueGraph else { return nil }
+			guard runs.valueOracleGraphIsCompared, let graph = runs.valueOracle?.valueGraph else { return nil }
 			return (runs, graph)
 		}
 		guard !inspectedRuns.isEmpty || !visibleRuns.isEmpty, compileVerificationIsEnabled else { return ValueComparisons() }
@@ -19441,7 +19450,7 @@ enum GraphFuzzerOracle {
 		}
 		// A base corpus graph whose mocks laid out from node records differ from the tree's.
 		let mockOrderGraphs = toolRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
-			guard runs.valueOracleFixtureFailure == nil, let graph = runs.valueOracle?.mockOrderGraph else { return nil }
+			guard runs.valueOracleGraphIsCompared, let graph = runs.valueOracle?.mockOrderGraph else { return nil }
 			return (runs, graph)
 		}
 		guard let allComparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs + mockOrderGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }

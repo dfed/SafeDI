@@ -173,6 +173,9 @@ enum GraphFuzzerPlaceOnSeveralWaysOracle {
 		case accepted
 		case refused(moduleName: String)
 		case generatedCodeDoesNotCompile(moduleName: String)
+		/// The generated code compiles, and Swift warns about it, which an adopter who builds with warnings as errors meets as
+		/// a build that fails.
+		case generatedCodeDrawsWarnings(moduleName: String)
 	}
 
 	static func outcome(of draw: GraphFuzzerPlaceOnSeveralWaysDraw.Draw, integration: MultiModuleIntegration, compiles: Bool) async throws -> Outcome {
@@ -184,9 +187,20 @@ enum GraphFuzzerPlaceOnSeveralWaysOracle {
 		}
 		do {
 			let output = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerPlaceOnSeveralWaysDraw.modules(of: draw), integration: integration, compileVerification: compiles && compileVerificationIsEnabled ? .returningOutcomeOnly : .skipped, filesToDelete: &filesToDelete)
-			return output.compilation?.failure.map { .generatedCodeDoesNotCompile(moduleName: $0.moduleName) } ?? .accepted
+			return output.compilation.map(outcome(of:)) ?? .accepted
 		} catch let error as SafeDIToolMultiModuleTestError {
 			return .refused(moduleName: error.moduleName)
+		}
+	}
+
+	/// What the compile of the generated modules says of them.
+	static func outcome(of compilation: MultiModuleCompileOutcome) -> Outcome {
+		if let failure = compilation.failure {
+			.generatedCodeDoesNotCompile(moduleName: failure.moduleName)
+		} else if let warned = compilation.modules.first(where: { !$0.generatedCodeWarnings.isEmpty }) {
+			.generatedCodeDrawsWarnings(moduleName: warned.moduleName)
+		} else {
+			.accepted
 		}
 	}
 }
