@@ -275,31 +275,76 @@ struct SeamLoopsThroughFills {
 	}
 
 	/// The types of which some later round, inside a `@Sendable` function, gets a level for places of `holeType` that lacks the
-	/// value of `label`: those built there with a level made anew, and those that such a type leads on to past no step that
-	/// hands the label on. Asked only once the tree is read.
+	/// value of `label`. Asked only once the tree is read.
 	///
-	/// Each step of the loops is taken once at most.
+	/// A level that is passed along lacks only what the types bind between the function it belongs to and the step that uses it,
+	/// since a level holds what was bound before that function returns it. A step into a `@Sendable` function captures no plain
+	/// level, so its function makes every one that it needs anew, and these hold only what a called library type hands its place
+	/// there. Any other step makes the level of the type it builds from the one of the type that takes it, if that has a case
+	/// for the step. If it has none, the step passes along the level that the functions around it have: the last one that a
+	/// function of the built type itself was handed, or that was made anew.
+	///
+	/// Each step of the loops is taken once, and twice at most for each type whose level is passed along.
 	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
+		/// A level that a type’s function has: its own, or one of another type that it passes along.
+		struct Level: Hashable {
+			let holder: TypeDescription
+			let type: TypeDescription
+		}
+
 		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
-		var typesLedTo = [TypeDescription: [TypeDescription]]()
-		var toVisit = [TypeDescription]()
+		func isBound(_ label: String, by type: TypeDescription) -> Bool {
+			loopsByType[type]?.comingBack.labelsBoundByType.contains(label) == true
+		}
+		var plainSteps = [TypeDescription: [(type: TypeDescription, hasCase: Bool, holdsLabel: Bool)]]()
+		var typesBuiltInSendableFunctions = [TypeDescription]()
+		var typesPassedAlong = Set<TypeDescription>()
+		var toVisit = [Level]()
 		var steps = 0
 		for (type, loops) in loopsByType {
 			steps += loops.reenteringSteps.count
-			guard loops.stepsInSendableFunctions.isEmpty else {
-				toVisit.append(type)
-				continue
+			for step in loops.reenteringSteps {
+				if loops.stepsInSendableFunctions.contains(step) {
+					typesBuiltInSendableFunctions.append(type)
+					if !levels.labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label) {
+						toVisit.append(Level(holder: type, type: type))
+					}
+				} else {
+					let hasCase = levels.hasPlainLevel(for: step, leadingTo: holeType)
+					plainSteps[step.type, default: []].append((type, hasCase, levels.holdsLabel(label, handedOnAt: step, isBoundByType: isBound(label, by: step.type), leadingTo: holeType)))
+					if !hasCase, levels.hasPlainLevel(type, leadingTo: holeType) {
+						typesPassedAlong.insert(type)
+					}
+				}
 			}
-			for step in loops.reenteringSteps where !levels.holdsLabel(label, handedOnAt: step, isBoundByType: loopsByType[step.type]?.comingBack.labelsBoundByType.contains(label) == true, leadingTo: holeType) {
-				typesLedTo[step.type, default: []].append(type)
+		}
+		for passedAlong in typesPassedAlong {
+			steps += typesBuiltInSendableFunctions.count
+			toVisit += typesBuiltInSendableFunctions.lazy.filter { $0 != passedAlong }.map { Level(holder: $0, type: passedAlong) }
+			for (holder, stepsOfHolder) in plainSteps where isBound(label, by: holder) {
+				steps += stepsOfHolder.count
+				toVisit += stepsOfHolder.lazy.filter { $0.type != passedAlong || !$0.hasCase }.map { Level(holder: $0.type, type: passedAlong) }
+			}
+		}
+		var levelsWithoutValue = Set(toVisit)
+		while let level = toVisit.popLast() {
+			let isOwn = level.holder == level.type
+			let stepsOfHolder = plainSteps[level.holder, default: []]
+			steps += isOwn ? 0 : stepsOfHolder.count
+			for step in stepsOfHolder {
+				// Its own level makes the next type’s, and any level is passed along to where a step has no case for it.
+				var handed = [Level]()
+				if isOwn, step.hasCase, !step.holdsLabel {
+					handed.append(Level(holder: step.type, type: step.type))
+				}
+				if typesPassedAlong.contains(level.type), step.type != level.type || !step.hasCase {
+					handed.append(Level(holder: step.type, type: level.type))
+				}
+				toVisit += handed.filter { levelsWithoutValue.insert($0).inserted }
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
-		var types = Set(toVisit)
-		while let type = toVisit.popLast() {
-			toVisit += typesLedTo[type, default: []].filter { types.insert($0).inserted }
-		}
-		return types
+		return Set(levelsWithoutValue.lazy.filter { $0.holder == $0.type }.map(\.type))
 	}
 
 	/// Whether every round of `type` finds the levels made anew that lead to it, its own and those of the types that lead on to it
