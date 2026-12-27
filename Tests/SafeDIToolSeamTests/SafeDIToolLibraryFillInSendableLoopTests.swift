@@ -405,6 +405,33 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(workByLayerCount == [76, 108, 140, 172])
 	}
 
+	/// Beside its way back the lamp opens layers that each build both types of the next, and the last builds both of the first
+	/// again. No place lies beneath them, so the search for loops closed beneath the lamp enters none of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosingsBeneathFillWithoutEnteringLayers_whenTheLayersLeadToNoPlace() async throws {
+		var workByLayerCount = [Int]()
+		for layerCount in [8, 12, 16] {
+			func buildersOfLayer(_ layer: Int) -> [String] {
+				["@Instantiated public let left: Instantiator<Left\(layer % layerCount)>", "@Instantiated public let right: Instantiator<Right\(layer % layerCount)>"]
+			}
+			let modules = Self.modules(
+				ofShopWith: "Instantiator<House>",
+				lamp: buildersOfLayer(0) + ["@Instantiated public let roomBuilder: SendableInstantiator<Room>", "@Instantiated public let shade: any Shading"],
+				beneathLamp: (0..<layerCount).flatMap { layer in
+					["Left\(layer)", "Right\(layer)"].map { seamFixtureType(named: $0, isFinalClass: true, declarations: buildersOfLayer(layer + 1), conformances: ", @unchecked Sendable") }
+				},
+			)
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			workByLayerCount.append(totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		#expect(workByLayerCount == [20, 20, 20])
+	}
+
 	/// The lamp leads back through layers that each build both types of the next, and the last opens a room through a second
 	/// library.
 	@Test
