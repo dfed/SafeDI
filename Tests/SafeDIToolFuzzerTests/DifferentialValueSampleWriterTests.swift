@@ -183,6 +183,34 @@ struct DifferentialValueSampleWriterTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code."))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_opensAScreen_whenItForwardsACFunctionThatTakesAndReturnsNothing() async throws {
+		let description = try await Self.description(ofBuilder: "Instantiator<Screen>", madeBy: "Instantiator { Screen(count: $0.count, handler: $0.handler) }", declarations: """
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(count: Int, handler: @escaping @convention(c) () -> Void) {
+		        self.count = count
+		        self.handler = handler
+		    }
+		    @Forwarded let count: Int
+		    @Forwarded let handler: @convention(c) () -> Void
+		}
+		""", filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe Root.make()
+		<1> Root
+		  builder: Instantiator<Screen>
+		    instantiate(sample): <2> Screen
+		      count: <3> Int (sample)
+		      handler: @convention(c) () -> () (Function)
+		    instantiate(sample) again: <4> Screen
+		      count: <5> Int (sample)
+		      handler: @convention(c) () -> () (Function)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code."))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_opensAScreen_whenItsForwardedTypeSharesItsNameWithATypeAliasOutside() async throws {
 		let description = try await Self.description(ofBuilder: "Instantiator<Screen>", madeBy: "Instantiator { Screen(handler: $0) }", declarations: """
 		public typealias Handler = () -> Int

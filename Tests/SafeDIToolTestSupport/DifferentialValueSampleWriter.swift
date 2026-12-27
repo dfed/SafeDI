@@ -148,6 +148,9 @@ struct DifferentialValueSampleWriter {
 		}.joined(separator: "\n")
 	}
 
+	/// A sample of a function that takes and returns nothing, which records its call.
+	private static let actionExpression = "differentialValueAction()"
+
 	private let moduleNames: Set<String>
 	/// The names of the path's types, each through the types around it.
 	private let typeNames: Set<String>
@@ -188,14 +191,17 @@ struct DifferentialValueSampleWriter {
 			expression(of: SpelledType(type: type, scope: spelled.scope, genericArguments: spelled.genericArguments), visiting: visiting)
 		}
 		if let attributed = spelled.type.as(AttributedTypeSyntax.self) {
-			return sample(ofType: attributed.baseType)
+			let isCFunction = attributed.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "convention" }
+			let expression = sample(ofType: attributed.baseType)
+			// Swift makes a C function pointer only of a closure written out, never of what a call returns.
+			return isCFunction && expression == Self.actionExpression ? "{}" : expression
 		} else if let optional = spelled.type.as(OptionalTypeSyntax.self) {
 			return sample(ofType: optional.wrappedType) ?? "nil"
 		} else if let optional = spelled.type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
 			return sample(ofType: optional.wrappedType)
 		} else if let function = spelled.type.as(FunctionTypeSyntax.self) {
 			let parameters = function.parameters.isEmpty ? "" : "\(function.parameters.map { _ in "_" }.joined(separator: ", ")) in "
-			return sample(ofType: function.returnClause.type).map { $0 == "()" && function.parameters.isEmpty ? "differentialValueAction()" : "{ \(parameters)\($0) }" }
+			return sample(ofType: function.returnClause.type).map { $0 == "()" && function.parameters.isEmpty ? Self.actionExpression : "{ \(parameters)\($0) }" }
 		} else if let tuple = spelled.type.as(TupleTypeSyntax.self) {
 			if tuple.elements.count == 1, let element = tuple.elements.first {
 				return sample(ofType: element.type)
