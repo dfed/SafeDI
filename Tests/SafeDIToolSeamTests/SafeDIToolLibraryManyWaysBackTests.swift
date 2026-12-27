@@ -81,7 +81,8 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 			try await reads.append(self.reads(of: library.app(layers: layers).modules(reversed: reversed)))
 		}
 		// The counts grow with a power of the layers, where each layer of two types took twice as many before. They are upper
-		// limits, so a change may lower them and never raise them.
+		// limits, so a change may lower them and never raise them. Part of them is the types of the loop times its calls: which
+		// types every way round a type passes is looked up once per type, and each look reads every call at most twice.
 		#expect(reads == library.reads(reversed: reversed))
 	}
 
