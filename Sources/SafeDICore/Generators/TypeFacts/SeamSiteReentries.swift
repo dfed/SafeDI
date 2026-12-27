@@ -459,7 +459,7 @@ extension SeamAssembledPlaces {
 			}
 			let frames = frameVariants.map { $0.map { "\(world.declaration(of: $0))" } ?? "null" }
 			let bound = answers.positionBoundAt.sorted { $0.key < $1.key }.map { "\(Trial193.quoted($0.key)):\($0.value)" }
-			Trial193.write("{\"k\":\"S\",\"w\":\(memo.trialID),\"frames\":[\(frames.joined(separator: ","))],\"site\":\(siteLabel.map(Trial193.quoted) ?? "null"),\"sendable\":[\(sendableDepthByFrame.map { "\($0)" }.joined(separator: ","))],\"bound\":{\(bound.joined(separator: ","))},\"old\":[\(trialEntries.joined(separator: ","))]}")
+			Trial193.write("{\"k\":\"S\",\"w\":\(memo.trialID),\"frames\":[\(frames.joined(separator: ","))],\"site\":\(siteLabel.map(Trial193.quoted) ?? "null"),\"sendable\":[\(sendableDepthByFrame.map { "\($0)" }.joined(separator: ","))],\"bound\":{\(bound.joined(separator: ","))},\"out\":[\(answers.labelsBoundOutsideSendableFunction.sorted().map(Trial193.quoted).joined(separator: ","))],\"old\":[\(trialEntries.joined(separator: ","))]}")
 		}
 		return reentries
 	}
