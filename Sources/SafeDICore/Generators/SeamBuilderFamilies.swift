@@ -110,8 +110,14 @@ extension DependencyTreeGenerator {
 		var labelsEveryTierTakes: Set<String>?
 		/// The builders of the initializer that asks for none of what the levels of library types that fill places lead to
 		/// (`SeamSignature.Builder.leadsOnlyThroughFulfillersLevels`), or `nil` where no builder is one of those, or where
-		/// one builds a value the tree requires.
+		/// one builds a value the tree requires and no `@Sendable` builder serves it (`plainKeysServedBySendableBuilder`).
 		var buildersBesideFulfillersLevels: [ScopeGenerator.SeamRoot.BuilderBesideFulfillersLevels]?
+		/// The plain families whose places the `@Sendable` builder of their hole type builds as well as the plain one: the two
+		/// take the same value, or none, so an initializer that takes the `@Sendable` builder alone can hand it on as both.
+		var plainKeysServedBySendableBuilder = Set<SeamSignature.ScopeEnum.Key>()
+		/// The builders of the initializer that takes no plain builder where a `@Sendable` one serves its places, or `nil` where
+		/// no builder is so left out, or a place would be `nil` without one.
+		var buildersBesidePlainTwins: [ScopeGenerator.SeamRoot.BuilderBesideFulfillersLevels]?
 		/// The places beneath such a level that the seam's widest initializer can't take a builder for, since what builds them
 		/// is less visible than it is. The tree gives them `nil`.
 		var placesLeftNil = [PlaceLeftNil]()
@@ -435,6 +441,8 @@ extension DependencyTreeGenerator {
 		var memberBindingNodesByLabel = [String: [ValuesBindingKey: Set<BindingNode>]]()
 		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
 		var builders = [SeamSignature.Builder]()
+		var formByFamily = [SeamSignature.ScopeEnum.Key: BuilderForm]()
+		var sitesByFamily = [SeamSignature.ScopeEnum.Key: Set<SeamSignature.Hole.Site>]()
 		var internalNameByFamily = [SeamSignature.ScopeEnum.Key: String]()
 		var levels = LevelsOfEveryHoleType(
 			generator: generator,
@@ -545,12 +553,15 @@ extension DependencyTreeGenerator {
 					.sorted { $0.sortKey < $1.sortKey }
 					.compactMap { holesBySite[$0.site] }
 				let parameterType = ReservedName.levelType(ofEnum: enumType, built: builtType)
+				let form = Self.builderForm(ofPlaces: placesOfReadableType)
+				formByFamily[key] = form
+				sitesByFamily[key] = Set(placesOfReadableType.map(\.site))
 				builders.append(SeamSignature.Builder(
 					enumKey: key,
 					label: builderLabel,
 					internalName: internalName,
 					parameterType: parameterType,
-					readableParameterType: Self.readableBuilderType(of: Self.builderForm(ofPlaces: placesOfReadableType), returning: builtType, isSendable: isSendable),
+					readableParameterType: Self.readableBuilderType(of: form, returning: builtType, isSendable: isSendable),
 					takesBuilderStruct: true,
 					tierAccess: narrowest.level,
 					accessCause: narrowest.cause,
@@ -736,10 +747,18 @@ extension DependencyTreeGenerator {
 		}
 		let buildersThroughLevels = builders.filter(\.leadsOnlyThroughFulfillersLevels)
 		let keysAskedForBefore = Set(builders.lazy.filter { !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey))
+		// The one place that decides where a `@Sendable` builder can stand for the plain one of its hole type.
+		let plainKeysServedBySendableBuilder = Set(builders.lazy.map(\.enumKey).filter { key in
+			!key.isSendable && formByFamily[key].flatMap { form in formByFamily[key.ofSendableFamily].map(form.takesTheSame) } == true
+		})
+		shapedBuilders.plainKeysServedBySendableBuilder = plainKeysServedBySendableBuilder
+		func isServedWithoutPlainBuilder(_ builder: SeamSignature.Builder) -> Bool {
+			plainKeysServedBySendableBuilder.contains(builder.enumKey) && keysAskedForBefore.contains(builder.enumKey.ofSendableFamily)
+		}
 		// Without one of the others, the initializer hands on the `@Sendable` builder of its hole type as the plain one, which
 		// code that isn't `@Sendable` can call too, or gives `nil`. A place that is required has to be given something.
 		if !buildersThroughLevels.isEmpty, buildersThroughLevels.allSatisfy({ builder in
-			builder.enumKey.holeType.builtType.isOptional || keysAskedForBefore.contains(builder.enumKey.ofSendableFamily)
+			builder.enumKey.holeType.builtType.isOptional || isServedWithoutPlainBuilder(builder)
 		}) {
 			// Their labels are those of a tree that names no other hole type, which may have renamed them (`stems(of:)`).
 			let stems = stems(of: namedHoleTypes.filter(holeTypesNamedBesideFulfillersLevels.contains))
@@ -749,6 +768,24 @@ extension DependencyTreeGenerator {
 					key: builder.enumKey,
 					labelByTier: Dictionary(tierNames.tiers.map { ($0.tier, $0.label(ofStem: stem, isSendable: builder.enumKey.isSendable)) }, uniquingKeysWith: { first, _ in first }),
 				)
+			}
+		}
+		// SafeDI 2.4.6 asked for the `@Sendable` builder alone where a loop comes back to a plain function through a library that
+		// the tree fills. Code people wrote gives no plain builder there.
+		if !reenteringCalls.isEmpty, buildersThroughLevels.allSatisfy(isServedWithoutPlainBuilder) {
+			let buildersAskedForBefore = shapedBuilders.buildersBesideFulfillersLevels ?? builders.map { builder in
+				ScopeGenerator.SeamRoot.BuilderBesideFulfillersLevels(
+					key: builder.enumKey,
+					labelByTier: Dictionary(tierNames.tiers.map { ($0.tier, builder.label(inTierAt: $0.tier)) }, uniquingKeysWith: { first, _ in first }),
+				)
+			}
+			// A place that the `@Sendable` builder doesn't lead to had its plain builder there too.
+			let buildersBesidePlainTwins = buildersAskedForBefore.filter { builder in
+				!plainKeysServedBySendableBuilder.contains(builder.key)
+					|| !sitesByFamily[builder.key, default: []].isSubset(of: sitesByFamily[builder.key.ofSendableFamily, default: []])
+			}
+			if buildersBesidePlainTwins.count < buildersAskedForBefore.count {
+				shapedBuilders.buildersBesidePlainTwins = buildersBesidePlainTwins
 			}
 		}
 		return shapedBuilders
@@ -932,6 +969,11 @@ extension DependencyTreeGenerator {
 			case let .erased(forwarded):
 				forwarded
 			}
+		}
+
+		/// Whether a builder in this form and one in the form `other` take the same value, or both none.
+		func takesTheSame(as other: BuilderForm) -> Bool {
+			forwardedValue?.asSource == other.forwardedValue?.asSource
 		}
 	}
 

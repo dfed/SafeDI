@@ -2726,6 +2726,15 @@ extension DependencyTreeGenerator {
 			),
 		)
 		seamRoot.buildersBesideFulfillersLevels = shapedBuilders.buildersBesideFulfillersLevels
+		seamRoot.plainKeysServedBySendableBuilder = shapedBuilders.plainKeysServedBySendableBuilder
+		// An initializer that someone wrote in its place takes such calls already, so there it isn't written, and nothing is
+		// reported.
+		seamRoot.buildersBesidePlainTwins = shapedBuilders.buildersBesidePlainTwins.flatMap { builders in
+			tiers.contains { tier in
+				let tierLabels = parameters.filter { $0.tierAccess >= tier }.map(\.property.label) + builders.compactMap { $0.labelByTier[tier] }
+				return seam.otherInitializers.contains { Self.initializer($0, isCallableWithLabels: tierLabels) }
+			} ? nil : builders
+		}
 		seamRoot.placesLeftNil = placesLeftNil
 		return seamRoot
 	}
