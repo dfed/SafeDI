@@ -2283,12 +2283,13 @@ public struct SeamSignature: Sendable {
 			var isLevelOfLoopTakenByActor = false
 		}
 
-		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {
+		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {
 			self.key = key
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
 			self.cases = cases
+			self.describesActor = describesActor
 			self.takesValuesPositionally = takesValuesPositionally
 		}
 
@@ -2299,6 +2300,9 @@ public struct SeamSignature: Sendable {
 		/// The label of the builder this enum is handed to, which names its dispatcher.
 		public let builderLabel: String
 		public internal(set) var cases: [Case]
+		/// Whether the type whose level this enum is, the seam or a type of its tree, is an `actor`, as the seam’s own module
+		/// says. A module that calls the seam may not know the type, or know another by its name.
+		public let describesActor: Bool
 		/// Whether this carrier enum's level hands its members their values positionally rather than in run structs: decided
 		/// once, by the seam's own module (`SeamCarrierValues.positionalLevels(of:memberAccess:)`), and recorded here, so a
 		/// caller reads the decision and never computes it again. `false` for every other enum.

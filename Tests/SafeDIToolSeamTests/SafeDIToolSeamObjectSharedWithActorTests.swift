@@ -323,6 +323,25 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSwiftRefusesLedger(in: Self.appWhoseActorBuildsAnother(throughAnotherLibrary: app.throughAnotherLibrary, isRootOnMainActor: app.isRootOnMainActor), naming: "user", reversed: reversed)
 	}
 
+	/// `Sheet` is an internal actor of the library `Desks`, and the app declares a class of that name: the library’s own module says
+	/// what its type is, so Swift checks what the `Sheet` shares with the actor `Page`.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorSharingTheUserHasTheNameOfClassOfTheApp(isRootOnMainActor: Bool, reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseLibraryHasInternalSheet(isActor: true, namesakeInApp: "final class", isRootOnMainActor: isRootOnMainActor), naming: "user", reversed: reversed)
+	}
+
+	/// The other way round, the library’s `Sheet` is a class and the app’s an actor: `Page` alone reaches the user.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheUserOfThePage_whenClassOfItsLibraryHasTheNameOfActorOfTheApp(isRootOnMainActor: Bool, reversed: Bool) async throws {
+		func app(namesakeInApp: String?) -> LibraryOwnTreeApp {
+			Self.appWhoseLibraryHasInternalSheet(isActor: false, namesakeInApp: namesakeInApp, isRootOnMainActor: isRootOnMainActor)
+		}
+		// One module can’t declare two types of one name.
+		try await expectSameValuesAsInOneModule(app(namesakeInApp: "actor"), oneModuleOf: app(namesakeInApp: nil), reversed: reversed)
+	}
+
 	/// `size` pages, each with an actor of its own, whose place the app fills with a `Pin` that reads the app’s ledger, itself or
 	/// through a builder of the app’s root. What the check costs grows with the places it is written at, which are written once for each
 	/// language mode where a function of the actor’s level holds them.
@@ -417,10 +436,10 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 
 	/// Expects Swift to take the app, and its objects and values to be those of the same types in one module, which compiles in the
 	/// Swift 5 language mode: its local functions capture one another, so that Swift 6 refuses it where the root is on the main actor.
-	private mutating func expectSameValuesAsInOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
+	private mutating func expectSameValuesAsInOneModule(_ app: LibraryOwnTreeApp, oneModuleOf appInOneModule: LibraryOwnTreeApp? = nil, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed, swiftLanguageMode: "5"), probe: app.probe, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: (appInOneModule ?? app).oneModule(reversed: reversed, swiftLanguageMode: "5"), probe: app.probe, filesToDelete: &files)
 	}
 
 	/// `Page` builds the actor `Sheet`, and `Medal`, a type of a second library, fills its place and asks the app for the `Pin`.
@@ -712,6 +731,71 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			}
 			// module: App package: Shop
 			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// The actor `Page` keeps a user and holds the `Desk` of another library, whose internal `Sheet` keeps the `Tag` that the app’s
+	/// `Pin` stands in. The app declares a type named `Sheet` too, a `namesakeInApp`, or none.
+	private static func appWhoseLibraryHasInternalSheet(isActor: Bool, namesakeInApp: String?, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "library-with-internal-sheet",
+			text: """
+			// module: Desks package: Shop
+			public protocol Mark {}
+			@Instantiable
+			\(isActor ? "actor" : "final class") Sheet: Instantiable {
+				init(mark: any Mark) { self.mark = mark }
+				@Instantiated(fulfilledByType: "Tag") let mark: any Mark
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Desk: Instantiable {
+				init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated let sheet: Sheet
+			}
+			// module: Pages package: Shop
+			import Desks
+			public protocol Badge {}
+			@Instantiable
+			public final class User: Instantiable {
+				public init() {}
+				public var count = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Mark).self])
+			public final class Tag: Instantiable, Mark {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Page: Instantiable {
+				public init(user: User, desk: Desk, next: Instantiator<Page>) { self.user = user; self.desk = desk; self.next = next }
+				@Instantiated public let user: User
+				@Instantiated public let desk: Desk
+				@Instantiated public let next: Instantiator<Page>
+			}
+			// module: App package: Shop
+			import Pages
+			\(namesakeInApp.map { """
+			@Instantiable
+			public \($0) Sheet: Instantiable {
+				public init() {}
+			}
+			""" } ?? "")
 			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
 			public final class Pin: Instantiable, Badge {
 				public init(user: User) { self.user = user }

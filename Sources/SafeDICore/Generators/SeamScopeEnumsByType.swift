@@ -696,6 +696,7 @@ extension DependencyTreeGenerator {
 				rootTypeName: current.type == seamType ? nil : rootTypeName(isSendable: current.isSendable),
 				builderLabel: current.isSendable ? builderLabels.sendable : builderLabels.plain,
 				cases: cases,
+				describesActor: (current.type == seamType ? seam : instantiables[current.type])?.declarationType == .actorType,
 			))
 		}
 
