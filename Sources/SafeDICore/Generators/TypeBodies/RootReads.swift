@@ -578,17 +578,20 @@ struct RootReads {
 			let function = reads.function(ofBody: call.body)
 			let callerBody = reads.bodies[reads.functions[caller].body]
 			let isCapturedAlready = !reads.isSendable(function: function) || callerBody.captures(call.answers[row], for: call) || mayCapture[caller] && reads.isSendable(function: caller)
-			let item: ItemOfCaller = switch call.answers[row] {
-			case let .item(item) where mayCapture[function] && isCapturedAlready && caller > 0 && !mayCapture[caller]:
-				if case .type = callerBody.kind {
-					.item(LoopMember(function: caller, item: Int(item)))
+			let item: ItemOfCaller
+			switch call.answers[row] {
+			case let .item(position) where mayCapture[function] && isCapturedAlready && caller > 0 && !mayCapture[caller]:
+				item = if case .type = callerBody.kind {
+					.item(LoopMember(function: caller, item: Int(position)))
 				} else {
 					.other
 				}
 			case let .row(above) where mayCapture[function] && isCapturedAlready && mayCapture[caller]:
-				reads.rows[reads.index(ofRow: above, in: caller)].itemOfCaller
+				let above = reads.rows[reads.index(ofRow: above, in: caller)]
+				// A caller that has no value hands `nil`, so another type's function reaches it.
+				item = above.exists ? above.itemOfCaller : .other
 			case .item, .row, .forwarded, .made, .nothing, .field, .handed, .level, .notBoundYet:
-				.other
+				item = .other
 			}
 			guard item != .notAsked, item != reads.rows[called].itemOfCaller else { return false }
 			reads.rows[called].itemOfCaller = reads.rows[called].itemOfCaller == .notAsked ? item : .other
