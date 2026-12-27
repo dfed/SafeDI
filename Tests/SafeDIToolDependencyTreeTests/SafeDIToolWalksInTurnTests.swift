@@ -25,7 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A run that generates a module's trees and its mocks does both at once, except that the mocks’ walk of every route starts
-/// once the trees’ has ended (`EndOfTreesWalk`). These tests run `generate` as the tool does, without the comparison that
+/// once the trees’ has ended, and what the trees judge right after it (`EndOfTreesWalk`). These tests run `generate` as the tool does, without the comparison that
 /// makes the walk run on every graph.
 struct SafeDIToolWalksInTurnTests: ~Copyable {
 	// MARK: Initialization
@@ -103,6 +103,59 @@ struct SafeDIToolWalksInTurnTests: ~Copyable {
 			.startedWalkOfEveryRoute(ofMocks: true),
 			.endedWalkOfEveryRoute(ofMocks: true),
 		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_startsWalkOfMocksRoutesOnceLabelsOfLibrarysLoopsAreJudged_whenAppFillsPlaceOfLibraryType() async throws {
+		// `Reader` receives `tag` lazily and `LiveApi`, which fills `Hub`'s place, as a value, so the trees judge whether one
+		// parameter can hand on both.
+		let library = ModuleFixture(name: "Library", packageName: "Library", swiftFileContent: [
+			"public protocol Api {}",
+			seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Reader", declarations: ["@Received public let tag: LazilyInstantiated<Tag>"]),
+			seamFixtureType(named: "Page", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let pageBuilder: Instantiator<Page>"]),
+		])
+		let app = ModuleFixture(name: "App", packageName: "App", swiftFileContent: (Self.loopWalkedInTreesAndMocks + [
+			seamFixtureType(named: "Lobby", isRoot: true, declarations: ["@Instantiated public let hub: Hub"]),
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class LiveApi: Instantiable, Api {
+			    public init(tag: Tag?) {
+			        self.tag = tag
+			    }
+
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			}
+			""",
+		]).map { "import Library\n\n\($0)" }, dependencies: ["Library"])
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+
+		try await GenerationLayerObservation.$observer.withValue(TaskLocalFunction { _, layer in
+			if case let .walkOfForeignSeam(type, _) = layer {
+				// Held for longer than the mocks need to reach their walk.
+				Thread.sleep(forTimeInterval: 0.5)
+				continuation.yield("labels of \(type.asSource) judged")
+			}
+		}) {
+			try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+				try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
+					if case let .startedWalkOfEveryRoute(ofMocks) = observation {
+						continuation.yield(ofMocks ? "mocks walked" : "trees walked")
+					}
+				}) {
+					_ = try await executeSafeDIToolMultiModuleTest(modules: [library, app], integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+
+		continuation.finish()
+		var steps = [String]()
+		for await step in stream {
+			steps.append(step)
+		}
+		#expect(steps == ["trees walked", "labels of Hub judged", "mocks walked", "mocks walked"])
 	}
 
 	@Test

@@ -19,17 +19,19 @@
 // SOFTWARE.
 
 /// Tells the generator of a module's mocks when the generator of its roots' and seams' trees has done with the walk of
-/// every route (`DependencyTreeGenerator.validateEveryRouteIsFulfillable`), for the mocks' own walk to start after it.
+/// every route (`DependencyTreeGenerator.validateEveryRouteIsFulfillable`) and with the labels of foreign seams' loops
+/// (`DependencyTreeGenerator.unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`), for the
+/// mocks' own walk to start after them.
 ///
-/// The two generators run beside each other. Both walks spend their time counting references to the declarations the
+/// The two generators run beside each other. All three spend their time counting references to the declarations the
 /// generators share, and a count takes longer where another core has just changed it, so on a module where both walk, the two
-/// at once took 20.8 seconds of processor time for 12.2 seconds of work, and ended no sooner.
+/// walks at once took 20.8 seconds of processor time for 12.2 seconds of work, and ended no sooner.
 public struct EndOfTreesWalk: Sendable {
 	public init() {
 		(stream, continuation) = AsyncStream.makeStream()
 	}
 
-	/// Tells that the trees' walk has ended, or that none is to come. Telling it again changes nothing.
+	/// Tells that the trees' walk and what follows it have ended, or that none is to come. Telling it again changes nothing.
 	public func reach() {
 		continuation.finish()
 	}

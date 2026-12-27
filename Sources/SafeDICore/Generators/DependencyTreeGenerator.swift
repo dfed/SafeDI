@@ -795,7 +795,8 @@ public actor DependencyTreeGenerator {
 	///     (`RootScopeInfo.drawnTree`). It decides nothing about any root's code.
 	///   - readsSuppliesOnly: Whether the caller reads what each receive is handed and no code
 	///     (`DependencyTrees.receivedValueSupplies`). The generator holds no seam.
-	///   - endOfTreesWalk: Told once every route of the trees is walked, where another generator waits for it.
+	///   - endOfTreesWalk: Told once every route of the trees is walked and the inline worlds of foreign seams are judged,
+	///     where another generator waits for it.
 	func dependencyTrees(unreadTypeComment: UnreadTypeComment?, ownAccessProof: OwnAccessProof, drawsTrees: Bool = false, readsSuppliesOnly: Bool = false, endOfTreesWalk: EndOfTreesWalk? = nil) async throws -> DependencyTrees {
 		// The labels no one parameter can pass in the foreign seams with holes, built inline with the fills this module
 		// generates.
@@ -847,7 +848,6 @@ public actor DependencyTreeGenerator {
 					cyclesOnly: false,
 				)
 				try validatePropertiesAreFulfillable(in: trees, routeThatMayFail: trees.firstRouteThatMayFail())
-				endOfTreesWalk?.reach()
 				// The walk above does not follow a received `Instantiator` to the scope it builds,
 				// so it misses siblings that capture one another; report them now that it has passed.
 				// A root is enclosed by no scope.
@@ -869,6 +869,7 @@ public actor DependencyTreeGenerator {
 			if let validatedWorld {
 				inlineForeignSeamUnpassableCycleLabels = unpassableCycleLabelsOfForeignSeamsWithHoles(in: typeDescriptionToScopeMap, validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots)
 			}
+			endOfTreesWalk?.reach()
 			validatedScopes = Set(typeDescriptionToScopeMap.values)
 			// A module whose declarations hold no seam generates from the validated scopes.
 			// One that holds a seam generates from a second map, in which every reach of a seam is a call to
