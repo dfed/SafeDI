@@ -1,0 +1,114 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// `Tabs`, a library type, leads to one place through `News`, which makes a badge, and through `Chat`, which doesn’t. What fills
+/// the place opens a `Page`, which makes a badge of its own and builds `Tabs` again. The thread-safe builder that opens `Page`
+/// makes every function on the loop `@Sendable`, though only that builder stands around one that can take nothing.
+struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// Each `Page` hands its badge to the way through `Chat`, and `News` hands its own. Around the first `Tabs` nothing makes one.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLabelTheNearestBadge_whenOnlyTheLoopMakesOne(builder: String, reversed: Bool) async throws {
+		let app = Self.app(builder: builder, reversed: reversed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
+	/// The way through `Chat` can’t hand on the badge that `Pages` makes around the first `Tabs`. Where `News` stands behind a
+	/// `Sendable` builder too, its badge is the one that the error names.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	mutating func generate_throwsValueOutsideSendableFunction_whenTheLibraryAroundTheLoopMakesABadgeToo(builder: String, reversed: Bool) async {
+		let modules = Self.app(builder: builder, pagesMakeBadge: true, reversed: reversed).modules(reversed: reversed)
+		let maker = builder == "Instantiator" ? "Pages" : "News"
+		let remedy = builder == "Instantiator" ? "Instantiate `badge` outside `Pages` and declare `@Received let badge: Badge` on `Pages`, so the builder’s caller reads its own, or declare" : "Declare"
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `\(maker)` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. \(remedy) an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
+			\(maker == "Pages" ? "\(fixtures["Pages"]!["Pages.swift"]):18" : "\(fixtures["Tabs"]!["Tabs.swift"]):\(reversed ? 16 : 15)"):2: note: `\(maker)` declares `badge: Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// `Tabs` opens `News` and `Chat` with a `builder` each. The declarations that make a badge before `tabs` are written so that
+	/// they still do once `reversed`, since a badge made later never reaches what `tabs` builds.
+	private static func app(builder: String, pagesMakeBadge: Bool = false, reversed: Bool) -> LibraryOwnTreeApp {
+		let badge = "@Instantiated public let badge: Badge"
+		let row = "@Instantiated public let row: Row"
+		let tabs = "@Instantiated public let tabs: Tabs"
+		return LibraryOwnTreeApp(name: "taken-into-loop", text: """
+		// module: Tabs package: Port
+		public protocol Service: AnyObject, Sendable {}
+		\(type("Badge", "", []))
+		\(type("Row", "", ["@Instantiated public let service: any Service"]))
+		\(type("News", "", [badge, row]))
+		\(type("Chat", "", [row]))
+		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let newsBuilder: \(builder)<News>", "@Instantiated public let chatBuilder: \(builder)<Chat>"]))
+		// module: Pages package: Port
+		import Tabs
+		public protocol Label: AnyObject, Sendable {}
+		\(type("Page", "", reversed ? [tabs, badge] : [badge, tabs]))
+		\(type("LiveService", "fulfillingAdditionalTypes: [Service.self]", conformance: "Service", ["@Instantiated public let label: any Label", "@Instantiated public let pageBuilder: SendableInstantiator<Page>"]))
+		\(type("Pages", "generateDependencyTree: true", pagesMakeBadge ? (reversed ? [tabs, badge] : [badge, tabs]) : [tabs]))
+		// module: App package: Port
+		import Pages
+		import Tabs
+		\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", ["@Received(onlyIfAvailable: true) public let badge: Badge?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let pages: Pages"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+}
+
+/// The declaration of a class whose initializer takes `declarations`.
+private func type(_ name: String, _ arguments: String = "", conformance: String? = nil, _ declarations: [String]) -> String {
+	let properties = declarations.map { $0.components(separatedBy: " let ")[1].components(separatedBy: ": ") }
+	return """
+	@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
+	public final class \(name): Instantiable\(conformance.map { ", \($0)" } ?? ""), @unchecked Sendable {
+		public init(\(properties.map { "\($0[0]): \($0[1])" }.joined(separator: ", "))) { \(properties.map { "self.\($0[0]) = \($0[0])" }.joined(separator: "; ")) }
+	\(declarations.map { "\t\($0)" }.joined(separator: "\n"))
+	}
+	"""
+}

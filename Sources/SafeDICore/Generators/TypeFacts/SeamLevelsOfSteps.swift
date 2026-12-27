@@ -81,6 +81,7 @@ struct SeamLevelsOfSteps {
 		var stepsOfPlainLevels = [SeamSignature.HoleType: Set<Step>]()
 		var labelsHandedToPlainLevels = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByCalledTypes = [SeamSignature.HoleType: [Step: Set<String>]]()
+		var labelsTakenByEveryLevel = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		var work = 0
 		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum](minimumCapacity: scopeEnums.count)
@@ -110,9 +111,11 @@ struct SeamLevelsOfSteps {
 						if !key.isSendable {
 							stepsOfPlainLevels[key.holeType, default: []].insert(step)
 						}
-						if let fields = enumCase.values?.fields, !fields.isEmpty {
-							work += fields.count
-							labelsHandedToPlainLevels[key.holeType, default: [:]][step, default: []].formUnion(fields.map(\.property.label))
+						let labelsTaken = Set(enumCase.values?.fields.map(\.property.label) ?? [])
+						work += labelsTaken.count
+						labelsTakenByEveryLevel[key.holeType, default: [:]][step] = labelsTakenByEveryLevel[key.holeType]?[step]?.intersection(labelsTaken) ?? labelsTaken
+						if !labelsTaken.isEmpty {
+							labelsHandedToPlainLevels[key.holeType, default: [:]][step, default: []].formUnion(labelsTaken)
 						}
 						if case let .fill(innerKey, _?, _, _, _) = enumCase.kind {
 							let labels = labelsHandedByLevel[innerKey] ?? SeamLabelsHandedToPlaces(from: [innerKey], enumsByKey: enumsByKey).labelsOfEveryPlace
@@ -170,6 +173,7 @@ struct SeamLevelsOfSteps {
 		self.stepsOfPlainLevels = stepsOfPlainLevels
 		self.labelsHandedToPlainLevels = labelsHandedToPlainLevels
 		self.labelsHandedByCalledTypes = labelsHandedByCalledTypes
+		self.labelsTakenByEveryLevel = labelsTakenByEveryLevel
 		self.labelsBoundLater = labelsBoundLater
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
@@ -186,6 +190,7 @@ struct SeamLevelsOfSteps {
 				stepsToPlainLevelsInSendableFunctions: stepsToPlainLevels[holeType, default: []],
 				labelsHandedToPlainLevels: labelsHandedToPlainLevels[holeType, default: [:]],
 				labelsHandedByCalledTypes: labelsHandedByCalledTypes[holeType, default: [:]],
+				labelsTakenByEveryLevel: labelsTakenByEveryLevel[holeType, default: [:]],
 			)
 			let first = firstPlaceByWays[ways] ?? holeType
 			firstPlaceByWays[ways] = first
@@ -205,6 +210,7 @@ struct SeamLevelsOfSteps {
 		let stepsToPlainLevelsInSendableFunctions: Set<Step>
 		let labelsHandedToPlainLevels: [Step: Set<String>]
 		let labelsHandedByCalledTypes: [Step: Set<String>]
+		let labelsTakenByEveryLevel: [Step: Set<String>]
 	}
 
 	/// The first of the kinds of place, in the order of the seam's scope enums, to which the same steps lead with the same labels
@@ -351,14 +357,24 @@ struct SeamLevelsOfSteps {
 			|| labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label)
 	}
 
+	/// Whether the plain level that a `@Sendable` function makes anew for `step` holds a value of `label`: one that each level of
+	/// the type taking the step takes for it, or that the library type which the step calls hands its place. What the type binds
+	/// itself is outside that function.
+	func holdsLabel(_ label: String, madeAnewAt step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		labelsTakenByEveryLevel[holeType]?[step]?.contains(label) == true
+			|| labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label)
+	}
+
 	/// The labels of the values that the library type which `step` calls hands what fills its place there.
-	func labelsHandedByCalledType(at step: Step, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
+	private func labelsHandedByCalledType(at step: Step, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
 		labelsHandedByCalledTypes[holeType]?[step] ?? []
 	}
 
 	private let stepsOfPlainLevels: [SeamSignature.HoleType: Set<Step>]
 	/// The labels of the values that a level takes where it leads to a plain one, by the step that it does so for.
 	private let labelsHandedToPlainLevels: [SeamSignature.HoleType: [Step: Set<String>]]
+	/// Of `labelsHandedToPlainLevels`, those that each level of the type takes for the step.
+	private let labelsTakenByEveryLevel: [SeamSignature.HoleType: [Step: Set<String>]]
 	/// What `labelsHandedByCalledType(at:leadingTo:)` answers.
 	private let labelsHandedByCalledTypes: [SeamSignature.HoleType: [Step: Set<String>]]
 	private let seamType: TypeDescription
