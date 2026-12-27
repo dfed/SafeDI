@@ -1202,12 +1202,11 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// In a loop that a `SendableInstantiator` is part of, a test’s `Sendable` builder also builds the shade of the first round,
-	/// outside every `@Sendable` function, where 2.4.6 built the real one. A test that passes the plain builder too gets that one
-	/// there, and the plain builder alone never reaches a `@Sendable` function, both as in 2.4.6.
+	/// In a loop that a `SendableInstantiator` is part of, a test’s `Sendable` builder builds the places inside a `@Sendable`
+	/// function alone, and the plain one those outside, such as the first round’s shade.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsFirstRoundWithSendableBuilder_unlessPlainOneIsPassedToo_whenPageOpensItselfThroughSendableBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_buildsFirstRoundWithPlainBuilderAlone_whenPageOpensItselfThroughSendableBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .pageOpensItselfThroughSendableBuilder,
 			order: order,
@@ -1215,7 +1214,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			House.mock, sendable shade: House 1
 			  page: Page 2
 			    lamp: Lamp 3
-			      shade: Note 4 text=sendable
+			      shade: Shade 4
 			    nextPageBuilder(): Page 5
 			      lamp: Lamp 6
 			        shade: Note 7 text=sendable
