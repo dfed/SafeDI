@@ -906,7 +906,7 @@ extension DependencyTreeGenerator {
 						break
 					}
 					// Every edge of a path to a place is left in the graph, so each step has its case.
-					guard let enumTypeName = enumTypeNameByDescribed[caseOfProperty.described], let enumCase = casesByProperty[caseOfProperty] else { break }
+					guard let enumTypeName = enumTypeNameByDescribed[caseOfProperty.described], let enumCase = casesByProperty[caseOfProperty], let enumIndex = caseIndexByProperty[caseOfProperty]?.enumIndex else { break }
 					let ownerRootTypeName = type == seamType ? nil : rootTypeName(isSendable: caseOfProperty.described.isSendable)
 					if reached.call != nil, let innerKey {
 						result.callRoutes.append(SeamSignature.CallRoute(
@@ -925,6 +925,7 @@ extension DependencyTreeGenerator {
 						sitesByCase[caseOfProperty, default: []].append(site)
 						result.enumPlaceBySite[site] = SeamSignature.Hole.EnumPlace(
 							nestedByTypeIn: enumTypeName,
+							levelKey: result.enums[enumIndex].key,
 							rootEnumTypeName: ownerRootTypeName,
 							caseName: enumCase.name,
 							valuesTypeName: enumCase.values?.typeName,
