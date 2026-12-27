@@ -267,6 +267,42 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
+	/// Whether some way round from `type` to one of `reenteringTypes`, which build it again, leads into a `@Sendable` function and
+	/// passes no type that binds `labelAbove`, a label bound above the loop, so that nothing hands the round a value of it. A way round without such a function
+	/// calls back one that reads what is bound outside. Asked only once the tree is read.
+	///
+	/// The loops without such types are found once for each label that a loop binds, in proportion to the tree's steps, and once
+	/// for all other labels, which leave no type out.
+	mutating func leadRoundWithoutBinding(_ labelAbove: String, from type: TypeDescription, to reenteringTypes: Set<TypeDescription>) -> Bool {
+		let label = findLoopsByType()[type]?.comingBack.labelsBoundOnLoops.contains(labelAbove) == true ? labelAbove : nil
+		let loopByType: [TypeDescription: Int]
+		if let known = loopByTypeWithoutLabel[label] {
+			loopByType = known
+		} else {
+			// The parts of one type lead to the same, so the first stands for all of them.
+			var firstPart = Array(parts.indices)
+			for sameType in partsByType.values {
+				guard let first = sameType.min() else { continue }
+				for part in sameType {
+					firstPart[part] = first
+				}
+			}
+			let bindsLabel = parts.indices.map { part in bound(byPart: part).contains { $0.property.label == label } }
+			var beneath = [Set<Int>](repeating: [], count: parts.count)
+			for (part, first) in firstPart.enumerated() where !bindsLabel[part] {
+				beneath[first].formUnion(parts[part].beneath.lazy.filter { !bindsLabel[$0] }.map { firstPart[$0] })
+			}
+			GenerationWork.record(parts.reduce(parts.count + stepsIntoSendableFunctions.count) { $0 + $1.beneath.count }, by: .findingValuesOfLaterRounds)
+			let loopByPart = ScopeGenerator.stronglyConnectedComponents(of: beneath)
+			let loopsIntoSendableFunctions = Set(stepsIntoSendableFunctions.lazy.filter { step in
+				!bindsLabel[step.source] && !bindsLabel[step.target] && loopByPart[firstPart[step.source]] == loopByPart[firstPart[step.target]]
+			}.map { loopByPart[firstPart[$0.source]] })
+			loopByType = partsByType.compactMapValues { $0.min().map { loopByPart[$0] } }.filter { loopsIntoSendableFunctions.contains($0.value) }
+			loopByTypeWithoutLabel[label] = loopByType
+		}
+		return loopByType[type].map { loop in reenteringTypes.contains { loopByType[$0] == loop } } ?? false
+	}
+
 	/// Labels that loops leading to a place bind, and that a level handed round one of the loops holds of an earlier round.
 	struct LabelsOfEarlierRounds {
 		/// Those that a level of an earlier round is handed on past.
@@ -476,6 +512,9 @@ struct SeamLoopsThroughFills {
 	/// Which types every way from the root to a part passes, with the part that stands for all those of its type.
 	private var waysFromRoot: (tree: DominatorTree, firstPart: [Int])?
 	private var boundByPart = [Int: [Bound]]()
+	/// For a label, the loop with a step into a `@Sendable` function that each type is on, where the types that bind the label are
+	/// left out: for `nil`, where none is.
+	private var loopByTypeWithoutLabel = [String?: [TypeDescription: Int]]()
 	/// The type that a part builds, for each that `partsByType` holds.
 	private var typeByPart = [Int: TypeDescription]()
 

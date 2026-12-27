@@ -230,14 +230,26 @@ struct SeamLevelsOfSteps {
 		})
 	}
 
-	/// The levels of `type` that a `@Sendable` function can hand it where `step` builds it again: those that the case for the step
-	/// holds, in the levels of the type that takes it, and the `Sendable` ones of an earlier round.
-	func levelsHandedInSendableFunctions(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by step: Step) -> Set<SeamSignature.ScopeEnum.Key> {
+	/// The levels of a type that a `@Sendable` function can hand it where a step builds it again.
+	struct LevelsHandedOn: Hashable {
+		/// Those that the case for the step holds, in the levels of the type that takes it, and the `Sendable` ones of an earlier
+		/// round.
+		let held: Set<SeamSignature.ScopeEnum.Key>
+		/// Where that case holds none that isn’t `Sendable`, those that a `Sendable` level leads to: the loop hands on a function
+		/// that makes one from what it was opened with, which knows nothing that is bound outside the loop.
+		let madeAnew: Set<SeamSignature.ScopeEnum.Key>
+	}
+
+	/// The levels of `type` that a `@Sendable` function can hand it where `step` builds it again.
+	func levelsHandedInSendableFunctions(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, by step: Step) -> LevelsHandedOn {
 		var levels = Set(levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: type), default: []].filter(\.isSendable))
 		for level in levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: step.type), default: []] {
 			levels.formUnion(levelsByCase[LevelCase(level: level, property: step.property), default: []].filter { ($0.describedType ?? $0.seamType) == type })
 		}
-		return levels
+		return LevelsHandedOn(
+			held: levels,
+			madeAnew: levels.contains { !$0.isSendable } ? [] : Set(levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: type), default: []]).subtracting(levels),
+		)
 	}
 
 	private let steps: [Place: Set<Step>]
