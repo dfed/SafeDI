@@ -278,7 +278,7 @@ extension SeamAssembledPlaces {
 				where between.property.label != siteLabel
 				&& (!isFilled || answers.labelsBoundOutsideSendableFunction.contains(between.property.label))
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
-				&& (answers.nearest[between.property.label]?.position ?? -1) < frame
+				&& (answers.positionBoundAt[between.property.label] ?? -1) < frame
 			{
 				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
 					property: between.property,

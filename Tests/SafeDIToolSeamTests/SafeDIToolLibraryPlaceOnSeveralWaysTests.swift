@@ -137,6 +137,22 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// Each `Hall` makes a lamp for the `Passage` that it holds, and what fills `Porch`’s place leads to a `Passage` that opens the
+	/// next `Hall`. Only the way that goes round the porch as well tells the window of `Hall`’s lamp, and whether that way is met
+	/// must not follow the order in which `House` and `Passage` declare what they hold.
+	@Test(arguments: LampOfEachHall.orders(of: 3), LampOfEachHall.orders(of: 3))
+	mutating func generate_throwsUnfulfillable_whenHallsLampReachesTheWindowOnlyRoundTheLoop(orderOfHouse: [Int], orderOfPassage: [Int]) async {
+		let modules = LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage).app.modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Hall` declares between where `Pole` instantiates `passage: Passage` and where `Hall` instantiates it again. Inline, the `Passage` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare `@Received let lamp: Lamp` on `Passage`, so each `Passage` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):11:2: note: `Hall` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `House` builds a `Room` itself and through a builder. The loop that comes back to `Attic` makes the lamp anew in both, and
 	/// `Attic` has no level of its own for it, which only the way through the `Room` that `House` holds can tell the place of.
 	@Test(arguments: [false, true])
@@ -348,6 +364,46 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", []))
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	/// The app of a `House` and a `Passage` that each declare what they hold in the order given.
+	struct LampOfEachHall {
+		let orderOfHouse: [Int]
+		let orderOfPassage: [Int]
+
+		/// Every order of `count` properties, by their positions.
+		static func orders(of count: Int) -> [[Int]] {
+			count == 0 ? [[]] : orders(of: count - 1).flatMap { order in
+				(0..<count).map { position in
+					var longer = order
+					longer.insert(count - 1, at: position)
+					return longer
+				}
+			}
+		}
+
+		var app: LibraryOwnTreeApp {
+			let house = ["@Instantiated public let porch: Instantiator<Porch>", "@Instantiated public let hall: Hall", "@Instantiated public let lamp: Lamp"]
+			let passage = ["@Instantiated public let porch: Instantiator<Porch>", "@Instantiated public let hall: Instantiator<Hall>", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]
+			return LibraryOwnTreeApp(name: "lamp-of-each-hall", text: """
+			// module: Doors package: Port
+			public protocol Post: AnyObject, Sendable {}
+			\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let post: any Post"]))
+			// module: Houses package: Port
+			import Doors
+			public protocol Window: AnyObject, Sendable {}
+			\(type("Lamp", "", []))
+			\(type("Hall", "", ["@Instantiated public let lamp: Lamp", "@Instantiated public let passage: Passage"]))
+			\(type("Passage", "", orderOfPassage.map { passage[$0] }))
+			\(type("Pole", "fulfillingAdditionalTypes: [Post.self]", conformance: "Post", ["@Received public let lamp: Lamp", "@Instantiated public let passage: Passage"]))
+			\(type("House", "generateDependencyTree: true", orderOfHouse.map { house[$0] }))
+			// module: App package: Port
+			import Doors
+			import Houses
+			\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
+			\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+	}
 
 	private static func titleBesideThePlace(paneReadsTitle: Bool) -> LibraryOwnTreeApp {
 		let text = """
