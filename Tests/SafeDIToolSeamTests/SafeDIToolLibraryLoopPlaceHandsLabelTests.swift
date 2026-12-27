@@ -248,6 +248,25 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		#expect(steps == [1_380, 1_485, 1_780, 1_885, 2_580, 2_685])
 	}
 
+	/// `Passage` has more and more kinds of place, `House` makes more and more of the late values, and more and more types are on
+	/// the loop. The older values are followed round the loop once for each kind of place, all together: the work grows with the
+	/// kinds of place times the sum of the loop's types and the late values, and a type and a value never multiply each other.
+	/// `growth-debt.md` lists it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateOncePerKindOfPlace_whenKindsOfPlaceAndValuesGrow() async {
+		var steps = [Int]()
+		for halls in [4, 8] {
+			for (kindsOfPlace, values) in [(2, 2), (4, 2), (2, 4), (4, 4), (8, 8)] {
+				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values, kindsOfPlace: kindsOfPlace)))
+			}
+		}
+		#expect(steps == [
+			970, 1_680, 1_010, 1_740, 3_560,
+			1_490, 2_560, 1_530, 2_620, 5_120,
+		])
+	}
+
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func stepsOfValuesMadeAnew(in app: App) async throws -> Int {
 		let ownTree = LibraryOwnTreeApp(name: "long-loop-place-hands-label", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
@@ -512,18 +531,21 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 
 		/// `RefusedApp.hallBuiltBeforeTheLamp` with `halls` types in place of `Hall`, each of which makes a `Bulb` of its own after
 		/// the next type. `House` makes the first `valuesOfHouse` of those too. `Passage` leads to
-		/// `nooks` types that never lead back, of which the last has a place too.
-		static func loopMakingValuesLate(ofHalls halls: Int, ofWhichHouseMakes valuesOfHouse: Int = 0, leadingTo nooks: Int = 0) -> App {
+		/// `nooks` types that never lead back, of which the last has a place too. `Passage` owns a place of each kind.
+		static func loopMakingValuesLate(ofHalls halls: Int, ofWhichHouseMakes valuesOfHouse: Int = 0, leadingTo nooks: Int = 0, kindsOfPlace: Int = 1) -> App {
 			let valuesMadeToo = (0..<valuesOfHouse).map { "@Instantiated let bulb\($0): Lamp" }
 			let loop: [(name: String, conformance: String?, declarations: [String])] = (0..<halls).map { ("Hall\($0)", nil, [$0 == halls - 1 ? "@Instantiated let passage: Passage" : "@Instantiated let hall: Hall\($0 + 1)", "@Instantiated let bulb\($0): Lamp"]) }
 			let beneathTheLoop: [(name: String, conformance: String?, declarations: [String])] = (0..<nooks).map { ("Nook\($0)", nil, [$0 == nooks - 1 ? windowOnlyIfAvailable : "@Instantiated let nook: Nook\($0 + 1)"]) }
+			let otherPlaces: [String] = (1..<kindsOfPlace).map { "@Instantiated let window\($0): any Window\($0)" }
+			let firstNook: [String] = nooks == 0 ? [] : ["@Instantiated let nook: Nook0"]
 			return App(
 				testDescription: "a way round of \(halls) types that make values after the next type",
 				types: [
-					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", windowOnlyIfAvailable] + (nooks == 0 ? [] : ["@Instantiated let nook: Nook0"])),
+					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", windowOnlyIfAvailable] + otherPlaces + firstNook),
 					("Room", nil, ["@Instantiated let hall: Hall0", lamp]),
 					("House", nil, ["@Instantiated let hall: Instantiator<Hall0>", lamp] + valuesMadeToo),
 				] + loop + beneathTheLoop,
+				addedPlaces: kindsOfPlace - 1,
 			)
 		}
 
