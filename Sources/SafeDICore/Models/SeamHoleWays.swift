@@ -330,9 +330,10 @@ extension SeamSignature.Hole {
 
 	/// The labels no fill of the place can be handed on some way to it, in whatever form its tree reads them: a declaration
 	/// on that way binds the label, and the place carries no field of it there, or its field is another declaration's. A fill
-	/// whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A value a public mock binds from its caller's
-	/// argument is not one: the caller's own can be the same value.
-	var labelsNoFillIsHandedOnSomeWay: Set<String> {
+	/// whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`), unless it reads it only if available and
+	/// nothing on those ways gives it one (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). A value a public mock binds from
+	/// its caller's argument is not one: the caller's own can be the same value.
+	var labelsNoFillIsHandedOnSomeWay: LabelsNotHanded {
 		var labels = Set<String>()
 		for declaration in uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
 			labels.insert(declaration.property.label)
@@ -345,18 +346,89 @@ extension SeamSignature.Hole {
 		}
 		labels.formUnion(cycleReentryDeclarations.lazy.map(\.property.label))
 		labels.formUnion(reenteringCallDeclarations.lazy.map(\.property.label))
+		var notHanded = LabelsNotHanded()
+		if !labels.isEmpty {
+			notHanded.add(labels, ofWayBinding: propertiesBound)
+		}
 		for facts in factsOfOtherWays {
-			for declaration in facts.uncarriedDeclarations where facts.fields.isEmpty ? !declaration.isBoundFromCallersArgument : isNearerThanFields(declaration) {
-				labels.insert(declaration.property.label)
-			}
-			if !facts.cycleReentryDeclarations.isEmpty || !facts.reenteringCallDeclarations.isEmpty {
-				labels.insert(facts.label)
+			if !facts.cycleReentryDeclarations.isEmpty
+				|| !facts.reenteringCallDeclarations.isEmpty
+				|| facts.uncarriedDeclarations.contains(where: { facts.fields.isEmpty ? !$0.isBoundFromCallersArgument : isNearerThanFields($0) })
+			{
+				notHanded.add([facts.label], ofWayBinding: Self.propertiesBound(fields: facts.fields, uncarriedDeclarations: facts.uncarriedDeclarations, cycleReentryDeclarations: facts.cycleReentryDeclarations, reenteringCallDeclarations: facts.reenteringCallDeclarations, reenteringPlaceFields: facts.reenteringPlaceFields))
 			}
 		}
 		for way in waysFromOtherRoot {
-			labels.formUnion(way.labelsNoFillIsHandedOnSomeWay)
+			notHanded.formUnion(way.labelsNoFillIsHandedOnSomeWay)
 		}
-		return labels
+		return notHanded
+	}
+
+	/// The labels that no fill of a place is handed on some way to it, each with what those ways bind of it.
+	struct LabelsNotHanded {
+		/// By label, the properties under it that a way which hands no value of it binds, carried or not.
+		private var boundByLabel = [String: Set<Property>]()
+
+		var isEmpty: Bool {
+			boundByLabel.isEmpty
+		}
+
+		var labels: Set<String> {
+			Set(boundByLabel.keys)
+		}
+
+		/// Whether a type that receives `property` only if available is refused: a declaration on a way that hands no value of the
+		/// label would give it one. Where none would, the type is handed `nil`, as in one module: the nearest declaration of a label
+		/// hides those above it whatever its type, and one above it that would give the type a value is an error of its own there
+		/// (`DependencyTreeGenerator.validatePropertiesAreFulfillable`).
+		func refuses(onlyIfAvailableReadOf property: Property) -> Bool {
+			boundByLabel[property.label]?.contains { ScopeGenerator.provides($0, aFormReadBy: property) } == true
+		}
+
+		/// Adds `labels`, which a way that binds `properties` hands no value of.
+		fileprivate mutating func add(_ labels: Set<String>, ofWayBinding properties: [Property]) {
+			for label in labels where boundByLabel[label] == nil {
+				boundByLabel[label] = []
+			}
+			for property in properties where labels.contains(property.label) {
+				boundByLabel[property.label]?.insert(property)
+			}
+		}
+
+		fileprivate mutating func formUnion(_ other: Self) {
+			boundByLabel.merge(other.boundByLabel) { $0.union($1) }
+		}
+	}
+
+	/// What a way to the place binds, carried to the place or not.
+	private static func propertiesBound(fields: [Field], uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField]) -> [Property] {
+		var properties = fields.map(\.property)
+		properties += uncarriedDeclarations.lazy.map(\.property)
+		properties += cycleReentryDeclarations.lazy.map(\.property)
+		properties += reenteringCallDeclarations.lazy.map(\.property)
+		properties += reenteringPlaceFields.lazy.map(\.carried.field.property)
+		return properties
+	}
+
+	/// What the place's own way binds, carried to the place or not.
+	private var propertiesBound: [Property] {
+		Self.propertiesBound(fields: fields, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: cycleReentryDeclarations, reenteringCallDeclarations: reenteringCallDeclarations, reenteringPlaceFields: reenteringPlaceFields)
+	}
+
+	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
+	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). What a
+	/// module's file tells of a public mock's place by its label alone may give it one: the run works that out again.
+	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
+	func bindsNothing(forOnlyIfAvailableReadOf property: Property, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
+		!uncarriedDeclarations.contains { $0.isReadFromRecord && $0.property.label == property.label }
+			&& !(propertiesBound + calledCopyDeclarations.map(\.property)).contains { $0.label == property.label && ScopeGenerator.provides($0, aFormReadBy: property) }
+	}
+
+	/// The declaration that the place leaves uncarried of the label of `property`, which a type receives: the first that would
+	/// give the type a value, or else the first.
+	func uncarriedDeclaration(ofLabelOf property: Property) -> UncarriedDeclaration? {
+		let declarations = uncarriedDeclarations.lazy.filter { $0.property.label == property.label }
+		return declarations.first { ScopeGenerator.provides($0.property, aFormReadBy: property) } ?? declarations.first
 	}
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
