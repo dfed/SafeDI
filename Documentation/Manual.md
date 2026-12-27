@@ -1026,6 +1026,8 @@ let feature = ExportFeature(exportService: exportService, uploaderBuilder: {
 // A generated call from a tree that holds the service as a `LazilyInstantiated` creates it when the first `UploadJob` is built, as inline.
 ```
 
+Swift doesn’t check a builder you write by hand for an actor in the seam’s tree, so don’t share unprotected objects with it: the actor and your code could change them at the same time.
+
 ## Mock generation
 
 SafeDI can automatically generate `mock()` methods for `@Instantiable` types, drastically simplifying testing and SwiftUI previews.

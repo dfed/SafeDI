@@ -251,10 +251,11 @@ extension ScopeGenerator {
 					continue
 				}
 				// The member returns the level as `sending`, and the level holds the builder a person wrote, which isn’t
-				// `Sendable`: Swift 6.2.3 refuses to give that away (“task or actor isolated value cannot be sent”), and takes
-				// what a closure returns for new. So Swift doesn’t check what that builder shares with the actor, as with SafeDI
-				// 2.4.6: only a `@Sendable` parameter would have it checked, which code that calls the initializer today may not
-				// meet.
+				// `Sendable`: Swift 6.2.3 refuses to give that away (“task or actor isolated value cannot be sent”). This relies on
+				// Swift 6.2 to 6.4 taking what a plain closure returns for new: a Swift that looks into the closure refuses the
+				// library. So Swift doesn’t check what that builder shares with the actor, as with SafeDI 2.4.6: only a
+				// `@Sendable` or `sending` parameter would have it checked, which code that calls the initializer today may not
+				// meet (item 141 of the list for 2.4.8).
 				let level = ReservedName.levelSentToActorName
 				arguments.append("\(enumCase.name.spelledAsArgumentLabel): { \(ignoredArguments)let \(level) = { \(value) }; return \(level)() }")
 			}
