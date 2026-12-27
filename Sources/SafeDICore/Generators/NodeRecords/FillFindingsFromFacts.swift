@@ -1092,11 +1092,12 @@ enum FillFindingsFromFacts {
 			work: inout Int,
 		) -> DependencyTreeGenerator.FillTreeReads {
 			guard world.makesFillsAtEveryCall, declaredByFills.readsFillsMadeAgain else { return reads }
-			let labelsLeftOut = Set(hole.uncarriedDeclarations.map(\.property.label)).subtracting(hole.fields.map(\.property.label))
+			// A field of an optional value gives nothing to a type that requires the value, whatever their label.
+			let propertiesOfFields = Set(hole.fields.map(\.property))
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			var propertiesLeftOut = Set<Property>()
-			for label in labelsLeftOut {
-				for property in declaredByFills.propertiesReceived(labeled: label, in: world) where declaredByFills.reads(property, beneath: fill, in: world) {
+			for label in Set(hole.uncarriedDeclarations.map(\.property.label)) {
+				for property in declaredByFills.propertiesReceived(labeled: label, in: world) where !FillFindingsFromFacts.holds(propertiesOfFields, property) && declaredByFills.reads(property, beneath: fill, in: world) {
 					propertiesLeftOut.insert(property)
 				}
 			}
