@@ -109,11 +109,19 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_collectsWhatLoopHandsOnOncePerPlaceClosedOn_whenLoopGrows() async throws {
+		// Collected once for each way to a place a cycle closes on, the counts were 28, 148, 590 and 2,072.
+		let work = try await work(of: .collectingCycleReentriesFromFacts, memberCounts: [4, 6, 8, 10], receivesMark: true)
+		#expect(work == [4: 24, 6: 54, 8: 96, 10: 150])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsTypesOfLoopOncePerPlaceClosedOn_whenLoopGrows() async throws {
 		// The calls between the loop's members are read once for each loop that is left when members built above are taken out,
 		// not once for each way to a place a cycle closes on.
-		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6], receivesMark: true)
-		#expect(work == [4: 147, 6: 346])
+		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6, 8, 10], receivesMark: true)
+		#expect(work == [4: 147, 6: 346, 8: 633, 10: 1_008])
 	}
 
 	@Test

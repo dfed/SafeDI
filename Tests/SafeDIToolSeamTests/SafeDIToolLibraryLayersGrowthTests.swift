@@ -172,7 +172,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 
 	/// Each screen opens every screen, so the calls grow with the square of the screens and the ways around the loop with their
 	/// factorial. The loops left when screens built above are taken out are read once each, which makes the work grow with about
-	/// the sixth power of the screens. A walk of each way counted 1,000,109 for nine screens in one look at the library.
+	/// the sixth power of the screens: a further screen multiplies it by 2.5, 2.2 and 2, and by
+	/// less with each more. A walk of each way counted 1,000,109 for nine screens in one look at the library. More than nine
+	/// screens take a test minutes, as the checks that run beside `generate` there walk each way.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLoopsCallsOnceForEachLoopLeft_whenEveryScreenOpensEveryScreen() async throws {
