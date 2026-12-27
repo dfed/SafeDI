@@ -245,41 +245,19 @@ struct TypeBodies: Sendable {
 	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
-		lazy var reasonOnTheWay: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason = holdsSendableFunction(beneath: roots[position]) ? .insideSendableFunction : .notHandedOnTheWay
 		for row in root.rows {
 			guard let level = values[Int(row.value)].level else { continue }
 			let holeType = level.keys[level.keys.count - 1].holeType
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
 			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
-				reasons[holeType] = reasonOnTheWay
+				reasons[holeType] = .insideSendableFunction
 			}
 		}
 		for holeType in root.library.flatMap({ holeTypesReadWithoutValues[$0] }) ?? [] where reasons[holeType] == nil {
 			reasons[holeType] = .insideSendableFunction
 		}
 		return reasons
-	}
-
-	/// Whether a `@Sendable` function builds anything beneath the body at the index `root`. It is asked only for an error's
-	/// sentence, at most once for each root, and visits each body beneath the root once.
-	private func holdsSendableFunction(beneath root: Int) -> Bool {
-		var visited = Set([root])
-		var toVisit = [root]
-		var steps = 0
-		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
-		while let index = toVisit.popLast() {
-			for call in bodies[index].calls {
-				steps += 1
-				if call.isInSendableFunction || call.handsSendableClosure || bodies[Int(call.body)].isSendable {
-					return true
-				}
-				if visited.insert(Int(call.body)).inserted {
-					toVisit.append(Int(call.body))
-				}
-			}
-		}
-		return false
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
@@ -442,8 +420,8 @@ struct TypeBodies: Sendable {
 	/// The labels some type the module builds receives as a lazy wrapper.
 	private let labelsReadAsLazyWrappers: Set<String>
 
-	/// The position of each dependency of a library's type among the type's own, by label, of the types on the way to a place.
-	private var positionsByLabelAndType = [SeamSignature.Hole.PathType: [String: Int]]()
+	/// The paths to the places of the libraries that the module calls.
+	private var placePaths = LibraryPlacePaths()
 
 	/// The position of each of the module's declarations as a walk from its roots first reaches it
 	/// (`positionsAsFirstReached(in:)`), by the declaration.
@@ -1614,7 +1592,7 @@ struct TypeBodies: Sendable {
 		var firstPathByHoleType = [SeamSignature.HoleType: [Int]]()
 		var steps = 0
 		for hole in calledBuilders.holes where firstPathByHoleType[hole.holeType] == nil {
-			let path = pathAsDeclared(to: hole)
+			let path = placePaths.pathAsDeclared(to: hole, instantiables: instantiables)
 			steps += path.count
 			firstPathByHoleType[hole.holeType] = path
 		}
@@ -1630,14 +1608,15 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An
-	/// enum lists its cases as the type it describes declares their properties, but those of one property, one for each
-	/// builder of the call that is filled, by the builder's label, which spells the hole type. What follows the order a level
-	/// calls its functions in (which place names a function that several reach, and which of two functions takes the plain
-	/// name) would change with how the library's types are named. So each run of such cases is ordered by the path to the
-	/// first place each leads to, as the builders are (`buildersInPlaceOrder(of:)`). The library's file lists each place on
-	/// one route, which can lead through another call that fills the same builder with the same type, or reach that type with
-	/// no call between: the case has that route's path. The work grows with the routes the file lists, and only where some
-	/// enum has such cases.
+	/// enum lists its cases as the type it describes declares their properties, and those of one property, one for each
+	/// builder of the call that is filled, by the first place that the builder leads to beneath that call
+	/// (`LevelsOfEveryHoleType.rootEnumKeysInPlaceOrder(of:calledBy:instantiables:)`). A level that several ways lead to can
+	/// have another first place here than there, and what follows the order a level calls its functions in (which place
+	/// names a function that several reach, and which of two functions takes the plain name) follows this call’s places. So
+	/// each run of such cases is ordered by the path to the first place each leads to, as the builders are
+	/// (`buildersInPlaceOrder(of:)`). The library’s file lists each place on one route, which can lead through another call
+	/// that fills the same builder with the same type, or reach that type with no call between: the case has that route’s
+	/// path. The work grows with the routes the file lists, and only where some enum has such cases.
 	private mutating func casesInPlaceOrder(of calledBuilders: CalledBuilders) -> [SeamSignature.ScopeEnum.Key: [Int]] {
 		var fillCases = [SeamSignature.ScopeEnum.Key: [Int]]()
 		for scopeEnum in calledBuilders.scopeEnums {
@@ -1656,7 +1635,7 @@ struct TypeBodies: Sendable {
 			known.map { path.lexicographicallyPrecedes($0) ? path : $0 } ?? path
 		}
 		for hole in calledBuilders.holes {
-			let path = pathAsDeclared(to: hole)
+			let path = placePaths.pathAsDeclared(to: hole, instantiables: instantiables)
 			steps += path.count
 			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
 			for step in hole.enumPlace?.route ?? [] {
@@ -1724,7 +1703,7 @@ struct TypeBodies: Sendable {
 			}
 			let nearestDistances = places.reduce(into: [Int: Int]()) { $0[$1.declaration] = min($0[$1.declaration, default: $1.distance], $1.distance) }
 			let fills = places.filter { nearestDistances[$0.declaration] == $0.distance }
-				.map { (path: pathAsDeclared(to: $0.hole), offset: $0.offset, declaration: $0.declaration) }
+				.map { (path: placePaths.pathAsDeclared(to: $0.hole, instantiables: instantiables), offset: $0.offset, declaration: $0.declaration) }
 				.sorted { first, second in
 					if first.path.count != second.path.count {
 						first.path.count < second.path.count
@@ -1741,33 +1720,6 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .bindingTypeBodies)
 		GenerationWork.record(placesListed, by: .comparingLibraryLevels)
 		return positions
-	}
-
-	/// Where each type on the way to `hole` declares the next among its dependencies, from the library's type to the place.
-	private mutating func pathAsDeclared(to hole: SeamSignature.Hole) -> [Int] {
-		// Two libraries may each keep a type of one name on the way, and one deeper down a type of the called type's name, so
-		// the types are matched in their order, the called type, which declares the first step and has one name in every
-		// module, before them.
-		var typesAhead = hole.typesToOwner[...]
-		return (hole.passedUpRoute + hole.declaredSitePath).enumerated().map { offset, declared -> Int in
-			guard let declaringType = declared.declaringType else { return 0 }
-			guard offset > 0, let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
-				return positionAsDeclared(declared.property, by: SeamSignature.Hole.PathType(type: declaringType, moduleName: nil))
-			}
-			typesAhead = typesAhead[index...]
-			return positionAsDeclared(declared.property, by: typesAhead[index])
-		}
-	}
-
-	/// Where `type` declares `property` among its dependencies: a location says so only in the type's own module.
-	private mutating func positionAsDeclared(_ property: Property, by type: SeamSignature.Hole.PathType) -> Int {
-		if let positions = positionsByLabelAndType[type] {
-			return positions[property.label] ?? positions.count
-		} else {
-			let positions = Dictionary((instantiables.declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-			positionsByLabelAndType[type] = positions
-			return positions[property.label] ?? positions.count
-		}
 	}
 
 	/// The types that `type`, which a library's file names without its module as one whose function encloses a place, may be: the

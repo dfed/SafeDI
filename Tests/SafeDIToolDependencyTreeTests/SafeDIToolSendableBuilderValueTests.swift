@@ -878,7 +878,7 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		            let bBuilder = SendableInstantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_bBuilder__overrides))
 		            }
-		            return if __safeDI_entered.isLeftOut { A(bBuilder: bBuilder, formatter: A.SafeDIMockConfiguration().formatter()) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.formatter()) } else { A(bBuilder: bBuilder, formatter: __safeDI_entered.configuration.formatter()) }
+		            return A(bBuilder: bBuilder, formatter: A.SafeDIMockConfiguration().formatter())
 		        }
 		        let __safeDI_bBuilder__overrides = safeDIOverrides.bBuilder
 		        let bBuilder = SendableInstantiator<B> {
