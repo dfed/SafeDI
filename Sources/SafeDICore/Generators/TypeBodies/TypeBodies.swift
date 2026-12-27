@@ -2531,18 +2531,13 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		// A level that no call and no property takes any more isn’t read, or the generated code would hold a constant that nothing uses.
+		// A level that no call takes any more isn’t read, or the generated code would hold a constant that nothing uses. Only the
+		// functions that form a library’s level are among these callers, and `bindLevel` gives those no open place that takes one.
 		for (caller, uses) in levelsMadeAgain {
 			var usesNotRead = uses
 			for made in bodies[caller].calls {
 				steps += made.answers.count
 				for case let .level(use) in made.answers {
-					usesNotRead.remove(use)
-				}
-			}
-			for item in bodies[caller].items {
-				steps += 1
-				if case let .place(use) = item.kind {
 					usesNotRead.remove(use)
 				}
 			}
