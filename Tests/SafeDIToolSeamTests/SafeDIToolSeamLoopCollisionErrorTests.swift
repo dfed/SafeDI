@@ -61,7 +61,7 @@ struct SafeDIToolSeamLoopCollisionErrorTests: ~Copyable {
 	}
 
 	/// The library types of a ring with an error are read together, each pass from what the pass before found, so what one asks
-	/// for travels one call further in each pass: half the ring's length in passes and three more, each reading the whole ring.
+	/// for travels one call further in each pass: half the ring’s length in passes, each reading the whole ring.
 	/// Release 2.4.6 takes as long. Without an error a pass reads each type after those it calls, and no such growth is left.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -78,7 +78,7 @@ struct SafeDIToolSeamLoopCollisionErrorTests: ~Copyable {
 			}
 			readings.append(work.recorded.first { $0.step == .settlingLoopsOfLibraryTypes }?.elementCount ?? 0)
 		}
-		#expect(readings == [56, 176, 608])
+		#expect(readings == [48, 160, 576])
 	}
 
 	// MARK: Private
