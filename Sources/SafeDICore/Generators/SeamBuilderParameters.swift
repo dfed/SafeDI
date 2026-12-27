@@ -381,7 +381,7 @@ extension DependencyTreeGenerator {
 		let keptLabels = Set(candidates.indices.filter { !collidingIndexSet.contains($0) }.map { candidates[$0].label })
 		let collidingNames = ScopeGenerator.identifierSafeNames(
 			for: collidingIndices.map { (label: candidates[$0].label, suffixTypes: candidates[$0].suffixTypes) },
-			reservedNames: parameterLabels.union(keptLabels),
+			reservedNames: NamesBoundInMockTree(parameterLabels.union(keptLabels)),
 			countingWorkAs: .namingEntriesApart,
 		)
 		for (index, name) in zip(collidingIndices, collidingNames) {

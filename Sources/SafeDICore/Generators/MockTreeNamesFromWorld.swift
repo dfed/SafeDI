@@ -605,8 +605,8 @@ enum MockTreeNamesFromWorld {
 			rootProperties: rootChildren.built.map(\.property),
 			mockedTypeUncoveredDependencies: mockedTypeUncoveredDependencies,
 			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: namesDeclaredInBuilderFunctions,
-			builderFunctionNames: builderFunctionNames,
+			namesDeclaredInBuilderFunctions: NamesBoundInMockTree(namesDeclaredInBuilderFunctions),
+			builderFunctionNames: NamesBoundInMockTree(builderFunctionNames),
 		)
 		names.unavailableDependencyProperties = unavailableProperties
 		names.unavailableDependencyPropertiesHiddenBeneath = hiddenUnavailableProperties
@@ -631,7 +631,7 @@ enum MockTreeNamesFromWorld {
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
-			names.namesDeclaredInFills = namesDeclaredInFills
+			names.namesDeclaredInFills = NamesBoundInMockTree(namesDeclaredInFills)
 			names.fillPlaces = fillPlaces
 			// A root whose one filled call the module's roots share holds the lists the driver made for the call.
 			if filledCalls.count == 1, let stored = nameListReader?.callParts.filledCallBuilders(ofCallWithRecord: filledCalls[0].record, isInsideSendableFunction: filledCalls[0].isInsideSendableFunction) {

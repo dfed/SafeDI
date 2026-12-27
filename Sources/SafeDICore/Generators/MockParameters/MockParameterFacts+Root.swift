@@ -53,7 +53,7 @@ extension MockParameterFacts {
 		var filledCalls = [MockParameterFills.FilledCall]()
 		var buildersOfFirstCall: SharedFilledCallBuilders?
 		var fillPlaces = [ScopeGenerator.FillPlace]()
-		var namesDeclaredInFills = Set<String>()
+		var nodesOfCallsFillingBuilders = [Int]()
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		func addBuildersPassedUp(byCallAt node: Int, isInside: Bool) {
 			let scope = graph.nodes[node].scope
@@ -82,7 +82,7 @@ extension MockParameterFacts {
 					filledCalls.append(filledCall)
 					filledCalls += contents.filledCalls
 					fillPlaces += contents.places
-					namesDeclaredInFills.formUnion(fills.names(ofCallAt: node))
+					nodesOfCallsFillingBuilders.append(node)
 					for call in contents.callsPassingUpBuilders {
 						addBuildersPassedUp(byCallAt: call.node, isInside: call.isInsideSendableFunction)
 					}
@@ -133,7 +133,7 @@ extension MockParameterFacts {
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
-			names.namesDeclaredInFills = namesDeclaredInFills
+			names.namesDeclaredInFills = fills.names(ofCallsAt: nodesOfCallsFillingBuilders)
 			names.fillPlaces = fillPlaces
 			if filledCalls.count == 1, let buildersOfFirstCall {
 				names.filledFamiliesOfWorld = buildersOfFirstCall.families

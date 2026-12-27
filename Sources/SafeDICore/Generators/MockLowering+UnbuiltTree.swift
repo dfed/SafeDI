@@ -379,7 +379,7 @@ struct UnbuiltMockRoot: Sendable {
 	static func beforeNames(_ instantiable: Instantiable, worldRoot: MockWorldRoot, rows: TypeFactsGraph, declaration: DeclarationID, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypesBuiltInline: Set<TypeDescription>) -> UnbuiltMockRoot {
 		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: rows, spelledAs: [], at: declaration, declaring: worldRoot.scope.propertiesToDeclare)
 		let noTreeNames = ScopeGenerator.TreeNames(
-			names: ScopeGenerator.MockTreeNames(rootProperties: [], mockedTypeUncoveredDependencies: [], uncoveredDependencies: [], namesDeclaredInBuilderFunctions: [], builderFunctionNames: []),
+			names: ScopeGenerator.MockTreeNames(rootProperties: [], mockedTypeUncoveredDependencies: [], uncoveredDependencies: [], namesDeclaredInBuilderFunctions: NamesBoundInMockTree(), builderFunctionNames: NamesBoundInMockTree()),
 			mockedTypeUncoveredProperties: [],
 		)
 		return UnbuiltMockRoot(

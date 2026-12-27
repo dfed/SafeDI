@@ -178,7 +178,7 @@ extension ScopeGenerator {
 		promotedNodes: [(property: Property, name: String)],
 		builders: DependencyTreeGenerator.ShapedBuilders?,
 		receiverModulesByLabel: [String: Set<String?>],
-		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		filledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)?,
 		hasOverrides: Bool,
 		context: MockContext,
 		publicMockContext: PublicMockContext,

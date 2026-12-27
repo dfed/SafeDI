@@ -685,7 +685,7 @@ extension ScopeGenerator {
 		rootLevelProperties: [Property],
 		builtInstantiables: [Instantiable],
 		calls: PublicMockPlanCalls,
-		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		filledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)?,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		var plan = publicMockPlan(
@@ -721,7 +721,7 @@ extension ScopeGenerator {
 	/// which its optional builders are named, as `publicMockOptionalBuilders` reads them from a tree's nodes: the builder
 	/// function of each property the tree builds, the labels each type it builds declares, and the labels its calls' fills
 	/// declare. `nil` where the world's calls fill nothing (`MockTreeNames.filledFamiliesOfWorld`).
-	static func publicMockFilledFamilies(ofWorldNames names: MockTreeNames) -> (families: [FilledFamily], namesInBody: Set<String>)? {
+	static func publicMockFilledFamilies(ofWorldNames names: MockTreeNames) -> (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? {
 		names.filledFamiliesOfWorld.map { families in
 			(families: families, namesInBody: names.builderFunctionNames.union(names.namesDeclaredInBuilderFunctions).union(names.namesDeclaredInFills))
 		}
@@ -801,7 +801,7 @@ extension ScopeGenerator {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		receiverModulesByLabel: [String: Set<String?>],
 		// D1 lane hook (lane C): and the families its calls fill, with the names the narrowest tier's body declares.
-		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? = nil,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -1007,7 +1007,7 @@ extension ScopeGenerator {
 	/// among themselves; a label a parameter of the tier has takes `_`. Each is as visible as the type it builds.
 	static func publicMockOptionalBuilders(
 		// D1 lane hook (lane C): the mock lowering hands the families and the body's names.
-		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? = nil,
 		requiredBuilders: [SeamSignature.Builder],
 		otherParameters: [(label: String, access: AccessLevel)],
 		widestTier: AccessLevel,
@@ -1028,9 +1028,9 @@ extension ScopeGenerator {
 			requiredStems: requiredStems,
 		)
 		// The names the narrowest tier's function takes the builders under, apart from every name its body declares.
-		var namesInBody = Set<String>(otherParameters.map(\.label))
+		var namesInBody = NamesBoundInMockTree(otherParameters.map(\.label))
 		namesInBody.formUnion(requiredBuilders.map(\.internalName))
-		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? [])
+		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? NamesBoundInMockTree())
 		var internalNames = GeneratedNameAllocator(reserving: namesInBody)
 		var claimedLabels = [(label: String, access: AccessLevel)]()
 		var parameters = [PublicMockParameter]()

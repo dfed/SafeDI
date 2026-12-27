@@ -124,8 +124,17 @@ struct BitRows: Sendable {
 	func contains(_ id: Int32, inRow row: Int) -> Bool {
 		guard let column = column(of: id) else { return false }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
-		for index in wordRange(ofRow: row) where wordIndices[index] == Int32(word) {
-			return wordBits[index] & 1 << UInt64(bit) != 0
+		// A row's words are in increasing order.
+		var words = wordRange(ofRow: row)
+		while !words.isEmpty {
+			let middle = words.lowerBound + words.count / 2
+			if wordIndices[middle] == Int32(word) {
+				return wordBits[middle] & 1 << UInt64(bit) != 0
+			} else if wordIndices[middle] < Int32(word) {
+				words = middle + 1..<words.upperBound
+			} else {
+				words = words.lowerBound..<middle
+			}
 		}
 		return false
 	}

@@ -169,7 +169,7 @@ extension TypeKeyLayout {
 						let typeDescription = representative.property.typeDescription
 						let namedApart = ScopeGenerator.identifierSafeNames(
 							for: [(label: baseName, suffixTypes: [typeDescription.asInstantiatedType.simplified, typeDescription.asInstantiatedType, typeDescription])],
-							reservedNames: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []),
+							reservedNames: NamesBoundInMockTree(namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? [])),
 						)
 						name = bodyAllocator.claim(namedApart.first ?? baseName)
 					} else {

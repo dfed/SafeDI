@@ -457,7 +457,7 @@ extension DependencyTreeGenerator {
 			builtInstantiables: builtInstantiables,
 			calls: PublicMockPlanCalls(world: world),
 			filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
-				(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
+				(families: families, namesInBody: unbuilt.treeNames.names.namesDeclaredInFills.union(MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world)))
 			},
 			context: publicMockContext,
 		)
