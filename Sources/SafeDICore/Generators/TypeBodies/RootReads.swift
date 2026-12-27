@@ -216,7 +216,14 @@ struct RootReads {
 	/// The types of the children that take a value beside an `actor` and that the actor takes, by the value. Where all of them
 	/// are `Sendable`, the actor takes nothing of the value with them, and else it takes it all: SafeDI can't know which, so
 	/// the generated code asks Swift (`RootCode`).
-	private(set) var typesHandingValuesToActors = [Property: [TypeDescription]]()
+	private(set) var typesHandingValuesToActors = [Property: [TypeHandingValues]]()
+	/// The type of a child that takes a value beside an `actor`, and the type that erases the child for the actor, if any. The
+	/// actor takes nothing of the value where either of the two is `Sendable`.
+	struct TypeHandingValues: Hashable {
+		let type: TypeDescription
+		let eraser: TypeDescription?
+	}
+
 	/// The rows whose functions hand on what makes their value, by the row that takes it, each by its index in `rows`.
 	private var rowsHandingMakersOn = [Int: [Int]]()
 
@@ -681,7 +688,7 @@ struct RootReads {
 			isTakenByActor(row, of: function) ? index(ofRow: row, in: function) : nil
 		})
 		var takenByChildren = [Int]()
-		var typesSeen = [Property: Set<TypeDescription>]()
+		var typesSeen = [Property: Set<TypeHandingValues>]()
 		var spotsTakenByFunction = [Int: Set<Int32>]()
 		for (function, row) in rowsTakingMakers where !rows[index(ofRow: row, in: function)].isGivenToActor {
 			let spots = spotsTakenByFunction[function] ?? spotsTakenByActorsInPlace(in: function)
@@ -725,7 +732,7 @@ struct RootReads {
 
 	/// The types of the children that the function `function` builds of the value of its row `row` and hands to an `actor`: every
 	/// child of the actor it builds, or one of `spots`, which the actors it constructs in place take.
-	private mutating func typesOfChildrenHandingToActor(_ row: Int32, of function: Int, takingInPlace spots: Set<Int32>) -> [TypeDescription] {
+	private mutating func typesOfChildrenHandingToActor(_ row: Int32, of function: Int, takingInPlace spots: Set<Int32>) -> [TypeHandingValues] {
 		let body = bodies[functions[function].body]
 		let isActor = body.scope.instantiable.declarationType == .actorType
 		let uses = body.uses(ofRow: Int(row))
@@ -738,12 +745,15 @@ struct RootReads {
 				guard taken.isParameter, !taken.takesMaker else { return nil }
 			}
 			let item = body.items[Int(call.spot)]
-			// An erased child reaches the actor inside its property's type, whose own conformances then count.
-			if item.property.propertyType.isConstant, case .built(_, _, isErased: false) = item.kind {
-				return bodies[Int(call.body)].scope.instantiable.concreteInstantiable
-			} else {
-				return item.property.typeDescription
+			guard item.property.propertyType.isConstant else {
+				return TypeHandingValues(type: item.property.typeDescription, eraser: nil)
 			}
+			let isErased = if case .built(_, _, isErased: true) = item.kind {
+				true
+			} else {
+				false
+			}
+			return TypeHandingValues(type: bodies[Int(call.body)].scope.instantiable.concreteInstantiable, eraser: isErased ? item.property.typeDescription : nil)
 		}
 	}
 
