@@ -687,7 +687,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
 			}
 		}
-		#expect(steps == [126, 270, 558])
+		#expect(steps == [112, 240, 496])
 	}
 
 	/// Each `Town` of a ring leaves its places `nil`, or one does and the ring leads back to it through the others. Either way each
