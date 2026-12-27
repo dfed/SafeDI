@@ -45,6 +45,7 @@ struct MockParameterFills {
 			opensSendableFunction: graph.nodes.indices.map(opensSendableFunction),
 			calls: walk.sendabilityCalls,
 			keyCount: walk.fillKeys.values.count,
+			readsWholeLoops: true,
 		).fillBuildsInSendableFunction
 		func stateOfFill(atEdge edge: Int, isInside: Bool) -> Int32 {
 			let target = Int(graph.edgeTargets[edge])

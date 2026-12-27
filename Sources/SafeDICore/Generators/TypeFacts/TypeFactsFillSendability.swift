@@ -50,7 +50,10 @@
 ///
 /// The first walk of a loop ends at the calls and builder functions that are open where it enters the loop, so a node of
 /// the loop then holds less than its subtree refers to where a later path enters the loop at it. Such a path reads what the
-/// whole loop refers to (`LoopReferences`), also through a call's fill, so that no order of the paths decides.
+/// whole loop refers to (`LoopReferences`), also through a call's fill, so that no order of the paths decides. A public
+/// mock's caller passes a builder for each form that the fills ask for, so its trees are read so. A library type's and an
+/// app's code read what the first walk found: a plain call that a loop also leads to from a `@Sendable` function counts as
+/// plain there, and what such a loop hands on follows from that (`SeamDeclarationGraph.PlacesOfEveryHoleType`).
 enum TypeFactsFillSendability {
 	/// A fill a call passes: the edge it is passed along, its key, and whether the seam takes it `@Sendable`.
 	struct Fill {
@@ -514,12 +517,14 @@ enum TypeFactsFillSendability {
 	///   - opensSendableFunction: Whether each node builds in a `@Sendable` function of its own by the kind of its property:
 	///     a `Sendable` wrapper's.
 	///   - keyCount: How many keys the calls' fills and dispatchers name.
+	///   - readsWholeLoops: Whether a path that enters a loop again reads what the whole loop refers to, as a mock's does.
 	static func buildsInSendableFunction(
 		in graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
 		opensSendableFunction: [Bool],
 		calls: [Call],
 		keyCount: Int,
+		readsWholeLoops: Bool,
 	) -> Columns {
 		let nodeCount = graph.nodes.count
 		var callByNode = [Int32](repeating: -1, count: nodeCount)
@@ -527,7 +532,7 @@ enum TypeFactsFillSendability {
 			callByNode[Int(call.node)] = Int32(index)
 		}
 		var column = [Bool](repeating: false, count: graph.edgeCount)
-		// What each finished node on no loop refers to, while an edge not yet walked leads to it.
+		// What each finished node refers to, while an edge not yet walked leads to it, but for a loop that is read whole.
 		var references = [References](repeating: References(), count: nodeCount)
 		var unwalkedEdgeCount = [Int32](repeating: 0, count: calls.isEmpty ? 0 : nodeCount)
 		if !calls.isEmpty {
@@ -615,7 +620,7 @@ enum TypeFactsFillSendability {
 						open(target)
 						fillEdgesAbove[target] = fillEdgesAbove[node] + (edgeIsFill[edge] ? 1 : 0)
 						frames.append(Frame(node: target, edge: edge, nextEdge: graph.edgeOffset(of: target)))
-						if let components, components.isLoop(components.componentByNode[target]), components.componentByNode[target] == components.componentByNode[node], components.isEnteredFromOutside[target] {
+						if let components, readsWholeLoops, components.isLoop(components.componentByNode[target]), components.componentByNode[target] == components.componentByNode[node], components.isEnteredFromOutside[target] {
 							laterEntriesOfLoops.append(target)
 						}
 					case 1:
@@ -640,11 +645,11 @@ enum TypeFactsFillSendability {
 					default:
 						guard let components else { continue }
 						let component = components.componentByNode[target]
-						if component == components.componentByNode[node] {
+						if readsWholeLoops, component == components.componentByNode[node] {
 							var wholeLoop = References()
 							wholeLoop.loopRead = .read
 							handUp(wholeLoop, along: edge, in: components)
-						} else if components.isLoop(component) {
+						} else if readsWholeLoops, components.isLoop(component) {
 							let loopReferences = readLoopReferences(of: components).forAboveByComponent[component]
 							work += loopReferences.count
 							handUp(loopReferences, along: edge, in: components)
@@ -678,7 +683,7 @@ enum TypeFactsFillSendability {
 					let call = calls[Int(callByNode[node])]
 					// No enclosing call passes these fills, though their trees go on above the call: the fill of another call's
 					// place built each tree there, and this call's fill builds it anew.
-					let keysBuildingLoop = call.fills.filter { state[Int(graph.edgeTargets[Int($0.edge)])] == 1 && openCallCountByKey[Int($0.key)] == 1 }.map(\.key)
+					let keysBuildingLoop = !readsWholeLoops ? [] : call.fills.filter { state[Int(graph.edgeTargets[Int($0.edge)])] == 1 && openCallCountByKey[Int($0.key)] == 1 }.map(\.key)
 					finished.references.add(
 						[call],
 						fills: &finished.fills,
@@ -724,10 +729,10 @@ enum TypeFactsFillSendability {
 						}
 						work += finished.references.count
 						_ = finished.references.takeKeys { !components.isResolved($0, above: component) }
-						if unwalkedEdgeCount[node] > 0, !components.isLoop(component) {
-							references[node] = finished.references
-							work += finished.references.count
-						}
+					}
+					if unwalkedEdgeCount[node] > 0, !readsWholeLoops || !components.isLoop(component) {
+						references[node] = finished.references
+						work += finished.references.count
 					}
 					if let edge = finished.edge {
 						handUp(finished.references.takeAll(), along: edge, in: components)
