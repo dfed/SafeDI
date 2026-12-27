@@ -79,7 +79,8 @@ struct SafeDIToolLibraryLoopEnteredTwiceTests: ~Copyable {
 		)
 	}
 
-	/// `Passage` doesn’t hand the `Nook` of its round on, so an app’s `Pane` may not read it there.
+	/// The first `Passage` that `House` builds has no `Nook` above it and doesn’t hand on that of its round, so an app’s `Pane`
+	/// may not read it there. One that `Room` builds gets the `Nook` of that `Room`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsUnfulfillable_whenPaneReadsTheValueThatPassageDoesNotHandOn() async {
@@ -87,8 +88,6 @@ struct SafeDIToolLibraryLoopEnteredTwiceTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `nook: Nook?`, which `Room` declares between where `House` instantiates `passage: Instantiator<Passage>` and where `Room` instantiates it again. Inline, the `Passage` built again receives `Room`’s `nook`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let nook: Nook?` on `Passage`, so each `Passage` receives the `nook` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):16:2: note: `Room` declares `nook: Nook` here.
-			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `nook: Nook?`, which `Room` declares between where `Room` instantiates `passage: Instantiator<Passage>` and where `Room` instantiates it again. Inline, the `Passage` built again receives `Room`’s `nook`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let nook: Nook?` on `Passage`, so each `Passage` receives the `nook` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):16:2: note: `Room` declares `nook: Nook` here.
 			"""
 		}) {

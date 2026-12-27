@@ -274,7 +274,7 @@ struct SeamLoopsThroughFills {
 		/// Those of `labels` whose loop some way enters without the type that a step comes back to, so that the step hands the
 		/// type a level that no round of it opened.
 		fileprivate(set) var labelsOfLevelsNoRoundOpened = Set<String>()
-		/// Those that a type of a loop binds only after what leads to the place, each with the parts that such a type leads to:
+		/// Those that a type binds only after what leads to the place, each with the parts that such a type leads to:
 		/// the level that they are handed lacks the label.
 		fileprivate(set) var partsWithoutLabelBoundLater = [String: Set<Int>]()
 	}
@@ -333,18 +333,18 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
-		labels.partsWithoutLabelBoundLater = partsWithoutLabelBoundLater(leadingTo: place, levels: levels, loopByPart: loopByPart)
+		labels.partsWithoutLabelBoundLater = partsWithoutLabelBoundLater(leadingTo: place, levels: levels)
 		return labels
 	}
 
-	/// The labels that some type on a loop binds only after it builds what leads on, each with the parts that it leads to there.
-	private func partsWithoutLabelBoundLater(leadingTo place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps, loopByPart: [Int]) -> [String: Set<Int>] {
+	/// The labels that some type binds only after it builds what leads on, each with the parts that it leads to there.
+	private func partsWithoutLabelBoundLater(leadingTo place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps) -> [String: Set<Int>] {
 		let labelsBoundLater = levels.labelsBoundLater(leadingTo: place)
 		guard !labelsBoundLater.isEmpty else { return [:] }
 		var steps = 0
 		var partsByLabel = [String: Set<Int>]()
 		for source in parts.indices {
-			for target in parts[source].beneath where loopByPart[target] == loopByPart[source] {
+			for target in parts[source].beneath {
 				steps += 1
 				for step in levelsByStep[Step(source: source, target: target), default: []] {
 					for label in labelsBoundLater[step, default: []] {
@@ -358,13 +358,13 @@ struct SeamLoopsThroughFills {
 		return partsByLabel
 	}
 
-	/// The types of the loops that `labels` was found for whose level lacks `label`, since a type before them binds it only
-	/// after what leads on: a place there would hand on what an earlier round or the root bound. A type on the way that binds
-	/// the label anew hands on its own.
+	/// The types whose level lacks `label`, since a type before them binds it only after what leads on: a place there would hand
+	/// on what an earlier round or the root bound. Such a type can be on a loop or beneath one, as a loop’s type can hold a type
+	/// that never leads back to it. A type on the way that binds the label anew hands on its own.
 	///
-	/// Each step of the loops is taken once at most for the label.
+	/// Each step of the tree is taken once at most for the label.
 	mutating func typesHandedLevel(without label: String, in labels: LabelsOfEarlierRounds) -> Set<TypeDescription> {
-		guard let loopByPart, let firstParts = labels.partsWithoutLabelBoundLater[label] else { return [] }
+		guard let firstParts = labels.partsWithoutLabelBoundLater[label] else { return [] }
 		var steps = 0
 		var partsWithoutLabel = firstParts
 		var toVisit = Array(firstParts)
@@ -372,7 +372,7 @@ struct SeamLoopsThroughFills {
 			let bound = bound(byPart: part)
 			steps += bound.count
 			guard !bound.contains(where: { $0.property.label == label }) else { continue }
-			for target in parts[part].beneath where loopByPart[target] == loopByPart[part] {
+			for target in parts[part].beneath {
 				steps += 1
 				if partsWithoutLabel.insert(target).inserted {
 					toVisit.append(target)
@@ -380,7 +380,7 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
-		return Set(partsWithoutLabel.lazy.map { [parts] in parts[$0].type })
+		return Set(partsWithoutLabel.lazy.map { [parts, typeByPart] in typeByPart[$0] ?? parts[$0].type })
 	}
 
 	/// What a loop comes back to as one: the declarations of one property of one type, or a type wherever it fills a place. The
