@@ -179,7 +179,8 @@ struct TypeBody: Sendable {
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
 		/// The level the body makes around what the member returns: that of a call whose places are filled, all of which hold
-		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`).
+		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`), or
+		/// that `memberOfFillersLevel` returns where the body has no such `member`.
 		var levelMadeAroundMember: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.

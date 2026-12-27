@@ -32,7 +32,8 @@ import Testing
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects it of each
 ///   seed, and `draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds` counts them. Without the fix, each seed of
 ///   `.reportsThePlace` builds with a silent `nil`; where the fix counted only members that take no value, those with a
-///   `Badge` that a `Gate` makes before its `Block` did.
+///   `Badge` that a `Gate` makes before its `Block` did. Each seed of `readsWindowThroughGateOfOwnModule` had a window in the
+///   first round alone before the function of a later round made the called library’s level around `Gate`’s.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
 ///   `outcomes_sayValuesWereNotJudged…` and the check that a wrong expectation fails: they test the oracle, which is the
 ///   template’s own, in `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -52,9 +53,7 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBehindAnotherModuleDraw.draw(seed:))
-		// One graph in twenty or so has a `Street` that holds nothing else than a `Gate` of its own module.
-		#expect(draws.contains { $0.answer == .handsTheFirstRoundItsWindow })
-		for answer in GraphFuzzerPlaceBehindAnotherModuleDraw.Answer.allCases where answer != .handsTheFirstRoundItsWindow {
+		for answer in GraphFuzzerPlaceBehindAnotherModuleDraw.Answer.allCases {
 			#expect(draws.count { $0.answer == answer } >= 10, "\(answer)")
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.answer == answer && $0.isReversed == isDrawn }, "\(answer), reversed \(isDrawn)")
@@ -66,6 +65,12 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 		}
 		for blockForm in GraphFuzzerPlaceBehindAnotherModuleDraw.BlockForm.allCases {
 			#expect(draws.count { $0.blockForm == blockForm } >= 5, "block \(blockForm)")
+		}
+		let readsThroughGate = draws.filter(\.readsWindowThroughGateOfOwnModule)
+		#expect(readsThroughGate.count >= 10)
+		for isDrawn in [false, true] {
+			#expect(readsThroughGate.count { $0.isReversed == isDrawn } >= 3, "reads through the gate, reversed \(isDrawn)")
+			#expect(readsThroughGate.count { $0.gateHoldsBadge == isDrawn } >= 3, "reads through the gate, badge \(isDrawn)")
 		}
 		let reported = draws.filter { $0.answer == .reportsThePlace }
 		for holdsBadge in [false, true] {
@@ -86,9 +91,9 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 			switch (draw.answer, outcome) {
 			case let (.reportsThePlace, .rejected(causeLine)):
 				#expect(causeLine.contains("and only that module’s code can read it there"), "Seed \(draw.seed) is refused with another error: \(causeLine)")
-			case (.handsEveryRoundItsWindow, .passed), (.handsTheFirstRoundItsWindow, .passed):
+			case (.handsEveryRoundItsWindow, .passed):
 				break
-			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _), (.handsTheFirstRoundItsWindow, _):
+			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _):
 				Issue.record("Seed \(draw.seed) should be \(draw.answer): \(outcome)")
 			}
 		}
@@ -97,5 +102,5 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor’s batch judges.
-	private static let floorSeedCount: UInt64 = 60
+	private static let floorSeedCount: UInt64 = 90
 }

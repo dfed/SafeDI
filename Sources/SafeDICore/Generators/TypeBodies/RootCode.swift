@@ -1343,12 +1343,11 @@ struct RootCode {
 	/// that the use names returns, or what the body makes of it.
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		var read = levelReadBeforeFillersMember(use, in: function)
+		let readBeforeFillersMember = levelReadBeforeFillersMember(use, in: function)
 		let use = body.levelUses[Int(use)]
-		if let made = use.levelMadeAroundMember, let (scopeEnum, position) = use.member {
-			read = source(ofLevel: made, around: read, holding: scopeEnum.cases[position].levelsHeld.count, in: body)
-		}
-		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, in: function) } ?? read
+		let read = use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: readBeforeFillersMember, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, in: function) } ?? readBeforeFillersMember
+		guard let made = use.levelMadeAroundMember, let (scopeEnum, position) = use.member ?? use.memberOfFillersLevel else { return read }
+		return source(ofLevel: made, around: read, holding: scopeEnum.cases[position].levelsHeld.count, in: body)
 	}
 
 	/// What the member `step` of `level`, the level of the library that fills the place of the item at `spot`, returns: it takes
