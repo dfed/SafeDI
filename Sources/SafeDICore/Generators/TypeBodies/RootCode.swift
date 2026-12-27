@@ -1393,7 +1393,7 @@ struct RootCode {
 		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(
 			scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [],
 			// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
-			instantiables: held == nil ? module.instantiables : [:],
+			instantiables: held == nil ? module.instantiables : nil,
 		)
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
