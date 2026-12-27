@@ -439,7 +439,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	}
 
 	/// Each module of the app, generated on its own.
-	func modules(reversed: Bool) -> [ModuleFixture] {
+	func modules(reversed: Bool, swiftLanguageMode: String = "6") -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
 		return sections.enumerated().map { index, section in
 			ModuleFixture(
@@ -447,12 +447,13 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
 				dependencies: sections.prefix(index).map(\.name),
+				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 			)
 		}
 	}
 
 	/// Every type in one module, with no library type, so `Root`'s tree is built inline.
-	func oneModule(reversed: Bool) -> [ModuleFixture] {
+	func oneModule(reversed: Bool, swiftLanguageMode: String = "6") -> [ModuleFixture] {
 		let sections = sections(reversed: reversed)
 		let moduleNames = Set(sections.map(\.name))
 		let source = sections.map(\.source).joined(separator: "\n")
@@ -465,7 +466,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable")
 			.replacingOccurrences(of: ", generateDependencyTree: true", with: "")
 			.replacingOccurrences(of: "generateDependencyTree: true, ", with: "")
-		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source])]
+		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode))]
 	}
 
 	private struct Section {

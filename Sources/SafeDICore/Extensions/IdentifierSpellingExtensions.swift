@@ -83,6 +83,26 @@ extension String {
 		utf8.contains(UInt8(ascii: "`")) ? spelledAsIdentifier : self
 	}
 
+	/// This code cut into names and what stands between them. A name in backticks is one name, whatever it holds.
+	/// It reads each character once.
+	var namesAndWhatIsBetween: [(text: String, isName: Bool)] {
+		var pieces = [(text: String, isName: Bool)]()
+		var isInBackticks = false
+		for character in self {
+			let isBacktick = character == "`"
+			let isName = isInBackticks || isBacktick || character.isLetter || character.isNumber || character == "_" || character == "$"
+			if isBacktick {
+				isInBackticks.toggle()
+			}
+			if pieces.last?.isName == isName {
+				pieces[pieces.count - 1].text.append(character)
+			} else {
+				pieces.append((text: String(character), isName: isName))
+			}
+		}
+		return pieces
+	}
+
 	/// This name, in `spelledAsIdentifier` spelling, as a call spells it as an argument label. Swift takes every
 	/// keyword but `inout` as an argument label without backticks, and warns where a call escapes one, so only
 	/// `inout`, `_`, and raw identifiers keep their backticks. A name of letters alone needs backticks only

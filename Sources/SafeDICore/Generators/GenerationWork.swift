@@ -696,7 +696,8 @@ public struct GenerationWork: Sendable {
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markLevelsSentToActors()`).
+		/// (`TypeBodies.markLevelsSentToActors()`). And each level whose places an `actor` keeps the objects of, with its calls and
+		/// those of its callers for the same member (`TypeBodies.markLevelsBeneathActors()`).
 		case answeringReadsFromAbove
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
@@ -735,13 +736,17 @@ public struct GenerationWork: Sendable {
 		case orderingRowsOfTypeBodies
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
-		/// find the builders such functions make themselves, by a function beside them or one they are handed. It grows with what the root writes.
+		/// find the builders such functions make themselves, by a function beside them or one they are handed. And where an
+		/// `actor` keeps what fills a level’s places, the builders those read, each once, with each row on the way to it
+		/// (`RootReads.findBuildersSharedWithActors()`), and each function the `actor` may run, with its calls
+		/// (`RootReads.findFunctionsRunByActors()`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot
 		/// Writing the functions of one root, and those the module's file scope declares, each line at the depth it stands at
-		/// (`RootCode.functionLines(_:)`): each line, once however many functions stand around it.
+		/// (`RootCode.functionLines(_:)`): each line, once however many functions stand around it, and once more in
+		/// the outermost function that an `actor` may run (`RootCode.linesCheckedOffTheMainActor(_:)`).
 		case writingFunctionLines
 		/// Finding whether a module names both a wrapper that is not `Sendable` and a `Sendable` builder
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's

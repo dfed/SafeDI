@@ -687,16 +687,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
-	/// The actor holds `Other` in a `Sendable` builder, which SafeDI 2.4.6’s code for the library compiles with. The members of
-	/// the actor’s own place don’t say `sending` then: Swift would refuse this app, whose objects share only a `Sendable` ledger.
-	@Test(arguments: [false, true], [false, true])
+	/// The ledger is `Sendable`, so the actors may share it, however the actor holds `Other` and wherever the root’s code runs.
+	@Test(arguments: ["Other", "Instantiator<Other>", "LazilyInstantiated<Other>", "SendableInstantiator<Other>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilder(isRootOnMainActor: Bool, reversed: Bool) async throws {
+	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageBuildsAnotherLibraryTypeToo(other: String, reversed: Bool) async throws {
 		func app(isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
-			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: "SendableInstantiator<Other>", ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
+			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
 		}
-		// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
-		try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		for isRootOnMainActor in [false, true] {
+			// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
+			try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		}
 	}
 
 	/// The actor holds `Other` in a `Sendable` builder and once more, not in one: SafeDI 2.4.6’s code for the library doesn’t compile
@@ -765,7 +766,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("call to main actor-isolated initializer 'init(ledger:)' in a synchronous nonisolated context"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The actor holds a class with the place, whose level is part of the actor’s own.
@@ -778,7 +779,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(failure.standardError.contains("call to main actor-isolated initializer 'init(ink:)' in a synchronous nonisolated context"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The member that returns the class’s level is handed the `Badge` built before the class, so the actor’s function calls it
@@ -1753,11 +1754,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		#expect(forManyPlaces.1 - forManyPlaces.0 == forFewPlaces.1 - forFewPlaces.0, "\(forFewPlaces) \(forManyPlaces)")
 	}
 
-	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder,
-	/// so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
-	@Test
+	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder or a
+	/// lazy place, so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
+	@Test(arguments: ["readerBuilder: Instantiator<Reader>", "badge: LazilyInstantiated<any Badge>"])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_looksAtEachLevelAsOften_whenMoreActorsAndLongerChainsLeadToABuilder() async throws {
+	mutating func run_looksAtEachLevelAsOften_whenMoreActorsAndLongerChainsLeadToAKeptLevel(through last: String) async throws {
 		var work = [Int]()
 		for size in [10, 20, 40] {
 			try await work.append(countedElements(of: .declaringLevelsOfHoleTypes, generating: [ModuleFixture(
@@ -1766,7 +1767,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				swiftFileContent: [
 					"public protocol Badge {}",
 					seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated public let desk\($0): Desk\($0)" }),
-					seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Instantiated public let readerBuilder: Instantiator<Reader>"]),
+					seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Instantiated public let \(last)"]),
 					seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Instantiated public let badge: any Badge"]),
 				] + (0..<size).flatMap { index in
 					[
