@@ -44,6 +44,9 @@ import Foundation
 /// - Whether `Sheet` builds a `Diary`, which isn't `Sendable`, beside a `Folder`, a class whose place the app's `Card` fills, and
 ///   `Card` reads the diary: drawn. Nobody but the sheet has it, also where the sheet builds the next one or the page again.
 /// - Whether the app's root is on the main actor: drawn.
+/// - Whether the app's root builds a `Shelf` itself, an actor where `Sheet` is one, which builds the next shelf by a `Sendable`
+///   builder: drawn, held or built by a builder, and with or without a `Rack` of the other library, whose place the module of
+///   `Shelf` fills with a `Sticker`. The app fills the place of the `Sticker`, and the shelf’s own.
 /// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
@@ -114,6 +117,12 @@ enum GraphFuzzerLibraryActorDraw {
 		case besideMat
 	}
 
+	/// How the app's root holds a `Shelf`.
+	enum Shelf: CaseIterable, Equatable {
+		case held
+		case byBuilder
+	}
+
 	/// Where the app's root is, whose page a sheet builds again.
 	enum LoopThroughPage: CaseIterable, Equatable {
 		case fromAnyActor
@@ -148,6 +157,10 @@ enum GraphFuzzerLibraryActorDraw {
 		let isRootOnMainActor: Bool
 		/// Whether `Sheet` builds a `Diary` that the app's `Card` reads.
 		let buildsDiary: Bool
+		/// How the root holds a `Shelf`, or `nil` where the graph has none.
+		let shelf: Shelf?
+		/// Whether `Shelf` holds a `Rack` of the other library.
+		let shelfHoldsRack: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -188,6 +201,8 @@ enum GraphFuzzerLibraryActorDraw {
 			tray: random.percentChance(50) ? random.element(of: Tray.allCases) : nil,
 			isRootOnMainActor: loopThroughPage == .fromMainActor || loopThroughPage == nil && random.percentChance(50),
 			buildsDiary: random.percentChance(50),
+			shelf: random.percentChance(50) ? random.element(of: Shelf.allCases) : nil,
+			shelfHoldsRack: random.percentChance(50),
 		)
 	}
 
@@ -212,7 +227,7 @@ enum GraphFuzzerLibraryActorDraw {
 			// The probes read the instances of an actor without waiting for it, but not what isn’t `Sendable`: its builder, its diary,
 			// and the badge that holds a ledger.
 			func modifier(of type: String) -> String {
-				isActor && !type.contains("Instantiator<") && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
+				isActor && (!type.contains("Instantiator<") || type.hasSuffix("<\(prefix)Shelf>")) && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
 			}
 			return """
 			\(macro)
@@ -238,6 +253,12 @@ enum GraphFuzzerLibraryActorDraw {
 				(#"@Instantiated(fulfilledByType: "\#(prefix)Content")"#, "contentBuilder", "SendableErasedInstantiator<\(note), any \(prefix)Content>")
 			}
 		}
+		let rack = draw.shelf == nil || !draw.shelfHoldsRack ? "" : """
+
+		public protocol \(prefix)Label: Sendable {}
+
+
+		""" + declaration("\(prefix)Rack: Instantiable, Sendable", macro: libraryMacro, members: [(attribute: "@Instantiated", label: "label", type: "any \(prefix)Label")])
 		let frames = """
 		import SafeDI
 
@@ -249,6 +270,7 @@ enum GraphFuzzerLibraryActorDraw {
 
 
 		""" + (placeMember.map { declaration("\(prefix)Frame: Instantiable", macro: libraryMacro, isReversed: draw.isReversed[0], members: [$0]) } ?? "")
+			+ rack
 		let again = draw.again.map { [(attribute: "@Instantiated", label: "againBuilder", type: $0.spelling(of: "\(prefix)Sheet"))] } ?? []
 		let pageAgain = draw.loopThroughPage == nil ? [] : [(label: "pageBuilder", type: "Instantiator<\(prefix)Page>")]
 		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
@@ -285,6 +307,27 @@ enum GraphFuzzerLibraryActorDraw {
 			(attribute: "@Received", label: "diary", type: "\(prefix)Diary"),
 			(attribute: "@Instantiated", label: "slip", type: "any \(prefix)Slip"),
 		]) + "\n"
+		var shelfMembers = [(attribute: "@Instantiated", label: "glass", type: "any \(prefix)Glass")]
+		if draw.shelfHoldsRack {
+			shelfMembers.append((attribute: "@Instantiated", label: "rack", type: "\(prefix)Rack"))
+		}
+		shelfMembers.append((attribute: "@Instantiated", label: "nextBuilder", type: "SendableInstantiator<\(prefix)Shelf>"))
+		let sticker = !draw.shelfHoldsRack ? "" : declaration(
+			"\(prefix)Sticker: Instantiable, \(prefix)Label",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Label).self])",
+			members: [(attribute: "@Instantiated", label: "glass", type: "any \(prefix)Glass")],
+		) + "\n"
+		let shelf = draw.shelf == nil ? "" : """
+		public protocol \(prefix)Glass: Sendable {}
+
+
+		""" + sticker + declaration(
+			"\(prefix)Shelf: Instantiable",
+			macro: libraryMacro,
+			isActor: draw.isActor,
+			isReversed: draw.isReversed[2],
+			members: shelfMembers,
+		) + "\n"
 		let social = """
 		import Frames
 		import SafeDI
@@ -298,7 +341,7 @@ enum GraphFuzzerLibraryActorDraw {
 		}
 
 
-		""" + tray + folder + declaration(
+		""" + tray + folder + shelf + declaration(
 			"\(prefix)Page: Instantiable",
 			macro: libraryMacro,
 			isReversed: draw.isReversed[1],
@@ -347,13 +390,31 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Slip).self])",
 			members: [(attribute: "@Received", label: "diary", type: "\(prefix)Diary")],
 		) + "\n"
+		let cup = draw.shelf == nil ? "" : """
+		@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Glass).self])
+		public final class \(prefix)Cup: Instantiable, \(prefix)Glass {
+		    public init() {}
+		}
+
+
+		"""
+		var rootMembers = ledgerMembers.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
+		rootMembers.append((attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>"))
+		switch draw.shelf {
+		case nil:
+			break
+		case .held:
+			rootMembers.append((attribute: "@Instantiated", label: "shelf", type: "\(prefix)Shelf"))
+		case .byBuilder:
+			rootMembers.append((attribute: "@Instantiated", label: "shelfBuilder", type: "Instantiator<\(prefix)Shelf>"))
+		}
 		let app = """
 		import Frames
 		import SafeDI
 		import Social
 
 
-		""" + (ledger ?? "") + quill + card + declaration(
+		""" + (ledger ?? "") + quill + card + cup + declaration(
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
@@ -361,7 +422,7 @@ enum GraphFuzzerLibraryActorDraw {
 		) + "\n" + declaration(
 			"\(prefix)Root: Instantiable",
 			macro: draw.isRootOnMainActor ? #"@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor") @MainActor"# : "@Instantiable(isRoot: true)",
-			members: ledgerMembers.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) } + [(attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>")],
+			members: rootMembers,
 		)
 		return [
 			ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: [frames]),
@@ -388,6 +449,34 @@ enum GraphFuzzerLibraryActorDraw {
 
 	/// The probes of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		probePathsToSheets(of: draw) + probePathsToShelves(of: draw)
+	}
+
+	/// The probe of the root's `Shelf`, if any: three shelves deep, each with a cup of its own, and one of its rack’s sticker.
+	static func probePathsToShelves(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		return draw.shelf.map { shelf in
+			[GraphFuzzerTemplateDraw.ProbePath(
+				name: "shelf",
+				expression: """
+				{ () -> String in
+				    var shelf = \(prefix)Root().\(shelf == .held ? "shelf" : "shelfBuilder.instantiate()")
+				    var read = [Bool]()
+				    for _ in 1...2 {
+				        let next = shelf.nextBuilder.instantiate()
+				        read.append((next.glass as! \(prefix)Cup) !== (shelf.glass as! \(prefix)Cup))
+				\(draw.shelfHoldsRack ? "        read.append(((next.rack.label as! \(prefix)Sticker).glass as! \(prefix)Cup) !== ((shelf.rack.label as! \(prefix)Sticker).glass as! \(prefix)Cup))\n" : "")\
+				        shelf = next
+				    }
+				    return read.description
+				}()
+				""",
+				expected: Array(repeating: true, count: draw.shelfHoldsRack ? 4 : 2).description,
+			)]
+		} ?? []
+	}
+
+	private static func probePathsToSheets(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let pin = "badge as! \(prefix)Pin"
 		let readsLedger = draw.ledger == nil ? "" : " && pin.ledger === root.ledger"

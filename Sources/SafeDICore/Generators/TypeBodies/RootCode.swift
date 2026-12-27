@@ -125,7 +125,11 @@ struct RootCode {
 	private let module: TypeBodies
 	private let knownTypes: ScopeGenerator.LevelsWithoutScope.KnownTypes
 	/// The name of each of the root's functions; the root's own is empty.
-	private let functionNames: [String]
+	private var functionNames: [String]
+	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareLevelsOfActorsOnce()`).
+	private var functionsDeclaredSendable = Set<Int>()
+	/// The functions that another declares under its name, with the same text.
+	private var functionsDeclaredByAnother = Set<Int>()
 	/// The name under which each function of a library's call binds the struct of what it is forwarded, which it hands to each
 	/// level it asks for: apart from what the function takes and calls. `nil` where it hands over the values themselves.
 	private let namesOfForwardedStructs: [String?]
@@ -584,7 +588,7 @@ struct RootCode {
 		let functionsByRootItem = functionsInOrderDeclared()
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
-			for function in functionsByRootItem[spot] {
+			for function in functionsByRootItem[spot] where !functionsDeclaredByAnother.contains(function) {
 				lines += try functionLines(function)
 			}
 			lines += try itemLines(at: spot, in: 0)
@@ -749,6 +753,90 @@ struct RootCode {
 		}
 	}
 
+	/// Whether the function of index `index` is declared `@Sendable`.
+	private func isSendable(function index: Int) -> Bool {
+		reads.isSendable(function: index) || functionsDeclaredSendable.contains(index)
+	}
+
+	/// The `@Sendable` function of the same body as a plain one.
+	private struct SendableCopy {
+		let sendable: Int
+		/// The plain functions whose text calls the plain one, among those that may be declared once.
+		var callers = [Int]()
+	}
+
+	/// Declares each level that an `actor`’s initializer takes once, `@Sendable nonisolated`, where a `@Sendable` function
+	/// calls the same level and both functions have the same text, and with it each function they call.
+	///
+	/// A plain function that a root’s `@MainActor` initializer declares is on the main actor, and so is what it returns. Swift
+	/// 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending value of non-Sendable type
+	/// 'Page.__safeDI_BadgeCarrier<any Badge>' risks causing data races”. The text compiles in a `@Sendable nonisolated`
+	/// function wherever the copy does, so nothing is asked about what is `Sendable` or how the root is isolated.
+	///
+	/// The work is one look at each call of those functions and the text of both copies, which grow with what the root writes.
+	mutating func declareLevelsOfActorsOnce() throws {
+		var copies = [Int: SendableCopy]()
+		var toVisit = [(plain: Int, caller: Int?)]()
+		for function in reads.functions {
+			let body = module.bodies[function.body]
+			switch body.kind {
+			case .libraryCall where body.constructsActor:
+				toVisit += body.calls.map { (reads.function(ofBody: $0.body), nil) }
+			case .type, .libraryCall, .level, .placeBuilder:
+				break
+			}
+		}
+		var steps = toVisit.count
+		while let (plain, caller) = toVisit.popLast() {
+			steps += 1
+			if copies[plain] == nil {
+				guard let sendable = sendableCopy(ofFunction: plain) else { continue }
+				copies[plain] = SendableCopy(sendable: sendable)
+				toVisit += module.bodies[reads.functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (reads.function(ofBody: $0.body), plain) }
+			}
+			if let caller {
+				copies[plain]?.callers.append(caller)
+			}
+		}
+		GenerationWork.record(steps, by: .settlingReadsOfRoot)
+		guard !copies.isEmpty else { return }
+		// Written as if every one of them were declared once, so that two that differ only in which copy they call are equal.
+		var once = self
+		for (plain, copy) in copies {
+			// The one a walk reaches first is declared first.
+			let (declared, other) = (min(plain, copy.sendable), max(plain, copy.sendable))
+			once.functionNames[other] = functionNames[declared]
+			once.functionsDeclaredSendable.insert(plain)
+			once.functionsDeclaredByAnother.insert(other)
+		}
+		var toDeclareTwice = [Int]()
+		for (plain, copy) in copies where try once.functionLines(plain) != once.functionLines(copy.sendable) {
+			toDeclareTwice.append(plain)
+		}
+		// Neither does a function whose text calls one of those have a copy of the same text.
+		while let plain = toDeclareTwice.popLast() {
+			guard let copy = copies.removeValue(forKey: plain) else { continue }
+			let other = max(plain, copy.sendable)
+			once.functionNames[other] = functionNames[other]
+			once.functionsDeclaredSendable.remove(plain)
+			once.functionsDeclaredByAnother.remove(other)
+			toDeclareTwice += copy.callers
+		}
+		self = once
+	}
+
+	/// The `@Sendable` function of the same body as the plain function `function`, where the root declares both among its
+	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
+	/// with one name for both.
+	private func sendableCopy(ofFunction function: Int) -> Int? {
+		let body = module.bodies[reads.functions[function].body]
+		guard !body.isRoot, reads.places[function] == nil, !reads.isSendable(function: function),
+		      let copy = module.sendableCopy(of: body), reads.reaches(body: Int32(copy))
+		else { return nil }
+		let sendable = reads.function(ofBody: Int32(copy))
+		return module.bodies[copy].isDeclaredOncePerModule == body.isDeclaredOncePerModule && reads.places[sendable] == nil && reads.isSendable(function: sendable) ? sendable : nil
+	}
+
 	/// The functions among those reached that the module's file scope declares once for every root, sorted by name.
 	func functionsDeclaredOncePerModule() throws -> [FunctionDeclaredOncePerModule] {
 		try reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { index in
@@ -857,7 +945,7 @@ struct RootCode {
 		// A name can be a typealias of a closure in one type's module and a struct in another's, so what a type's function
 		// spells is what that type takes and hands on.
 		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
-		return Self.firstLineOfFunction(named: functionNames[index], prefix: ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)), taking: parameters, returning: body.scope.instantiable.concreteInstantiable)
+		return Self.firstLineOfFunction(named: functionNames[index], prefix: ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index)), taking: parameters, returning: body.scope.instantiable.concreteInstantiable)
 	}
 
 	/// The construction the function that builds a type returns: alone in a function that makes and binds nothing.
@@ -901,7 +989,7 @@ struct RootCode {
 		}
 		let construction = Expression.construction(.initializer(instantiable.concreteInstantiable), arguments: arguments.joined(separator: ", ")).spelled
 		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? []
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: reads.isSendable(function: index), returning: instantiable.concreteInstantiable, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + ["return \(construction)"])
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: isSendable(function: index), returning: instantiable.concreteInstantiable, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + ["return \(construction)"])
 	}
 
 	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
@@ -946,7 +1034,7 @@ struct RootCode {
 		let level = ".init(\(members.joined(separator: ", ")))"
 		return Self.function(
 			named: body.placeBuilder < 0 ? functionNames[index] : "\(functionNames[index])<\(ReservedName.levelBuiltTypeName)>",
-			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
+			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
 			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),

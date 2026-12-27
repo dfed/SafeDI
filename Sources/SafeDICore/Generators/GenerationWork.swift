@@ -758,8 +758,9 @@ public struct GenerationWork: Sendable {
 		/// `actor` keeps what fills a level’s places, the builders those read, each once, with each row on the way to it
 		/// (`RootReads.findBuildersSharedWithActors()`), and each function the `actor` may run, with its calls
 		/// (`RootReads.findFunctionsRunByActors()`). Where there is such a function, also each call of a level and each row a call
-		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). It grows
-		/// with what the root writes.
+		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
+		/// function an `actor`’s initializer takes a level from, or such a function calls, once for each such call, to find its
+		/// `@Sendable` copy (`RootCode.declareLevelsOfActorsOnce()`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
