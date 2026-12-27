@@ -158,7 +158,8 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				]
 			case .placeOnSeveralPaths:
 				[
-					// Each layer tells which places are in the trees it builds, and every layer beneath it holds one.
+					// Each layer tells which places are in the trees it builds, and every layer beneath it holds one: the square of the layers
+					// (`Documentation/Design/growth-debt.md`).
 					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above.
 					.readingLevelsRecords: [516, 1_224, 2_928],
