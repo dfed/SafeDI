@@ -403,7 +403,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 		// `Root`’s mock calls the public mock of `Screen`, whose `Panel` is in `Base`, a module `App`’s run is not told of. The fill
 		// the mock hands reads `leaf` as production’s does: `Cell` gets the wrapper, and `Row`, which reads the value, gets `nil`,
 		// since `Panel` above it is forwarded `leaf` in another form. As in 2.4.6, the mock offers an override of `leaf` that
-		// reaches nothing, and the compiler warns that it isn’t read.
+		// reaches nothing.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
@@ -442,7 +442,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			} == [
 				[],
 				[],
-				["immutable value 'leaf' was never used; consider replacing with '_' or removing it"],
+				[],
 			])
 		}
 
@@ -489,7 +489,6 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			        needBuilder: (() -> any Need)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let leaf: Leaf? = safeDIOverrides.leaf
 			        func __safeDI_needBuilder() -> Screen.SafeDIMockScope_Need.__safeDI_Builder<any Need> {
 			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
 			        }
