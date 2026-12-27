@@ -62,6 +62,8 @@ struct FillDispatcher: Sendable {
 		/// Whether the case's enum is of a seam the called seam calls, which binds the case's deferred parameters from a
 		/// call of its own: their memo holds what that call passed, which no declaration of the caller's is.
 		var carriesDeferredFields = false
+		/// The levels of other seams a way through the case passes before its target, which are no dispatchers of the call.
+		var carriedRoute: CarriedRoute?
 
 		/// The labels the case hands on from its payload: every field but one bound from a deferred parameter of the
 		/// called seam, whose memo inline never reads where the caller's own declaration is in scope.
@@ -79,6 +81,9 @@ struct FillDispatcher: Sendable {
 	let key: String
 	let returnType: TypeDescription
 	let isSendableFamily: Bool
+	/// Whether a way to the dispatcher passes a level of the `@Sendable` family of another seam (`Case.carriedRoute`), whose
+	/// function, `@Sendable` itself, calls the dispatcher's.
+	var isReachedPastSendableCarriedLevel = false
 	/// Whether a place the enum reaches is passed up, which the dispatcher hands to `passUp`.
 	let takesPassUp: Bool
 	var cases: [Case]
@@ -122,7 +127,7 @@ struct FillDispatcher: Sendable {
 
 	/// What the routes to a fill or dispatcher hand of one label: the memos of deferred parameters levels on carried routes
 	/// hold, the routes among them that hand a `LazilyInstantiated`, and whether a route hands the value instead.
-	private struct HandedForms: Equatable {
+	struct HandedForms: Equatable {
 		var memos = Set<HandedMemo>()
 		var plainMemoRoutes = Set<PlainMemoRoute>()
 		/// The seams whose deferred parameters the memos are, in the order the routes are first met, which only grows.
@@ -168,13 +173,14 @@ struct FillDispatcher: Sendable {
 				}
 			}
 		}
+		let carriedLevels = carriedLevels(among: dispatchers)
+		labelsHandedAsMemo.formUnion(carriedLevels?.labelsOfDeferredParameters.intersection(labels) ?? [])
 		guard !labelsHandedAsMemo.isEmpty else { return HandedMemos() }
-		// The labels of each case are listed once, not again for each label looked up in it.
-		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case, carriedLabels: Set<String>)]]()
+		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case)]]()
 		for dispatcher in dispatchers {
 			for dispatcherCase in dispatcher.cases {
 				if let target = dispatcherCase.target {
-					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase, dispatcherCase.carriedLabels))
+					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase))
 				}
 			}
 		}
@@ -183,6 +189,8 @@ struct FillDispatcher: Sendable {
 		// A seam has one parameter of a label, so its seam names each memo's parameter.
 		var memoOriginBySeamType = [TypeDescription: SeamSignature.Hole.Field.SeamParameterOrigin]()
 		for label in labelsHandedAsMemo {
+			// What the levels between a case and its target hand on, which the call's dispatchers never change.
+			let handedThroughByKey = carriedLevels?.handedThrough(ofLabel: label, memoOriginBySeamType: &memoOriginBySeamType) ?? [:]
 			// What the routes to each node hand so far, which only grows.
 			var handedByKey = [String: HandedForms]()
 			var changed = true
@@ -191,25 +199,19 @@ struct FillDispatcher: Sendable {
 				for key in keys {
 					// A node no case leads to is handed nothing this call's dispatchers carry.
 					var handed = HandedForms(handsValue: casesByTargetKey[key] == nil)
-					for (dispatcher, dispatcherCase, carriedLabels) in casesByTargetKey[key] ?? [] {
-						if carriedLabels.contains(label) {
-							if dispatcherCase.carriesDeferredFields, let field = dispatcherCase.values?.first(where: { $0.property.label == label && $0.isDeferredParameter }) {
-								handed.memos.insert(HandedMemo(property: field.property, deferral: field.deferral))
-								if let origin = field.seamParameterOrigin, !handed.memoSeamTypes.contains(origin.seamType) {
-									handed.memoSeamTypes.append(origin.seamType)
-									memoOriginBySeamType[origin.seamType] = origin
-								}
-								if field.deferral == .deferred(isSendable: false), let seamType = dispatcher.seamType {
-									handed.plainMemoRoutes.insert(PlainMemoRoute(seamType: seamType, receivingType: field.declaringType, receivedProperty: field.property, receivedAt: field.declarationLocation))
-								}
-							} else {
-								handed.handsValue = true
-							}
+					for (dispatcher, dispatcherCase) in casesByTargetKey[key] ?? [] {
+						let handedByCase: HandedForms = if let carried = HandedForms(ofLabel: label, carriedBy: dispatcherCase.values ?? [], carriesDeferredFields: dispatcherCase.carriesDeferredFields, seamType: dispatcher.seamType, memoOriginBySeamType: &memoOriginBySeamType) {
+							carried
 						} else if dispatcher.takesValuesOfOuterTypes {
-							handed.formUnion(handedByKey[dispatcher.key] ?? HandedForms())
+							handedByKey[dispatcher.key] ?? HandedForms()
 						} else {
 							// The root dispatcher hands the caller's declaration.
-							handed.handsValue = true
+							HandedForms(handsValue: true)
+						}
+						if let carriedRoute = dispatcherCase.carriedRoute {
+							handed.formUnion(handedThroughByKey[carriedRoute.enteredKey]?.handing(handedByCase) ?? HandedForms())
+						} else {
+							handed.formUnion(handedByCase)
 						}
 					}
 					if handedByKey[key] != handed {
@@ -266,7 +268,7 @@ struct FillDispatcher: Sendable {
 	) -> [String: HandedMemos] {
 		guard !isPublicMockCall, dispatchers.contains(where: { dispatcher in
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
-		}) else { return [:] }
+		}) || carriedLevels(among: dispatchers)?.labelsOfDeferredParameters.isEmpty == false else { return [:] }
 		var handedMemosByKey = [String: HandedMemos]()
 		for fill in fills {
 			let payloadLabels = Set(fill.hole.enumPlace?.values.map(\.property.label) ?? [])
@@ -495,135 +497,12 @@ struct FillDispatcher: Sendable {
 			dispatcher.returnsBuilderStruct = instance.returnsBuilderStruct
 			return dispatcher
 		}
-		// A seam's case for a builder the call's caller fills with a type whose tree leads to a place returns the called seam's
-		// struct over the struct of the fill's own level: a level function for each level of the called seam, and of each seam it
-		// passes a place up from, carrying that struct, whose places return the fill's own level's struct.
 		// A public mock's caller's dispatchers are each a level function that returns the level's struct, as one that returns
 		// its builder struct is.
 		func returnsLevelStruct(_ dispatcher: FillDispatcher) -> Bool {
 			dispatcher.returnsBuilderStruct || decidesPerRoute
 		}
-		do {
-			/// A level of a seam on a carried route, and the fills' levels its places lead to, nearest first: the last is a level
-			/// of the called seam's own enums, which the call's dispatchers return; each before it is a level of a seam whose
-			/// fill of a deeper seam's place the route passes through, itself carried by the levels after it.
-			struct CarriedLevel: Hashable {
-				let key: SeamSignature.ScopeEnum.Key
-				let fillLevelKeys: [SeamSignature.ScopeEnum.Key]
-			}
-			func carriedDispatcherKey(of level: CarriedLevel) -> String {
-				"\(Self.key(of: level.key, returnsBuilderStruct: true)) carrying \(level.fillLevelKeys.map(\.spelling).joined(separator: " carrying "))"
-			}
-			var carriedDispatchers = [FillDispatcher]()
-			var declaredLevels = Set<CarriedLevel>()
-			// The first dispatcher over each enum that returns its level's struct, looked up once per level: a call has as many
-			// levels as places. The table is made at the first look-up, and what it is made of is counted there, so making it again
-			// for each level would show.
-			lazy var levelDispatcherIndexByKey = Dictionary(
-				GenerationWork.taking(dispatchers.indices.compactMap { index in
-					returnsLevelStruct(dispatchers[index]) ? dispatcherKeys[dispatchers[index].key].map { ($0, index) } : nil
-				}, by: .findingFunctionsOfCarriedLevels),
-				uniquingKeysWith: { first, _ in first },
-			)
-			var lookUps = 0
-			/// What a level's struct whose places lead to `fillLevelKeys` is generic over: the struct of the nearest fill's level,
-			/// over what the levels after it make of the built type.
-			func carriedReturnType(of fillLevelKeys: ArraySlice<SeamSignature.ScopeEnum.Key>, builtType: TypeDescription) -> TypeDescription? {
-				guard let nearestFillLevelKey = fillLevelKeys.first, let fillLevelEnum = enumsByKey[nearestFillLevelKey] else { return nil }
-				let generic = fillLevelKeys.count == 1 ? builtType : carriedReturnType(of: fillLevelKeys.dropFirst(), builtType: builtType)
-				return generic.map { ReservedName.levelType(ofEnum: fillLevelEnum.type, built: $0) }
-			}
-			/// What declaring `level`'s function needs, or `nil` where it declares none.
-			func parts(of level: CarriedLevel) -> (fillLevelDispatcher: FillDispatcher, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
-				lookUps += 1
-				guard let ownFillLevelKey = level.fillLevelKeys.last,
-				      let fillLevelDispatcher = levelDispatcherIndexByKey[ownFillLevelKey].map({ dispatchers[$0] }),
-				      let scopeEnum = enumsByKey[level.key],
-				      let returnType = carriedReturnType(of: level.fillLevelKeys[...], builtType: fillLevelDispatcher.returnType)
-				else { return nil }
-				return (fillLevelDispatcher, scopeEnum, returnType)
-			}
-			/// The level a case of `level` leads on to: `nil` for a place's case where the places are the fill's own level's,
-			/// and for a fill's case that leads no further.
-			func nextLevel(after enumCase: SeamSignature.ScopeEnum.Case, of level: CarriedLevel) -> CarriedLevel? {
-				switch enumCase.kind {
-				case .place:
-					// A place of a seam further out on the route leads to that seam's level, itself carried.
-					level.fillLevelKeys.count == 1 ? nil : level.fillLevelKeys.first.map { CarriedLevel(key: $0, fillLevelKeys: Array(level.fillLevelKeys.dropFirst())) }
-				case let .nested(heldKey, _, _),
-				     let .inner(heldKey, _, _):
-					CarriedLevel(key: heldKey, fillLevelKeys: level.fillLevelKeys)
-				case let .fill(innerKey, innerEnumType, fillLevelKey, _, _):
-					// A fill of a deeper seam's place that leads on: its levels lead to the fill's level, then on as this level does.
-					innerEnumType == nil ? nil : CarriedLevel(key: innerKey, fillLevelKeys: [fillLevelKey] + level.fillLevelKeys)
-				}
-			}
-			// The levels the cases below lead to, each with the case it carries.
-			var carriedFillCases = [(index: Int, caseIndex: Int, level: CarriedLevel)]()
-			for index in dispatchers.indices where returnsLevelStruct(dispatchers[index]) {
-				guard let enumKey = dispatcherKeys[dispatchers[index].key], let scopeEnum = enumsByKey[enumKey] else { continue }
-				for (caseIndex, enumCase) in scopeEnum.cases.enumerated() {
-					guard case let .fill(innerKey, _?, fillLevelKey, _, _) = enumCase.kind,
-					      caseIndex < dispatchers[index].cases.count,
-					      dispatchers[index].cases[caseIndex].target != nil
-					else { continue }
-					carriedFillCases.append((index, caseIndex, CarriedLevel(key: innerKey, fillLevelKeys: [fillLevelKey])))
-				}
-			}
-			/// The target of a case that leads to `level`, declaring its function and those of the levels beneath it first.
-			func carriedTarget(_ level: CarriedLevel) -> Case.Target? {
-				guard case let (fillLevelDispatcher, scopeEnum, returnType)? = parts(of: level) else { return nil }
-				let key = carriedDispatcherKey(of: level)
-				if declaredLevels.insert(level).inserted {
-					let index = carriedDispatchers.count
-					carriedDispatchers.append(FillDispatcher(
-						key: key,
-						returnType: returnType,
-						isSendableFamily: level.key.isSendable,
-						takesPassUp: false,
-						cases: [],
-					))
-					carriedDispatchers[index].seamType = level.key.seamType
-					let cases = scopeEnum.cases.map { enumCase -> Case in
-						// Every place of the called seam's builder is filled with the one fulfilling type, whose own level the fill's
-						// struct is: the call's, or a seam's further out on the route, itself carried.
-						let target: Case.Target? = if case .place = enumCase.kind, level.fillLevelKeys.count == 1 {
-							Case.Target(key: fillLevelDispatcher.key, takesPassUp: false)
-						} else {
-							nextLevel(after: enumCase, of: level).flatMap(carriedTarget)
-						}
-						var dispatcherCase = Case(name: enumCase.name, hasForwardedValue: false, target: target, values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
-						// The called seam's levels are bound by calls the caller's seam makes.
-						dispatcherCase.carriesDeferredFields = true
-						dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
-						return dispatcherCase
-					}
-					carriedDispatchers[index].cases = cases
-					carriedDispatchers[index].takesValuesOfOuterTypes = true
-					carriedDispatchers[index].returnsBuilderStruct = true
-				}
-				lookUps += 1
-				return Case.Target(key: key, takesPassUp: false)
-			}
-			for (index, caseIndex, level) in carriedFillCases {
-				guard let target = carriedTarget(level) else { continue }
-				var carriedCase = Case(
-					name: dispatchers[index].cases[caseIndex].name,
-					hasForwardedValue: false,
-					target: target,
-					values: dispatchers[index].cases[caseIndex].values,
-					labelsBoundLater: dispatchers[index].cases[caseIndex].labelsBoundLater,
-				)
-				// The case hands on the memo of a deferred parameter its payload carries, as the case it replaces does: the seam the
-				// called seam calls bound it from what its call passed, which no declaration of the caller's is.
-				carriedCase.carriesDeferredFields = dispatchers[index].cases[caseIndex].carriesDeferredFields
-				dispatchers[index].cases[caseIndex] = carriedCase
-			}
-			dispatchers += carriedDispatchers
-			if lookUps > 0 {
-				GenerationWork.record(lookUps, by: .findingFunctionsOfCarriedLevels)
-			}
-		}
+		passCarriedLevels(in: &dispatchers, dispatcherKeys: dispatcherKeys, enumsByKey: enumsByKey, returnsLevelStruct: returnsLevelStruct)
 		return dispatchers
 	}
 }
