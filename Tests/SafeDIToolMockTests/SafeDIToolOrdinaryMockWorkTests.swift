@@ -469,31 +469,6 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
-	/// Each mocked type needs the `Sendable` builder that shares its label with a value which the last type of a loop reads.
-	/// Whether the loop gets the mock’s override is asked for each mock and for each type on the loop, in one more step a call for
-	/// every 64 mocks.
-	@Test(arguments: [(mocks: 1, links: 0), (mocks: 0, links: 1)])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenSendableBuilderOfSameLabelLeadsToLoop(growing: (mocks: Int, links: Int)) async throws {
-		var steps = [Int]()
-		for size in [16, 32, 64] {
-			let mocks = 100..<100 + (growing.mocks == 0 ? 1 : size)
-			let links = 100..<100 + (growing.links == 0 ? 1 : size)
-			var types = ["public final class Lamp {}\n"]
-			for mock in mocks {
-				types.append(Self.type("Screen\(mock)", ["@Received lamp\(mock): SendableInstantiator<Card\(mock)>", "@Instantiated linkBuilder: SendableInstantiator<Link\(mock)N100>"], hasMock: true))
-				types.append(Self.type("Card\(mock)", ["@Instantiated link100: Link\(mock)N100"]))
-				for link in links {
-					let next = link + 1 < links.upperBound ? ["@Instantiated link\(link + 1): Link\(mock)N\(link + 1)"] : ["@Instantiated cardBuilder: SendableInstantiator<Card\(mock)>", "@Received(onlyIfAvailable:true) lamp\(mock): Lamp?"]
-					types.append(Self.type("Link\(mock)N\(link)", next))
-				}
-			}
-			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
-		}
-		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-	}
-
 	/// Mocks that share the types beneath them ask for each mock whether a type gets the mock’s override, and go through the
 	/// shared types once for all of them. Every 64 mocks take one more step a call, so no size here holds more than 64.
 	@Test

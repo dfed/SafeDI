@@ -1063,23 +1063,23 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Screen` needs the `Sendable` builder of `Card`, which goes by the label `lamp` too, so that label hides a `Lamp` from all
-	/// that `Screen` instantiates. The loop that `Card` leads to is written for the `Hall` that `Screen` builds as a property of
-	/// its own. A `Lamp` that isn’t `Sendable` therefore stands in no `@Sendable` function.
+	/// `Screen` needs the `Sendable` builder of `Card`, which goes by the label `lamp` too. A test’s value reaches the loop
+	/// through that builder in every round, whatever else enters the loop, and reaches nothing that `Screen` builds itself.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToNoReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertyOfItsOwn(reversesProperties: Bool) async throws {
+	mutating func mock_handsOverrideToReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertiesOfItsOwn(reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
-			ofTypes: Self.typesOfLoop(enteredBy: ("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>")),
+			ofTypes: Self.typesOfLoop(enteredBy: [
+				("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				("@Instantiated", "spareBuilder", "SendableInstantiator<Hall>"),
+			]),
 			overriding: "lamp_Lamp",
-			isLampSendable: false,
-			isLampRead: false,
 			reversesProperties: reversesProperties,
 			running: """
-			let desks = [screen.lamp.instantiate().hall.desk, screen.hallBuilder.instantiate().desk]
+			let desks = [screen.lamp.instantiate().hall.desk, screen.hallBuilder.instantiate().desk, screen.spareBuilder.instantiate().desk]
 			print((desks + desks.map { $0.cardBuilder.instantiate().hall.desk }).map { $0.lamp?.name ?? "nil" })
 			""",
-			printed: #"["nil", "nil", "nil", "nil"]"#,
+			printed: #"["set", "nil", "nil", "set", "nil", "nil"]"#,
 		)
 	}
 
@@ -1088,7 +1088,7 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsOverrideToReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertyOfLoop(reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
-			ofTypes: Self.typesOfLoop(enteredBy: ("@Instantiated", "hall", "Hall")),
+			ofTypes: Self.typesOfLoop(enteredBy: [("@Instantiated", "hall", "Hall")]),
 			overriding: "lamp_Lamp",
 			reversesProperties: reversesProperties,
 			running: """
@@ -1099,9 +1099,9 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
-	private static func typesOfLoop(enteredBy property: (macro: String, label: String, type: String)) -> [FixtureType] {
+	private static func typesOfLoop(enteredBy properties: [(macro: String, label: String, type: String)]) -> [FixtureType] {
 		[
-			FixtureType("Screen", properties: [("@Received", "lamp", "SendableInstantiator<Card>"), property]),
+			FixtureType("Screen", properties: [("@Received", "lamp", "SendableInstantiator<Card>")] + properties),
 			FixtureType("Card", properties: [("@Instantiated", "hall", "Hall")]),
 			FixtureType("Hall", properties: [("@Instantiated", "desk", "Desk")]),
 			FixtureType("Desk", properties: [
