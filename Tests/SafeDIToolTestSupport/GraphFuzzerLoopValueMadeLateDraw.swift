@@ -48,7 +48,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerLoopValueMadeLateDraw {
 	/// "LateLamp" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4C61_7465_4C61_6D70
+	static let randomSeedMask: UInt64 = 0x4C6174654C616D70
 
 	/// The types of the loop, each of which leads to the next, and the last to the first.
 	enum LoopType: String, CaseIterable {
