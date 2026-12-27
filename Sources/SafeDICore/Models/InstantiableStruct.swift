@@ -421,6 +421,31 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		return instantiable
 	}
 
+	/// This declaration with the type of each dependency that `respelled` returns a type for spelled as that type, and with
+	/// what its initializers take spelled the same.
+	func respellingDependencyTypes(_ respelled: (TypeDescription) -> TypeDescription?) -> Instantiable {
+		let respelledDependencies = dependencies.replacingElementsIfAny { dependency in
+			respelled(dependency.property.typeDescription).map { type in
+				Dependency(
+					property: Property(label: dependency.property.label, typeDescription: type),
+					source: dependency.source,
+					declarationLocation: dependency.declarationLocation,
+					identifierRange: dependency.identifierRange,
+					typeAnnotationRange: dependency.typeAnnotationRange,
+					bareAttributeRange: dependency.bareAttributeRange,
+				)
+			}
+		}
+		guard let respelledDependencies else { return self }
+		var instantiable = self
+		instantiable.dependencies = respelledDependencies
+		instantiable.initializer = initializer?.respellingArgumentTypes(respelled)
+		if let mockInitializer {
+			instantiable.mockInitializer = mockInitializer.respellingArgumentTypes(respelled)
+		}
+		return instantiable
+	}
+
 	/// Whether the user-defined mock() method's return type is compatible with the given property type.
 	/// Returns `true` when the mock returns the concrete type, `Self`, or the exact property type.
 	/// Returns `false` when there is no mock method.

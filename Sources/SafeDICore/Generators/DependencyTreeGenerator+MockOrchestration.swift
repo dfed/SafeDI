@@ -1896,7 +1896,7 @@ extension DependencyTreeGenerator {
 			let spellingWithoutAny: String
 			let spelling: String
 		}
-		let typeDescriptionToCompleteScopeMap: [TypeDescription: Scope] = typeDescriptionToFulfillingInstantiableMap.values
+		var typeDescriptionToCompleteScopeMap: [TypeDescription: Scope] = declarationsSpelledForMocks.instantiables.values
 			.map { instantiable in
 				let hasHandWrittenMock = instantiable.mockInitializer != nil
 				return OrderedEntry(
@@ -1968,6 +1968,10 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
+
+		for (spelledType, type) in declarationsSpelledForMocks.typesByTypeSpelledWithModule where typeDescriptionToCompleteScopeMap[spelledType] == nil {
+			typeDescriptionToCompleteScopeMap[spelledType] = typeDescriptionToCompleteScopeMap[type]
+		}
 
 		// A property is built with its type's hand-written mock when that method returns a type the property
 		// accepts, so a type whose mock returns one of the additional types it fulfills is built with the mock
@@ -2070,6 +2074,32 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return typeDescriptionToScopeMap
+	}
+
+	/// The declarations that the module sees, by the types they fulfill, as its mocks build them.
+	struct DeclarationsSpelledForMocks {
+		let instantiables: [TypeDescription: Instantiable]
+		/// The type to look up what fulfills each type by that is spelled with its module here.
+		let typesByTypeSpelledWithModule: [TypeDescription: TypeDescription]
+	}
+
+	/// A mock builds another module's type inline, so it writes the types of that type's dependencies. They are spelled with
+	/// their module where the name means another type here (`TypesOfLibraryPlaces`), as production spells a library's places.
+	func makeDeclarationsSpelledForMocks() -> DeclarationsSpelledForMocks {
+		var typesByTypeSpelledWithModule = [TypeDescription: TypeDescription]()
+		let instantiables = typeDescriptionToFulfillingInstantiableMap.mapValues { instantiable in
+			instantiable.moduleName == seams.currentModule.moduleName ? instantiable : instantiable.respellingDependencyTypes { type in
+				guard let spelledType = typesOfLibraryPlaces.spelled(type, writtenIn: instantiable.moduleName),
+				      let typeToFulfill = typesOfLibraryPlaces.typeToFulfill(for: type.asInstantiatedType, writtenIn: instantiable.moduleName)
+				else { return nil }
+				typesByTypeSpelledWithModule[spelledType.asInstantiatedType] = typeToFulfill
+				return spelledType
+			}
+		}
+		if !typesByTypeSpelledWithModule.isEmpty {
+			internerSpace.internDeclarations(of: Self.declarationsInInterningOrder(of: instantiables))
+		}
+		return DeclarationsSpelledForMocks(instantiables: instantiables, typesByTypeSpelledWithModule: typesByTypeSpelledWithModule)
 	}
 
 	/// The scope a mock builds `hole`'s property with, in `typeDescriptionToScopeMap`, a mock scope map: the one the mock's

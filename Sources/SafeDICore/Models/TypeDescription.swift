@@ -1850,7 +1850,7 @@ extension TypeSpecifierListSyntax {
 extension Array {
 	/// This array with each element that `replacement` returns a value for replaced by that value, or `nil` when it
 	/// returns `nil` for every element, so that a caller keeps the array without copying it.
-	fileprivate func replacingElementsIfAny(_ replacement: (Element) -> Element?) -> [Element]? {
+	func replacingElementsIfAny(_ replacement: (Element) -> Element?) -> [Element]? {
 		var replacedElements: [Element]?
 		for index in indices {
 			if let replacedElement = replacement(self[index]) {

@@ -1267,6 +1267,9 @@ public actor DependencyTreeGenerator {
 		},
 	)
 
+	/// The declarations as the module's mocks write them, made once for all of them.
+	lazy var declarationsSpelledForMocks = makeDeclarationsSpelledForMocks()
+
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath
 	/// a seam another module declares.

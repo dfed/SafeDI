@@ -90,7 +90,7 @@ public struct Initializer: Codable, Hashable, Sendable {
 	public let doesThrow: Bool
 	public let hasGenericParameter: Bool
 	public let hasGenericWhereClause: Bool
-	public let arguments: [Argument]
+	public private(set) var arguments: [Argument]
 	/// The attributes the declaration spells, each as written, followed by its `nonisolated` modifier, which code that calls
 	/// it from another declaration repeats so that it has the declaration's isolation, or `nil` when it spells neither.
 	/// SafeDI reads no attribute's name to tell which one states an isolation: a global actor of any name, or one spelled
@@ -347,6 +347,25 @@ public struct Initializer: Codable, Hashable, Sendable {
 	}
 
 	// MARK: - Argument
+
+	/// This initializer with the type of each argument that `respelled` returns a type for spelled as that type.
+	func respellingArgumentTypes(_ respelled: (TypeDescription) -> TypeDescription?) -> Initializer {
+		let respelledArguments = arguments.replacingElementsIfAny { argument in
+			respelled(argument.typeDescription).map { type in
+				Argument(
+					outerLabel: argument.outerLabel,
+					innerLabel: argument.innerLabel,
+					typeDescription: type,
+					defaultValueExpression: argument.defaultValueExpression,
+					defaultValueThrows: argument.defaultValueThrows,
+				)
+			}
+		}
+		guard let respelledArguments else { return self }
+		var initializer = self
+		initializer.arguments = respelledArguments
+		return initializer
+	}
 
 	public struct Argument: Codable, Hashable, Sendable {
 		/// The outer label, if one exists, by which the argument is referenced at the call site.

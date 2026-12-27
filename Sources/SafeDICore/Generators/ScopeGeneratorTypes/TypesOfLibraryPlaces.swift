@@ -25,12 +25,12 @@
 /// name means that type there, which the library can’t mean: the place's type is then spelled with the module that the library
 /// means it from, so the calling module's own type neither fills the place nor stands in the code that hands the place on. A
 /// name stays as written where SafeDI doesn’t know the one module that the library means it from, or where a type hides that
-/// module's name. It stays too where the calling module's declaration is a `typealias` of the library's type, or one that
-/// SafeDI can't follow to a type it knows: the name then means the library's type there, or the compiler tells the two apart.
+/// module's name.
 ///
-/// A third module's type that fulfills the name can mean the library's type by it, as that module writes it: it fills the
-/// place then, and the name is kept to look it up by. Where SafeDI can't tell what that module means, the place keeps its
-/// name in every respect, so that the compiler decides.
+/// A type that fulfills the name alone can mean the library's type by it, as its own module writes it: where the calling
+/// module's declaration is a `typealias` of the library's type, or in a third module. It fills the place then, and the name is
+/// kept to look it up by. Where SafeDI can't tell what that module means, the place keeps its name in every respect, so that
+/// the compiler decides.
 struct TypesOfLibraryPlaces {
 	/// - Parameters:
 	///   - moduleName: The module that calls the libraries, or `nil` where SafeDI doesn't know its name, which spells no type.
@@ -60,10 +60,7 @@ struct TypesOfLibraryPlaces {
 	/// where that is `type` in every respect.
 	mutating func typeToFulfill(for type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
 		guard let spelledType = spelled(type, writtenIn: libraryModuleName) else { return nil }
-		guard instantiables[spelledType] == nil,
-		      let fulfillersModuleName = instantiables[type]?.moduleName,
-		      fulfillersModuleName != moduleName
-		else { return spelledType }
+		guard instantiables[spelledType] == nil, let fulfillersModuleName = instantiables[type]?.moduleName else { return spelledType }
 		var isMeaningKnown = true
 		let typeFulfilled = type.nestingOutermostNames { name in
 			guard let libraryModuleName, let module = module(of: name, writtenIn: libraryModuleName) else { return nil }
@@ -71,8 +68,11 @@ struct TypesOfLibraryPlaces {
 			isMeaningKnown = isMeaningKnown && meantType != nil
 			return meantType == declaredType(meantBy: name, in: libraryModuleName) ? module : nil
 		}
-		guard isMeaningKnown else { return nil }
-		return typeFulfilled == spelledType ? type : spelledType
+		if isMeaningKnown {
+			return typeFulfilled == spelledType ? type : spelledType
+		} else {
+			return nil
+		}
 	}
 
 	private let moduleName: String?
@@ -85,9 +85,7 @@ struct TypesOfLibraryPlaces {
 	private mutating func module(of name: String, writtenIn libraryModuleName: String?) -> TypeDescription? {
 		guard let moduleName, let libraryModuleName, libraryModuleName != moduleName,
 		      declaredTypeNames.isDeclared(name, inModuleNamed: moduleName),
-		      let ownType = declaredType(meantBy: name, in: moduleName),
-		      let librarysType = declaredType(meantBy: name, in: libraryModuleName),
-		      ownType != librarysType,
+		      declaredType(meantBy: name, in: libraryModuleName) != nil,
 		      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),
 		      meantModuleName != moduleName,
 		      !declaredTypeNames.contains(meantModuleName)

@@ -2227,11 +2227,12 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The module to spell before `name`, which the module named `writingModuleName` writes, or `nil` to keep the name: what
-	/// the calling module itself declares hides every other module's type there.
+	/// the calling module itself declares hides every other module's type there. A module that the writing one may only reach
+	/// unlisted doesn't count beside one that it lists.
 	private func moduleName(toSpellBefore name: String, writtenIn writingModuleName: String?, callingModuleName: String, declaredTypeNames: DeclaredTypeNames) -> String? {
 		guard let writingModuleName,
 		      let meaning = mentionedDeclarations?.meaning(of: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: writingModuleName, isRunsOwnModule: false)),
-		      meaning.isSingleKnownDeclaration,
+		      meaning.moduleNames.count == 1,
 		      let moduleName = meaning.moduleNames.first,
 		      moduleName != callingModuleName,
 		      !declaredTypeNames.contains(moduleName)
