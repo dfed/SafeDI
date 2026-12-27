@@ -888,6 +888,11 @@ struct TypeBody: Sendable {
 	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
 	/// caller's, so one function serves every level that holds this one, and is generic over it.
 	var placeBuilder: Int32 = -1
+	/// For a level without a `placeBuilder`, whether nothing fills any of its places, nor any place of a level that it holds
+	/// (`TypeBodies.markLevelsOfOpenPlaces(steps:)`). Its function hands the library `nil` alone, so it is generic over what the places
+	/// build, as Swift knows that from the library's initializer: no name of the library's place type is written into the module,
+	/// which can declare another type of that name.
+	var isOfOpenPlaces = false
 	/// For a level of a library the called library calls, in a library's own tree whose caller fills places beneath what the
 	/// level's places hold: the levels that its places hold, the outermost first, which its function then builds itself.
 	/// What leads to those open places is handed level by level, so no closure of the caller's can build what the places hold.
