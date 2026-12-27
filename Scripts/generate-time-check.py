@@ -2413,6 +2413,10 @@ GROWTH_ROWS = {
     # values were looked through again for each value its fill reads, so that work grew with the square of the values:
     # release 2.4.6 takes 1.0 and 3.05 s there.
     "LRV-library-fills-reading-every-value": (lambda values: shape_library_fills_reading_every_value(values), (512, 1024), {}),
+    # LRP: the same library type and app at 32 places with 256 values and at 64 with 512, so that both double. Each place's type
+    # receives every value, so the app's own text grows four times as long, and the work may grow as much: 3.9 times the processor time. Release
+    # 2.4.6 takes 5.3 times as long (0.73 and 3.89 s), the values read times the values handed.
+    "LRP-library-fills-reading-every-value-and-more-places": (lambda values: shape_library_fills_reading_every_value(values, places=values // 8), (256, 512), {"time": 4.2, "instructions": 4.2, "memory": 3.2, "size": 4.0, "code": 4.0}),
     # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
     # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which
     # read the whole route again for each way, took 0.27 and 1.24 s of processor time for `Home` (4.6 times); 0.10 and 0.33 s
