@@ -2,6 +2,8 @@
 paths:
   - "Sources/SafeDIToolLibrary/InstantiableResolution.swift"
   - "Sources/SafeDICore/Models/{TypeAccessProof,TypeDescription,InstantiableStruct}.swift"
+  - "Sources/SafeDICore/Generators/ScopeGeneratorTypes/TypesOfLibraryPlaces.swift"
+  - "Tests/**/*LibraryTypeNamesake*.swift"
   - "Tests/**/*HiddenTypeName*.swift"
   - "Tests/**/*DuplicateTypeName*.swift"
   - "Tests/**/*InstantiableResolution*.swift"
@@ -19,3 +21,14 @@ A `fulfillingAdditionalTypes` claim names a type apart from the declaration that
 A name stays whole, and so stays the duplicate error, when: two declarations remain the viewer can name; the viewer's name is unknown (the Xcode project plugin), since `viewer.moduleName` is `nil`; a declaration the viewer cannot name is a seam or has a public mock, because `SeamResolution.foreignSeams`, `foreignDeclarationsSeenByModule` and `seamRoots` key those by the type each module sees, so one key would hold two modules' signatures; the spelling is another type's key; the claim is not a named type (`qualified` returns `nil`); a hidden declaration is a claim and the viewer can name another declaration that means a different type by the name (an app's own `Store` beside a hidden claim of `Base`'s `public` `Store`), since a third module's mention of the protocol, left as written, would resolve to that other declaration; or another module may mean a declaration told apart, or the declaring module cannot settle what it means (above). The duplicate error says the rule (`nameRule`, with the seam clause when a seam or public mock is among them).
 
 An access error about a construction of a distinguished type leads with the remedy that keeps it out of this module (a public mock of its seam, or a seam), since widening both types would make them compete, and offers no fix-it (`constructedTypeDeclaredName`). `query needs` takes no viewer: it has no emitting module, and `--include` directories record no package, so such types stay the duplicate error there.
+
+## The calling module's own type of a place's name
+
+A library names a place's type as its own module does (`any Hall`). Where the module that calls the library declares a `Hall` too, the bare name means that type there, which the library can't mean. `TypesOfLibraryPlaces` asks which one module's type each of the two writers means (`TypeAccessProof.MentionedDeclarations`), and spells the place's type with that module (`Doors.Hall`).
+
+- **Generated code and validation ask the same value.** `spellingPlaces` (`+SeamDriver`) asks it for the code; `typeToBuild(for:declaredBy:)` and `instantiates(_:declaredBy:)` (`+ScopeMapping`) for validation. When only the code asked, a type that claims `(any Doors.Hall).self` and holds the library's type compiled and never returned from the root's initializer, since the cycle check had walked past it.
+- **What fills the place** is the declaration that fulfills the spelled type, or a third module's that fulfills the bare name and means the library's type by it. The calling module's own type of the name never does.
+- **Where SafeDI can't tell** which type a writer means (it sees two of the name, or a type hides the module's name), the name stays as written in every respect, so Swift refuses the app: a wrong guess would leave the place `nil` without a word. The app didn't compile on 2.4.6 either.
+- **Without a second type of the name nothing changes**: a claim spelled with its module then fills no place, as on 2.4.6.
+- SafeDI records a type without `@Instantiable` only where an `@Instantiable` declaration mentions it, so an app's plain type of the name can be unknown to it. The functions of a place that nothing fills therefore name no type at all: they are generic over `ExpressibleByNilLiteral`, with `SendableMetatype`, without which Swift 6.2 warns about the metatype. The function that builds a library type reads its values from the code around it, for the same reason (`RootReads.findItemsCapturedByLibraryCalls()`).
+- An internal mock looks a place up by the bare name still, so it leaves `nil` a place that only a spelled claim fills beside a second type of the name.
