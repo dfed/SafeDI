@@ -36,6 +36,15 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(Loop.throughAnotherLibrary.app, reversed: false)
 	}
 
+	/// `House` holds the `Room` that the loop opens lazily, so one type stands under two declarations. A `Sendable` level of
+	/// the loop leads on to each of them, so `House` reads no plain `Room` of its own from its `Sendable` builder and asks no
+	/// app for one, which has no lamp to hand it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenLoopOpensRoomUnderAnotherDeclarationThanHouse(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.openingRoomLazily.app, reversed: reversed)
+	}
+
 	/// `Pole` opens `Attic` in a `@Sendable` function, and `House` opens the loop at `Room`. `Hall`, on the way from `Attic` back
 	/// to `Room`, makes the lamp that `Pane` reads only if available: one that a level leaves out is `nil` without a word. That
 	/// happened only where `Room` declares its window before the way on, so the reverse order proves nothing.
@@ -274,6 +283,8 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	struct Loop: CustomTestStringConvertible, Sendable {
 		let testDescription: String
 		var gate = "@Instantiated let latch: any Latch"
+		/// What `Porch` declares before its place. Where it reads the lamp, its module declares `Lamp`.
+		var porch = [String]()
 		/// The declarations of each type of `House`’s module, in the order in which the module declares the types.
 		let types: [(name: String, declarations: [String])]
 		var pane = [String]()
@@ -518,6 +529,19 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				("Attic", ["@Instantiated let porch: SendableInstantiator<Porch>", Self.window]),
 				("House", ["@Instantiated let pole: Pole"]),
 			],
+		)
+
+		static let openingRoomLazily = Loop(
+			testDescription: "House holds the Room that the loop opens lazily",
+			porch: ["@Received let lamp: Lamp"],
+			types: [
+				("Room", [Self.window, "@Received let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Hall>"]),
+				("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+				("Pole", ["@Received let lamp: Lamp", "@Instantiated let back: LazilyInstantiated<Room>"]),
+				("Bolt", []),
+				("House", ["@Instantiated let room: Room", "@Instantiated let lamp: Lamp"]),
+			],
+			pane: ["@Received let lamp: Lamp"],
 		)
 
 		static let withoutLevel = Loop(
@@ -790,7 +814,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			// module: Porches package: shop
 			public protocol Post: Sendable {}
 			public protocol Latch: Sendable {}
-			\(type.type("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]))
+			\(type.type("Porch", isLibraryType: true, porch + ["@Instantiated let post: any Post"]))\(porch.isEmpty ? "" : "\n" + type.type("Lamp", []))
 			\(type.type("Gate", isLibraryType: true, [gate]))
 			// module: Houses package: shop
 			import Porches
