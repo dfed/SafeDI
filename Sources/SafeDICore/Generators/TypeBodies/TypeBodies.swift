@@ -1928,7 +1928,7 @@ struct TypeBodies: Sendable {
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall, .placeBuilder:
 				// What a level's function takes for what its places hold (`placeBuilder`) makes no call and no read.
-				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings)
+				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings, forMockGeneration: forMockGeneration)
 			case .level:
 				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
 					(TypeBody.Answer.nothing, ReadForm())
@@ -2950,8 +2950,11 @@ struct TypeBodies: Sendable {
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
-	/// - Parameter bindings: The bindings of the value's label that may give it, in the order `body` declares them.
-	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding]) -> (TypeBody.Answer?, ReadForm) {
+	/// - Parameters:
+	///   - bindings: The bindings of the value's label that may give it, in the order `body` declares them.
+	///   - forMockGeneration: Whether the bodies are of mocks. What a test builds may need the builder through which a mock
+	///     builds its mocked type again, and the next round needs what holds it, which only a value further out can stand for.
+	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding], forMockGeneration: Bool) -> (TypeBody.Answer?, ReadForm) {
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in valuesInOrder(bindings, for: value, at: spot, in: body) {
@@ -2972,6 +2975,8 @@ struct TypeBodies: Sendable {
 					return (.made(index), form)
 				} else if index < spot {
 					return (.item(index), form)
+				} else if isRequired, forMockGeneration, !body.isRoot {
+					continue
 				} else {
 					// The nearest declaration hides every one further out, also while it is still to be bound.
 					return (isRequired ? .notBoundYet : .nothing, [])
