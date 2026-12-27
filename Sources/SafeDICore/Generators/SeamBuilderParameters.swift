@@ -1897,14 +1897,15 @@ extension DependencyTreeGenerator {
 			guard !onlyIfAvailable || ScopeGenerator.isBuilder(hole.property) || !hole.builds(property) else { return }
 			let reader = DependencyTreeGeneratorError.FillFinding.Reader(property: property, type: readerType, declarationLocation: declarationLocation, isOnlyIfAvailable: onlyIfAvailable, fillingModule: callerModule, passingCall: passingCall)
 			let sameLabelFields = fields.filter { $0.property.label == property.label }
-			// The place's own case hands the label, which the seam reads in the round that builds the place. A field of a step above
-			// says nothing of the kind: an earlier round can have bound it. Nor does an optional field, which is `nil` on each way
-			// to the place that binds no value of the label, unless each value that the place leaves out is bound outside a
-			// `@Sendable` function: the case then takes what that function binds itself. A public mock's call
+			// The seam hands the place a value of the label that it reads or binds in the round that builds the place. The place's own
+			// case says so where it takes a required one. An optional one can be `nil` on a way to the place that binds none, and a
+			// step above can have been taken in an earlier round, so both count only where each value that the place leaves out is
+			// bound outside a `@Sendable` function, whose levels then hand on what that function binds itself. A public mock's call
 			// keeps the error: SafeDI can't write the caller's mock of such a tree yet.
 			let uncarriedDeclarationsOfLabel = uncarriedDeclarationsByLabel[property.label] ?? []
 			let handsWhatSendableFunctionsBind = !uncarriedDeclarationsOfLabel.isEmpty && uncarriedDeclarationsOfLabel.allSatisfy(\.reason.isBoundOutsideSendableFunction)
-			let caseHandsLabel = !call.isPublicMockCall && caseValuesByLabel[property.label, default: []].contains { handsWhatSendableFunctionsBind || !$0.property.typeDescription.isOptional }
+			let ownCaseHandsRequiredValue = caseValuesByLabel[property.label, default: []].contains { !$0.property.typeDescription.isOptional }
+			let placeIsHandedLabel = !call.isPublicMockCall && (ownCaseHandsRequiredValue || handsWhatSendableFunctionsBind && call.calledBuilders?.handsLabel(property.label, to: hole) == true)
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
 			// field is a level's above that fill, since a label the fill's hole carries or a scope beneath its root declares is
@@ -2009,7 +2010,7 @@ extension DependencyTreeGenerator {
 				// optional wrapper only if available, which generation leaves out (`fillSendableWrapperReads`), is the deferring seam's
 				// two forms below (`parameterReceivedInAnotherForm`), as one module reports it.
 				findings.append(.init(hole: hole, kind: .sendableWrapperReadBesidePlainMemo(reader: reader, memo: memo, instanceReader: instanceReader, routes: routes)))
-			} else if sameLabelFields.isEmpty, !caseHandsLabel, let declarations = uncarriedDeclarationsOfLabel.first.map({ [$0] })
+			} else if sameLabelFields.isEmpty, !placeIsHandedLabel, let declarations = uncarriedDeclarationsOfLabel.first.map({ [$0] })
 				// A call inside a fill that passes it to a seam passing the site up hands it that seam's copy of the hole,
 				// which does not carry what that seam binds on its path to the call presenting the site: each such call's.
 				?? hidden.calledCopyDeclarations[property.label]
@@ -3577,7 +3578,7 @@ extension DependencyTreeGenerator {
 }
 
 extension SeamSignature.Hole.UncarriedDeclaration.Reason {
-	fileprivate var isBoundOutsideSendableFunction: Bool {
+	var isBoundOutsideSendableFunction: Bool {
 		if case .boundOutsideSendableFunction = self {
 			true
 		} else {

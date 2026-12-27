@@ -495,6 +495,7 @@ struct RootCode {
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			var taken = Set<String>()
+			var attemptsByLabel = [String: Int]()
 			for row in body.rows.indices {
 				if let value = reads.rows[function.firstRow + row].capturedValue {
 					names[function.firstRow + row] = namesOfRootValues[value]
@@ -506,7 +507,15 @@ struct RootCode {
 				guard reads.rows[index].isParameter || reads.rows[index].isMade else { continue }
 				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
 				let isTaken = { body.ownNames.contains($0) || taken.contains($0) }
-				let name = isTaken(label) ? InventedName(.fromAbove, of: label).free(where: isTaken) : label
+				let name: String
+				if isTaken(label) {
+					// The names taken only grow, so those that the last value of the label found taken still are.
+					var attempts = attemptsByLabel[label, default: 0]
+					name = InventedName(.fromAbove, of: label).free(after: &attempts, where: isTaken)
+					attemptsByLabel[label] = attempts
+				} else {
+					name = label
+				}
 				taken.insert(name)
 				names[index] = name
 			}

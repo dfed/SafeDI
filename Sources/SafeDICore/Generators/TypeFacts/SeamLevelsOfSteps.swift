@@ -119,7 +119,7 @@ struct SeamLevelsOfSteps {
 							labelsHandedToPlainLevels[key.holeType, default: [:]][step, default: []].formUnion(fields.map(\.property.label))
 						}
 						if case let .fill(innerKey, _?, _, _, _) = enumCase.kind {
-							let labels = labelsHandedByLevel[innerKey] ?? Self.labelsHanded(byLevel: innerKey, enumsByKey: enumsByKey, work: &work)
+							let labels = labelsHandedByLevel[innerKey] ?? SeamLabelsHandedToPlaces(from: [innerKey], enumsByKey: enumsByKey).labelsOfEveryPlace
 							labelsHandedByLevel[innerKey] = labels
 							labelsHandedByCalledTypes[key.holeType, default: [:]][step] = labelsHandedByCalledTypes[key.holeType]?[step]?.intersection(labels) ?? labels
 						}
@@ -178,35 +178,49 @@ struct SeamLevelsOfSteps {
 		self.holeTypesByType = holeTypesByType
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
+		var firstPlaceByWays = [WaysToPlace: SeamSignature.HoleType]()
+		var placesWithSameWays = [SeamSignature.HoleType: SeamSignature.HoleType]()
+		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && placesWithSameWays[scopeEnum.key.holeType] == nil {
+			let holeType = scopeEnum.key.holeType
+			let ways = WaysToPlace(
+				typesWithSendableLevel: typesWithSendableLevel[holeType, default: []],
+				typesWithPlainLevel: typesWithPlainLevel[holeType, default: []],
+				stepsToSendableLevels: steps[Place(holeType: holeType, handing: .sendableLevel), default: []],
+				stepsToPlainLevels: steps[Place(holeType: holeType, handing: .plainLevel), default: []],
+				stepsOfPlainLevels: stepsOfPlainLevels[holeType, default: []],
+				stepsToPlainLevelsInSendableFunctions: stepsToPlainLevels[holeType, default: []],
+				labelsHandedToPlainLevels: labelsHandedToPlainLevels[holeType, default: [:]],
+				labelsHandedByCalledTypes: labelsHandedByCalledTypes[holeType, default: [:]],
+			)
+			let first = firstPlaceByWays[ways] ?? holeType
+			firstPlaceByWays[ways] = first
+			placesWithSameWays[holeType] = first
+		}
+		firstPlaceWithSameWays = placesWithSameWays
 	}
 
-	/// The labels whose values the levels of a called library type, from that of `key` on, hand what fills its place, on every
-	/// way to the place.
-	///
-	/// A level is read again only where a further way to it hands on fewer labels, so once for each of them at most.
-	private static func labelsHanded(byLevel key: SeamSignature.ScopeEnum.Key, enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum], work: inout Int) -> Set<String> {
-		var labelsByLevel: [SeamSignature.ScopeEnum.Key: Set<String>] = [key: []]
-		var labelsOfPlace: Set<String>?
-		var toVisit = [key]
-		while let level = toVisit.popLast() {
-			for enumCase in enumsByKey[level]?.cases ?? [] {
-				let fields = enumCase.values?.fields ?? []
-				work += fields.count + 1
-				let labels = labelsByLevel[level, default: []].subtracting(enumCase.values?.labelsBoundLater ?? []).union(fields.map(\.property.label))
-				switch enumCase.kind {
-				case .place:
-					labelsOfPlace = labelsOfPlace?.intersection(labels) ?? labels
-				case let .fill(_, _, heldKey, _, _), let .nested(heldKey, _, _), let .inner(heldKey, _, _):
-					let known = labelsByLevel[heldKey]
-					let labelsOfHeld = known?.intersection(labels) ?? labels
-					if labelsOfHeld != known {
-						labelsByLevel[heldKey] = labelsOfHeld
-						toVisit.append(heldKey)
-					}
-				}
-			}
-		}
-		return labelsOfPlace ?? []
+	/// What the types of the seam's tree have on the way to a kind of place, whichever kind it is. Many kinds of place mostly share
+	/// it, as those that one type declares do.
+	private struct WaysToPlace: Hashable {
+		let typesWithSendableLevel: Set<TypeDescription>
+		let typesWithPlainLevel: Set<TypeDescription>
+		let stepsToSendableLevels: Set<Step>
+		let stepsToPlainLevels: Set<Step>
+		let stepsOfPlainLevels: Set<Step>
+		let stepsToPlainLevelsInSendableFunctions: Set<Step>
+		let labelsHandedToPlainLevels: [Step: Set<String>]
+		let labelsHandedByCalledTypes: [Step: Set<String>]
+	}
+
+	/// The first of the kinds of place, in the order of the seam's scope enums, to which the same steps lead with the same labels
+	/// as to `holeType`. What a loop hands on or loses on the way to a place is worked out once for all of them.
+	func firstPlace(withSameWaysAs holeType: SeamSignature.HoleType) -> SeamSignature.HoleType {
+		firstPlaceWithSameWays[holeType] ?? holeType
+	}
+
+	/// Whether `type` has a level that leads to a place of `holeType`.
+	func hasLevel(_ type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		typesWithPlainLevel[holeType]?.contains(type) == true || typesWithSendableLevel[holeType]?.contains(type) == true
 	}
 
 	/// The property that `enumCase` is for: of a called library type’s cases, only that of a place, which its sites name. The
@@ -377,6 +391,7 @@ struct SeamLevelsOfSteps {
 	private let levelsByCase: [LevelCase: [SeamSignature.ScopeEnum.Key]]
 	/// The steps for which one of those levels leads to one that isn’t `Sendable`.
 	private let stepsToPlainLevelsInSendableFunctions: [SeamSignature.HoleType: Set<Step>]
+	private let firstPlaceWithSameWays: [SeamSignature.HoleType: SeamSignature.HoleType]
 	private let holeTypesByType: [TypeDescription: [SeamSignature.HoleType]]
 	private let typesWithSendableLevel: [SeamSignature.HoleType: Set<TypeDescription>]
 	private let typesWithPlainLevel: [SeamSignature.HoleType: Set<TypeDescription>]

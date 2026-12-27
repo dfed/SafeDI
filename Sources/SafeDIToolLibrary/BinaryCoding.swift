@@ -460,6 +460,52 @@ struct BinaryWriter {
 		}
 	}
 
+	/// Writes `list` as ``writeShared(_:)`` does, for a list whose elements hold shared values themselves, such as the places
+	/// of a tree with their ways. It is looked up by the bytes it writes in place, where each of those values is a reference
+	/// once it was written before. Written by itself to be looked up, the list would hold every one of them in full.
+	///
+	/// A list that repeats one whose strings were new when it was written can be written once more, which costs bytes alone.
+	mutating func writeSharedListOfSharedValues<Element: BinaryCodable>(_ list: [Element]) {
+		let storage = list.withUnsafeBufferPointer { elements in
+			elements.baseAddress.map { SharedValueStorage(valueType: ObjectIdentifier([Element].self), address: UnsafeRawPointer($0), count: elements.count) }
+		}
+		if let storage, let written = sharedValueIndicesByStorage[storage] {
+			writeUnsigned(written.index + 1)
+			return
+		}
+		let referenceStart = bytes.count
+		let sharedValueCountBefore = sharedValueCount
+		writeUnsigned(0)
+		var keyStart = bytes.count
+		write(list)
+		let listEnd = bytes.count
+		if sharedValueCount != sharedValueCountBefore {
+			// The values it wrote for the first time are references in a second writing, by which a later list like it is found.
+			keyStart = listEnd
+			write(list)
+		}
+		let valueType = ObjectIdentifier([Element].self)
+		let writtenIndex = bytes.withUnsafeBytes { bytes in
+			sharedValueIndicesByOwnBytes[valueType]?.index(of: UnsafeRawBufferPointer(rebasing: bytes[keyStart...]))
+		}
+		let index: UInt64
+		if let writtenIndex {
+			index = writtenIndex
+			bytes.removeSubrange(referenceStart...)
+			writeUnsigned(index + 1)
+		} else {
+			index = sharedValueCount
+			bytes.withUnsafeBytes { bytes in
+				sharedValueIndicesByOwnBytes[valueType, default: SharedValueIndicesByBytes()].insert(index, for: UnsafeRawBufferPointer(rebasing: bytes[keyStart...]))
+			}
+			bytes.removeSubrange(listEnd...)
+			sharedValueCount += 1
+		}
+		if let storage {
+			sharedValueIndicesByStorage[storage] = (index, list)
+		}
+	}
+
 	/// Writes `list`, one of the lists a seam signature or a public mock plan holds for each of its places, as its
 	/// difference from a list written before in the same `slot`, wherever a signature's repeated values are written once
 	/// (``sharesSignatureValues``), and as any list is written elsewhere.
@@ -517,8 +563,8 @@ struct BinaryWriter {
 			} else {
 				// The element wrote a shared value for the first time, in full, and is written as a reference to it from
 				// now on: it is the same element then, so it is known by those bytes, which writing it once more gives.
-				// Every shared value it holds at its outermost level is written by now, and nothing is shared inside a
-				// value written in full, so this second writing writes no value for the first time, and removing its
+				// Every shared value it holds at its outermost level is written by now, and what is shared inside one of
+				// those isn’t written again, so this second writing writes no value for the first time, and removing its
 				// bytes leaves every table as it was. Only an element's first writing pays for it.
 				writeElement(element, &self)
 				elements.append(bytes.withUnsafeBytes { history.identifier(ofElementWrittenAs: UnsafeRawBufferPointer(rebasing: $0[elementEnd...])) })
@@ -1698,6 +1744,24 @@ struct BinaryShared<Value: BinaryCodable & BidirectionalCollection & Equatable>:
 
 	func write(to writer: inout BinaryWriter) {
 		writer.writeShared(value)
+	}
+}
+
+/// A list written once however often a file holds it, whose elements hold shared values themselves
+/// (``BinaryWriter/writeSharedListOfSharedValues(_:)``).
+struct BinarySharedList<Element: BinaryCodable>: BinaryCodable {
+	init(_ value: [Element]) {
+		self.value = value
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		value = try reader.readShared()
+	}
+
+	let value: [Element]
+
+	func write(to writer: inout BinaryWriter) {
+		writer.writeSharedListOfSharedValues(value)
 	}
 }
 

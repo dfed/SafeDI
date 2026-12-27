@@ -385,7 +385,7 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 			isBoundFromCallersArgument: reader.read(),
 			isBuildableAboveSeam: reader.read(),
 			labelsHeldAboveSeam: reader.read(),
-			placesInTree: (reader.read() as BinaryShared<[SeamSignature.Hole.Site]>).value,
+			placesInTree: (reader.read() as BinarySharedList<SeamSignature.Hole.Site>).value,
 			holdsPlaceFilledElsewhere: reader.read(),
 		)
 	}
@@ -411,8 +411,8 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 		writer.write(holdsPlaceFilledElsewhere)
 	}
 
-	private var sharedPlacesInTree: BinaryShared<[SeamSignature.Hole.Site]> {
-		BinaryShared(placesInTree)
+	private var sharedPlacesInTree: BinarySharedList<SeamSignature.Hole.Site> {
+		BinarySharedList(placesInTree)
 	}
 }
 
@@ -1067,6 +1067,7 @@ extension SeamSignature.Hole.EnumPlace: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("enumTypeName", \.enumTypeName),
+				BinaryLayoutField("levelKey", \.levelKey),
 				BinaryLayoutField("rootEnumTypeName", \.rootEnumTypeName),
 				BinaryLayoutField("caseName", \.caseName),
 				BinaryLayoutField("valuesTypeName", \.valuesTypeName),
@@ -1082,6 +1083,7 @@ extension SeamSignature.Hole.EnumPlace: BinarySchemaMember {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			nestedByTypeIn: reader.read(),
+			levelKey: reader.read(),
 			rootEnumTypeName: reader.read() as String?,
 			caseName: reader.read(),
 			valuesTypeName: reader.read() as String?,
@@ -1094,6 +1096,7 @@ extension SeamSignature.Hole.EnumPlace: BinarySchemaMember {
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(enumTypeName)
+		writer.write(levelKey)
 		writer.write(rootEnumTypeName)
 		writer.write(caseName)
 		writer.write(valuesTypeName)
@@ -1226,7 +1229,7 @@ extension SeamSignature.Hole.Site: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("seamType", \.seamType),
-				BinaryLayoutField("path", \.path),
+				BinaryLayoutField("path", \.sharedPath),
 			],
 			unwrittenProperties: [],
 		)
@@ -1235,13 +1238,18 @@ extension SeamSignature.Hole.Site: BinarySchemaMember {
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			seamType: reader.read(),
-			path: reader.read(),
+			path: (reader.read() as BinaryShared<[Property]>).value,
 		)
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(seamType)
-		writer.write(path)
+		writer.write(sharedPath)
+	}
+
+	/// The lists of the places beneath the types of a chain name one place each in full, so its path is written once.
+	private var sharedPath: BinaryShared<[Property]> {
+		BinaryShared(path)
 	}
 }
 

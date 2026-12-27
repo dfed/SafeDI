@@ -982,10 +982,12 @@ actor ScopeGenerator: Sendable {
 		let placesLeftNilDocumentation = seamRoot.placesLeftNil.map { place in
 			"\(Self.standardIndent)/// `\(place.property.label)` of `\(place.ownerType.asSource)` is `nil`: a `\(signature.tiers[0].spelledOnGeneratedDeclaration)` initializer can’t take a builder for it.\(place.accessCause.map { " " + SeamAccessExplanation.causeSentence($0, receivers: []) } ?? "")\n"
 		}.joined()
-		var initializers = [String]()
+		// The code of each initializer as pieces, joined once below: the narrowest tier's body holds the whole tree's text,
+		// which any text built around it would copy.
+		var initializers = [[String]]()
 		for (index, tier) in signature.tiers.enumerated() {
 			let parameters = tierParameters[index]
-			let body: String
+			let body: [String]
 			if index == signature.tiers.count - 1 {
 				let argumentList = try instantiable.generateArgumentList(
 					unavailableProperties: unavailableProperties,
@@ -995,7 +997,7 @@ actor ScopeGenerator: Sendable {
 					bodyLines.append(GeneratedCode.lines(narrowestTierStatements).spelled())
 				}
 				bodyLines.append("\(bodyIndent)self.init(\(argumentList))")
-				body = bodyLines.joined(separator: "\n")
+				body = bodyLines
 			} else {
 				// A wider tier passes `nil` for each parameter it omits: one whose type the tier's callers cannot
 				// see, which only a parameter received only if available can be. It passes a deferred parameter it takes
@@ -1013,7 +1015,7 @@ actor ScopeGenerator: Sendable {
 				}
 				let narrowerTier = signature.tiers[index + 1]
 				let builderArguments = signature.builders.map { "\($0.generatedOnlyArgumentLabel(inTierAt: narrowerTier)): \($0.internalName)" }
-				body = "\(bodyIndent)self.init(\((parameterArguments + builderArguments).joined(separator: ", ")))"
+				body = ["\(bodyIndent)self.init(\((parameterArguments + builderArguments).joined(separator: ", ")))"]
 			}
 			let marker = tier == .public
 				? seamRoot.unreadTypeComment?.markerLine(namedBy: parameters.map(\.property.typeDescription) + signature.holes.map(\.property.typeDescription), indent: Self.standardIndent).map { "\($0)\n" }
@@ -1045,12 +1047,9 @@ actor ScopeGenerator: Sendable {
 				\(Self.standardIndent)/// To call this type from code you write, set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`.
 				"""
 			}
-			let generatedOnlyInitializer = """
-			\(generatedOnlyDocumentation)
-			\(declarationPrefix)(\(generatedOnlyParameterList(of: parameters, inTierAt: tier))) {
-			\(body)
-			\(Self.standardIndent)}
-			"""
+			let generatedOnlyInitializer = [
+				"\(declarationPrefix)(\(generatedOnlyParameterList(of: parameters, inTierAt: tier))) {",
+			] + body + ["\(Self.standardIndent)}"]
 			/// An initializer for people that takes `builderLabels`, each under its builder's key. For each other builder of the
 			/// signature it gives the `@Sendable` builder of the same places, where it takes that one, or `nil`. It hands its values
 			/// to the tier's other initializer for people, or, `toGeneratedOnly`, to the one only generated code calls.
@@ -1084,12 +1083,13 @@ actor ScopeGenerator: Sendable {
 				\(Self.standardIndent)}
 				"""
 			}
+			let documentationOfTier = (marker ?? "") + placesLeftNilDocumentation
 			if seamRoot.generatesPlainInitializers, !takesNoArgument {
 				let builderLabels = Dictionary(signature.builders.map { ($0.enumKey, $0.label(inTierAt: tier)) }, uniquingKeysWith: { first, _ in first })
-				initializers.append((marker ?? "") + placesLeftNilDocumentation + plainInitializer(documentation: plainDocumentation, builderLabels: builderLabels, toGeneratedOnly: true))
-				initializers.append(generatedOnlyInitializer)
+				initializers.append([documentationOfTier + plainInitializer(documentation: plainDocumentation, builderLabels: builderLabels, toGeneratedOnly: true)])
+				initializers.append([generatedOnlyDocumentation] + generatedOnlyInitializer)
 			} else {
-				initializers.append((marker ?? "") + placesLeftNilDocumentation + generatedOnlyInitializer)
+				initializers.append([documentationOfTier + generatedOnlyDocumentation] + generatedOnlyInitializer)
 			}
 			// The initializer that SafeDI 2.4.6 gave this tier for code people write, beside the one that also takes what the levels
 			// of library types that fill places lead to: with the setting off, only where it took no argument, since the other
@@ -1109,14 +1109,14 @@ actor ScopeGenerator: Sendable {
 				let howToGiveThem = seamRoot.generatesPlainInitializers
 					? "call the initializer that takes \(pronoun)"
 					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(pronoun)"
-				initializers.append(plainInitializer(
+				initializers.append([plainInitializer(
 					documentation: """
 					\(Self.standardIndent)/// For code you write that gives no \(labelsNotTaken.joined(separator: " or ")): \(sentences.joined(separator: ", and ")).
 					\(Self.standardIndent)/// To give \(pronoun), \(howToGiveThem).
 					""",
 					builderLabels: labelsByKey,
 					toGeneratedOnly: !seamRoot.generatesPlainInitializers,
-				))
+				)])
 			}
 		}
 		// The scope types of the seam's builders before the initializers that build them. A case's forwarded value is as
@@ -1130,13 +1130,14 @@ actor ScopeGenerator: Sendable {
 			namesForwardedTypes: signature.tiers.first == .public,
 			declaresLevelsWithoutScope: false,
 		)
-		return """
-		extension \(typeName) {
-		\((scopeTypes + initializers).joined(separator: "\n\n"))
-		}
-
-		\(Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName))
-		"""
+		// One blank line between two declarations: the lines of a declaration, then an empty one.
+		let declarations = scopeTypes.map { [$0] } + initializers
+		return String(
+			joining: ["extension \(typeName) {"]
+				+ declarations.enumerated().flatMap { index, lines in index == 0 ? lines : [""] + lines }
+				+ ["}", "", Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName)],
+			separator: "\n",
+		)
 	}
 
 	/// The `let` that binds an alias's `property` to `fulfillingExpression`, a value of

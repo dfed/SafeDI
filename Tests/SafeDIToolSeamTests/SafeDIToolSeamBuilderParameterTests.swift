@@ -1549,6 +1549,49 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNotingDeclarationsInSourceOrder_whenDeclaringTypesNameOrderReversesTheirFilesOrder() async {
+		// `Alpha` and `Zed` each build `SubB` again before they declare `x`, which the type at a place beneath `SubB` reads.
+		// `Zed` is declared in a file that sorts before `Alpha`'s: the error names the two in name order, and its notes, each a
+		// diagnostic of its own, follow where each declaration is.
+		let feature = [
+			"public protocol First {}",
+			"public protocol Second {}",
+			"public protocol Third {}",
+			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "SubA", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let first: any First"]),
+			seamFixtureType(named: "SubB", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let second: any Second"]),
+			seamFixtureType(named: "SubC", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let third: any Third"]),
+			seamFixtureType(named: "Top", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let subA: SubA", "@Instantiated let subC: SubC", "@Instantiated let subB: SubB"]),
+		]
+		let middle = [
+			"Gadget.swift": "public protocol Gadget {}",
+			"File1.swift": Self.fulfillingType(named: "Zed", fulfilling: "Third", declarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"]),
+			"File2.swift": Self.fulfillingType(named: "Alpha", fulfilling: "First", declarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"]),
+			"DefaultSecond.swift": Self.fulfillingType(named: "DefaultSecond", fulfilling: "Second", declarations: ["@Instantiated let gadget: any Gadget"]),
+			"Host.swift": seamFixtureType(named: "Host", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let top: Top"]),
+		]
+		let app = [
+			"DefaultGadget.swift": Self.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) let x: X?"]),
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let host: Host"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: [], swiftFileContentByFilePath: middle.mapValues { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Third", swiftFileContent: [], swiftFileContentByFilePath: app.mapValues { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["DefaultGadget.swift"]):10:5: error: `DefaultGadget` receives `x: X?`, which `Alpha` declares between the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) and the call by which `Alpha` instantiates `SubB` again (`subB`) and `Zed` declares between the builder for `SubC`’s `third: any Third` (`third` of `thirdBuilder`) and the call by which `Zed` instantiates `SubB` again (`subB`), but those calls pass the builder on as module `Middle` fills it, which cannot hand it `Alpha`’s and `Zed`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["File1.swift"]):11:5: note: `Zed` declares `x: X` here.
+			\(fixtures["Middle"]!["File2.swift"]):11:5: note: `Alpha` declares `x: X` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenFillsOfPlacesDeclaredInTwoFilesReachCallThatReentersSeam(reversesFileNames: Bool) async throws {
