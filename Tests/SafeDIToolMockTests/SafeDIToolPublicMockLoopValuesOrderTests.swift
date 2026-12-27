@@ -43,6 +43,65 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsTokenBeforePageBuilder_whenPanelLeadsBackToMockedPageWhosePlaceIsHandedToken() async throws {
+		// `Engine` can’t be built, so it is the mock’s place, and `mock()` binds the `token` that `Twin` receives before its
+		// tree. A `Page` that a `Panel` opens hands the place that panel’s `token`, so the panel builds it first, though it
+		// declares `pageBuilder` before it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "App", packageName: "app", swiftFileContent: ["""
+			public final class Engine {
+				public init() {}
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+				public init() {}
+			}
+
+			@Instantiable
+			public final class Twin: Instantiable {
+				public init(token: Token) {
+					self.token = token
+				}
+
+				@Received public let token: Token
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+				public init(panelBuilder: Instantiator<Panel>) {
+					self.panelBuilder = panelBuilder
+				}
+
+				@Instantiated public let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+				public init(pageBuilder: Instantiator<Page>, token: Token, engine: Engine, twin: Twin) {
+					self.pageBuilder = pageBuilder
+					self.token = token
+					self.engine = engine
+					self.twin = twin
+				}
+
+				@Instantiated public let pageBuilder: Instantiator<Page>
+				@Instantiated public let token: Token
+				@Instantiated public let engine: Engine
+				@Received public let twin: Twin
+			}
+			"""])],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		PLACEHOLDER
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_carriesDrawerBuilderInLampsValues_whenLampLeadsBackToThePlaceThroughTheDeskAlone() async throws {
 		// `Badge` can’t be built, so it is the mock’s place. `Lamp` reaches it only through another `Desk`.
 		// The last release hands each builder the same values.

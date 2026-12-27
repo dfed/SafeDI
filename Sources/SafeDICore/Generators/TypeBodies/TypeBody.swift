@@ -654,7 +654,22 @@ struct TypeBody: Sendable {
 		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
-		var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
+		private(set) var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
+		/// The properties of each type through which a public mock builds its mocked type again. The mocked type hands its places
+		/// what `mock()` binds before its tree (`labelsHandedByMockedType`), which a later round reads from the type the way
+		/// goes through, where that one declares the label.
+		private(set) var propertiesLeadingBackToMockedType = [TypeDescription: Set<Property>]()
+		/// The labels that a public mock's mocked type hands its places; empty where nothing builds that type again.
+		private(set) var labelsHandedByMockedType = Set<String>()
+
+		/// Sets the properties that start after their siblings, and those that lead back to the mocked type.
+		mutating func start(_ properties: (startingLast: [TypeDescription: [Property: SiblingOrder.Start]], leadingBackToRoot: [TypeDescription: Set<Property>])) {
+			propertiesStartingLast = properties.startingLast
+			propertiesLeadingBackToMockedType = properties.leadingBackToRoot
+			guard !properties.leadingBackToRoot.isEmpty else { return }
+			labelsHandedByMockedType = (labelsHandedByLabel[nil] ?? [:]).values.reduce(into: []) { $0.formUnion($1) }
+		}
+
 		/// The libraries of other modules whose levels the library's own hold (`takesNothingToRead(_:of:)`).
 		var librariesOfOtherModules = Set<TypeDescription>()
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
