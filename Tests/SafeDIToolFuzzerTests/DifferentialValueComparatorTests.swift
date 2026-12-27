@@ -3131,6 +3131,27 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsWhatDiffersWithoutEitherDescription_whenTheGraphKeepsNoDescriptions() async throws {
+		let graph = DifferentialValueGraph(
+			name: "no descriptions",
+			feature: Self.graphPath(generated: Self.graphGeneratedCode(replacing: Self.builderCapturingB)),
+			knownRight: Self.graphPath(generated: Self.graphGeneratedCode()),
+			probes: [DifferentialValueProbe("Root()")],
+			judgesRetention: true,
+			keepsDescriptions: false,
+		)
+		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
+		let comparisonWithDescriptions = try #require(try await Self.retentionComparison(featureGenerated: Self.graphGeneratedCode(replacing: Self.builderCapturingB), knownRightGenerated: Self.graphGeneratedCode(), filesToDelete: &filesToDelete))
+
+		#expect(comparison.featureDescription == "")
+		#expect(comparison.knownRightDescription == "")
+		#expect(comparison.differences == comparisonWithDescriptions.differences)
+		#expect(comparison.retentionDifferences.count == 2)
+		#expect(comparison.retentionDifferences == comparisonWithDescriptions.retentionDifferences)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_comparesEachPairInOnePath_whenGraphsHoldProbePairs() async throws {
 		let graphs = [
 			Self.pairedGraph(named: "PairedFirst", featureSharesInstance: true),

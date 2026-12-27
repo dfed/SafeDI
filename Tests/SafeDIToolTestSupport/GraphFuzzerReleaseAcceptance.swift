@@ -770,6 +770,7 @@ enum GraphFuzzerReleaseAcceptance {
 			knownRight: path(older),
 			probes: probes,
 			samples: corpus.forwardedPropertiesSamples(of: fixture),
+			keepsDescriptions: false,
 		)
 	}
 
