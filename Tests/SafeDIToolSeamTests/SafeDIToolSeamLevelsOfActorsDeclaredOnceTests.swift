@@ -208,7 +208,7 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 	/// the plain one captures the root’s `userBuilder`, and the other takes it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenObjectAtPlaceOfActorThatBuildsItselfAgainReceivesPlainBuilder() async throws {
+	mutating func generate_throwsError_whenObjectAtPlaceOfActorThatBuildsItselfAgainReceivesPlainBuilder() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Pin.swift"]):7:5: error: @Received property `userBuilder: Instantiator<User>` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Pin. `Page`’s tree builds `badge: any Badge` on `Page` inside a `@Sendable` function, so the function SafeDI generates to fill its builder is `@Sendable` too, and it cannot capture `userBuilder: Instantiator<User>` on `Root`, because `Instantiator<User>` is not `Sendable`. Declare `userBuilder` on `Root`, and this property, as `SendableInstantiator<User>` to fix. `SendableInstantiator<User>` builds `User` in a `@Sendable` function, so what the tree of `User` receives from outside that function must be `Sendable` too.
