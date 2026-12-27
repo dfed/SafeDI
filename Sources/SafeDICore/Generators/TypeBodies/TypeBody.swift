@@ -340,7 +340,7 @@ struct TypeBody: Sendable {
 		var isReadByClosureForActor = false
 		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either
 		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`).
-		var isReadFromLoopOfActor = false
+		var isReadUncheckedForActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.

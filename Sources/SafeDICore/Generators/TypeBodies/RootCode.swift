@@ -1353,7 +1353,7 @@ struct RootCode {
 			// leads from the actor back through another library type, the level’s member doesn’t say it, so the closure doesn’t
 			// either: with `sending` here alone, Swift 6.2.3 refuses every such level (“task or actor isolated value cannot be
 			// sent”).
-			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isReadFromLoopOfActor ? type : .attributed(type, specifiers: ["sending"], attributes: [])))
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isReadUncheckedForActor ? type : .attributed(type, specifiers: ["sending"], attributes: [])))
 		} else if taken.takesMaker {
 			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
 			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports
