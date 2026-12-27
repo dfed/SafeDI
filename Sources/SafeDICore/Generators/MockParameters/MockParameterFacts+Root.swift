@@ -64,9 +64,8 @@ extension MockParameterFacts {
 		for item in reach.items(from: states) {
 			switch item {
 			case let .creation(creation):
-				let dependency = reach.dependencyByProperty[Int(creation.property)]
-				if isListed.insert(dependency.property).inserted {
-					dependencies.append(dependency)
+				if isListed.insert(creation.dependency.property).inserted {
+					dependencies.append(creation.dependency)
 				}
 			case let .unavailable(property):
 				if isListedUnavailable.insert(reach.propertyValues[Int(property)]).inserted {

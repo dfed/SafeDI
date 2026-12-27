@@ -27,6 +27,8 @@ struct MockParameterReach {
 	struct Creation: Sendable {
 		let property: Int32
 		let creatingType: TypeDescription
+		/// The type’s own declaration of the value: another type may name another `fulfilledByType` for an equal property.
+		let dependency: Dependency
 	}
 
 	/// What a state adds to a list.
@@ -43,7 +45,6 @@ struct MockParameterReach {
 		let nodeCount = graph.nodes.count
 		var propertyIDs = TypeFactsInterner<Property>()
 		var labelIDs = TypeFactsInterner<String>()
-		var dependencyByProperty = [Dependency]()
 
 		// A build that enters a loop holding a `Sendable` wrapper builds the member it enters by in a `@Sendable` function,
 		// and so every member: some way round from it passes the wrapper and closes, inside the wrapper's function, on it or
@@ -65,7 +66,7 @@ struct MockParameterReach {
 			Int32(2 * child.node + (isInside || child.property.propertyType.isSendable || isBuiltInside[child.node] ? 1 : 0))
 		}
 
-		var uncovered = [[(property: Int32, label: String)]]()
+		var uncovered = [[(property: Int32, dependency: Dependency)]]()
 		var declaredLabels = [Set<MockParameterHiding.Label>]()
 		for node in 0..<nodeCount {
 			let declaration = graph.nodes[node]
@@ -74,18 +75,14 @@ struct MockParameterReach {
 				declaredLabels.append([])
 				continue
 			}
-			var ownUncovered = [(property: Int32, label: String)]()
+			var ownUncovered = [(property: Int32, dependency: Dependency)]()
 			var labels = Set<MockParameterHiding.Label>()
 			// A type that takes an override of `mock()` itself declares its label for a parameter beneath it, and not for
 			// another override: both read the one override there.
 			let labelsOfOverrides = Set(children[node].unavailable.map(\.label))
 			for dependency in declaration.scope.instantiable.dependencies {
 				if dependency.source.isInstantiated, !children[node].labels.contains(dependency.property.label) {
-					let id = propertyIDs.id(of: dependency.property)
-					if Int(id) == dependencyByProperty.count {
-						dependencyByProperty.append(dependency)
-					}
-					ownUncovered.append((id, dependency.property.label))
+					ownUncovered.append((propertyIDs.id(of: dependency.property), dependency))
 				} else {
 					let label = dependency.property.label
 					labels.insert(MockParameterHiding.label(labelIDs.id(of: label), isOfOverride: false))
@@ -132,15 +129,12 @@ struct MockParameterReach {
 					ownItems[state].append(id(of: .call(Int32(state))))
 				}
 				for dependency in uncovered[node] {
-					ownItems[state].append(id(of: .creation(Creation(property: dependency.property, creatingType: type))))
+					ownItems[state].append(id(of: .creation(Creation(property: dependency.property, creatingType: type, dependency: dependency.dependency))))
 					if isInside {
 						ownInside[state].append(dependency.property)
 					}
 				}
 			}
-		}
-		while dependencyByProperty.count < propertyIDs.values.count {
-			dependencyByProperty.append(Dependency(property: propertyIDs.values[dependencyByProperty.count], source: .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: false)))
 		}
 
 		var targets = [[Int32]]()
@@ -229,7 +223,6 @@ struct MockParameterReach {
 
 		self.insideRows = insideRows
 		propertyValues = propertyIDs.values
-		self.dependencyByProperty = dependencyByProperty
 		self.isBuiltInside = isBuiltInside
 		inBuildOrder = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targets)
 		asDeclared = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targetsAsDeclared)
@@ -284,8 +277,6 @@ struct MockParameterReach {
 
 	/// Each value `mock()` may take, by the ID items name it by.
 	let propertyValues: [Property]
-	/// The dependency that instantiates each.
-	let dependencyByProperty: [Dependency]
 	private let insideRows: MockParameterStates.Rows
 	private let hiding: MockParameterHiding
 	private let reservedLabels: [String]
