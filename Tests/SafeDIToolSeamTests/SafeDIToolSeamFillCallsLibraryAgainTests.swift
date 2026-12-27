@@ -402,6 +402,9 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 		}
+		// Of these, 28, 70, 126 and 196 look up the struct of each case that hands on values, `7 * (n * n - n - 2)`. They came with
+		// the structs that libraries share by the values they are handed. They grow with the square of the places on each library
+		// type, so in line with the app’s places.
 		#expect(steps == [5_007, 7_399, 10_430, 14_127])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
