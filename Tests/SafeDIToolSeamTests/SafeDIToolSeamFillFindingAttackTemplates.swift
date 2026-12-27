@@ -1770,7 +1770,7 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				"""#,
 			], swiftFileContentByFilePath: [:], dependencies: ["Feature"]),
 		]),
-		// From `generate_throwsErrorOfferingReceiveOnTheTypeBuiltAgain_whenFillReadsValueTheCycleDeclaresAgain`.
+		// From `generate_buildsInlineValues_whenFillReadsValueTheCycleDeclaresAgainAndNoTypeOfTheCycleReceives`.
 		Template(kind: "declarationBoundOnCycleReentry", modules: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				#"""
@@ -1857,7 +1857,7 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				"""#,
 			], swiftFileContentByFilePath: [:], dependencies: ["Feature"]),
 		]),
-		// From `generate_throwsErrorOfferingReceiveOnTheTypeBuiltAgain_whenPlaceIsBeneathTheTypeBuiltAgain`.
+		// From `generate_buildsInlineValues_whenPlaceIsBeneathTheTypeBuiltAgainThatDoesNotReceiveTheValue`.
 		Template(kind: "declarationBoundOnCycleReentry", modules: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				#"""
