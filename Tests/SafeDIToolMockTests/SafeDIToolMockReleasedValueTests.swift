@@ -1566,8 +1566,6 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        leaf_LazilyInstantiated__Tag: LazilyInstantiated<Tag>,
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> Screen {
-	        let leaf_Tag: Tag? = safeDIOverrides.leaf_Tag
-	        let leaf_lazilyInstantiated = leaf_Tag.map { instance in LazilyInstantiated<Tag> { instance } }
 	        @Sendable nonisolated func __safeDI_reader(leaf: SendableInstantiator<Leaf>, safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
 	            let sub = if let safeDIBuilder = safeDIOverrides.sub { safeDIBuilder(leaf) } else { Sub(leaf: leaf) }
 	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, sub) } else { Reader(leaf: nil, sub: sub) }
@@ -1585,7 +1583,7 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	        let leaf = __safeDI_make_leaf()
 	        func __safeDI_reader_(safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
 	            let sub = if let safeDIBuilder = safeDIOverrides.sub { safeDIBuilder(leaf) } else { Sub(leaf: leaf) }
-	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf_lazilyInstantiated, sub) } else { Reader(leaf: leaf_lazilyInstantiated, sub: sub) }
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, sub) } else { Reader(leaf: nil, sub: sub) }
 	        }
 	        func __safeDI_leafRow(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 	            let reader: Reader = __safeDI_reader_(safeDIOverrides: safeDIOverrides.reader)
