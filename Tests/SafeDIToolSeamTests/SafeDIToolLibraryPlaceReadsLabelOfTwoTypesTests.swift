@@ -167,6 +167,42 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		#expect(try message[#require(message.range(of: "error: ")).lowerBound...].components(separatedBy: "\n").first == "error: `Pane` receives `item: Lamp?`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Hall`’s `window: any Window` (`window` of `windowSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `item` outside `Street` and declare `@Received let item: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.")
 	}
 
+	/// `House` binds `item` to a `Lamp`, and `Room`, which each round makes anew, to a `Rug`. Where the round has just begun, the
+	/// `Lamp` is nearest to the place in `Passage`, and in each later one a `Rug`, so the app’s type can only ask for one of the
+	/// two if available.
+	@Test(arguments: ["Rug?", "LazilyInstantiated<Lamp>?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAppsTypeTheValueOfOneModule_whenLoopBindsOneLabelForTwoTypes(readAs form: String, reversed: Bool) async throws {
+		func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, _ declarations: [String]) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, fulfilling: conformance, declarations)
+		}
+		let text = """
+		// module: Houses package: shop
+		public protocol Window: Sendable {}
+		\(type("Lamp", []))
+		\(type("Rug", []))
+		\(type("Passage", ["@Instantiated let room: Instantiator<Room>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+		\(type("Room", ["@Instantiated let hall: Hall", "@Instantiated let item: Rug"]))
+		\(type("Hall", ["@Instantiated let passage: Passage"]))
+		\(type("House", isLibraryType: true, ["@Instantiated let passage: Passage", "@Instantiated let item: Lamp", "@Instantiated let hall: Hall"]))
+		// module: App package: shop
+		import Houses
+		\(type("Pane", conformance: "Window", ["@Received(onlyIfAvailable: true) let item: \(form)"]))
+		\(type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		"""
+		let app = LibraryOwnTreeApp(name: "one-label-for-two-types", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	// MARK: Libraries
 
 	enum MakerOfLamp: String, CaseIterable {
