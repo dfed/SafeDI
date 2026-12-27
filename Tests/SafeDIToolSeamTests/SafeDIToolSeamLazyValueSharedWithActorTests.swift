@@ -41,7 +41,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [App(), App(reader: .child), App(reader: .grandchild), App(place: .ofTypeHeldByActor), App(place: .ofTypeHeldByActor, reader: .child)], [false, true])
+	@Test(arguments: [App(), App(reader: .renamed), App(reader: .child), App(reader: .grandchild), App(place: .ofTypeHeldByActor), App(place: .ofTypeHeldByActor, reader: .child)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPinTheLazyLedgerOfItsPanel_whenActorKeepsTheLedgerAlone(app: App, reversed: Bool) async throws {
 		let app = app.libraryApp
@@ -54,9 +54,11 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 	/// A class that isn’t `Sendable`, and a wrapper that the `actor` keeps, whether in the `Pin` or in a builder of its own.
 	@Test(arguments: [
 		App(isLedgerSendable: false),
+		App(reader: .renamed, isLedgerSendable: false),
 		App(reader: .grandchild, isLedgerSendable: false),
 		App(place: .ofTypeHeldByActor, isLedgerSendable: false),
 		App(reader: .wrapper),
+		App(reader: .renamedWrapper),
 		App(reader: .childInBuilder),
 		App(reader: .lazyChild),
 		App(place: .ofTypeInBuilder),
@@ -139,12 +141,16 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		/// What of the `Pin` reads the ledger.
 		enum Reader {
 			case pin
+			/// The `Pin`, under a name of its own.
+			case renamed
 			case child
 			case grandchild
 			case childInBuilder
 			case lazyChild
 			/// The `Pin` itself, which takes the wrapper.
 			case wrapper
+			/// The same under a name of its own.
+			case renamedWrapper
 		}
 
 		var place = Place.ofActor
@@ -182,11 +188,13 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			let ledger = "@Received public let ledger: Ledger"
 			let ofPin: (declaration: String, types: [String]) = switch reader {
 			case .pin: (ledger, [])
+			case .renamed: ("@Received(fulfilledByDependencyNamed: \"ledger\", ofType: Ledger.self) public let book: Ledger", [])
 			case .child: ("@Instantiated public let child: Child", [type("Child", [ledger])])
 			case .grandchild: ("@Instantiated public let child: Child", [type("Child", ["@Instantiated public let grandchild: Grandchild"]), type("Grandchild", [ledger])])
 			case .childInBuilder: ("@Instantiated public let childBuilder: Instantiator<Child>", [type("Child", [ledger])])
 			case .lazyChild: ("@Instantiated public let child: LazilyInstantiated<Child>", [type("Child", [ledger])])
 			case .wrapper: ("@Received public let ledger: LazilyInstantiated<Ledger>", [])
+			case .renamedWrapper: ("@Received(fulfilledByDependencyNamed: \"ledger\", ofType: LazilyInstantiated<Ledger>.self) public let book: LazilyInstantiated<Ledger>", [])
 			}
 			let library = "@Instantiable(generateDependencyTree: true)"
 			let modules = [
