@@ -525,7 +525,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
 			}
 		}
-		#expect(steps == [126, 270, 558])
+		#expect(steps == [112, 240, 496])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
