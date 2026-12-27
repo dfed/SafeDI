@@ -182,14 +182,15 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 	private static func type(_ name: String, _ declarations: [String], isMocked: Bool = false) -> String {
 		let properties = declarations.map { $0.split(separator: " ", maxSplits: 2)[2] }
+		let assignments = properties.map { property in
+			let label = property.prefix { $0 != ":" }
+			return "self.\(label) = \(label)"
+		}
 		return """
 		@Instantiable\(isMocked ? "(generateMock: true)" : "")
 		public final class \(name): Instantiable {
 		    public init(\(properties.joined(separator: ", "))) {
-		        \(properties.map { property in
-		        	let label = property.prefix { $0 != ":" }
-		        	return "self.\(label) = \(label)"
-		        }.joined(separator: "\n        "))
+		        \(assignments.joined(separator: "\n        "))
 		    }
 		    \(declarations.map { $0.replacing(" let ", with: " public let ") }.joined(separator: "\n    "))
 		}

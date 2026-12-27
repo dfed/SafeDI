@@ -394,9 +394,9 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 	/// the app. Its second library type calls one that takes a builder, so that a run above asks whether its trees reach that.
 	private static func libraryThatBuildsTypesOfModuleItLists(typeCount: Int) -> [ModuleFixture] {
 		[
-			ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: (0 ..< typeCount).map { seamFixtureType(named: "Part\($0)", declarations: []) }),
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: (0..<typeCount).map { seamFixtureType(named: "Part\($0)", declarations: []) }),
 			ModuleFixture(name: "Low", packageName: "Low", swiftFileContent: ["public protocol Row {}\n", seamFixtureType(named: "Table", isSeam: true, declarations: ["@Instantiated let row: any Row"])]),
-			ModuleFixture(name: "Library", packageName: "Library", swiftFileContent: (0 ..< typeCount).map { index in
+			ModuleFixture(name: "Library", packageName: "Library", swiftFileContent: (0..<typeCount).map { index in
 				let next = index + 1 < typeCount ? ["@Instantiated let link\(index + 1): Link\(index + 1)"] : []
 				return "import Base\n\n" + seamFixtureType(named: "Link\(index)", declarations: ["@Instantiated let part\(index): Part\(index)"] + next)
 			} + [
