@@ -77,6 +77,36 @@ struct SafeDIToolLibraryWayRoundLoopTests: ~Copyable {
 		])
 	}
 
+	/// `First` and `Second` open each other before they open `Shelf`, so the way of each to the place of `Shelf` leads through the
+	/// other. Where a type of the loop is an error, SafeDI reads all of them at once, each from what the others were before.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsTheErrorOfOneType_whenTwoOthersOfItsLoopReachThePlaceThroughEachOther(propertiesReversed: Bool) async {
+		func type(_ name: String, isSeam: Bool = false, _ declarations: [String]) -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: propertiesReversed ? declarations.reversed() : declarations)
+		}
+		let labels = propertiesReversed
+			? [(type: "LabelOfNumber", title: "Int"), (type: "LabelOfText", title: "String")]
+			: [(type: "LabelOfText", title: "String"), (type: "LabelOfNumber", title: "Int")]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Wrong.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Wrong`: its tree receives `title` as `title: \(labels[0].title)` on `\(labels[0].type)` and `title: \(labels[1].title)` on `\(labels[1].type)`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.
+			\(fixtures["\(labels[0].type).swift"]):7:5: note: `\(labels[0].type)` receives `title: \(labels[0].title)` here.
+			\(fixtures["\(labels[1].type).swift"]):7:5: note: `\(labels[1].type)` receives `title: \(labels[1].title)` here.
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"public protocol Window {}",
+				type("LabelOfText", ["@Received let title: String"]),
+				type("LabelOfNumber", ["@Received let title: Int"]),
+				type("Shelf", isSeam: true, [#"@Instantiated(fulfilledByType: "Pane", onlyIfAvailable: true) let window: (any Window)?"#]),
+				type("First", isSeam: true, ["@Instantiated let secondBuilder: Instantiator<Second>", "@Instantiated let shelfBuilder: Instantiator<Shelf>", "@Instantiated let wrongBuilder: Instantiator<Wrong>"]),
+				type("Second", isSeam: true, ["@Instantiated let firstBuilder: Instantiator<First>", "@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				type("Wrong", isSeam: true, ["@Instantiated let labelOfText: LabelOfText", "@Instantiated let labelOfNumber: LabelOfNumber", "@Instantiated let firstBuilder: Instantiator<First>"]),
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Shapes
 
 	/// A library whose `Alpha`, `Delta`, `Gamma` and `Beta` open one another in a loop, `Beta` with an open place, which the
