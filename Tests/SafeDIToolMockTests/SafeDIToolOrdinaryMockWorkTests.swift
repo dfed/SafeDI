@@ -449,7 +449,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenSendableBuilderOfSameLabelMakesReadersOwner(growing: (mocks: Int, links: Int)) async throws {
 		var steps = [Int]()
-		for size in [20, 40, 80] {
+		for size in [16, 32, 64] {
 			let mocks = 100..<100 + (growing.mocks == 0 ? 1 : size)
 			let links = 100..<100 + (growing.links == 0 ? 1 : size)
 			var types = ["public final class Lamp {}\n"]
@@ -466,7 +466,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 		}
 		#expect(steps[0] > 0)
-		#expect(100 * (steps[2] - steps[1]) <= 202 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	/// Each mocked type needs the `Sendable` builder that shares its label with a value which the last type of a loop reads.
@@ -476,7 +476,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenSendableBuilderOfSameLabelLeadsToLoop(growing: (mocks: Int, links: Int)) async throws {
 		var steps = [Int]()
-		for size in [20, 40, 80] {
+		for size in [16, 32, 64] {
 			let mocks = 100..<100 + (growing.mocks == 0 ? 1 : size)
 			let links = 100..<100 + (growing.links == 0 ? 1 : size)
 			var types = ["public final class Lamp {}\n"]
@@ -491,7 +491,84 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 		}
 		#expect(steps[0] > 0)
-		#expect(100 * (steps[2] - steps[1]) <= 206 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// Mocks that share the types beneath them ask for each mock whether a type gets the mock’s override, and go through the
+	/// shared types once for all of them. Every 64 mocks take one more step a call, so no size here holds more than 64.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenMocksShareReadersOwnerOfSendableBuilderOfSameLabel() async throws {
+		var steps = [Int]()
+		for size in [16, 32, 64] {
+			let positions = 100..<100 + size
+			let types = [
+				"public final class Lamp {}\n",
+				Self.type("Owner", positions.map { "@Instantiated reader\($0): Reader\($0)" } + ["@Instantiated pinned: Pinned"]),
+				Self.type("Pinned", ["@Received lamp: SendableInstantiator<Owner>"]),
+				Self.type("Other", ["@Instantiated reader100: Reader100"]),
+			] + positions.flatMap { position in
+				[
+					Self.type("Screen\(position)", ["@Instantiated owner: Owner", "@Instantiated otherBuilder: SendableInstantiator<Other>"], hasMock: true),
+					Self.type("Reader\(position)", ["@Received(onlyIfAvailable:true) lamp: Lamp?"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// As above, for mocked types that need the builder themselves, over one chain of links that ends in the reader or leads back
+	/// to the builder’s type.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenMocksShareChainBeneathSendableBuilderOfSameLabel(closesLoop: Bool) async throws {
+		var steps = [Int]()
+		for size in [16, 32, 64] {
+			let positions = 100..<100 + size
+			let types = [
+				"public final class Lamp {}\n",
+				Self.type("Card", ["@Instantiated link100: Link100"]),
+			] + positions.flatMap { position in
+				let isLast = position + 1 == positions.upperBound
+				let next = isLast
+					? ["@Received(onlyIfAvailable:true) lamp: Lamp?"] + (closesLoop ? ["@Instantiated cardBuilder: SendableInstantiator<Card>"] : [])
+					: ["@Instantiated link\(position + 1): Link\(position + 1)"]
+				return [
+					Self.type("Screen\(position)", ["@Received lamp: SendableInstantiator<Card>", "@Instantiated linkBuilder: SendableInstantiator<Link100>"], hasMock: true),
+					Self.type("Link\(position)", next),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// One mocked type builds many types that a `Sendable` builder of a value’s own label makes again. Each value is found among
+	/// what the mock’s calls hand in one look.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenOneMockHasManySendableBuildersOfValuesLabels() async throws {
+		var steps = [Int]()
+		for size in [16, 32, 64] {
+			let positions = 100..<100 + size
+			let types = [
+				Self.type("Screen", positions.flatMap { ["@Instantiated owner\($0): Owner\($0)", "@Instantiated otherBuilder\($0): SendableInstantiator<Other\($0)>"] }, hasMock: true),
+			] + positions.flatMap { position in
+				[
+					"public final class Lamp\(position) {}\n",
+					Self.type("Owner\(position)", ["@Instantiated reader: Reader\(position)", "@Instantiated pinned: Pinned\(position)"]),
+					Self.type("Pinned\(position)", ["@Received lamp\(position): SendableInstantiator<Owner\(position)>"]),
+					Self.type("Other\(position)", ["@Instantiated reader: Reader\(position)"]),
+					Self.type("Reader\(position)", ["@Received(onlyIfAvailable:true) lamp\(position): Lamp\(position)?"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Screen.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	/// Each link receives a value of its own, as an app’s own root builds them too. What a mock may leave without a value is

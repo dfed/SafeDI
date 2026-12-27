@@ -391,7 +391,7 @@ extension TypeBodies {
 	///
 	/// Each row leads to the rows of the callers that hand it on, so no other row leads to one. The work grows with what the
 	/// bodies read and their calls hand.
-	private func valuesCaptured(by handingsByRow: [RowOfBody: [HandingOfRow]]) -> [Int: [TypeBody.Answer]] {
+	private func valuesCaptured(by handingsByRow: [RowOfBody: [HandingOfRow]]) -> [Int: Set<TypeBody.Answer>] {
 		// A row is taken up a first time for what its type reads and once more for what a type beneath it reads.
 		var rowsRead = Set<ReadRow>()
 		var steps = 0
@@ -404,7 +404,7 @@ extension TypeBodies {
 			}
 		}
 		var rowsCaptured = Set<RowOfBody>()
-		var valuesCaptured = [Int: [TypeBody.Answer]]()
+		var valuesCaptured = [Int: Set<TypeBody.Answer>]()
 		var pending = rowsRead.map { (read: $0, isCaptured: false) }
 		while let (read, isCaptured) = pending.popLast() {
 			steps += 1
@@ -417,7 +417,7 @@ extension TypeBodies {
 						pending.append((above, isCapturedAbove))
 					}
 				} else if isCapturedAbove {
-					valuesCaptured[handing.caller, default: []].append(handing.answer)
+					valuesCaptured[handing.caller, default: []].insert(handing.answer)
 				}
 			}
 		}
@@ -430,23 +430,36 @@ extension TypeBodies {
 	/// both, where no `@Sendable` function of the mock holds a second one. Whatever builds the reader in such a function has to
 	/// be the type that the function makes, and a type beneath the mocked one has to hide the label from it.
 	///
-	/// The work grows with the bodies’ calls and what they hand, with two more steps for each caller of a body per 64 mocks that
-	/// hand such an override.
+	/// The types that mocks share are gone through once for all of them. The work grows with the bodies’ calls and what they
+	/// hand, with a few more steps for each call per 64 mocks that hand such an override.
 	private func overridesHandedLikeTypesBuiltAlike(_ overrides: [OverrideOfOwnBuilder], handingsByRow: [RowOfBody: [HandingOfRow]]) -> PositionSet {
 		let empty = PositionSet(count: overrides.count)
 		var everyPosition = empty
-		var positionsByReader = [BuiltType: PositionSet]()
+		var positionsByRow = [RowOfBody: PositionSet]()
 		var positionsByMadeType = [ObjectIdentifier: PositionSet]()
 		var ownOverrides = [PositionSet](repeating: empty, count: bodies.count)
 		for (position, override) in overrides.enumerated() {
 			everyPosition.insert(position)
 			ownOverrides[override.body].insert(position)
-			let made = bodies[Int(bodies[override.body].calls[override.call].body)]
-			positionsByMadeType[ObjectIdentifier(made.scope.identity), default: empty].insert(position)
-			for call in made.calls where call.answers.contains(.row(Int32(override.row))) {
-				positionsByReader[builtType(by: call, of: made), default: empty].insert(position)
+			let made = Int(bodies[override.body].calls[override.call].body)
+			positionsByMadeType[ObjectIdentifier(bodies[made].scope.identity), default: empty].insert(position)
+			positionsByRow[RowOfBody(body: made, row: override.row), default: empty].insert(position)
+		}
+		let madeBodies = Set(positionsByRow.keys.lazy.map(\.body))
+		var positionsByReader = [BuiltType: PositionSet]()
+		var steps = overrides.count
+		for (index, made) in bodies.enumerated() where madeBodies.contains(index) {
+			for call in made.calls {
+				steps += call.answers.count
+				for case let .row(row) in call.answers {
+					if let positions = positionsByRow[RowOfBody(body: index, row: Int(row))] {
+						steps += empty.words.count
+						positionsByReader[builtType(by: call, of: made), default: empty].formUnion(positions)
+					}
+				}
 			}
 		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		guard !positionsByReader.isEmpty else { return empty }
 
 		var callers = [Set<Int>](repeating: [], count: bodies.count)
@@ -469,7 +482,7 @@ extension TypeBodies {
 				notHanded.formUnion(overridesAbove[index].intersection(isMadeBySendableBuilder ? everyPosition : readersBuilt[Int(call.body)]))
 			}
 		}
-		GenerationWork.record(2 * bodies.reduce(0) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
+		GenerationWork.record(2 * empty.words.count * bodies.reduce(bodies.count) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
 		return handed.subtracting(notHanded)
 	}
 
@@ -479,12 +492,16 @@ extension TypeBodies {
 	private func overridesHandedToReaders(_ overrides: [OverrideOfOwnBuilder], building readers: Set<BuiltType>, handingsByRow: [RowOfBody: [HandingOfRow]]) -> PositionSet {
 		var steps = 0
 		var positionsByRow = [RowOfBody: [Int]]()
-		for (position, override) in overrides.enumerated() {
-			let calls = bodies[override.body].calls
-			for (index, call) in calls.enumerated() where index != override.call {
+		let positionsByBody = [Int: [Int]](grouping: overrides.indices) { overrides[$0].body }
+		for (index, positions) in positionsByBody {
+			let calls = bodies[index].calls
+			let positionsByAnswer = [TypeBody.Answer: [Int]](grouping: positions) { calls[overrides[$0].call].answers[overrides[$0].row] }
+			for (callIndex, call) in calls.enumerated() {
 				steps += call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer == calls[override.call].answers[override.row] {
-					positionsByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(position)
+				for (row, answer) in call.answers.enumerated() {
+					for position in positionsByAnswer[answer, default: []] where overrides[position].call != callIndex {
+						positionsByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(position)
+					}
 				}
 			}
 		}
@@ -514,7 +531,9 @@ extension TypeBodies {
 	/// label from the loop, as in an app, and 2.4.6 writes the loop’s functions once, for the calls that enter it: what a type
 	/// on the loop builds as a property that a call from outside the loop builds too gets nothing else.
 	///
-	/// The work grows with the bodies’ calls and what they hand, with one more step per 64 mocks that hand such an override.
+	/// The rows are gone through in an order in which each stands before those it is handed to, so that the overrides of all
+	/// mocks go down a chain of shared types together. Only what a loop hands back takes another round. The work grows with
+	/// the bodies’ calls and what they hand, times the rounds, with one more step per 64 mocks that hand such an override.
 	private func overridesKeptFromLoops(_ overrides: [OverrideOfOwnBuilder], handingsByRow: [RowOfBody: [HandingOfRow]]) -> PositionSet {
 		let empty = PositionSet(count: overrides.count)
 		var positions = empty
@@ -569,7 +588,7 @@ extension TypeBodies {
 		}
 
 		var rowsHanded = [RowOfBody: [(row: RowOfBody, handing: HandingOfRow)]]()
-		var steps = 4 * bodies.reduce(0) { $0 + $1.calls.count }
+		var steps = 4 * empty.words.count * bodies.reduce(bodies.count) { $0 + $1.calls.count }
 		for (index, body) in bodies.enumerated() {
 			for row in body.rows.indices.lazy.map({ RowOfBody(body: index, row: $0) }) {
 				for handing in handingsByRow[row, default: []] {
@@ -580,18 +599,15 @@ extension TypeBodies {
 				}
 			}
 		}
-		let rowsRead = Set(bodies.enumerated().flatMap { index, body in
-			body.reads.compactMap { read in
-				if case let .row(row) = read.answer {
-					RowOfBody(body: index, row: Int(row))
-				} else {
-					nil
-				}
+		var rowsRead = Set<RowOfBody>()
+		for (index, body) in bodies.enumerated() {
+			for case let .row(row) in body.reads.lazy.map(\.answer) {
+				rowsRead.insert(RowOfBody(body: index, row: Int(row)))
 			}
-		})
+		}
 		var overridesRead = empty
 		var overridesByRow = [LoopRow: PositionSet]()
-		var pending = [(row: LoopRow, overrides: PositionSet)]()
+		var waiting = [LoopRow: PositionSet]()
 		func hand(_ overrides: PositionSet, to row: LoopRow, isForTypesBeneath: Bool) {
 			if !isForTypesBeneath, rowsRead.contains(row.row) {
 				overridesRead.formUnion(overrides)
@@ -599,22 +615,34 @@ extension TypeBodies {
 			let added = overrides.subtracting(overridesByRow[row, default: empty])
 			if !added.isEmpty {
 				overridesByRow[row, default: empty].formUnion(added)
-				pending.append((row, added))
+				waiting[row, default: empty].formUnion(added)
 			}
 		}
+		var firstRows = [LoopRow]()
 		for (position, override) in overrides.enumerated() where override.isHiddenByMockedType {
 			let body = bodies[override.body]
 			let call = body.calls[override.call]
 			let row = LoopRow(row: RowOfBody(body: Int(call.body), row: override.row), isBuiltOnLoop: builtOnLoop.contains(builtType(by: call, of: body)))
+			firstRows.append(row)
 			hand(PositionSet(count: overrides.count, containing: position), to: row, isForTypesBeneath: override.isHiddenFromCalledType)
 		}
-		while let (above, overrides) = pending.popLast() {
-			for (row, handing) in rowsHanded[above.row, default: []] {
-				steps += overrides.words.count
-				let built = BuiltType(type: ObjectIdentifier(bodies[row.body].scope.identity), property: handing.property)
-				let staysOnLoop = above.isBuiltOnLoop && isOnOneLoop(handing.caller, row.body)
-				let handed = staysOnLoop ? overrides.subtracting(overridesEntering[built, default: empty]) : overrides
-				hand(handed, to: LoopRow(row: row, isBuiltOnLoop: builtOnLoop.contains(built)), isForTypesBeneath: handing.isForTypesBeneath)
+		func built(as handing: HandingOfRow, readBy row: RowOfBody) -> BuiltType {
+			BuiltType(type: ObjectIdentifier(bodies[row.body].scope.identity), property: handing.property)
+		}
+		let loopRows = LoopRow.eachBeforeThoseItLeadsTo(from: firstRows) { above in
+			rowsHanded[above.row, default: []].map { LoopRow(row: $0.row, isBuiltOnLoop: builtOnLoop.contains(built(as: $0.handing, readBy: $0.row))) }
+		}
+		while !waiting.isEmpty {
+			steps += loopRows.count
+			for above in loopRows {
+				guard let overrides = waiting.removeValue(forKey: above) else { continue }
+				for (row, handing) in rowsHanded[above.row, default: []] {
+					steps += empty.words.count
+					let built = built(as: handing, readBy: row)
+					let staysOnLoop = above.isBuiltOnLoop && isOnOneLoop(handing.caller, row.body)
+					let handed = staysOnLoop ? overrides.subtracting(overridesEntering[built, default: empty]) : overrides
+					hand(handed, to: LoopRow(row: row, isBuiltOnLoop: builtOnLoop.contains(built)), isForTypesBeneath: handing.isForTypesBeneath)
+				}
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
@@ -625,6 +653,31 @@ extension TypeBodies {
 	private struct LoopRow: Hashable {
 		let row: RowOfBody
 		let isBuiltOnLoop: Bool
+
+		/// The rows that `rows` lead to, `rows` included, each before those it leads to unless a loop leads back to it. The work
+		/// grows with the rows and what each leads to.
+		static func eachBeforeThoseItLeadsTo(from rows: [LoopRow], rowsLedTo: (LoopRow) -> [LoopRow]) -> [LoopRow] {
+			var visited = Set<LoopRow>()
+			var finished = [LoopRow]()
+			var path = [(row: LoopRow, rowsLeft: ArraySlice<LoopRow>)]()
+			var steps = 0
+			for first in rows where visited.insert(first).inserted {
+				path.append((first, rowsLedTo(first)[...]))
+				while case (let row, var rowsLeft)? = path.popLast() {
+					steps += 1
+					guard let next = rowsLeft.popFirst() else {
+						finished.append(row)
+						continue
+					}
+					path.append((row, rowsLeft))
+					if visited.insert(next).inserted {
+						path.append((next, rowsLedTo(next)[...]))
+					}
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			return finished.reversed()
+		}
 	}
 
 	/// A type, built as one property.
