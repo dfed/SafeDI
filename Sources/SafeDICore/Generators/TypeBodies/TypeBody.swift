@@ -719,15 +719,16 @@ struct TypeBody: Sendable {
 			return MadeLevel(parts: parts)
 		}
 
-		/// The library's own level that a root hands on around it at the places of `level`, or `nil` where the library is handed no
-		/// such level. No enum of the library publishes a way there: only a library that fills a place of another one it calls
-		/// builds it again.
-		func ownLevel(of describedType: TypeDescription?, heldAtPlacesOf level: Level) -> Level? {
-			guard level.keys.count > 1, !level.isReturnedByClosure, let ownKey = level.keys.last, ownKey.seamType == type, ownKey.describedType == describedType, enumsByKey[ownKey] != nil,
+		/// The library's own level, or that of a type of its tree, that the places of `level` hold, which a function hands on by
+		/// forming the levels around it; `nil` where the library has no such level. A root (`isReadByRoot`) is handed only the
+		/// library's own, and only a type of the tree that of a type. No enum of the library publishes a way there: only a library
+		/// that fills a place of another one it calls builds it again.
+		func levelOfTree(heldAtPlacesOf level: Level, isReadByRoot: Bool) -> Level? {
+			guard level.keys.count > 1, !level.isReturnedByClosure, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
 			      // No member of a level of the `Sendable` family can capture a plain one.
-			      ownKey.isSendable || level.keys.allSatisfy({ !$0.isSendable })
+			      key.isSendable || level.keys.allSatisfy({ !$0.isSendable })
 			else { return nil }
-			return Level(keys: [ownKey])
+			return Level(keys: [key])
 		}
 
 		/// Notes the enums of the library `calledLibrary`, which the tree calls, itself or through others.
