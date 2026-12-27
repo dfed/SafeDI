@@ -862,8 +862,8 @@ extension DependencyTreeGenerator {
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				Reentering($0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
-			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations.mapValues { $0.filter { !$0.isHandedOn } }, besides: labelsReadElsewhere) {
-				Reentering($0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
+			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
+				$0.isHandedOn ? nil : Reentering($0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
@@ -882,16 +882,28 @@ extension DependencyTreeGenerator {
 		/// The labels of all three.
 		let labels: Set<String>
 
-		/// The declarations of one label.
-		struct OfLabel<Declaration> {
+		/// The declarations of one label, made when a place first reads them. Of a chain of types that each open the library
+		/// again, each label has one for every call beneath it, and a place reads none of a label that a scope around it
+		/// declares: made for every label, they held most of the run's memory.
+		final class OfLabel<Declaration> {
+			init(label: String, makingDeclarations: @escaping () -> [Declaration]) {
+				self.label = label
+				self.makingDeclarations = makingDeclarations
+			}
+
 			let label: String
-			let declarations: [Declaration]
+			private(set) lazy var declarations = makingDeclarations()
+
+			private let makingDeclarations: () -> [Declaration]
 		}
 
-		private static func byLabel<Hidden, Declaration>(_ hidden: [String: [Hidden]], besides labelsReadElsewhere: Set<String>, declaration: (Hidden) -> Declaration) -> [OfLabel<Declaration>] {
+		private static func byLabel<Hidden, Declaration>(_ hidden: [String: [Hidden]], besides labelsReadElsewhere: Set<String>, declaration: @escaping (Hidden) -> Declaration?) -> [OfLabel<Declaration>] {
 			hidden.filter { !labelsReadElsewhere.contains($0.key) }
 				.sorted { $0.key < $1.key }
-				.map { OfLabel(label: $0.key, declarations: $0.value.map(declaration)) }
+				.map { label, hidden in OfLabel(label: label) {
+					GenerationWork.record(hidden.count, by: .makingDeclarationsHiddenFromFills)
+					return hidden.compactMap(declaration)
+				} }
 		}
 	}
 

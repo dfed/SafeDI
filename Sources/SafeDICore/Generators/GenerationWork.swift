@@ -326,6 +326,10 @@ public struct GenerationWork: Sendable {
 		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
 		/// fills around the seam's own places hide from them, gathered once for all places told of the same fills and labels.
 		case presentingPassedUpPlaces
+		/// Making what the calls inside a fill hide from it as an error names it, for the labels that some place reads
+		/// (`HiddenFromFill.OfLabel`): one for each declaration of the label on the way to each of those calls. A place whose
+		/// scopes declare every such label makes none, so a chain of types that each open the library again counts nothing.
+		case makingDeclarationsHiddenFromFills
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringsInOrder`): each declaration of each list that is sorted. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.

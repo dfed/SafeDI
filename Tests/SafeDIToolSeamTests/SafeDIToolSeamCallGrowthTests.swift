@@ -164,6 +164,21 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work == [1974, 7154, 27114])
 	}
 
+	/// Each type of a chain beneath a fill declares a value and opens the library again, so what those calls hide from the fill
+	/// grows with the square of the chain. The place at the chain’s end stands beneath every value, so it reads none of it. A
+	/// place beside the chain reads it all.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesNoHiddenDeclaration_whenPlaceStandsBeneathEveryTypeThatOpensTheLibraryAgain() async throws {
+		var work = [Int]()
+		for types in [5, 10, 20] {
+			try await work.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: false))[.makingDeclarationsHiddenFromFills, default: 0])
+		}
+		#expect(work == [0, 0, 0])
+		let workBesideChain = try await countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: 5, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0]
+		#expect(workBesideChain > 0)
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -850,6 +865,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
 		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
 		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryOpenedAgainBeneathItsFill(types: Int, placeStandsBesideChain: Bool) -> [ModuleFixture] {
+		let badge = ["@Instantiated let badge: any Badge"]
+		let links = (0..<types).map { link in
+			finalClass("Link\(link)", ["@Instantiated let value\(link): Value\(link)", "@Instantiated let home\(link)Builder: Instantiator<Home>"] + (link + 1 < types ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : placeStandsBesideChain ? [] : badge))
+		}
+		return [
+			module("Lib", [placeProtocol("Slot"), seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let slot: any Slot"])]),
+			module("Middle", [placeProtocol("Badge"), fill("Shelf", of: "Slot", ["@Instantiated let link0: Link0"] + (placeStandsBesideChain ? badge : []))] + links + (0..<types).map { finalClass("Value\($0)") } + [
+				seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+			], importing: ["Lib"]),
+		]
 	}
 
 	private static func libraryCallingAnotherFromManyTypes(_ calls: Int) -> [ModuleFixture] {
