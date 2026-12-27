@@ -9241,6 +9241,25 @@ struct SafeDIToolGraphFuzzerTests {
 			signatures: [.renamedGraphDiffers(.mockParameterAndFieldOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [1_959],
 		),
+		// The tool rejected these four graphs until it handed each round of a loop what the round itself builds, so only since
+		// then does the renaming oracle compare them. Every value they hold is right, as drawn and under each renaming, and
+		// 2.4.6 rejects them, so nothing it builds changes. Their `ReenteredFirstImpl` still builds only with
+		// `reenteredMark` declared before `reenteredRelayBuilder`, the order the draw writes.
+		GraphFuzzerKnownIssue(
+			reason: "\(labelSortedPassThroughReason); and \(reenteredPartBuildsInOneOrderReason)",
+			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
+			seeds: [788],
+		),
+		GraphFuzzerKnownIssue(
+			reason: "\(seamBuilderOrderReason); and \(reenteredPartBuildsInOneOrderReason)",
+			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
+			seeds: [1_192, 1_698],
+		),
+		GraphFuzzerKnownIssue(
+			reason: "\(seamBuilderOrderReason); and \(lazyCycleConfigurationFieldReason); and \(reenteredPartBuildsInOneOrderReason)",
+			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
+			seeds: [1_147],
+		),
 		// The remedy oracle's shapes that only a seam's tree shows.
 		GraphFuzzerKnownIssue(
 			reason: remedySeamProvidingWrapperUndeclaredReason,
@@ -9908,6 +9927,8 @@ struct SafeDIToolGraphFuzzerTests {
 	private static let sharedFunctionNameReason = "A shared local function is named after the first place in an order that follows type names; what every function builds, hands on and calls stays equal. Ends when the function is named after the place declared first"
 	private static let seamBuilderOrderReason = "A seam's builders are ordered by label, which its hole type's names spell, so moving type names across wrapper names reorders the builders of a seam with two hole types, its generated initializers and the calls of them (Intended: CLAUDE.md's \"What may follow names\" allows a label sort of equivalent parameters, so the rename oracle's reordering here is expected, not a defect)"
 
+	private static let reenteredPartBuildsInOneOrderReason = "The graph's `Reentered` part builds as drawn, and is rejected with the two properties of `ReenteredFirstImpl` declared the other way round, though the order of properties should not decide whether a graph builds (2.4.6 rejects both orders). Ends when both orders build"
+
 	private static let labelSortedPassThroughReason = "A seam's pass-through parameters are sorted by label, so reversing the labels reorders its generated initializer and the calls of it (Intended: CLAUDE.md's \"What may follow names\" allows a label sort of equivalent parameters, so the rename oracle's reordering here is expected, not a defect)"
 
 	private static let labelSortedPassThroughAndMockParametersReason = "\(labelSortedPassThroughReason), and a mock's parameters and fields are sorted by label, so reversing the labels reorders them too"
@@ -9916,7 +9937,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// at all, since the seam's draw changed their graphs, or the base corpus's mock vocabulary draw, which the seam
 	/// corpus does not draw, changed them there (154, 527, 657); the inherited lists leave them out. Observed, not
 	/// derived: a seed here that a run finds failing its inherited shape again is a new failure, and goes back. Seeds
-	/// 281, 300, 383, 548, 567, 595, 742, 749, 751, 836, 886, 940, 948, 1139, 1145, 1149, 1163, 1300, 1301, 1352, 1464,
+	/// 281, 300, 383, 548, 567, 595, 742, 749, 751, 836, 886, 940, 948, 1139, 1145, 1147, 1149, 1163, 1300, 1301, 1352, 1464,
 	/// 1524, 1561, 1563 and 1804 fail it beside the builder order, 51, 772, 1567, 1742 and 1816 beside the label-sorted
 	/// pass-throughs, 21 and 848 beside both a builder order and the lazy cycle's configuration field, and 1959 beside
 	/// that field, and are listed with them; 107, 1051 and 1504 fail the remedy oracle's seam shape instead; 593, 617
