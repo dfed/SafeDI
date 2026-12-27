@@ -56,11 +56,7 @@ extension SeamSignature.Places {
 		///   the calls of its loop hand that function, which the builders of its places are handed on.
 		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
-			// Every label in the order the levels bind it, once for each time one does.
-			var labelsBound = [String]()
-			// Where in `labelsBound` a label's last place is: a label bound again moves to its later place, without a look at
-			// the labels between.
-			var lastPlaceByLabel = [String: Int]()
+			var bindings = [(label: String, position: Int, declaration: Int)]()
 			for (position, level) in route.levels.enumerated() {
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				var indices = Array(declarations.indices)
@@ -76,12 +72,10 @@ extension SeamSignature.Places {
 						positionBoundAt[label] = position
 					}
 					nearest[label] = (position, index)
-					lastPlaceByLabel[label] = labelsBound.count
-					labelsBound.append(label)
+					bindings.append((label, position, index))
 				}
 			}
-			let labelsInBindingOrder = labelsBound.enumerated().filter { lastPlaceByLabel[$1] == $0 }.map(\.element)
-			labels = Set(labelsInBindingOrder)
+			labels = Set(nearest.keys)
 			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
 			// function it opens.
 			openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil || fillEntriesOpenedByClosingCalls[$0] != nil }
@@ -93,8 +87,8 @@ extension SeamSignature.Places {
 			// level of what the fill builds, next on the route. The bound keeps a route that ends at the entry from trapping; no
 			// route of a test does.
 			let functionLevelOfLastOpening = lastOpening.map { route.levels[lastOpeningIsOfFill && $0 + 1 < route.levels.count ? $0 + 1 : $0] }
-			for label in labelsInBindingOrder {
-				guard let (position, index) = nearest[label] else { continue }
+			// The order the labels are bound in: a label bound again stands at its later place alone.
+			for (label, position, index) in bindings where nearest[label].map({ $0 == (position, index) }) == true {
 				let level = route.levels[position]
 				guard places.isBoundBeforeNextProperty(level: level, declaration: index) else {
 					uncarried.append(.uncarried(level: level, declaration: index))
