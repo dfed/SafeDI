@@ -730,6 +730,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 				false
 			}
 		}
+
+		/// The word that an import of the type by itself is written with, or `nil` for an extension, which declares no type.
+		var importKind: String? {
+			switch self {
+			case .actorType, .classType: "class"
+			case .structType: "struct"
+			case .extensionType: nil
+			}
+		}
 	}
 }
 

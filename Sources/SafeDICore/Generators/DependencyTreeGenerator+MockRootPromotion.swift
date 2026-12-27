@@ -965,17 +965,27 @@ extension DependencyTreeGenerator {
 	/// a built type's forwarded properties does not see through it. An extension declares no type of the name it extends.
 	static func namesOfTypesDeclaredAtFileScope(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration]) -> DeclaredTypeNames {
 		var moduleNamesByTypeName = [String: Set<String?>]()
+		var importKindsByModuleName = [String: [String: Set<String?>]]()
 		for instantiable in instantiables where !instantiable.declarationType.isExtension {
 			if case let .simple(name, _) = instantiable.concreteInstantiable {
 				moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
+				if let moduleName = instantiable.moduleName {
+					importKindsByModuleName[name, default: [:]][moduleName, default: []].insert(instantiable.declarationType.importKind)
+				}
 			}
 		}
 		for declaration in plainTypeDeclarations where declaration.extendedType == nil {
 			if case let .simple(name, _) = declaration.typeDescription {
 				moduleNamesByTypeName[name, default: []].insert(declaration.moduleName)
+				if let moduleName = declaration.moduleName {
+					importKindsByModuleName[name, default: [:]][moduleName, default: []].insert(declaration.importKind)
+				}
 			}
 		}
-		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName)
+		return DeclaredTypeNames(
+			moduleNamesByTypeName: moduleNamesByTypeName,
+			importKindsByModuleName: importKindsByModuleName,
+		)
 	}
 
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when

@@ -2126,7 +2126,7 @@ struct FileVisitorTests {
 			declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 		)
 		#expect(fileVisitor.plainTypeDeclarations == [
-			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Middle", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(
@@ -2134,6 +2134,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 5),
 				),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "struct",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Deep", parentType: .nested(name: "Inner", parentType: .simple(name: "Outer"))),
@@ -2150,16 +2151,19 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 4, column: 5),
 					),
 				],
+				importKind: "enum",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Platform", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(level: .internal, declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 9, column: 5)),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "enum",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Platform", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(level: .internal, declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 11, column: 5)),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "enum",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Extended", parentType: .simple(name: "Outer")),
@@ -2171,6 +2175,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 14, column: 1),
 					isExtension: true,
 				),
+				importKind: "enum",
 			),
 		])
 	}
@@ -2206,8 +2211,9 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 				),
 				enclosingTypeAccess: [],
+				importKind: "protocol",
 			),
-			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Nested", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(
@@ -2215,6 +2221,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 5),
 				),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "protocol",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Extended", parentType: .simple(name: "Outer")),
@@ -2225,6 +2232,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 8, column: 1),
 					isExtension: true,
 				),
+				importKind: "protocol",
 			),
 		])
 	}
@@ -2261,8 +2269,9 @@ struct FileVisitorTests {
 				),
 				enclosingTypeAccess: [],
 				aliasedType: .simple(name: "String"),
+				importKind: "typealias",
 			),
-			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "ID", parentType: .simple(name: "Space")),
 				access: AccessDeclaration(
@@ -2272,6 +2281,7 @@ struct FileVisitorTests {
 				),
 				enclosingTypeAccess: [spaceAccess],
 				aliasedType: .simple(name: "Int"),
+				importKind: "typealias",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Handler", parentType: .simple(name: "Space")),
@@ -2283,6 +2293,7 @@ struct FileVisitorTests {
 					isExtension: true,
 				),
 				aliasedType: .unknown(text: ""),
+				importKind: "typealias",
 			),
 		])
 	}
@@ -2360,6 +2371,7 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 6, column: 1),
 					),
 					enclosingTypeAccess: [],
+					importKind: "struct",
 				),
 				PlainTypeDeclaration(
 					typeDescription: .simple(name: "Endpoint"),
@@ -2369,6 +2381,7 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 8, column: 1),
 					),
 					enclosingTypeAccess: [],
+					importKind: "struct",
 				),
 			])
 			#expect(fileVisitor.conditionalCompilationDecisions.isEmpty)
@@ -2578,6 +2591,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				enclosingTypeAccess: [],
+				importKind: "struct",
 			),
 		])
 		#expect(fileVisitor.plainTypeDeclarationDecisions == [

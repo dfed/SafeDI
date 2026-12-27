@@ -282,7 +282,7 @@ struct TypeBodies: Sendable {
 		findFunctionsConstructingActors()
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()
-		spellRowsWithModules(declaredTypeNames: declaredTypeNames)
+		nameTypesOfRows(declaredTypeNames: declaredTypeNames)
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		markLevelsSentToActors()
@@ -301,6 +301,8 @@ struct TypeBodies: Sendable {
 	private(set) var values = [TypeBody.ReadValue]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
 	private(set) var spellings = [Property]()
+	/// The types that a file imports by themselves where a parameter in it names them, by name.
+	private(set) var typesToImport = [String: FulfillerImports.Fulfiller]()
 
 	/// What makes two bodies one: facts of what the body is made of, never the way to it. `library` is the library whose own
 	/// tree the body is built in, where it leads to an open place of it: the levels it is handed are that library's types.
@@ -2158,30 +2160,58 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Spells the type of a row with the module that declares it where another module declares a type of that name too: the
-	/// function that takes the row is written in the calling module, where the name alone is ambiguous or means that module's
-	/// own type. SafeDI 2.4.6 wrote no such type, as its functions captured the value.
+	/// Settles what the functions that take values name their types by, where another module has a type of the name too: SafeDI
+	/// 2.4.6 wrote no such type, as its functions captured the value.
 	///
-	/// What a type's own read means by the name is followed to each row that hands the read its value. The name stays as
-	/// written where two reads of a row mean two types, where SafeDI can't tell what a read means, and where a type hides the
-	/// module's name. SafeDI knows a type without `@Instantiable` only where an `@Instantiable` declaration mentions it.
+	/// A file that names the type of a parameter imports it by itself (`typesToImport`), so that the name means that type there
+	/// even beside one of a module that SafeDI doesn’t read. That holds for a type that an `@Instantiable` declaration of
+	/// another module declares, and for every type of a name that SafeDI sees in two modules, as long as the parameters of this
+	/// module mean one of them alone. Where they mean two, or the module has a type of the name itself, which hides every
+	/// import, the row’s type is spelled with its module. That goes wrong only where a type hides the module’s name.
 	///
-	/// A module that sees no two types of one name does nothing. Each other visits a row at most twice for each call that hands
-	/// it on: once for what its first read means, and once where another read means something else.
-	private mutating func spellRowsWithModules(declaredTypeNames: DeclaredTypeNames) {
-		let sharedNames = declaredTypeNames.namesOfSeveralModules
-		guard !sharedNames.isEmpty, let callingModuleName = roots.first.flatMap({ bodies[$0].scope.instantiable.moduleName }) else { return }
-		/// Whether the type of the value of the index is written with one of the shared names.
-		let isSpelledWithSharedName = values.map { value in
-			value.level == nil && value.property.typeDescription.nestingOutermostNamesIfAny { sharedNames.contains($0) ? .simple(name: $0) : nil } != nil
+	/// What a type's own read means by a name of two modules is followed to each row that hands the read its value. The name
+	/// stays as written where two reads of a row mean two types, and where SafeDI can't tell what a read means. SafeDI knows a
+	/// type without `@Instantiable` only where an `@Instantiable` declaration mentions it.
+	///
+	/// Each row is visited once, and where several modules have its type's name at most twice for each call that hands it on:
+	/// once for what its first read means, and once where another read means something else.
+	private mutating func nameTypesOfRows(declaredTypeNames: DeclaredTypeNames) {
+		guard let callingModuleName = roots.first.flatMap({ bodies[$0].scope.instantiable.moduleName }) else { return }
+		let namesToFollow = declaredTypeNames.namesOfSeveralModules
+		var steps = 0
+		var valuesSeen = Set<Int32>()
+		for body in bodies {
+			for row in body.rows where valuesSeen.insert(Int32(row.value)).inserted {
+				steps += 1
+				let value = values[Int(row.value)]
+				let type = value.property.typeDescription.unwrapped
+				guard value.level == nil, let name = type.outermostTypeName, !namesToFollow.contains(name), typesToImport[name] == nil,
+				      let instantiable = instantiables[type], instantiable.concreteInstantiable == type, !instantiable.declarationType.isExtension,
+				      let moduleName = declaredTypeNames.onlyModuleName(declaring: name), moduleName != callingModuleName
+				else { continue }
+				typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
+					FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
+				}
+			}
 		}
-		guard isSpelledWithSharedName.contains(true) else { return }
+		if !namesToFollow.isEmpty {
+			nameTypesOfRows(writtenWith: namesToFollow, callingModuleName: callingModuleName, declaredTypeNames: declaredTypeNames, steps: &steps)
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Settles it for the types written with `names`, each of which may mean the types of several modules.
+	private mutating func nameTypesOfRows(writtenWith names: Set<String>, callingModuleName: String, declaredTypeNames: DeclaredTypeNames, steps: inout Int) {
+		/// Whether the type of the value of the index is written with one of the names.
+		let isWrittenWithName = values.map { value in
+			value.level == nil && value.property.typeDescription.nestingOutermostNamesIfAny { names.contains($0) ? .simple(name: $0) : nil } != nil
+		}
+		guard isWrittenWithName.contains(true) else { return }
 		mentionedDeclarations = makeMentionedDeclarations()
 		defer { mentionedDeclarations = nil }
-		var steps = 0
 		var givers = [RowOfBody: [RowOfBody]]()
 		for index in bodies.indices {
-			for row in bodies[index].rows.indices where isSpelledWithSharedName[Int(bodies[index].rows[row].value)] {
+			for row in bodies[index].rows.indices where isWrittenWithName[Int(bodies[index].rows[row].value)] {
 				let uses = bodies[index].uses(ofRow: row).map { (body: index, call: $0.call, row: $0.row) }
 					+ (bodies[index].handedUses.isEmpty ? [] : bodies[index].handedUses[row].map { (body: Int($0.body), call: $0.call, row: $0.row) })
 				steps += 1 + uses.count
@@ -2190,16 +2220,16 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		/// The module of each shared name in the type of a row, `nil` for a name that stays as written.
+		/// The module of each name in the type of a row, `nil` for a name that stays as written.
 		var modules = [RowOfBody: [String: String?]]()
 		var toVisit = [(row: RowOfBody, modules: [String: String?])]()
 		for index in bodies.indices {
-			for read in bodies[index].reads where isSpelledWithSharedName[Int(read.value)] {
+			for read in bodies[index].reads where isWrittenWithName[Int(read.value)] {
 				guard case let .row(row) = read.answer else { continue }
 				var modulesOfRead = [String: String?]()
 				_ = values[Int(read.value)].property.typeDescription.nestingOutermostNames { name in
-					if sharedNames.contains(name) {
-						modulesOfRead[name] = .some(moduleName(toSpellBefore: name, writtenIn: bodies[index].scope.instantiable.moduleName, callingModuleName: callingModuleName, declaredTypeNames: declaredTypeNames))
+					if names.contains(name) {
+						modulesOfRead[name] = .some(moduleName(declaring: name, writtenIn: bodies[index].scope.instantiable.moduleName))
 					}
 					return nil
 				}
@@ -2214,30 +2244,38 @@ struct TypeBodies: Sendable {
 			modules[next.row] = merged
 			toVisit.append(contentsOf: givers[next.row, default: []].map { ($0, merged) })
 		}
+		var modulesOfName = [String: Set<String?>]()
+		for (name, module) in modules.values.joined() {
+			modulesOfName[name, default: []].insert(module)
+		}
+		for (name, modules) in modulesOfName {
+			guard modules.count == 1, let moduleName = modules.first.flatMap(\.self), !declaredTypeNames.isDeclared(name, inModuleNamed: callingModuleName) else { continue }
+			typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
+					FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
+				}
+		}
 		for index in bodies.indices {
 			for row in bodies[index].rows.indices {
 				guard let modules = modules[RowOfBody(body: index, row: row)] else { continue }
 				let held = bodies[index].rows[row]
 				let spelling = spellings[Int(held.spelling)]
-				guard let type = spelling.typeDescription.nestingOutermostNamesIfAny(in: { name in modules[name].flatMap(\.self).map { .simple(name: $0) } }) else { continue }
+				guard let type = spelling.typeDescription.nestingOutermostNamesIfAny(in: { name in
+					guard typesToImport[name] == nil, let moduleName = modules[name].flatMap(\.self), moduleName != callingModuleName, !declaredTypeNames.contains(moduleName) else { return nil }
+					return .simple(name: moduleName)
+				}) else { continue }
 				bodies[index].rows[row].spelling = self.index(ofSpelling: Property(label: spelling.label, typeDescription: type), of: held.value)
 			}
 		}
-		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// The module to spell before `name`, which the module named `writingModuleName` writes, or `nil` to keep the name: what
-	/// the calling module itself declares hides every other module's type there. A module that the writing one may only reach
-	/// unlisted doesn't count beside one that it lists.
-	private func moduleName(toSpellBefore name: String, writtenIn writingModuleName: String?, callingModuleName: String, declaredTypeNames: DeclaredTypeNames) -> String? {
+	/// The module whose type `name` means where the module named `writingModuleName` writes it, or `nil` where SafeDI can't
+	/// tell. A module that the writing one may only reach unlisted doesn't count beside one that it lists.
+	private func moduleName(declaring name: String, writtenIn writingModuleName: String?) -> String? {
 		guard let writingModuleName,
 		      let meaning = mentionedDeclarations?.meaning(of: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: writingModuleName, isRunsOwnModule: false)),
-		      meaning.moduleNames.count == 1,
-		      let moduleName = meaning.moduleNames.first,
-		      moduleName != callingModuleName,
-		      !declaredTypeNames.contains(moduleName)
+		      meaning.moduleNames.count == 1
 		else { return nil }
-		return moduleName
+		return meaning.moduleNames.first
 	}
 
 	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.

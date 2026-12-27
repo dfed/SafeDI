@@ -760,6 +760,24 @@ struct RootCode {
 		}.sorted { $0.name < $1.name }
 	}
 
+	/// The types that a file with the root's functions imports by themselves, as a parameter names them
+	/// (`TypeBodies.typesToImport`).
+	var typesOfParametersToImport: Set<FulfillerImports.Fulfiller> {
+		guard !module.typesToImport.isEmpty else { return [] }
+		var types = Set<FulfillerImports.Fulfiller>()
+		for function in reads.functions.indices {
+			for row in module.bodies[reads.functions[function].body].rows.indices {
+				_ = parameter(ofRow: row, in: function)?.typeDescription.nestingOutermostNamesIfAny { name in
+					if let type = module.typesToImport[name] {
+						types.insert(type)
+					}
+					return nil
+				}
+			}
+		}
+		return types
+	}
+
 	/// The names of those functions, in no order.
 	var namesOfFunctionsDeclaredOncePerModule: [String] {
 		reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { functionNames[$0] }

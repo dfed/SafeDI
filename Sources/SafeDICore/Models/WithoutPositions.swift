@@ -112,6 +112,7 @@ extension PlainTypeDeclaration {
 			packageName: packageName,
 			sourceFilePath: sourceFilePath,
 			aliasedType: aliasedType,
+			importKind: importKind,
 		)
 	}
 }

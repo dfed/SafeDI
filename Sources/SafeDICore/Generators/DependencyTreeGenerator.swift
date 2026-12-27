@@ -1003,7 +1003,7 @@ public actor DependencyTreeGenerator {
 				instantiable: scope.instantiable,
 				sourceFilePath: job.sourceFilePath,
 				built: .nodeRecords(NodeRecordsLayout(code: code)),
-				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
+				fulfillers: bodiesReached.reduce(into: rootCode.typesOfParametersToImport) { $0.formUnion($1.fulfillers) },
 				rootScope: RootScopeInfo.kept(scope),
 				ownSeamRoot: root.ownSeamRoot,
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
@@ -1201,6 +1201,7 @@ public actor DependencyTreeGenerator {
 			nil
 		}
 		let importedModuleNames = Set(importStatementsByModuleName.keys)
+		let typesToImport = FulfillerImports.typesImportedByThemselves(among: fulfillers)
 		return importStatementsByModuleName
 			.flatMap { moduleName, importStatements in
 				// A module imported whole in several ways is imported the way that asks for least: without
@@ -1229,7 +1230,14 @@ public actor DependencyTreeGenerator {
 				} else {
 					.noLevel
 				}
-				return writtenImportStatements.map(spelling.source(of:))
+				let wholeModuleImport = writtenImportStatements.filter(\.type.isEmpty).min { $0.attributeToGenerate < $1.attributeToGenerate }
+				return writtenImportStatements.map { importStatement in
+					// A type is imported by itself beside the whole module, whose import shows that the file can have it.
+					let typeImports = importStatement == wholeModuleImport
+						? FulfillerImports.imports(of: typesToImport[moduleName.spelledWithoutBackticks, default: []], besides: importStatement)
+						: []
+					return spelling.source(of: importStatement, and: typeImports)
+				}
 			}
 			.sorted()
 			.joined(separator: "\n")

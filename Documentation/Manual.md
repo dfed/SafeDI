@@ -2044,6 +2044,8 @@ The files SafeDI generates import the modules that your files declaring `@Instan
 - the module of a type it builds through a [`fulfilledByType`](#making-protocols-instantiable) string or a `fulfillingAdditionalTypes` entry;
 - in a generated mock, the module of a type a flat `mock()` parameter defaults to, of the type an `additionalMocksToGenerate` entry names, and of a `mockOnly` declaration whose hand-written mock it calls.
 
+A generated file whose functions take a value of another module’s type can also import that type by itself, as `import class Alerts.Notification` beside `import Alerts`. The name then means that type, though another module the file imports, such as Foundation, has a `Notification` too.
+
 An added import spells an access level, chosen as described below, when another file of your module imports that module below `public`, even a file with no SafeDI content. It is `@_implementationOnly` when another file’s import of that module is. SafeDI adds no import when your module declares a type of the same name that other files can see, since that is the type the generated code finds.
 
 If a generated file does not compile, or warns:

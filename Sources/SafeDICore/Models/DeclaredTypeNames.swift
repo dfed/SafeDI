@@ -22,8 +22,14 @@
 struct DeclaredTypeNames: Sendable {
 	/// - Parameter moduleNamesByTypeName: The modules that declare a type of each name, `nil` for a declaration whose
 	///   module SafeDITool does not know.
-	init(moduleNamesByTypeName: [String: Set<String?>] = [:]) {
+	///   - importKindsByModuleName: The words that an import of a type of each name by itself is written with
+	///     (`PlainTypeDeclaration.importKind`), over the declarations of each module.
+	init(
+		moduleNamesByTypeName: [String: Set<String?>] = [:],
+		importKindsByModuleName: [String: [String: Set<String?>]] = [:],
+	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
+		self.importKindsByModuleName = importKindsByModuleName
 	}
 
 	/// Whether any module declares a type named `name`.
@@ -42,10 +48,24 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name]?.contains(moduleName) == true
 	}
 
+	/// The one module that declares a type named `name`, or `nil` where several do or its name is unknown.
+	func onlyModuleName(declaring name: String) -> String? {
+		guard let moduleNames = moduleNamesByTypeName[name], moduleNames.count == 1 else { return nil }
+		return moduleNames.first.flatMap(\.self)
+	}
+
+	/// The word that an import of the type named `name` that the module named `moduleName` declares is written with, where a
+	/// file imports the type by itself, or `nil` where SafeDI doesn’t know what kind of type it is.
+	func importKind(ofTypeNamed name: String, declaredInModuleNamed moduleName: String) -> String? {
+		guard let kinds = importKindsByModuleName[name]?[moduleName], kinds.count == 1 else { return nil }
+		return kinds.first.flatMap(\.self)
+	}
+
 	/// The names that more than one module declares a type by.
 	var namesOfSeveralModules: Set<String> {
 		Set(moduleNamesByTypeName.lazy.filter { $0.value.count > 1 }.map(\.key))
 	}
 
 	private let moduleNamesByTypeName: [String: Set<String?>]
+	private let importKindsByModuleName: [String: [String: Set<String?>]]
 }
