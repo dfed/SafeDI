@@ -324,9 +324,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 				348, 422, 425, 434, 505, 506, 549, 553, 558, 584, 600, 641, 732, 757, 776, 786, 807, 828, 917, 987,
 				1_277, 1_397, 1_777, 1_804, 2_008, 2_268, 2_410,
 			]),
-			openDefects(.crossModuleFills, .currentTraps, reason: generatorTrapsReason, seeds: [
-				254,
-			]),
 			exemptions(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
 				209,
 			]),
@@ -477,10 +474,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_227, 1_232, 1_236, 1_243, 1_267, 1_278, 1_281, 1_284, 1_285, 1_303, 1_323, 1_340, 1_341, 1_342, 1_356,
 				1_358, 1_362, 1_388, 1_406, 1_407, 1_410, 1_413, 1_418, 1_420, 1_429, 1_431, 1_442, 1_443, 1_447, 1_450,
 				1_462, 1_467, 1_469, 1_474, 1_481, 1_491,
-			]),
-			openDefects(.crossModuleReceived, .currentTraps, reason: generatorTrapsReason, seeds: [
-				149, 225, 287, 484, 487, 609, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_402,
-				1_454,
 			]),
 			openDefects(.crossModuleLandings, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				185, 202, 914, 946,
@@ -662,9 +655,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// sets `generatePlainDependencyTreeInitializers` has such an initializer.
 	static let plainInitializerRequiresAnotherBuilderReason = "a library type’s plain initializer requires a plain builder of a place beside the `Sendable` one, which 2.4.6’s takes alone"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
-	/// The tool stops with a fatal error while it generates the graph, so release acceptance runs it over the graph in a
-	/// process of its own (`GraphFuzzerReleaseAcceptanceCorpus.seedsTrappingThisTree`).
-	static let generatorTrapsReason = "this tree’s generator traps on the graph"
 	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
