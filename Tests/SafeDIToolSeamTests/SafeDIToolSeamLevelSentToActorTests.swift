@@ -744,26 +744,27 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), reversed: reversed)
 	}
 
-	/// If the `Tab` that fills the actor’s own place got the app’s `Pin`, Swift 6 would refuse the library, or an app whose `Pin`
-	/// reads the root’s ledger, though it takes both with an empty place. So the place stays empty, whatever the app has for it,
-	/// also in each later round of a loop.
+	/// The `Tab` that fills the actor’s own place gets the app’s `Pin`, also in each later round of a loop.
 	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>", "ErasedInstantiator<(), any Content>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceBeneathActorEmpty_whenActorFillsPlaceOfAnotherLibrary(content: String, reversed: Bool) async throws {
+	mutating func generate_fillsPlaceBeneathActor_whenActorFillsPlaceOfAnotherLibrary(content: String, reversed: Bool) async throws {
 		for place in [PlaceOfBadge.tabOfActor, .tabThatBuildsTheActorAgain] {
-			for (swiftLanguageMode, pin) in [("5", PinOfApp.readsLedger), ("6", .readsLedger), ("6", .readsNothing), ("6", .isMissing)] {
-				try await expectSameValuesAsInOneModule(
-					Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content, isBadgeOnlyIfAvailable: true, placeOfBadge: place, pin: pin, swiftLanguageMode: swiftLanguageMode),
-					oneModuleOf: Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content, isBadgeOnlyIfAvailable: true, placeOfBadge: place, pin: .isMissing, swiftLanguageMode: swiftLanguageMode),
-					reversed: reversed,
-				)
+			for (swiftLanguageMode, pin) in [("5", PinOfApp.readsLedger), ("6", .readsNothing), ("6", .isMissing)] {
+				try await expectSameValuesAsInOneModule(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content, isBadgeOnlyIfAvailable: true, placeOfBadge: place, pin: pin, swiftLanguageMode: swiftLanguageMode), reversed: reversed)
 			}
 		}
 	}
 
-	/// The actor’s own initializer asks for the `Badge`, so the actor gets the app’s `Pin` wherever Swift takes the library: in
-	/// Swift 5, and in Swift 6 behind a builder, which makes the actor’s level anew for each actor.
-	@Test(arguments: [("any Content", "5"), ("LazilyInstantiated<any Content>", "5"), ("ErasedInstantiator<(), any Content>", "5"), ("ErasedInstantiator<(), any Content>", "6")], [false, true])
+	/// The `Pin` beneath the actor reads the root’s ledger, which isn’t `Sendable`.
+	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>", "ErasedInstantiator<(), any Content>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenPinBeneathActorInPlaceOfAnotherLibraryWouldShareTheLedgerOfTheRoot(content: String, reversed: Bool) async throws {
+		for place in [PlaceOfBadge.tabOfActor, .tabThatBuildsTheActorAgain] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content, isBadgeOnlyIfAvailable: true, placeOfBadge: place), reversed: reversed)
+		}
+	}
+
+	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>", "ErasedInstantiator<(), any Content>"].flatMap { [($0, "5"), ($0, "6")] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorThePin_whenActorThatFillsPlaceOfAnotherLibraryLeavesItsOwnOpen(contentAndMode: (content: String, swiftLanguageMode: String), reversed: Bool) async throws {
 		// In Swift 6 one module refuses a `Pin` that reads the root’s ledger, so there is nothing to compare such an app with.
