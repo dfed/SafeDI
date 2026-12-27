@@ -89,6 +89,19 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 		for outside in GraphFuzzerBuilderForActorDraw.Outside.allCases {
 			#expect(draws.contains { $0.childTakesBuilder && $0.outside == outside }, "\(outside)")
 		}
+		for erasedChildCount in [1, 2, 14] {
+			for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
+				#expect(draws.contains { $0.erasedChildCount == erasedChildCount && $0.form == .instantiator && $0.loopOwners == loopOwners && !$0.actorTakesBuilderToo }, "\(erasedChildCount) erased, owners \(loopOwners)")
+			}
+		}
+		for sendableHalf in GraphFuzzerBuilderForActorDraw.SendableHalf.allCases {
+			#expect(draws.contains { $0.erasedChildCount > 0 && $0.childSendability != .nothing && $0.sendableHalf == sendableHalf && $0.loopOwners == .two && !$0.actorTakesBuilderToo }, "\(sendableHalf) of erased child")
+		}
+		#expect(draws.contains { $0.erasedChildCount == 14 && $0.childSendability != .nothing && $0.sendableHalf == .both && $0.loopOwners == .two && !$0.actorTakesBuilderToo }, "14 erased, all Sendable")
+		#expect(draws.contains { $0.screenMakesActorThatTakesBuilder && !$0.actorTakesBuilderToo }, "actor beside")
+		for isDrawn in [false, true] {
+			#expect(draws.contains { $0.childTakesBothBuilders && $0.propertiesAreReversed == isDrawn }, "child takes both builders, reversed \(isDrawn)")
+		}
 		for shared in GraphFuzzerBuilderForActorDraw.Shared.allCases {
 			#expect(draws.contains { $0.childTakesBuilder && $0.shared == shared }, "\(shared)")
 		}
@@ -192,12 +205,19 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 240
 	/// Seeds of the floor whose code Swift 6 refuses ("sending 'serviceBuilder' risks causing data races", or another label) with
-	/// the `Sources` of c767ef0884, the commit before an actor's function made the builder itself. 47, 74, 103, 107, 152 and 156
+	/// the `Sources` of c767ef0884, the commit before an actor's function made the builder itself. 47, 103, 107, 152 and 156
 	/// fail too where the function of a child that builds an actor of its own takes what makes the builder and not the builder,
 	/// with "sending 'loader' risks causing data races".
-	private static let reFindingSeeds: [UInt64] = [3, 4, 5, 8, 9, 11, 13, 14, 16, 20, 31, 35, 36, 39, 44, 46, 47, 51, 52, 57, 58, 59, 71, 72, 73, 74, 76, 77, 83, 85, 86, 89, 91, 93, 94, 98, 99, 100, 103, 104, 105, 107, 110, 111, 112, 122, 123, 124, 132, 138, 140, 145, 146, 152, 156, 158]
+	///
+	/// In 9, 71, 73, 74, 98, 104, 138 and 143 the child is erased. With the `Sources` of 704a18c108, 71 and 143 fail because Swift
+	/// gives up on the one expression that asks about 14 children, and the others because Swift counts a constant that holds the
+	/// types as shared.
+	///
+	/// In 11, 103 and 111 a child of `Screen` takes both builders of the loop, and the actor beside it takes that child and one of
+	/// them. With the `Sources` of a4fc5282a6 Swift refuses that, because only the one builder was made in `Screen`'s function.
+	private static let reFindingSeeds: [UInt64] = [3, 4, 5, 8, 9, 11, 13, 14, 16, 20, 31, 35, 39, 44, 46, 47, 51, 52, 57, 58, 59, 71, 72, 73, 74, 76, 77, 83, 85, 86, 91, 93, 94, 98, 99, 100, 103, 104, 105, 107, 111, 112, 124, 138, 140, 143, 145, 146, 152, 156, 158]
 	/// Those of `reFindingSeeds` that also failed until a function was handed what makes the builder of loops of two types.
-	private static let reFindingSeedsOfLoopsOfTwoTypes: [UInt64] = [9, 36, 47, 57, 74, 91, 104, 107, 123, 145, 146, 152, 156]
+	private static let reFindingSeedsOfLoopsOfTwoTypes: [UInt64] = [47, 57, 91, 107, 145, 146, 152, 156]
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 6, 208]
 	/// The least graphs judged.

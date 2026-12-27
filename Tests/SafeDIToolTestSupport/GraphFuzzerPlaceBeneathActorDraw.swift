@@ -22,7 +22,7 @@ import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a place, filled only if available, that a type in a library's `Sheet`
 /// leaves open for the app, where `Sheet` is an actor: Swift 6 lets the generated code hand the actor's initializer only what it
-/// surely gives away, so the place gets the app's `Pin` only where that is so.
+/// surely gives away, and the place gets the app's `Pin` all the same.
 ///
 /// Every type's name starts with `T<seed>_`, so that the comparator compiles many seeds' graphs into one batch, in Swift 6.
 ///
@@ -36,18 +36,18 @@ import Foundation
 /// - Who leaves the place open: drawn, `Sheet` itself or the `Tab` that fills a place of `Sheet`.
 /// - Whether such a `Tab` opens the next sheet: drawn.
 /// - What the app's `Pin` reads: drawn, nothing or a ledger that the app's root keeps. A ledger that isn't `Sendable` is drawn
-///   where the place stays empty, so that nothing is shared.
+///   where `Sheet` is a class.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - An actor that leaves its own place open and stands in `Page`, or in a place of `Frame` that holds an instance or a lazy
-///   value: Swift refuses the library's code, as it refuses SafeDI 2.4.6's.
-/// - A place that something has to fill: beneath an actor in the place of `Frame`, Swift refuses the library's code, and SafeDI
-///   2.4.6 wrote code that no Swift compiles. `GraphFuzzerLibraryActorDraw` draws the actor's own.
+/// - An actor that leaves its own place open and stands in `Page`: Swift refuses the library's code, as it refuses SafeDI
+///   2.4.6's.
+/// - A place that something has to fill: `GraphFuzzerLibraryActorDraw` draws the actor's own.
 /// - An actor and its `Tab` that both leave a place of one type open: one level of the library's holds both places, so Swift
 ///   refuses an app that shares a value there.
-/// - A ledger that isn't `Sendable` where the place gets the `Pin`: `GraphFuzzerLibraryActorDraw.sharingLedger(in:)` draws it.
+/// - A ledger that isn't `Sendable` beneath an actor: Swift refuses the app, which `GraphFuzzerLibraryActorDraw.sharingLedger(in:)`
+///   draws.
 /// - A mock: it hands the place's value on, and no level.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
@@ -91,12 +91,6 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		let isReversed: [Bool]
 		let integration: MultiModuleIntegration
 
-		/// Whether the place stays empty: the actor fills a place of another library, whose carrier can't say that it gives the
-		/// actor's level away, and the `Tab` leaves the place open.
-		var isPlaceEmpty: Bool {
-			isActor && isInPlace && owner != .sheet
-		}
-
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
 			"T\(seed)_"
@@ -108,19 +102,17 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		let isActor = random.percentChance(75)
 		let isDrawnInPlace = random.percentChance(60)
 		let owner = random.element(of: Owner.allCases)
-		// The code of a library that holds an actor whose own place is open isn’t valid Swift, but in the place of another library’s
-		// builder.
+		// The code of a library that holds an actor whose own place is open isn’t valid Swift, but in the place of another library.
 		let leavesActorsOwnPlaceOpen = isActor && owner == .sheet
 		let isInPlace = isDrawnInPlace || leavesActorsOwnPlaceOpen
 		let holding = random.element(of: Holding.allCases)
-		let isPlaceEmpty = isActor && isInPlace && owner != .sheet
 		return Draw(
 			seed: seed,
 			isActor: isActor,
-			holding: leavesActorsOwnPlaceOpen ? .builder : holding,
+			holding: holding,
 			isInPlace: isInPlace,
 			owner: owner,
-			ledger: random.percentChance(30) ? nil : isPlaceEmpty ? random.element(of: Ledger.allCases) : .sendable,
+			ledger: random.percentChance(30) ? nil : isActor ? .sendable : random.element(of: Ledger.allCases),
 			isReversed: (0..<3).map { _ in random.percentChance(50) },
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 		)
@@ -277,7 +269,7 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			    return read.joined(separator: " ")
 			}()
 			""",
-			expected: Array(repeating: draw.isPlaceEmpty ? "none" : "true", count: rounds).joined(separator: " "),
+			expected: Array(repeating: "true", count: rounds).joined(separator: " "),
 		)]
 	}
 }

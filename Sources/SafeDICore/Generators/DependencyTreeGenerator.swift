@@ -961,7 +961,7 @@ public actor DependencyTreeGenerator {
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
 					try ScopeGenerator.seamRootCode(
 						of: scope.instantiable,
-						seamRoot: seamRoot.takingNoLevelAway(returnedBy: bodies.levelMembersLeftUnread),
+						seamRoot: seamRoot,
 						narrowestTierBody: rootCode.body(),
 						// Only a parameter held in a wrapper asks what the code reads.
 						labelsReadOfParameters: seamRoot.signature.parameters.contains(where: \.isDeferred) ? rootCode.labelsReadOfForwarded() : [],

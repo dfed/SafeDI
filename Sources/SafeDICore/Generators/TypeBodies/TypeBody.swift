@@ -246,17 +246,6 @@ struct TypeBody: Sendable {
 			return row
 		}
 
-		/// The members that the use reads, of the level the body is handed and of what it makes of that.
-		var membersRead: [LevelStep] {
-			let membersOfMadeLevel = (made?.parts ?? []).flatMap(\.members).flatMap { member in
-				switch member {
-				case let .read(way): way
-				case .made: [LevelStep]()
-				}
-			}
-			return way + membersOfMadeLevel + [member, memberOfFillersLevel].compactMap(\.self)
-		}
-
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
@@ -437,9 +426,10 @@ struct TypeBody: Sendable {
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
 		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
 		var isReadByClosureForActor = false
-		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either
-		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`).
-		var isReadFromLoopOfActor = false
+		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either:
+		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
+		/// the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+		var isReadUncheckedForActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
