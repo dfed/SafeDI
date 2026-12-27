@@ -805,7 +805,8 @@ public struct GenerationWork: Sendable {
 		/// makes a level anew, the steps of the loops once for each type that they come back to so.
 		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`), and
-		/// each step beneath a type that binds such a label too late, once for each such label (`typesHandedLevel(without:in:)`).
+		/// each step beneath a type that binds such a label too late, once for all such labels, and in a loop once more for each
+		/// loop around it (`labelsLacking(in:)`).
 		/// And finding what a library type hands its places (`SeamLabelsHandedToPlaces`): each case of the levels that lead to them,
 		/// again only where a further way hands on fewer labels, once for a library type with a `Sendable` level and once for each
 		/// library type that another one calls. No other step where a library fills no other's place.

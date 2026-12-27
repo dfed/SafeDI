@@ -259,18 +259,16 @@ struct SeamCycleReentryMemo {
 			labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .plainLevel))[keyPath: labels].contains(label)
 				|| hole.isSendable && labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .sendableLevel))[keyPath: labels].contains(label)
 		}
-		var typesWithoutLabelByPlace = [SeamLevelsOfSteps.Place: [String: Set<TypeDescription>]]()
+		var labelsLackingByPlace = [SeamLevelsOfSteps.Place: SeamLoopsThroughFills.LabelsLackingByType]()
 		/// Whether a type of a loop binds the label only after what leads to the place, which then hands on an earlier one.
 		func isBoundTooLate(_ label: String, at hole: SeamSignature.Hole) -> Bool {
 			(hole.isSendable ? [.plainLevel, .sendableLevel] : [SeamLoopsThroughFills.Handing.plainLevel]).contains { handing in
 				let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: handing)
-				if let known = typesWithoutLabelByPlace[place]?[label] {
-					return known.contains(hole.ownerType)
-				} else {
-					let types = loopsHandingSendableLevel.typesHandedLevel(without: label, in: labelsOfEarlierRounds(leadingTo: place))
-					typesWithoutLabelByPlace[place, default: [:]][label] = types
-					return types.contains(hole.ownerType)
-				}
+				let labels = labelsOfEarlierRounds(leadingTo: place)
+				guard labels.isBoundLater(label) else { return false }
+				let labelsLacking = labelsLackingByPlace[place] ?? loopsHandingSendableLevel.labelsLacking(in: labels)
+				labelsLackingByPlace[place] = labelsLacking
+				return labelsLacking.isLacking(label, in: hole.ownerType)
 			}
 		}
 		var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
