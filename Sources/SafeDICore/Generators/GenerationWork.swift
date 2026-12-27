@@ -1179,6 +1179,12 @@ public struct GenerationWork: Sendable {
 		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
 		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
 		case foldingOnlyIfAvailableCallContexts
+
+		/// Finding the labels that no one parameter can pass in the trees of the library types that a module calls with a builder
+		/// (`DependencyTreeGenerator.unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`): each scope of
+		/// all these trees once, and each tree's scopes once more where a scope of them declares a label that others receive in
+		/// two forms.
+		case findingLabelsNoParameterCanPass
 	}
 
 	/// The step that did the work.

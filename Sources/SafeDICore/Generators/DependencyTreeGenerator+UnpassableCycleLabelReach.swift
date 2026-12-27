@@ -31,20 +31,33 @@ extension DependencyTreeGenerator {
 	/// need not be built to learn that. An alias receives the property it is fulfilled by, as `ScopeGenerator.receives`
 	/// counts it. The answer may be `true` for a tree that holds none: where no cycle
 	/// closes around the declaration, or the forms are received on different branches.
-	/// The walk counts each scope it visits as `step`'s work (`GenerationWork`), where `step` is not `nil`.
-	static func canHoldUnpassableCycleLabel(inTreeRootedAt rootScope: Scope, countingWorkAs step: GenerationWork.Step? = nil) -> Bool {
+	static func canHoldUnpassableCycleLabel(inTreeRootedAt rootScope: Scope) -> Bool {
+		!labelsThatMayBeUnpassable(inTreesRootedAt: [rootScope]).isEmpty
+	}
+
+	/// The labels that make `canHoldUnpassableCycleLabel(inTreeRootedAt:)` `true` of the trees of `rootScopes` taken as one: every
+	/// label that a scope of one of them declares and scopes of them receive in two or more forms. Each tree's own labels are
+	/// among them, so where there is none, no tree holds one, and one walk answers for all the trees.
+	/// - Parameter candidateLabels: The only labels asked about, or `nil` for every one.
+	/// - Parameter step: The step that each scope the walk visits counts as work of (`GenerationWork`), or `nil`.
+	static func labelsThatMayBeUnpassable(inTreesRootedAt rootScopes: [Scope], among candidateLabels: Set<String>? = nil, countingWorkAs step: GenerationWork.Step? = nil) -> Set<String> {
 		var declaredLabels = Set<String>()
 		var receivedFormsByLabel = [String: Set<Property>]()
-		var visitedScopes: Set<Scope> = [rootScope]
-		var scopesToVisit = [rootScope]
+		var visitedScopes = Set(rootScopes)
+		var scopesToVisit = rootScopes
+		func insert(receivedForm form: Property) {
+			if candidateLabels?.contains(form.label) != false {
+				receivedFormsByLabel[form.label, default: []].insert(form)
+			}
+		}
 		while let scope = scopesToVisit.popLast() {
-			declaredLabels.formUnion(scope.declaredLabels)
+			declaredLabels.formUnion(candidateLabels?.intersection(scope.declaredLabels) ?? scope.declaredLabels)
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case .received:
-					receivedFormsByLabel[dependency.property.label, default: []].insert(dependency.property)
+					insert(receivedForm: dependency.property)
 				case let .aliased(fulfillingProperty, _, _):
-					receivedFormsByLabel[fulfillingProperty.label, default: []].insert(fulfillingProperty)
+					insert(receivedForm: fulfillingProperty)
 				case .instantiated,
 				     .forwarded:
 					break
@@ -55,7 +68,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		GenerationWork.record(visitedScopes.count, by: step)
-		return declaredLabels.contains { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
+		return declaredLabels.filter { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
 	}
 
 	/// `canHoldUnpassableCycleLabel(inTreeRootedAt:)` of the tree a mock root's promotion plan builds, read
