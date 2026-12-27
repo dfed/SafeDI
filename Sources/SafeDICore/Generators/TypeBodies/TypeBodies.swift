@@ -45,7 +45,7 @@ struct TypeBodies: Sendable {
 			findLevelsBehindValuesOfOtherModules()
 			handNothingForOptionalLevels()
 		}
-		finish()
+		finish(declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
@@ -271,7 +271,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
-	private mutating func finish() {
+	private mutating func finish(declaredTypeNames: DeclaredTypeNames) {
 		handNothingToNextRoundBeneathActors()
 		listUsesOfHandedValues()
 		orderRowsOfPlaceBuilders()
@@ -282,6 +282,7 @@ struct TypeBodies: Sendable {
 		findFunctionsConstructingActors()
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()
+		spellRowsWithModules(declaredTypeNames: declaredTypeNames)
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		markLevelsSentToActors()
@@ -2155,6 +2156,87 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Spells the type of a row with the module that declares it where another module declares a type of that name too: the
+	/// function that takes the row is written in the calling module, where the name alone is ambiguous or means that module's
+	/// own type. SafeDI 2.4.6 wrote no such type, as its functions captured the value.
+	///
+	/// What a type's own read means by the name is followed to each row that hands the read its value. The name stays as
+	/// written where two reads of a row mean two types, where SafeDI can't tell what a read means, and where a type hides the
+	/// module's name. SafeDI knows a type without `@Instantiable` only where an `@Instantiable` declaration mentions it.
+	///
+	/// A module that sees no two types of one name does nothing. Each other visits a row at most twice for each call that hands
+	/// it on: once for what its first read means, and once where another read means something else.
+	private mutating func spellRowsWithModules(declaredTypeNames: DeclaredTypeNames) {
+		let sharedNames = declaredTypeNames.namesOfSeveralModules
+		guard !sharedNames.isEmpty, let callingModuleName = roots.first.flatMap({ bodies[$0].scope.instantiable.moduleName }) else { return }
+		/// Whether the type of the value of the index is written with one of the shared names.
+		let isSpelledWithSharedName = values.map { value in
+			value.level == nil && value.property.typeDescription.nestingOutermostNamesIfAny { sharedNames.contains($0) ? .simple(name: $0) : nil } != nil
+		}
+		guard isSpelledWithSharedName.contains(true) else { return }
+		mentionedDeclarations = makeMentionedDeclarations()
+		defer { mentionedDeclarations = nil }
+		var steps = 0
+		var givers = [RowOfBody: [RowOfBody]]()
+		for index in bodies.indices {
+			for row in bodies[index].rows.indices where isSpelledWithSharedName[Int(bodies[index].rows[row].value)] {
+				let uses = bodies[index].uses(ofRow: row).map { (body: index, call: $0.call, row: $0.row) }
+					+ (bodies[index].handedUses.isEmpty ? [] : bodies[index].handedUses[row].map { (body: Int($0.body), call: $0.call, row: $0.row) })
+				steps += 1 + uses.count
+				for use in uses {
+					givers[RowOfBody(body: Int(bodies[use.body].calls[Int(use.call)].body), row: Int(use.row)), default: []].append(RowOfBody(body: index, row: row))
+				}
+			}
+		}
+		/// The module of each shared name in the type of a row, `nil` for a name that stays as written.
+		var modules = [RowOfBody: [String: String?]]()
+		var toVisit = [(row: RowOfBody, modules: [String: String?])]()
+		for index in bodies.indices {
+			for read in bodies[index].reads where isSpelledWithSharedName[Int(read.value)] {
+				guard case let .row(row) = read.answer else { continue }
+				var modulesOfRead = [String: String?]()
+				_ = values[Int(read.value)].property.typeDescription.nestingOutermostNames { name in
+					if sharedNames.contains(name) {
+						modulesOfRead[name] = .some(moduleName(toSpellBefore: name, writtenIn: bodies[index].scope.instantiable.moduleName, callingModuleName: callingModuleName, declaredTypeNames: declaredTypeNames))
+					}
+					return nil
+				}
+				toVisit.append((RowOfBody(body: index, row: Int(row)), modulesOfRead))
+			}
+		}
+		while let next = toVisit.popLast() {
+			steps += 1
+			let known = modules[next.row]
+			let merged = known?.merging(next.modules) { $0 == $1 ? $0 : nil } ?? next.modules
+			guard merged != known else { continue }
+			modules[next.row] = merged
+			toVisit.append(contentsOf: givers[next.row, default: []].map { ($0, merged) })
+		}
+		for index in bodies.indices {
+			for row in bodies[index].rows.indices {
+				guard let modules = modules[RowOfBody(body: index, row: row)] else { continue }
+				let held = bodies[index].rows[row]
+				let spelling = spellings[Int(held.spelling)]
+				guard let type = spelling.typeDescription.nestingOutermostNamesIfAny(in: { name in modules[name].flatMap(\.self).map { .simple(name: $0) } }) else { continue }
+				bodies[index].rows[row].spelling = self.index(ofSpelling: Property(label: spelling.label, typeDescription: type), of: held.value)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The module to spell before `name`, which the module named `writingModuleName` writes, or `nil` to keep the name: what
+	/// the calling module itself declares hides every other module's type there.
+	private func moduleName(toSpellBefore name: String, writtenIn writingModuleName: String?, callingModuleName: String, declaredTypeNames: DeclaredTypeNames) -> String? {
+		guard let writingModuleName,
+		      let meaning = mentionedDeclarations?.meaning(of: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: writingModuleName, isRunsOwnModule: false)),
+		      meaning.isSingleKnownDeclaration,
+		      let moduleName = meaning.moduleNames.first,
+		      moduleName != callingModuleName,
+		      !declaredTypeNames.contains(moduleName)
+		else { return nil }
+		return moduleName
 	}
 
 	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.

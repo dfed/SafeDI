@@ -42,5 +42,10 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name]?.contains(moduleName) == true
 	}
 
+	/// The names that more than one module declares a type by.
+	var namesOfSeveralModules: Set<String> {
+		Set(moduleNamesByTypeName.lazy.filter { $0.value.count > 1 }.map(\.key))
+	}
+
 	private let moduleNamesByTypeName: [String: Set<String?>]
 }
