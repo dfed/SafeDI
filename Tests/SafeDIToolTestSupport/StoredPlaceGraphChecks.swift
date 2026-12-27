@@ -89,40 +89,110 @@ enum StoredPlaceGraphChecks {
 	/// of their descriptions. A source position counts as absent, as a module info file holds none: `read` came from a
 	/// file, and `computed` holds the positions of its module's own declarations.
 	static func firstDifference(between read: Any, and computed: Any, at path: String) -> String? {
+		firstDifference(between: read, and: computed).map { difference in
+			"\(([path] + difference.labels.reversed()).joined(separator: ".")) \(difference.description)"
+		}
+	}
+
+	/// How two values differ, and the labels of the stored properties and members that lead there, the innermost first. The
+	/// path is written out only for a difference, since a signature of a few hundred places holds millions of properties.
+	private struct Difference {
+		var labels = [String]()
+		let description: String
+	}
+
+	private static func firstDifference(between read: Any, and computed: Any) -> Difference? {
+		if areSamePath(read, computed) {
+			return nil
+		}
 		switch (withoutPosition(read), withoutPosition(computed)) {
 		case (nil, nil):
 			return nil
 		case let (read?, nil):
-			return "\(path) is read as `\(read)`, and was computed as absent"
+			return Difference(description: "is read as `\(read)`, and was computed as absent")
 		case let (nil, computed?):
-			return "\(path) is read as absent, and was computed as `\(computed)`"
+			return Difference(description: "is read as absent, and was computed as `\(computed)`")
 		case let (read?, computed?):
 			guard type(of: read) == type(of: computed) else {
-				return "\(path) is read as a `\(type(of: read))`, and was computed as a `\(type(of: computed))`"
+				return Difference(description: "is read as a `\(type(of: read))`, and was computed as a `\(type(of: computed))`")
 			}
 			let readMirror = Mirror(reflecting: read)
-			var readChildren = Array(readMirror.children)
-			var computedChildren = Array(Mirror(reflecting: computed).children)
-			guard readChildren.count == computedChildren.count else {
-				return "\(path) is read with \(readChildren.count) members, and was computed with \(computedChildren.count)"
+			let computedMirror = Mirror(reflecting: computed)
+			guard readMirror.children.count == computedMirror.children.count else {
+				return Difference(description: "is read with \(readMirror.children.count) members, and was computed with \(computedMirror.children.count)")
 			}
-			guard !readChildren.isEmpty else {
-				return String(describing: read) == String(describing: computed) ? nil : "\(path) is read as `\(read)`, and was computed as `\(computed)`"
+			guard !readMirror.children.isEmpty else {
+				return String(describing: read) == String(describing: computed) ? nil : Difference(description: "is read as `\(read)`, and was computed as `\(computed)`")
 			}
-			if readMirror.displayStyle == .set || readMirror.displayStyle == .dictionary {
-				readChildren.sort { String(describing: $0.value) < String(describing: $1.value) }
-				computedChildren.sort { String(describing: $0.value) < String(describing: $1.value) }
+			guard readMirror.displayStyle == .set || readMirror.displayStyle == .dictionary else {
+				return firstDifference(between: readMirror.children, and: computedMirror.children, of: read)
 			}
-			for (index, (readChild, computedChild)) in zip(readChildren, computedChildren).enumerated() where !isKeptOutOfFiles(readChild.label, of: read) {
-				guard readChild.label == computedChild.label else {
-					return "\(path) is read as `\(readChild.label ?? "")`, and was computed as `\(computedChild.label ?? "")`"
-				}
-				if let difference = firstDifference(between: readChild.value, and: computedChild.value, at: "\(path).\(readChild.label ?? String(index))") {
-					return difference
-				}
+			guard !holdSameMembers(read, computed) else {
+				return nil
 			}
-			return nil
+			return firstDifference(between: inOrderOfDescriptions(readMirror.children), and: inOrderOfDescriptions(computedMirror.children), of: read)
 		}
+	}
+
+	/// Whether both values are a list of properties that hold the same in every stored property. Nearly all that a signature
+	/// holds is these, in the ways to its places, and reading each through `Mirror` took minutes for a library of 22 layers.
+	private static func areSamePath(_ read: Any, _ computed: Any) -> Bool {
+		guard let read = read as? [Property], let computed = computed as? [Property] else {
+			return false
+		}
+		return read.count == computed.count && zip(read, computed).allSatisfy { read, computed in
+			read.label == computed.label && read.hashValue == computed.hashValue && areSpelledAlike(read.typeDescription, computed.typeDescription)
+		}
+	}
+
+	/// Whether both types are spelled alike. The spellings that ways are full of are compared without `Mirror`, but not with
+	/// `==`, which takes `any P` and `P` for one type.
+	private static func areSpelledAlike(_ read: TypeDescription, _ computed: TypeDescription) -> Bool {
+		if case let .simple(readName, readGenerics) = read, case let .simple(computedName, computedGenerics) = computed {
+			readName == computedName && readGenerics.count == computedGenerics.count && zip(readGenerics, computedGenerics).allSatisfy { areSpelledAlike($0, $1) }
+		} else if case let .any(readConstraint) = read, case let .any(computedConstraint) = computed {
+			areSpelledAlike(readConstraint, computedConstraint)
+		} else {
+			firstDifference(between: read, and: computed) == nil
+		}
+	}
+
+	/// The first difference between the members of two values of one type, taken in pairs; `read` is the one read from the file.
+	private static func firstDifference(between readChildren: some Sequence<Mirror.Child>, and computedChildren: some Sequence<Mirror.Child>, of read: Any) -> Difference? {
+		for (index, (readChild, computedChild)) in zip(readChildren, computedChildren).enumerated() where !isKeptOutOfFiles(readChild.label, of: read) {
+			guard readChild.label == computedChild.label else {
+				return Difference(description: "is read as `\(readChild.label ?? "")`, and was computed as `\(computedChild.label ?? "")`")
+			}
+			if var difference = firstDifference(between: readChild.value, and: computedChild.value) {
+				difference.labels.append(readChild.label ?? String(index))
+				return difference
+			}
+		}
+		return nil
+	}
+
+	/// Whether each member of the set or dictionary `read` has one in `computed` that is equal to it and that doesn’t differ in
+	/// any stored property either: two members can be equal and hold different values, where a type’s `==` leaves one out. Looking
+	/// a member up takes no description of it, which prints all that it holds.
+	private static func holdSameMembers(_ read: Any, _ computed: Any) -> Bool {
+		if let read = read as? Set<AnyHashable>, let computed = computed as? Set<AnyHashable> {
+			read.allSatisfy { member in
+				computed.firstIndex(of: member).map { firstDifference(between: member.base, and: computed[$0].base) == nil } ?? false
+			}
+		} else if let read = read as? [AnyHashable: Any], let computed = computed as? [AnyHashable: Any] {
+			read.allSatisfy { key, value in
+				computed.index(forKey: key).map { index in
+					firstDifference(between: key.base, and: computed[index].key.base) == nil && firstDifference(between: value, and: computed[index].value) == nil
+				} ?? false
+			}
+		} else {
+			false
+		}
+	}
+
+	/// The members of a set or a dictionary in the order of their descriptions, each described once.
+	private static func inOrderOfDescriptions(_ children: Mirror.Children) -> [Mirror.Child] {
+		children.map { (description: String(describing: $0.value), child: $0) }.sorted { $0.description < $1.description }.map(\.child)
 	}
 
 	/// Whether the stored property of `value` labeled `label` is one that a type leaves out of every file on purpose: the
