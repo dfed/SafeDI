@@ -282,8 +282,9 @@ struct SeamSiteWalk {
 	/// from it, so that no loop is read again for them.
 	var reentryMemo = SeamCycleReentryMemo()
 
-	/// What the calls beneath a key's scope close on above it, for the keys that `closings(of:)` was asked about.
-	var closingsByKey = [SeamRouteKey: Closings]()
+	/// Whether a call in a `@Sendable` function closes a loop on a key's scope, for each scope a fill builds that
+	/// `isMadeSendableByClosingCall(_:building:)` was asked about.
+	var isClosedOnInSendableFunctionByKey = [SeamRouteKey: Bool]()
 
 	/// Which routes the walk goes down, or `nil` where it goes down each.
 	private(set) var ways: SeamSiteWays?
@@ -1001,7 +1002,7 @@ struct SeamSiteWalk {
 				}
 			}
 		}
-		givenWalk.closingsByKey = walk.closingsByKey
+		givenWalk.isClosedOnInSendableFunctionByKey = walk.isClosedOnInSendableFunctionByKey
 		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
 			if let known = placesInTreeByChild[child] {

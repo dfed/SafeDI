@@ -332,7 +332,35 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 		// Each two layers add four types and eight builders, so the same amount of work, done once for what the library’s
 		// places can read and for its code.
-		#expect(workByLayerCount == [76, 108, 140, 172])
+		#expect(workByLayerCount == [66, 90, 114, 138])
+	}
+
+	/// The lamp opens a chain of steps whose last one opens each step again, so as many loops stand open there as the chain has
+	/// steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosingsBeneathFillInWorkThatGrowsWithSteps_whenLastStepOpensEachStepAgain() async throws {
+		var workByStepCount = [Int]()
+		for stepCount in [4, 8, 16] {
+			let modules = Self.modules(
+				ofShopWith: "Instantiator<House>",
+				lamp: ["@Instantiated public let stepBuilder: Instantiator<Step0>", "@Instantiated public let shade: any Shading"],
+				beneathLamp: (0..<stepCount).map { step in
+					let declarations = step == stepCount - 1
+						? (0..<stepCount - 1).map { "@Instantiated public let builder\($0): SendableInstantiator<Step\($0)>" } + ["@Instantiated public let roomBuilder: SendableInstantiator<Room>"]
+						: ["@Instantiated public let nextBuilder: Instantiator<Step\(step + 1)>"]
+					return seamFixtureType(named: "Step\(step)", isFinalClass: true, declarations: declarations, conformances: ", @unchecked Sendable")
+				},
+			)
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			workByStepCount.append(totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		// Each step adds a type and two builders, so the same amount of work, however many loops stand open.
+		#expect(workByStepCount == [54, 94, 174])
 	}
 
 	/// The lamp leads back through layers that each build both types of the next, and the last opens a room through a second

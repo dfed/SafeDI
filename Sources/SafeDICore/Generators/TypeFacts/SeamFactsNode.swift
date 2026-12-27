@@ -39,7 +39,7 @@ final class SeamFactsNode: SeamShapingNode {
 		let cycleParameters = solvedCycleParameters ?? SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
 		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, placesLeftNil: placesLeftNil)
 		let root = nodes.node(of: nodes.walk.rootKey, step: nil)
-		walk.closingsByKey = nodes.walk.closingsByKey
+		walk.isClosedOnInSendableFunctionByKey = nodes.walk.isClosedOnInSendableFunctionByKey
 		return root
 	}
 
