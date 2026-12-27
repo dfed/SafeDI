@@ -126,18 +126,18 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    public init() {
 			\(rootDeclaresSession ? "        let session = Session()\n" : "")        func __safeDI_left() -> Screen {
 			            let session = Session()
-			            let service: Service = __safeDI_service(session: session)
+			            func __safeDI_service() -> Service {
+			                _ = Service.__safeDI_Service_C25F2916AB97F229.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+			            }
+			            func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			                .init(settings: { values_theme in __safeDI_settings(theme: values_theme) }, home: { values_theme, values_settings in __safeDI_home() })
+			            }
+			            func __safeDI_settings(theme: Theme) -> Service.__safeDI_UserServiceCarrier_Settings<any UserService> {
+			                .init(avatar: __safeDI_avatar(session: session, theme: theme))
+			            }
+			            let service: Service = __safeDI_service()
 			            return Screen(session: session, service: service)
-			        }
-			        func __safeDI_service(session: Session) -> Service {
-			            _ = Service.__safeDI_Service_C25F2916AB97F229.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder(session: session))
-			        }
-			        func __safeDI_userServiceBuilder(session: Session) -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(settings: { values_theme in __safeDI_settings(session: session, theme: values_theme) }, home: { values_theme, values_settings in __safeDI_home() })
-			        }
-			        func __safeDI_settings(session: Session, theme: Theme) -> Service.__safeDI_UserServiceCarrier_Settings<any UserService> {
-			            .init(avatar: __safeDI_avatar(session: session, theme: theme))
 			        }
 			        func __safeDI_avatar(session: Session, theme: Theme) -> Service.__safeDI_UserServiceCarrier_Avatar<any UserService> {
 			            .init(userService: { DefaultUserService(session: session, theme: theme) })

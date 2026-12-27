@@ -147,7 +147,7 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		            _ = S1.__safeDI_S1_9C5AE37B60FDC075.self\(integration.seamCallComment(type: "S1", declaringModule: "M1"))
 		            return S1(__safeDI_p1OptionalBuilder: __safeDI_p1OptionalBuilder())
 		        }
-		        func __safeDI_p1OptionalBuilder() -> S1.__safeDI_P1OptionalCarrier<(any P1)?> {
+		        func __safeDI_p1OptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> S1.__safeDI_P1OptionalCarrier<__safeDI_Built> {
 		            .init(p: { nil })
 		        }
 		        func __safeDI_s() -> S0 {

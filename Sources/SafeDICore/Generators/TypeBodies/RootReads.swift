@@ -127,7 +127,7 @@ struct RootReads {
 		case other
 	}
 
-	/// A member of a loop of builders: the function whose body binds the loop and the item's index in that body.
+	/// An item that a function's body binds, such as a member of a loop of builders: the function and the item's index in its body.
 	struct LoopMember: Hashable {
 		let function: Int
 		let item: Int
@@ -600,6 +600,7 @@ struct RootReads {
 		// The type's function that reaches each one: a value of its every call hands says that no other does.
 		var callersByFunction = [Int: Int]()
 		for (index, function) in functions.enumerated() where mayCapture[index] {
+			rowSteps += bodies[function.body].rows.count
 			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
 				if case let .item(item) = rows[row].itemOfCaller {
 					callersByFunction[index] = item.function
@@ -623,6 +624,7 @@ struct RootReads {
 			guard let place = places[index] else { continue }
 			let function = functions[index]
 			let body = bodies[function.body]
+			rowSteps += body.rows.count
 			for row in function.firstRow..<(function.firstRow + body.rows.count) {
 				guard case let .item(item) = rows[row].itemOfCaller, item.item < place.item, rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor else { continue }
 				let property = bodies[functions[item.function].body].items[item.item].property

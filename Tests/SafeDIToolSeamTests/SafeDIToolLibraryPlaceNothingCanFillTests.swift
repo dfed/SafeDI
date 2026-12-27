@@ -116,13 +116,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_windowOptionalBuilder() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?> {
+		        func __safeDI_windowOptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(block_house_HomeBuilder: { _ in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
 		        }
-		        func __safeDI_block_house_HomeBuilder() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<(any Window)?> {
+		        func __safeDI_block_house_HomeBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
 		        }
-		        func __safeDI_houseBuilder_denBuilder() -> Room.__safeDI_WindowOptionalCarrier<(any Window)?> {
+		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Room.__safeDI_WindowOptionalCarrier<__safeDI_Built> {
 		            // `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
 		            .init(window: { nil })
 		        }
@@ -213,13 +213,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		Square {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_window1OptionalBuilder() -> Street1.SafeDIScope_Window1Optional.__safeDI_Builder<(any Window1)?> {
+		        @inline(never) func __safeDI_window1OptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Street1.SafeDIScope_Window1Optional.__safeDI_Builder<__safeDI_Built> {
 		            .init(block_house1_Home1Builder: { _ in __safeDI_level_Block1_46EED9F8996B4957(__safeDI_placeBuilder: { __safeDI_block_house1_Home1Builder() }) })
 		        }
-		        @inline(never) func __safeDI_block_house1_Home1Builder() -> Street1.SafeDIScope_Window1Optional.House1_Scope.__safeDI_Builder<(any Window1)?> {
+		        @inline(never) func __safeDI_block_house1_Home1Builder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Street1.SafeDIScope_Window1Optional.House1_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(houseBuilder_den1Builder: { _ in __safeDI_level_House1_72243AEDE7B946C5(__safeDI_placeBuilder: { __safeDI_houseBuilder_den1Builder() }) })
 		        }
-		        @inline(never) func __safeDI_houseBuilder_den1Builder() -> Room1.__safeDI_Window1OptionalCarrier<(any Window1)?> {
+		        @inline(never) func __safeDI_houseBuilder_den1Builder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Room1.__safeDI_Window1OptionalCarrier<__safeDI_Built> {
 		            // `window` of `Room1` is `nil`: `Pane1` leads back to a library type whose own places, once filled, read a value that isn’t handed to it here.
 		            .init(window: { nil })
 		        }
@@ -1458,13 +1458,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		\(reversed ? "" : "        let tag = Tag()\n")        func __safeDI_windowOptionalBuilder() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?> {
+		\(reversed ? "" : "        let tag = Tag()\n")        func __safeDI_windowOptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(block_house_HomeBuilder: { values in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
 		        }
-		        func __safeDI_block_house_HomeBuilder() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<(any Window)?> {
+		        func __safeDI_block_house_HomeBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
 		        }
-		        func __safeDI_houseBuilder_denBuilder() -> Room.__safeDI_WindowOptionalCarrier<(any Window)?> {
+		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Room.__safeDI_WindowOptionalCarrier<__safeDI_Built> {
 		            \(comment)
 		            .init(window: { values_tag in nil })
 		        }

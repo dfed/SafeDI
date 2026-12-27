@@ -165,10 +165,10 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_userServiceOptionalBuilder() -> Service.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
+				        func __safeDI_userServiceOptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Service.__safeDI_UserServiceOptionalCarrier<__safeDI_Built> {
 				            .init(profile: __safeDI_profile())
 				        }
-				        func __safeDI_profile() -> Service.__safeDI_UserServiceOptionalCarrier_Profile<(any UserService)?> {
+				        func __safeDI_profile<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Service.__safeDI_UserServiceOptionalCarrier_Profile<__safeDI_Built> {
 				            .init(userService: { \(value) })
 				        }
 				        func __safeDI_service() -> Service {
@@ -198,10 +198,10 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_userServiceOptionalBuilder() -> Shell.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
+				        func __safeDI_userServiceOptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Shell.__safeDI_UserServiceOptionalCarrier<__safeDI_Built> {
 				            .init(service: __safeDI_service())
 				        }
-				        func __safeDI_service() -> Service.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
+				        func __safeDI_service<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Service.__safeDI_UserServiceOptionalCarrier<__safeDI_Built> {
 				            .init(userService: { \(value) })
 				        }
 				        func __safeDI_shell() -> Shell {

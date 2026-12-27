@@ -324,22 +324,22 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
 			            .init(api: { DefaultApi() })
 			        }
-			        func __safeDI_trackerOptionalBuilder() -> Home.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+			        func __safeDI_trackerOptionalBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Home.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
 			            .init(screenABuilder: { values_inner in __safeDI_screenABuilder_() }, folder: { values_inner, values_screenABuilder, values_screenBBuilder, values_widgetBuilder, values_workerBuilder in __safeDI_folder_() }, inner: __safeDI_inner_())
 			        }
-			        func __safeDI_screenABuilder_() -> Home.__safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?> {
+			        func __safeDI_screenABuilder_<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Home.__safeDI_TrackerOptionalCarrier_ScreenA<__safeDI_Built> {
 			            .init(tracker: { values_id, values_screenBBuilder, values_api in nil })
 			        }
-			        func __safeDI_folder_() -> Home.__safeDI_TrackerOptionalCarrier_Folder<(any Tracker)?> {
+			        func __safeDI_folder_<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Home.__safeDI_TrackerOptionalCarrier_Folder<__safeDI_Built> {
 			            .init(tracker: { values_api in nil }, subfolderBuilder: { values_api, values_tracker in __safeDI_folder_() })
 			        }
-			        func __safeDI_inner_() -> Inner.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+			        func __safeDI_inner_<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Inner.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
 			            .init(tracker: { values_api in nil })
 			        }
-			        @Sendable nonisolated func __safeDI_trackerOptionalSendableBuilder() -> Home.__safeDI_TrackerOptionalSendableCarrier<(any Tracker)?> {
+			        @Sendable nonisolated func __safeDI_trackerOptionalSendableBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Home.__safeDI_TrackerOptionalSendableCarrier<__safeDI_Built> {
 			            .init(workerBuilder: { __safeDI_workerBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_workerBuilder() -> Home.__safeDI_TrackerOptionalCarrier_Worker<(any Tracker)?> {
+			        @Sendable nonisolated func __safeDI_workerBuilder<__safeDI_Built: Swift.ExpressibleByNilLiteral & Swift.SendableMetatype>() -> Home.__safeDI_TrackerOptionalCarrier_Worker<__safeDI_Built> {
 			            .init(tracker: { values_gadget in nil })
 			        }
 			        func __safeDI_defaultWidget_WidgetBuilder() -> Home.__safeDI_DefaultWidget_WidgetCarrier<any Widget> {
