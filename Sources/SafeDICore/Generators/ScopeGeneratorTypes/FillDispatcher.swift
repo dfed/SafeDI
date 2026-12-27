@@ -290,14 +290,23 @@ struct FillDispatcher: Sendable {
 	private struct HandedForms: Equatable {
 		var memos = Set<HandedMemo>()
 		var plainMemoRoutes = Set<PlainMemoRoute>()
-		/// The seams whose deferred parameters the memos are, in the order the routes are first met, which only grows.
-		var memoSeamTypes = [TypeDescription]()
+		/// The deferred parameters whose memos they are, one of each seam, which has one parameter of a label, in the order the
+		/// routes are first met.
+		var memoOrigins = [SeamSignature.Hole.Field.SeamParameterOrigin]()
 		var handsValue = false
+
+		mutating func insert(_ origin: SeamSignature.Hole.Field.SeamParameterOrigin) {
+			if !memoOrigins.contains(where: { $0.seamType == origin.seamType }) {
+				memoOrigins.append(origin)
+			}
+		}
 
 		mutating func formUnion(_ other: HandedForms) {
 			memos.formUnion(other.memos)
 			plainMemoRoutes.formUnion(other.plainMemoRoutes)
-			memoSeamTypes += other.memoSeamTypes.filter { !memoSeamTypes.contains($0) }
+			for origin in other.memoOrigins {
+				insert(origin)
+			}
 			handsValue = handsValue || other.handsValue
 		}
 	}
@@ -322,77 +331,22 @@ struct FillDispatcher: Sendable {
 	/// `LazilyInstantiated` it would take instead is no `SendableLazilyInstantiated`. Where a route hands a seam's
 	/// `LazilyInstantiated` instead, which no `@Sendable` function can capture, the fill takes a `LazilyInstantiated`, and those
 	/// routes are found too (`HandedMemos.plainMemoRoutesOfSendableWrapperReads`), which validation reports.
-	static func memosHanded(toFillOf fillKey: String, labels: Set<String>, readingSendableWrapper: [String: Property], among dispatchers: [FillDispatcher]) -> HandedMemos {
+	private static func memosHanded(toFillOf fillKey: String, labels: Set<String>, readingSendableWrapper: [String: Property], among routes: inout RoutesHandingMemos) -> HandedMemos {
+		var handedMemos = HandedMemos()
 		// Only a label some case hands on as a memo can reach the fill as one, and a place many types stand above is handed
 		// hundreds of others.
-		var labelsHandedAsMemo = Set<String>()
-		for dispatcher in dispatchers {
-			for dispatcherCase in dispatcher.cases where dispatcherCase.carriesDeferredFields {
-				for field in dispatcherCase.values ?? [] where field.isDeferredParameter && labels.contains(field.property.label) {
-					labelsHandedAsMemo.insert(field.property.label)
-				}
-			}
-		}
-		guard !labelsHandedAsMemo.isEmpty else { return HandedMemos() }
-		// The labels of each case are listed once, not again for each label looked up in it.
-		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case, carriedLabels: Set<String>)]]()
-		for dispatcher in dispatchers {
-			for dispatcherCase in dispatcher.cases {
-				if let target = dispatcherCase.target {
-					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase, dispatcherCase.carriedLabels))
-				}
-			}
-		}
-		let keys = [fillKey] + dispatchers.map(\.key)
-		var handedMemos = HandedMemos()
-		// A seam has one parameter of a label, so its seam names each memo's parameter.
-		var memoOriginBySeamType = [TypeDescription: SeamSignature.Hole.Field.SeamParameterOrigin]()
-		for label in labelsHandedAsMemo {
-			// What the routes to each node hand so far, which only grows.
-			var handedByKey = [String: HandedForms]()
-			var changed = true
-			while changed {
-				changed = false
-				for key in keys {
-					// A node no case leads to is handed nothing this call's dispatchers carry.
-					var handed = HandedForms(handsValue: casesByTargetKey[key] == nil)
-					for (dispatcher, dispatcherCase, carriedLabels) in casesByTargetKey[key] ?? [] {
-						if carriedLabels.contains(label) {
-							if dispatcherCase.carriesDeferredFields, let field = dispatcherCase.values?.first(where: { $0.property.label == label && $0.isDeferredParameter }) {
-								handed.memos.insert(HandedMemo(property: field.property, deferral: field.deferral))
-								if let origin = field.seamParameterOrigin, !handed.memoSeamTypes.contains(origin.seamType) {
-									handed.memoSeamTypes.append(origin.seamType)
-									memoOriginBySeamType[origin.seamType] = origin
-								}
-								if field.deferral == .deferred(isSendable: false), let seamType = dispatcher.seamType {
-									handed.plainMemoRoutes.insert(PlainMemoRoute(seamType: seamType, receivingType: field.declaringType, receivedProperty: field.property, receivedAt: field.declarationLocation))
-								}
-							} else {
-								handed.handsValue = true
-							}
-						} else if dispatcher.takesValuesOfOuterTypes {
-							handed.formUnion(handedByKey[dispatcher.key] ?? HandedForms())
-						} else {
-							// The root dispatcher hands the caller's declaration.
-							handed.handsValue = true
-						}
-					}
-					if handedByKey[key] != handed {
-						handedByKey[key] = handed
-						changed = true
-					}
-				}
-			}
+		GenerationWork.record(min(labels.count, routes.labelsHandedAsMemo.count), by: .findingMemosHandedToFills)
+		for label in labels.intersection(routes.labelsHandedAsMemo) {
 			// Memos whose forms differ only in optionality are taken in the optional form, which each of them provides.
-			guard let handed = handedByKey[fillKey],
-			      let memo = handed.memos.first,
+			let handed = routes.formsHanded(to: fillKey, of: label)
+			guard let memo = handed.memos.first,
 			      handed.memos.allSatisfy({ $0.property.asUnwrappedProperty == memo.property.asUnwrappedProperty }),
 			      let property = handed.memos.allSatisfy({ $0.property == memo.property }) ? memo.property : handed.memos.first(where: { $0.property.typeDescription.isOptional })?.property
 			else { continue }
 			let takesSendableWrapperReadToo = readingSendableWrapper[label] == memo.property && memo.deferral == .deferred(isSendable: true)
 			let takenMemo = handed.memos.count == 1 && (!handed.handsValue || takesSendableWrapperReadToo) ? memo : HandedMemo(property: property, deferral: .deferred(isSendable: false))
 			handedMemos.memoByLabel[label] = takenMemo
-			handedMemos.memoOriginsByLabel[label] = handed.memoSeamTypes.compactMap { memoOriginBySeamType[$0] }
+			handedMemos.memoOriginsByLabel[label] = handed.memoOrigins
 			if takenMemo.deferral == .deferred(isSendable: false), readingSendableWrapper[label] == takenMemo.property.asUnwrappedProperty, !handed.plainMemoRoutes.isEmpty {
 				handedMemos.plainMemoRoutesOfSendableWrapperReads[label] = handed.plainMemoRoutes.sorted { lhs, rhs in
 					lhs.seamType.asSource < rhs.seamType.asSource || (lhs.seamType.asSource == rhs.seamType.asSource && [lhs.receivedAt].lexicographicallyPrecedes([rhs.receivedAt], by: Dependency.DeclarationLocation.precedesInSourceOrder))
@@ -400,6 +354,106 @@ struct FillDispatcher: Sendable {
 			}
 		}
 		return handedMemos
+	}
+
+	/// The routes of one call's dispatchers, gone through once for all of the call’s fills.
+	private struct RoutesHandingMemos {
+		init(among dispatchers: [FillDispatcher]) {
+			var work = 0
+			defer { GenerationWork.record(work, by: .findingMemosHandedToFills) }
+			var labelsHandedAsMemo = Set<String>()
+			for dispatcher in dispatchers {
+				for dispatcherCase in dispatcher.cases where dispatcherCase.carriesDeferredFields {
+					let values = dispatcherCase.values ?? []
+					work += values.count
+					for field in values where field.isDeferredParameter {
+						labelsHandedAsMemo.insert(field.property.label)
+					}
+				}
+			}
+			var casesByTargetKey = [String: [CaseOnRoute]]()
+			if !labelsHandedAsMemo.isEmpty {
+				for dispatcher in dispatchers {
+					for dispatcherCase in dispatcher.cases {
+						guard let target = dispatcherCase.target else { continue }
+						let values = dispatcherCase.values ?? []
+						work += values.count
+						let deferredFields = dispatcherCase.carriesDeferredFields ? values.filter(\.isDeferredParameter) : []
+						casesByTargetKey[target.key, default: []].append(CaseOnRoute(
+							dispatcher: dispatcher,
+							carriedLabels: dispatcherCase.carriedLabels,
+							deferredFieldsByLabel: Dictionary(deferredFields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first }),
+						))
+					}
+				}
+			}
+			self.labelsHandedAsMemo = labelsHandedAsMemo
+			self.casesByTargetKey = casesByTargetKey
+			dispatcherKeys = dispatchers.map(\.key)
+		}
+
+		/// The labels some case hands on as a memo.
+		let labelsHandedAsMemo: Set<String>
+
+		/// What the routes to the fill or dispatcher of `key` hand of `label`.
+		mutating func formsHanded(to key: String, of label: String) -> HandedForms {
+			if formsByDispatcherKeyByLabel[label] == nil {
+				// What the routes to each dispatcher hand so far, which only grows.
+				var formsByDispatcherKey = [String: HandedForms]()
+				var changed = true
+				while changed {
+					changed = false
+					for dispatcherKey in dispatcherKeys {
+						let forms = formsHanded(to: dispatcherKey, of: label, byDispatchers: formsByDispatcherKey)
+						if formsByDispatcherKey[dispatcherKey] != forms {
+							formsByDispatcherKey[dispatcherKey] = forms
+							changed = true
+						}
+					}
+				}
+				formsByDispatcherKeyByLabel[label] = formsByDispatcherKey
+			}
+			return formsHanded(to: key, of: label, byDispatchers: formsByDispatcherKeyByLabel[label] ?? [:])
+		}
+
+		/// What the cases that lead to `key` hand of `label`, where the dispatchers are handed `formsByDispatcherKey`.
+		private func formsHanded(to key: String, of label: String, byDispatchers formsByDispatcherKey: [String: HandedForms]) -> HandedForms {
+			// A node no case leads to is handed nothing this call's dispatchers carry.
+			guard let cases = casesByTargetKey[key] else { return HandedForms(handsValue: true) }
+			GenerationWork.record(cases.count, by: .findingMemosHandedToFills)
+			var forms = HandedForms()
+			for route in cases {
+				if let field = route.deferredFieldsByLabel[label], route.carriedLabels.contains(label) {
+					forms.memos.insert(HandedMemo(property: field.property, deferral: field.deferral))
+					if let origin = field.seamParameterOrigin {
+						forms.insert(origin)
+					}
+					if field.deferral == .deferred(isSendable: false), let seamType = route.dispatcher.seamType {
+						forms.plainMemoRoutes.insert(PlainMemoRoute(seamType: seamType, receivingType: field.declaringType, receivedProperty: field.property, receivedAt: field.declarationLocation))
+					}
+				} else if !route.carriedLabels.contains(label), route.dispatcher.takesValuesOfOuterTypes {
+					forms.formUnion(formsByDispatcherKey[route.dispatcher.key] ?? HandedForms())
+				} else {
+					// The case carries the value, or the root dispatcher hands the caller's declaration.
+					forms.handsValue = true
+				}
+			}
+			return forms
+		}
+
+		/// A case of a dispatcher that leads to a fill or another dispatcher, with its labels listed once, not again for each
+		/// label looked up in it.
+		private struct CaseOnRoute {
+			let dispatcher: FillDispatcher
+			let carriedLabels: Set<String>
+			/// The deferred parameters' fields that a level on a carried route hands on, by label.
+			let deferredFieldsByLabel: [String: SeamSignature.Hole.Field]
+		}
+
+		private let casesByTargetKey: [String: [CaseOnRoute]]
+		private let dispatcherKeys: [String]
+		/// What each dispatcher is handed of a label, found when a fill first asks for the label.
+		private var formsByDispatcherKeyByLabel = [String: [String: HandedForms]]()
 	}
 
 	/// A fill of a seam call whose code is emitted, as `memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`
@@ -432,15 +486,17 @@ struct FillDispatcher: Sendable {
 		guard !isPublicMockCall, dispatchers.contains(where: { dispatcher in
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
 		}) else { return [:] }
+		var routes = RoutesHandingMemos(among: dispatchers)
 		var handedMemosByKey = [String: HandedMemos]()
 		for fill in fills {
+			GenerationWork.record(fill.fields.count, by: .findingMemosHandedToFills)
 			let payloadLabels = Set(fill.hole.enumPlace?.values.map(\.property.label) ?? [])
 			let readOnlyAsPlaceField = labelsReadOnlyAsPlaceField[fill.key] ?? []
 			handedMemosByKey[fill.key] = memosHanded(
 				toFillOf: fill.key,
 				labels: Set(fill.fields.filter { !$0.isDeferredParameter && !payloadLabels.contains($0.property.label) && !readOnlyAsPlaceField.contains($0.property.label) }.map(\.property.label)),
 				readingSendableWrapper: readingSendableWrapper[fill.key] ?? [:],
-				among: dispatchers,
+				among: &routes,
 			)
 		}
 		return handedMemosByKey

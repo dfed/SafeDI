@@ -842,7 +842,7 @@ extension DependencyTreeGenerator {
 
 		/// This without what has one of `labels`, those of the fields of the place, which the visible build's fill of the place
 		/// binds.
-		fileprivate func leavingOut(labels: Set<String>, reenterings: inout ReenteringTables, work: inout Int) -> UnreadableInsideFills {
+		fileprivate func leavingOut(labels: PresentedPlace.LabelsOfFields, reenterings: inout ReenteringTables, work: inout Int) -> UnreadableInsideFills {
 			var kept = self
 			kept.reenteringCallDeclarations = reenterings.callDeclarations.list(reenteringCallDeclarations, leavingOut: labels, work: &work)
 			kept.reenteringPlaceFields = reenterings.placeFields.list(reenteringPlaceFields, leavingOut: labels, work: &work)
@@ -944,20 +944,22 @@ extension DependencyTreeGenerator {
 	}
 
 	/// A place a call passes up, as every call of its seam that is handed it presents it.
-	private struct PresentedPlace {
+	fileprivate struct PresentedPlace {
 		init(_ hole: SeamSignature.Hole, reenterings: inout ReenteringTables) {
 			place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
 			var ways = [Way]()
-			var fieldLabels = Set<String>()
+			var labelsOfFirstWay = Set<String>()
 			for (hole, labelsTold) in hole.waysToldAnew {
 				let labelsOfFields = Set(hole.fields.map(\.property.label))
+				GenerationWork.record(hole.fields.count + (labelsTold?.count ?? 0), by: .listingLabelsOfPresentedWays)
+				let fieldLabels: LabelsOfFields
 				if let labelsTold {
-					// Of a label it tells nothing of, the way holds what the first does.
-					ways.append(Way(hole, labelsTold: labelsTold, fieldLabels: fieldLabels.subtracting(labelsTold).union(labelsOfFields), reenterings: &reenterings))
+					fieldLabels = LabelsOfFields(labels: labelsOfFields, labelsTold: labelsTold, labelsOfFirstWay: labelsOfFirstWay)
 				} else {
-					fieldLabels = labelsOfFields
-					ways.append(Way(hole, labelsTold: nil, fieldLabels: labelsOfFields, reenterings: &reenterings))
+					labelsOfFirstWay = labelsOfFields
+					fieldLabels = LabelsOfFields(labels: labelsOfFields, labelsTold: [], labelsOfFirstWay: [])
 				}
+				ways.append(Way(hole, labelsTold: labelsTold, fieldLabels: fieldLabels, reenterings: &reenterings))
 			}
 			self.ways = ways
 		}
@@ -968,7 +970,7 @@ extension DependencyTreeGenerator {
 		/// The hole of one of the ways the place's hole stands for, with the labels it tells of
 		/// (`SeamSignature.Hole.waysToldAnew`), and the labels of every field the place carries on it.
 		struct Way {
-			init(_ hole: SeamSignature.Hole, labelsTold: Set<String>?, fieldLabels: Set<String>, reenterings: inout ReenteringTables) {
+			init(_ hole: SeamSignature.Hole, labelsTold: Set<String>?, fieldLabels: LabelsOfFields, reenterings: inout ReenteringTables) {
 				self.hole = hole
 				self.labelsTold = labelsTold
 				self.fieldLabels = fieldLabels
@@ -978,10 +980,28 @@ extension DependencyTreeGenerator {
 
 			let hole: SeamSignature.Hole
 			let labelsTold: Set<String>?
-			let fieldLabels: Set<String>
+			let fieldLabels: LabelsOfFields
 			/// The lists of `ReenteringTables` that hold what the hole's file lists.
 			let reenteringCallDeclarations: Int
 			let reenteringPlaceFields: Int
+		}
+
+		/// The labels of every field that the place carries on one way: those of the fields that the way tells of, and, of each
+		/// label it tells nothing of, what the first way holds. The first way’s labels are held once for all ways: a set of its own
+		/// for each way grew with the ways times the labels.
+		struct LabelsOfFields {
+			let labels: Set<String>
+			let labelsTold: Set<String>
+			let labelsOfFirstWay: Set<String>
+
+			func contains(_ label: String) -> Bool {
+				labels.contains(label) || (labelsOfFirstWay.contains(label) && !labelsTold.contains(label))
+			}
+
+			/// Whether one of `others` is among them.
+			func containsAny(of others: Set<String>) -> Bool {
+				!labels.isDisjoint(with: others) || (others.count < labelsOfFirstWay.count ? others : labelsOfFirstWay).contains { others.contains($0) && contains($0) }
+			}
 		}
 	}
 
@@ -1030,9 +1050,9 @@ extension DependencyTreeGenerator {
 		}
 
 		/// `list` without what has one of `labels`: `list` itself where it holds none of them.
-		mutating func list(_ list: Int, leavingOut labels: Set<String>, work: inout Int) -> Int {
+		mutating func list(_ list: Int, leavingOut labels: PresentedPlace.LabelsOfFields, work: inout Int) -> Int {
 			let (numbers, labelsOfList) = lists[list]
-			guard !labels.isDisjoint(with: labelsOfList) else { return list }
+			guard labels.containsAny(of: labelsOfList) else { return list }
 			work += numbers.count
 			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
 		}
