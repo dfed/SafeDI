@@ -438,7 +438,7 @@ public struct SeamSignature: Sendable {
 		/// receive reads that declaration.
 		public struct UncarriedDeclaration: Codable, Hashable, Sendable {
 			/// A value holding each stored property as given, which a module info file reads back.
-			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool) {
+			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool, isHandedOn: Bool) {
 				self.property = property
 				self.declaringType = declaringType
 				self.declarationLocation = declarationLocation
@@ -450,6 +450,7 @@ public struct SeamSignature: Sendable {
 				self.labelsHeldAboveSeam = labelsHeldAboveSeam
 				self.placesInTree = placesInTree
 				self.holdsPlaceFilledElsewhere = holdsPlaceFilledElsewhere
+				self.isHandedOn = isHandedOn
 			}
 
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false) {
@@ -605,6 +606,10 @@ public struct SeamSignature: Sendable {
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
 			public internal(set) var holdsPlaceFilledElsewhere = false
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
+			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
+			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
+			public internal(set) var isHandedOn = false
 			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
 			/// the type that holds the place, not the one that declares the label.
 			var isReadFromRecord = false
