@@ -2074,7 +2074,7 @@ struct TypeFactsGraph: Sendable {
 		/// does: a body beneath the member reads a wrapper either way. What tells the member's variants apart is the set
 		/// they make again (`TypeFactsVariants`), never a key, so a member under a loop and the same node built off it
 		/// are two variants while the bodies beneath them are one.
-		private mutating func madeAgainAnswer(at edge: Int, for read: Read) -> VariantBinding? {
+		private mutating func madeAgainAnswer(at edge: Int, for read: Read, readID: Int32) -> VariantBinding? {
 			guard let madeAgain else {
 				return nil
 			}
@@ -2085,9 +2085,25 @@ struct TypeFactsGraph: Sendable {
 			guard read.form < 0 || propertyFacts.provides(declaration.property, aFormReadBy: read.form) else {
 				return VariantBinding(answer: -1, declaration: edgeTargets[edge])
 			}
+			let answered = AnsweredMadeAgain(set: set, readID: readID)
+			if let known = madeAgainAnswers[answered] {
+				return VariantBinding(answer: known, declaration: edgeTargets[edge])
+			}
 			let keyText = "\(read.channel.name) \(declaration.forms)"
-			return VariantBinding(answer: answer(text: "\(keyText) made again as node \(declaration.node)", beingBuilt: false, madeAgain: true, keyText: keyText, kind: declaration.kind, property: declaration.property), declaration: edgeTargets[edge])
+			let id = answer(text: "\(keyText) made again as node \(declaration.node)", beingBuilt: false, madeAgain: true, keyText: keyText, kind: declaration.kind, property: declaration.property)
+			madeAgainAnswers[answered] = id
+			GenerationWork.record(1, by: .spellingAnswersMadeAgain)
+			return VariantBinding(answer: id, declaration: edgeTargets[edge])
 		}
+
+		/// A read that a set of members made again answers. One set answers one read alike at every edge that makes it again,
+		/// and a loop's edges ask it once per call and read, so its text is spelled once.
+		private struct AnsweredMadeAgain: Hashable {
+			let set: Int32
+			let readID: Int32
+		}
+
+		private var madeAgainAnswers = [AnsweredMadeAgain: Int32]()
 
 		/// What a fill's field answers a read of a form it does not provide: `nil`, keyed as a value of the form read, so that
 		/// the fill's own places, which take no parameter, stay apart from a place whose function takes a wrapper.
@@ -2105,7 +2121,7 @@ struct TypeFactsGraph: Sendable {
 			}
 			// A member's rebinding at its top answers every read of the label from beneath it, before what its parent
 			// binds, its own label's included: a loop of one makes its own wrapper again.
-			if let rebinding = madeAgainAnswer(at: edge, for: read) {
+			if let rebinding = madeAgainAnswer(at: edge, for: read, readID: readID) {
 				return rebinding
 			}
 			let node = Int(sourceByEdge[edge])

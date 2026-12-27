@@ -175,6 +175,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
 		// Finding what a later round finds outside its thread-safe function runs only where a loop comes back to a place or to
 		// what fills one, which no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
+		// Spelling what a loop's members made again answer runs only where a call makes a loop's member again, which no seam shape
+		// here does: `generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders` counts it.
 		// Finding the places that SafeDI 2.4.6 asked for runs only where nothing can fill a place built only if available, which
 		// no seam shape here has: `SafeDIToolLibraryPlaceNothingCanFillTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
@@ -418,6 +420,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
 			.sizingWorldFoldColumns,
+			.spellingAnswersMadeAgain,
 			.spellingEarlyReturns,
 			.spellingFilledCallStatements,
 			.spellingFillFunction,
@@ -583,6 +586,18 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))
 		}
 		#expect(steps == [49, 87, 211, 651])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders() async throws {
+		// `Session` makes a builder for each of N library types, and the one type that fills a place of each reads all N, so the
+		// loops of N calls make the N builders again. Spelling them at every call and read made it grow with N³.
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .spellingAnswersMadeAgain, ofModules: Self.fillReadingBuildersOfItsCallers(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [12, 24, 48, 96])
 	}
 
 	@Test
@@ -852,6 +867,23 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
 			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// A library type `House` whose `Session` builds `count` library types, each with a place that `Model` fills, which receives
+	/// the builders of them all.
+	private static func fillReadingBuildersOfItsCallers(count: Int) -> [ModuleFixture] {
+		let core = ["public protocol Service {}"] + (0..<count).map {
+			seamFixtureType(named: "Page\($0)", isSeam: true, declarations: ["@Instantiated public let service: any Service"])
+		}
+		let session = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Model", fulfilling: "Service", declarations: (0..<count).map { "@Received(onlyIfAvailable: true) public let page\($0)Builder: Instantiator<Page\($0)>?" }),
+			seamFixtureType(named: "Session", declarations: (0..<count).map { "@Instantiated public let page\($0)Builder: Instantiator<Page\($0)>" }),
+			seamFixtureType(named: "House", isSeam: true, declarations: ["@Instantiated public let session: Session"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
 		]
 	}
 
