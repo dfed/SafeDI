@@ -3075,9 +3075,8 @@ struct CalledBuilders: Sendable {
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		self.enumsByKey = enumsByKey
 		innerScopeReaders = InnerScopeReaders(enumsByKey: enumsByKey, places: holes)
-		// Only a place whose way leads through a `@Sendable` function is asked about (`handsLabel(_:to:)`), and `Sendable` levels
-		// lead to it.
-		labelsHandedToPlaces = scopeEnums.contains { $0.key.isSendable } ? SeamLabelsHandedToPlaces(from: builders.map(\.enumKey), enumsByKey: enumsByKey) : nil
+		// Only a place that leaves out a value bound outside a `@Sendable` function is asked about (`handsLabel(_:to:)`).
+		labelsHandedToPlaces = holes.contains { $0.uncarriedDeclarationsOfEveryWay.contains(where: \.reason.isBoundOutsideSendableFunction) } ? SeamLabelsHandedToPlaces(from: builders.map(\.enumKey), enumsByKey: enumsByKey) : nil
 		carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
 		let reach = SiteReach(holes: holes, scopeEnums: scopeEnums, holeBySite: holeBySite)
 		self.reach = reach
@@ -3113,7 +3112,7 @@ struct CalledBuilders: Sendable {
 	/// levels is cut into runs has no entry.
 	let carrierValuesBySeam: [TypeDescription: SeamCarrierValues]
 
-	/// What the levels hand the places, where some of them are `Sendable`.
+	/// What the levels hand the places, where one of them leaves out a value bound outside a `@Sendable` function.
 	private let labelsHandedToPlaces: SeamLabelsHandedToPlaces?
 
 	/// Whether the levels on every way to `hole` hand its place a value of `label`. Asked only of a hole that leaves out a value

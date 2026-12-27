@@ -3574,7 +3574,7 @@ extension DependencyTreeGenerator {
 }
 
 extension SeamSignature.Hole.UncarriedDeclaration.Reason {
-	fileprivate var isBoundOutsideSendableFunction: Bool {
+	var isBoundOutsideSendableFunction: Bool {
 		if case .boundOutsideSendableFunction = self {
 			true
 		} else {
