@@ -75,6 +75,10 @@ struct PlaceOfCallLeftNil {
 	let fillCaseKey: String
 	/// The type that would fill it.
 	let fulfillingType: TypeDescription
+	/// The labels that the fill’s tree reads and isn’t handed, which are why it is an error. Found only where a loop of library
+	/// types is settled as if every fill were made (`SeamCall.makesRefusedFills`), and `nil` where the place stays `nil` for
+	/// another fill’s sake too.
+	var labelsNotHanded: Set<String>?
 }
 
 /// The ways through a module's scopes to its calls of library types, which a walk up from a fill follows (`PlacesLeftNil`).

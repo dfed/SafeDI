@@ -800,8 +800,8 @@ public struct GenerationWork: Sendable {
 		case findingPlacesLeftNil
 		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
 		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
-		/// other's places. It grows with a chain of places built only if available, each of whose fills is an error only while
-		/// the next one is made: `settleLoop` settles two of them each time round.
+		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
+		/// another one is made (`FillsRefusedInTurn`).
 		case settlingLoopsOfLibraryTypes
 		/// Finding which scopes build their children by what the calls beneath them are forwarded
 		/// (`TypeFactsGraph.buildersOfCallsWhoseFillsReadForwardedValues(of:fillHoles:sendableFunctions:)`): each edge and each
