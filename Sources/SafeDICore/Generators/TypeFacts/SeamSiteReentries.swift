@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 // The declarations a cycle in a seam's tree hands a site's owner when it builds it again
 // (`SeamSignature.Hole.CycleReentryDeclaration`), read off the seam's facts world alone, as
 // `SeamBuilderParameters.declarationsBetween(closedOnScope:closedOnDeclaration:)` reads them off the tree: one list per
@@ -36,6 +38,10 @@ struct SeamCycleReentryScope: Hashable {
 /// close a cycle on it. Held by the reader of the sites for one pass over them, empty to start.
 struct SeamCycleReentryMemo {
 	init() {}
+
+	// TRIAL 193: tells one world's records apart, and whether its graph is written.
+	let trialID = UInt64.random(in: 0...UInt64.max)
+	var trialWroteGraph = false
 
 	/// For each scope, what the calls beneath it that close on it take, with what the cycles nested inside declare.
 	fileprivate var declarationsOfNestedCycles = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
@@ -371,6 +377,7 @@ extension SeamAssembledPlaces {
 
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
+		var trialEntries = [String]()
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			let isFilled = declaringDeclaration < 0
@@ -389,6 +396,7 @@ extension SeamAssembledPlaces {
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
 				&& (answers.positionBoundAt[between.property.label] ?? -1) < frame
 			{
+				trialEntries.append("[\(Trial193.quoted(between.property.label)),\(Trial193.quoted(between.declaringType.asSource)),\(declaration),\(frame),\(isThroughFill ? 1 : 0),\(isFilled ? 1 : 0),\(between.parameterTakingType == nil ? 0 : 1)]")
 				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
 					property: between.property,
 					declaringType: between.declaringType,
@@ -431,6 +439,27 @@ extension SeamAssembledPlaces {
 					reenteringType: loop.reenteringType,
 				))
 			}
+		}
+		if Trial193.isOn, let cycles = variantCycleParameters {
+			if !memo.trialWroteGraph {
+				memo.trialWroteGraph = true
+				var nodes = [String]()
+				for index in world.graph.nodes.indices {
+					let node = world.graph.nodes[index]
+					let instantiable = node.scope.instantiable
+					let bound = instantiable.dependencies.filter(Self.isBoundByItsScope).map { Trial193.quoted($0.property.label) }
+					let edges = world.edges(from: DeclarationID(index)).map { "\($0)" }
+					nodes.append("{\"i\":\(index),\"fill\":\(node.key.isFill ? 1 : 0),\"group\":\(cycles.cycleGroups[index]),\"cycle\":\(Trial193.quoted("\(world.cycle(of: Int32(index)))")),\"label\":\(node.property.map { Trial193.quoted($0.label) } ?? "null"),\"type\":\(Trial193.quoted(instantiable.concreteInstantiable.asSource)),\"bound\":[\(bound.joined(separator: ","))],\"edges\":[\(edges.joined(separator: ","))]}")
+				}
+				var places = [String]()
+				for (place, parameters) in cycles.parametersByPlace {
+					places.append("[\(place.declaration),[\(place.componentMembersAbove.map { "\($0)" }.joined(separator: ","))],[\(parameters.map { Trial193.quoted($0.parameter.property.label) }.joined(separator: ","))]]")
+				}
+				Trial193.write("{\"k\":\"G\",\"w\":\(memo.trialID),\"nodes\":[\(nodes.joined(separator: ","))],\"places\":[\(places.sorted().joined(separator: ","))]}")
+			}
+			let frames = frameVariants.map { $0.map { "\(world.declaration(of: $0))" } ?? "null" }
+			let bound = answers.positionBoundAt.sorted { $0.key < $1.key }.map { "\(Trial193.quoted($0.key)):\($0.value)" }
+			Trial193.write("{\"k\":\"S\",\"w\":\(memo.trialID),\"frames\":[\(frames.joined(separator: ","))],\"site\":\(siteLabel.map(Trial193.quoted) ?? "null"),\"sendable\":[\(sendableDepthByFrame.map { "\($0)" }.joined(separator: ","))],\"bound\":{\(bound.joined(separator: ","))},\"old\":[\(trialEntries.joined(separator: ","))]}")
 		}
 		return reentries
 	}
@@ -781,5 +810,33 @@ extension SeamAssembledPlaces {
 		let closedOnType = world.graph.nodes[Int(closedOnDeclaration)].scope.instantiable.concreteInstantiable
 		let result = joined(rootSteps, of: closedOnType, declaring: [])
 		return (result?.declarations ?? [], result?.reenteringTypes ?? [])
+	}
+}
+
+// TRIAL 193, never to land: writes what the walk sees and decides, one JSON line per record, to the file that the
+// environment variable SAFEDI_TRIAL193 names.
+enum Trial193 {
+	static let path: String? = ProcessInfo.processInfo.environment["SAFEDI_TRIAL193"]
+	static var isOn: Bool { path != nil }
+
+	static func quoted(_ text: String) -> String {
+		var result = "\""
+		for scalar in text.unicodeScalars {
+			switch scalar {
+			case "\"": result += "\\\""
+			case "\\": result += "\\\\"
+			case "\n": result += "\\n"
+			case "\t": result += "\\t"
+			default: result.unicodeScalars.append(scalar)
+			}
+		}
+		return result + "\""
+	}
+
+	static func write(_ line: String) {
+		guard let path, let handle = fopen(path, "a") else { return }
+		let text = line + "\n"
+		fwrite(text, 1, text.utf8.count, handle)
+		fclose(handle)
 	}
 }
