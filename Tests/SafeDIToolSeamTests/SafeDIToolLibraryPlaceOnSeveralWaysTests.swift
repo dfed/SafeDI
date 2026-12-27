@@ -82,6 +82,14 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		try await compareWithOneModule(Self.loopBeneathAndBesideItself(window: window), reversed: reversed)
 	}
 
+	/// `Attic` builds a `Yard` and beside it the `Foyer` that the loop beneath the `Yard` builds again. Whichever `Attic` builds
+	/// first, no later round can read the level of that `Foyer` where it takes the `Yard`, so `House` makes one that doesn’t.
+	@Test(arguments: HoldsWindow.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheMarkOfItsOwnRound_whenWhatTheLoopBuildsAgainStandsBesideItToo(window: HoldsWindow, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.foyerBesideTheLoop(window: window), reversed: reversed)
+	}
+
 	/// `Passage` stands in `House` beside the loop too, where no `Shed` has made a lamp. Every later `Pane` reads its round’s.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -374,6 +382,29 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 		"""
 		return LibraryOwnTreeApp(name: "loop-beneath-and-beside-itself-\(window)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func foyerBesideTheLoop(window: HoldsWindow) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		\(type("Door", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Mark", "", []))
+		\(type("Passage", "", ["@Instantiated public let mark: Mark", window.rawValue, "@Instantiated public let doorBuilder: Instantiator<Door>"]))
+		\(type("Yard", "", ["@Instantiated public let passage: Passage"]))
+		\(type("Foyer", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let yard: Yard"]))
+		\(type("Attic", "", ["@Instantiated public let yard: Yard", "@Instantiated public let foyer: Foyer"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let attic: Attic"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let mark: Mark?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "foyer-beside-loop-\(window)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static let passageInAndBesideTheLoop = LibraryOwnTreeApp(name: "passage-in-and-beside-the-loop", text: """

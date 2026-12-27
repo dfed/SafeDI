@@ -1697,6 +1697,13 @@ struct TypeBodies: Sendable {
 						} else if level.keys.count > 1, let way = ways.way(to: TypeBody.Level(keys: [level.keys[level.keys.count - 1]]), in: library) {
 							// No way leads through the called library's place itself, so its level is made around the one that a way leads to.
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
+						} else if level.keys.count > 1 {
+							// Every way to the level inside takes values that no type has built yet where the loop is entered, so that level is
+							// made too, of the ones beneath it that a way without values leads to.
+							let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
+							if let madeLevel = library.level(level.keys[level.keys.count - 1], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]), !madeLevel.leavesOutValues {
+								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, spot: made.spot)
+							}
 						}
 					}
 				}
