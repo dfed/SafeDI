@@ -161,6 +161,101 @@ struct SeamCycleReentryMemo {
 
 	private var levelsHandedInSendableFunctions = [LeveledType: Set<Set<SeamSignature.ScopeEnum.Key>>]()
 
+	/// Takes from `holes`, the places of the library type `seamType`, the declarations a cycle binds again whose label a level
+	/// on the way to the place hands, where every round opens its own level and so hands its own value. Where some round hands
+	/// on a level of an earlier one past such a declaration, it stays, and with it the error of a fill that reads the label.
+	///
+	/// Every loop of the tree is asked, wherever the place stands: a hole keeps the types of its first way alone, and another
+	/// way can come to the place through others.
+	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
+		var levels = levelsOfSteps
+		var labelsOfEarlierRoundsByPlace = [SeamLevelsOfSteps.Place: SeamLoopsThroughFills.LabelsOfEarlierRounds]()
+		func labelsOfEarlierRounds(leadingTo place: SeamLevelsOfSteps.Place) -> SeamLoopsThroughFills.LabelsOfEarlierRounds {
+			if let known = labelsOfEarlierRoundsByPlace[place] {
+				return known
+			} else {
+				let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+				levels = levelsOfSteps
+				let labels = loopsHandingSendableLevel.labelsBoundPastLevelOfEarlierRound(leadingTo: place, root: root, levels: levelsOfSteps, in: world)
+				labelsOfEarlierRoundsByPlace[place] = labels
+				return labels
+			}
+		}
+		/// A place behind a `Sendable` level can be read from a plain one too, which a later step of the loop hands on.
+		func isHandedByEarlierRound(_ label: String, at hole: SeamSignature.Hole, among labels: KeyPath<SeamLoopsThroughFills.LabelsOfEarlierRounds, Set<String>>) -> Bool {
+			labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .plainLevel))[keyPath: labels].contains(label)
+				|| hole.isSendable && labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .sendableLevel))[keyPath: labels].contains(label)
+		}
+		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+			guard !declarations.isEmpty else { return declarations }
+			let labelsHeld = Set(fields.map(\.property.label))
+			// What the place's own case hands is read in the round that builds the place, whichever round its level is of. A place
+			// built only if available can be left `nil` in a level that no round opened.
+			let labelsOfCase = Set((hole.enumPlace?.values ?? []).map(\.property.label))
+			return declarations.filter { declaration in
+				let label = declaration.property.label
+				return if declaration.property == hole.property {
+					true
+				} else if labelsOfCase.contains(label) {
+					hole.holeType.builtType.isOptional && isHandedByEarlierRound(label, at: hole, among: \.labelsOfLevelsNoRoundOpened)
+				} else {
+					!labelsHeld.contains(label) || isHandedByEarlierRound(label, at: hole, among: \.labels)
+				}
+			}
+		}
+		for position in holes.indices where holes[position].innerSeamType == nil {
+			let hole = holes[position]
+			let declarations = declarationsLeft(of: hole.cycleReentryDeclarations, fields: hole.fields, at: hole)
+			if declarations.count < hole.cycleReentryDeclarations.count {
+				holes[position].cycleReentryDeclarations = declarations
+			}
+			for (index, facts) in hole.factsOfOtherWays.enumerated() {
+				let declarations = declarationsLeft(of: facts.cycleReentryDeclarations, fields: facts.fields, at: hole)
+				if declarations.count < facts.cycleReentryDeclarations.count {
+					holes[position].factsOfOtherWays[index].cycleReentryDeclarations = declarations
+				}
+			}
+		}
+		Self.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
+	}
+
+	/// Takes from `holes`, a type's own places, the declarations outside a `@Sendable` function whose label a loop gives the
+	/// same place another value of in each round. That refuses what fills the place, so the round that declares the label
+	/// outside needs no second error. It is asked after `leaveOutLabelsHandedInEachRound(ofPlaces:of:scopeEnums:root:in:)`: a
+	/// label that every round hands refuses nothing.
+	static func leaveOutLabelsRefusedInSomeRound(ofPlaces holes: inout [SeamSignature.Hole]) {
+		/// A place, by the type that declares it and its label there, whichever way leads to that type.
+		struct PlaceOfType: Hashable {
+			init(_ hole: SeamSignature.Hole) {
+				ownerType = hole.ownerType
+				label = hole.property.label
+			}
+
+			let ownerType: TypeDescription
+			let label: String
+		}
+		var labelsOfRoundsByPlace = [PlaceOfType: Set<String>]()
+		for hole in holes where hole.innerSeamType == nil {
+			let declarations = hole.cycleReentryDeclarations + hole.factsOfOtherWays.flatMap(\.cycleReentryDeclarations)
+			guard !declarations.isEmpty else { continue }
+			labelsOfRoundsByPlace[PlaceOfType(hole), default: []].formUnion(GenerationWork.taking(declarations, by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
+		}
+		guard !labelsOfRoundsByPlace.isEmpty else { return }
+		for position in holes.indices where holes[position].innerSeamType == nil {
+			guard let labelsOfRounds = labelsOfRoundsByPlace[PlaceOfType(holes[position])] else { continue }
+			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
+				GenerationWork.taking(declarations, by: .findingValuesOfLaterRounds).filter { declaration in
+					guard case .boundOutsideSendableFunction = declaration.reason else { return true }
+					return !labelsOfRounds.contains(declaration.property.label)
+				}
+			}
+			holes[position].uncarriedDeclarations = declarationsLeft(of: holes[position].uncarriedDeclarations)
+			for index in holes[position].factsOfOtherWays.indices {
+				holes[position].factsOfOtherWays[index].uncarriedDeclarations = declarationsLeft(of: holes[position].factsOfOtherWays[index].uncarriedDeclarations)
+			}
+		}
+	}
+
 	/// The scopes met so far, each numbered by the order it is first met, with the steps down its edges: the members each
 	/// step's place keeps are found once per scope, never again by each walk that passes it.
 	typealias ScopeID = Int32

@@ -444,17 +444,12 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfferingReceiveOnTheTypeBuiltAgain_whenFillReadsValueTheCycleDeclaresAgain() async {
-		// Inline, the `Step` that `Screen` builds again hands `Live` that `Screen`'s `cache`; a receive of `cache` on `Step`
-		// makes each `Step` take its own level's.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Screen.swift"]):8:5: note: `Screen` declares `cache: Cache` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.screenCycleModules(stepDeclarations: ["@Instantiated public let api: any Api"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_buildsInlineValues_whenFillReadsValueTheCycleDeclaresAgainAndNoTypeOfTheCycleReceives() async throws {
+		// `Screen` stands above every `Step`, so `Step`’s member takes the `cache` and hands `Live` its own level’s.
+		try await expectRemedyBuildsInlineValues(
+			Self.screenCycleModules(stepDeclarations: ["@Instantiated public let api: any Api"]),
+			probe: Self.liveCacheAtEachLevel(api: "api"),
+		)
 	}
 
 	@Test
@@ -468,15 +463,11 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfferingReceiveOnTheTypeBuiltAgain_whenPlaceIsBeneathTheTypeBuiltAgain() async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Screen.swift"]):8:5: note: `Screen` declares `cache: Cache` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.screenCycleModules(stepDeclarations: ["@Instantiated public let panel: Panel"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_buildsInlineValues_whenPlaceIsBeneathTheTypeBuiltAgainThatDoesNotReceiveTheValue() async throws {
+		try await expectRemedyBuildsInlineValues(
+			Self.screenCycleModules(stepDeclarations: ["@Instantiated public let panel: Panel"]),
+			probe: Self.liveCacheAtEachLevel(api: "panel.api"),
+		)
 	}
 
 	@Test
@@ -558,16 +549,11 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfferingReceiveOnTheConcreteTypeBuiltAgain_whenCycleClosesOnErasedInstantiator() async {
-		// The cycle closes on an instantiator erased to `any StepScreen`: the receive goes on `Step`, the type it builds.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: ErasedInstantiator<(), any StepScreen>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Screen.swift"]):8:5: note: `Screen` declares `cache: Cache` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.screenCycleModules(stepBuilder: Self.erasedStepBuilder, stepDeclarations: ["@Instantiated public let api: any Api"]), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_buildsInlineValues_whenCycleClosesOnErasedInstantiatorOfTypeThatDoesNotReceiveTheValue() async throws {
+		try await expectRemedyBuildsInlineValues(
+			Self.screenCycleModules(stepBuilder: Self.erasedStepBuilder, stepDeclarations: ["@Instantiated public let api: any Api"]),
+			probe: Self.liveCacheAtEachLevel(api: "api", castingStepTo: " as! Step"),
+		)
 	}
 
 	@Test
