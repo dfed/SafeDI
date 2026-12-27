@@ -469,6 +469,31 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(100 * (steps[2] - steps[1]) <= 202 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type needs the `Sendable` builder that shares its label with a value which the last type of a loop reads.
+	/// Whether the loop gets the mock’s override is asked for each mock and for each type on the loop, in one more step a call for
+	/// every 64 mocks.
+	@Test(arguments: [(mocks: 1, links: 0), (mocks: 0, links: 1)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenSendableBuilderOfSameLabelLeadsToLoop(growing: (mocks: Int, links: Int)) async throws {
+		var steps = [Int]()
+		for size in [20, 40, 80] {
+			let mocks = 100..<100 + (growing.mocks == 0 ? 1 : size)
+			let links = 100..<100 + (growing.links == 0 ? 1 : size)
+			var types = ["public final class Lamp {}\n"]
+			for mock in mocks {
+				types.append(Self.type("Screen\(mock)", ["@Received lamp\(mock): SendableInstantiator<Card\(mock)>", "@Instantiated linkBuilder: SendableInstantiator<Link\(mock)N100>"], hasMock: true))
+				types.append(Self.type("Card\(mock)", ["@Instantiated link100: Link\(mock)N100"]))
+				for link in links {
+					let next = link + 1 < links.upperBound ? ["@Instantiated link\(link + 1): Link\(mock)N\(link + 1)"] : ["@Instantiated cardBuilder: SendableInstantiator<Card\(mock)>", "@Received(onlyIfAvailable:true) lamp\(mock): Lamp?"]
+					types.append(Self.type("Link\(mock)N\(link)", next))
+				}
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(100 * (steps[2] - steps[1]) <= 206 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each link receives a value of its own, as an app’s own root builds them too. What a mock may leave without a value is
 	/// looked for only where a type reads something only if available, as the last link does in one of the two modules.
 	@Test

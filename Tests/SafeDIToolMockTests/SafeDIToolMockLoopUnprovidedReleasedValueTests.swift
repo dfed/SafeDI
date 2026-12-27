@@ -978,6 +978,86 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		case withSendableBuilder
 	}
 
+	/// `Card`, which the builder of the label makes, reads the `Lamp` itself as well as through its `Reader`, which `Hall` builds
+	/// alike. The builder that `Desk` needs hides the label from `Card` alone.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReaderBeneathOnly_whenTypeOfSendableBuilderOfSameLabelReadsItToo(reversesProperties: Bool) async throws {
+		let needsLamp = ("@Received", "lamp", "SendableInstantiator<Card>")
+		let reader = ("@Instantiated", "reader", "Reader")
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					("@Instantiated", "deskBuilder", "Instantiator<Desk>"),
+				]),
+				FixtureType("Card", properties: [
+					("@Instantiated", "desk", "Desk"),
+					reader,
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Desk", properties: [needsLamp]),
+				FixtureType("Hall", properties: [reader, needsLamp]),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			reversesProperties: reversesProperties,
+			running: """
+			let card = screen.deskBuilder.instantiate().lamp.instantiate()
+			print([card.lamp, card.reader.lamp, card.desk.lamp.instantiate().lamp, card.desk.lamp.instantiate().reader.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["nil", "set", "nil", "set"]"#,
+		)
+	}
+
+	/// `Screen` needs the `Sendable` builder of `Card`, which goes by the label `lamp` too, so that label hides a `Lamp` from all
+	/// that `Screen` instantiates. The loop that `Card` leads to is written for the `Hall` that `Screen` builds as a property of
+	/// its own. A `Lamp` that isn’t `Sendable` therefore stands in no `@Sendable` function.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToNoReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertyOfItsOwn(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: Self.typesOfLoop(enteredBy: ("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>")),
+			overriding: "lamp_Lamp",
+			isLampSendable: false,
+			isLampRead: false,
+			reversesProperties: reversesProperties,
+			running: """
+			let desks = [screen.lamp.instantiate().hall.desk, screen.hallBuilder.instantiate().desk]
+			print((desks + desks.map { $0.cardBuilder.instantiate().hall.desk }).map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["nil", "nil", "nil", "nil"]"#,
+		)
+	}
+
+	/// `Screen` builds the `Hall` as the property that `Card` builds it as, so the loop is written for both.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertyOfLoop(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: Self.typesOfLoop(enteredBy: ("@Instantiated", "hall", "Hall")),
+			overriding: "lamp_Lamp",
+			reversesProperties: reversesProperties,
+			running: """
+			let desks = [screen.lamp.instantiate().hall.desk, screen.hall.desk]
+			print(desks.map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil"]"#,
+		)
+	}
+
+	private static func typesOfLoop(enteredBy property: (macro: String, label: String, type: String)) -> [FixtureType] {
+		[
+			FixtureType("Screen", properties: [("@Received", "lamp", "SendableInstantiator<Card>"), property]),
+			FixtureType("Card", properties: [("@Instantiated", "hall", "Hall")]),
+			FixtureType("Hall", properties: [("@Instantiated", "desk", "Desk")]),
+			FixtureType("Desk", properties: [
+				("@Instantiated", "cardBuilder", "SendableInstantiator<Card>"),
+				("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+			]),
+		]
+	}
+
 	/// Reads `lamp` only if available.
 	private static let reader = FixtureType("Reader", properties: [
 		("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
