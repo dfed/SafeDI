@@ -378,6 +378,8 @@ extension SeamAssembledPlaces {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		var reentries = [SeamSignature.Hole.CycleReentryDeclaration]()
 		var trialEntries = [String]()
+		// TRIAL: the type that owns the place, as the trial's records name it.
+		let trialOwnerName = world.graph.nodes[Int(world.declaration(of: hole.level.variant))].scope.instantiable.concreteInstantiable.asSource
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			let isFilled = declaringDeclaration < 0
@@ -395,6 +397,7 @@ extension SeamAssembledPlaces {
 				&& (!isFilled || answers.labelsBoundOutsideSendableFunction.contains(between.property.label))
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
 				&& (answers.positionBoundAt[between.property.label] ?? -1) < frame
+				&& !Trial193.drops.contains(trialOwnerName + "|" + between.property.label)
 			{
 				trialEntries.append("[\(Trial193.quoted(between.property.label)),\(Trial193.quoted(between.declaringType.asSource)),\(declaration),\(frame),\(isThroughFill ? 1 : 0),\(isFilled ? 1 : 0),\(between.parameterTakingType == nil ? 0 : 1)]")
 				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
@@ -820,6 +823,16 @@ enum Trial193 {
 	static var isOn: Bool {
 		path != nil
 	}
+
+	/// TRIAL: whether every place of a loop's function takes what any of its places takes (`SAFEDI_TRIAL193_FOLD`).
+	static let foldsParameters: Bool = ProcessInfo.processInfo.environment["SAFEDI_TRIAL193_FOLD"] != nil
+
+	/// TRIAL: `Type|label` lines of the file `SAFEDI_TRIAL193_DROP` names: older values the walk lists at a place of
+	/// that type that the rule without sets does not, left out so that the app can be judged by running it.
+	static let drops: Set<String> = {
+		guard let path = ProcessInfo.processInfo.environment["SAFEDI_TRIAL193_DROP"], let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
+		return Set(text.split(separator: "\n").map(String.init))
+	}()
 
 	static func quoted(_ text: String) -> String {
 		var result = "\""

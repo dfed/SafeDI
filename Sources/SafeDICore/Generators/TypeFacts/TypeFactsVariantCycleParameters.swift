@@ -107,9 +107,36 @@ struct TypeFactsVariantCycleParameters {
 	/// The parameters the function of `place` takes, with their receivers, in the order it takes them; empty at a place
 	/// whose function takes none, or that is no place of a variant.
 	func parameters(atPlace place: TypeFactsCycleFunctionParameters.Place) -> [Parameter] {
-		parametersByPlace[place] ?? []
+		// TRIAL 193, the fold: a function takes on every way what it takes on any.
+		if Trial193.foldsParameters {
+			trialParametersByDeclaration[place.declaration] ?? []
+		} else {
+			parametersByPlace[place] ?? []
+		}
 	}
 
+	/// TRIAL 193: the parameters each declaration's function takes at any of its places, each label once, the places in
+	/// the order of their members above (fewest first, then by their ids), so that no dictionary's order decides.
+	static func trialParametersByDeclaration(of parametersByPlace: [TypeFactsCycleFunctionParameters.Place: [Parameter]]) -> [DeclarationID: [Parameter]] {
+		var result = [DeclarationID: [Parameter]]()
+		let ordered = parametersByPlace.sorted { first, second in
+			if first.key.declaration != second.key.declaration {
+				first.key.declaration < second.key.declaration
+			} else if first.key.componentMembersAbove.count != second.key.componentMembersAbove.count {
+				first.key.componentMembersAbove.count < second.key.componentMembersAbove.count
+			} else {
+				first.key.componentMembersAbove.lexicographicallyPrecedes(second.key.componentMembersAbove)
+			}
+		}
+		for (place, parameters) in ordered {
+			for parameter in parameters where result[place.declaration]?.contains(where: { $0.parameter.property.label == parameter.parameter.property.label }) != true {
+				result[place.declaration, default: []].append(parameter)
+			}
+		}
+		return result
+	}
+
+	let trialParametersByDeclaration: [DeclarationID: [Parameter]]
 	let parametersByVariant: [VariantID: [Parameter]]
 	let closingCallsByVariant: [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]
 	/// The parameters each place's function takes, for the places a variant is met at whose function takes one.
@@ -185,6 +212,21 @@ extension TypeFactsGraph {
 			}
 			receiversByPlace[place] = receivers
 		}
+		if Trial193.foldsParameters {
+			// TRIAL 193, the fold: a place whose own body doesn't meet a label's receive takes the receiver another place
+			// of its declaration found, the first in the fold's order.
+			var receiversByDeclaration = [DeclarationID: [String: Receiver]]()
+			for (place, _) in solved.places {
+				for (label, receiver) in receiversByPlace[place] ?? [:] where receiversByDeclaration[place.declaration]?[label] == nil {
+					receiversByDeclaration[place.declaration, default: [:]][label] = receiver
+				}
+			}
+			for (place, _) in solved.places where receiversByPlace[place] != nil {
+				for (label, receiver) in receiversByDeclaration[place.declaration] ?? [:] where receiversByPlace[place]?[label] == nil {
+					receiversByPlace[place]?[label] = receiver
+				}
+			}
+		}
 
 		var parametersByVariant = [VariantID: [TypeFactsVariantCycleParameters.Parameter]]()
 		var closingCallsByVariant = [VariantID: [TypeFactsCycleFunctionParameters.ClosingCall]]()
@@ -227,6 +269,6 @@ extension TypeFactsGraph {
 				variantsToVisit.append(contentsOf: callees.reversed())
 			}
 		}
-		return TypeFactsVariantCycleParameters(parametersByVariant: parametersByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
+		return TypeFactsVariantCycleParameters(trialParametersByDeclaration: Trial193.foldsParameters ? TypeFactsVariantCycleParameters.trialParametersByDeclaration(of: placeParametersByPlace) : [:], parametersByVariant: parametersByVariant, closingCallsByVariant: closingCallsByVariant, parametersByPlace: placeParametersByPlace, cycleGroups: solved.cycleGroups, closableCycles: solved.closableCycles)
 	}
 }

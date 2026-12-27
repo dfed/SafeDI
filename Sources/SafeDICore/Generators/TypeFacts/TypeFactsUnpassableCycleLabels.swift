@@ -468,6 +468,9 @@ extension TypeFactsGraph {
 			var changed = false
 			unpassableByDeclaration = [:]
 			unpassableLabels = []
+			// TRIAL 193, the fold: every place of one declaration takes what any of its places takes.
+			var trialBodies = [BodyReceives]()
+			var trialDeclared = [[String: CycleParameter.Redeclaration]]()
 			for (index, place) in places.enumerated() {
 				var body = ownBodies[index]
 				for (closedOn, hidden) in closedOnReceivesOfPlaces[index] {
@@ -477,7 +480,32 @@ extension TypeFactsGraph {
 						}
 					}
 				}
-				let declaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]])
+				trialBodies.append(body)
+				trialDeclared.append(merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]]))
+			}
+			if Trial193.foldsParameters {
+				var bodyByDeclaration = [Int32: BodyReceives]()
+				var declaredByDeclaration = [Int32: [String: CycleParameter.Redeclaration]]()
+				for (index, place) in places.enumerated() {
+					var joined = bodyByDeclaration[place.declaration] ?? BodyReceives()
+					for (label, forms) in trialBodies[index].formsByLabel {
+						joined.formsByLabel[label, default: []].formUnion(forms)
+					}
+					joined.requiredForms.formUnion(trialBodies[index].requiredForms)
+					bodyByDeclaration[place.declaration] = joined
+					declaredByDeclaration[place.declaration] = merging(declaredByDeclaration[place.declaration] ?? [:], trialDeclared[index])
+				}
+				for (index, place) in places.enumerated() {
+					if let joined = bodyByDeclaration[place.declaration] {
+						trialBodies[index].formsByLabel = joined.formsByLabel
+						trialBodies[index].requiredForms = joined.requiredForms
+					}
+					trialDeclared[index] = declaredByDeclaration[place.declaration] ?? [:]
+				}
+			}
+			for (index, place) in places.enumerated() {
+				let body = trialBodies[index]
+				let declaredBeforeACloser = trialDeclared[index]
 				for closedOn in closedOnPlacesOfPlaces[index] {
 					let handedOn = merging(labelsDeclaredBeforeACloser[closedOn, default: [:]], declaredBeforeACloser)
 					if handedOn != labelsDeclaredBeforeACloser[closedOn, default: [:]] {
