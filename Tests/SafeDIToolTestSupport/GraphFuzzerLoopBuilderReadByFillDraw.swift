@@ -27,9 +27,9 @@ import Foundation
 /// `Library`’s `Courier` and `Cache` build each other, `Cache` through `courierBuilder`. `Courier` builds `Editor`, which
 /// holds the library type `Loader`. `Loader` has the place `providing`, and `Loader` or `Editor` the place `detecting`.
 /// `Middle`’s library type `Mixer` builds `Courier`, and `Monitor` beside it fills `providing` and receives
-/// `courierBuilder`. `App` fills `detecting` with `Detector`, which receives the builder where the type that holds that place
-/// does. Every type’s name starts with `L<seed>_`, or with `R<seed>_` where the properties are in reverse, so that the
-/// comparator compiles many seeds’ apps into one batch.
+/// `courierBuilder`. `App` fills `detecting` with `Detector`, which may receive the builder too.
+/// Every type’s name starts with `L<seed>_`, or with `R<seed>_` where the properties are in reverse, so that the comparator
+/// compiles many seeds’ apps into one batch.
 ///
 /// Each probe reads whether `Monitor`, and `Editor`, `Loader` and `Detector` where they receive the builder too, hold one in
 /// a round of the loop: in the first where `Mixer` declares one, and in each later round.
@@ -37,14 +37,16 @@ import Foundation
 /// The axes of the shape matrix the draw draws:
 /// - How the fill reads the builder: drawn, required or only if available.
 /// - Whether `Mixer` declares the label above the loop: drawn. A required read has nothing in the first round otherwise.
-/// - Whether `Editor` or `Loader` reads it too, and how: drawn for each. `Detector` reads it as the holder of its place does.
+/// - Whether `Editor` or `Loader` reads it too, and how: drawn for each.
+/// - Whether `Detector` reads it, and how: drawn on its own where `Editor` holds its place, and as `Loader` does where `Loader`
+///   holds it.
 /// - How `Loader` is held: drawn, by value and through an instantiator.
 /// - Which type leaves the second place open: drawn.
 /// - Declaration order: each type’s properties as drawn and in reverse.
 ///
 /// Cells not drawn, each with its reason:
-/// - A `Detector` that reads the builder where the holder of its place doesn’t receive it: SafeDI refuses it, as 2.4.6 does,
-///   since `Mixer` passes that place on from a caller that can’t hand it the builder.
+/// - A `Detector` that fills `Loader`’s place and reads the builder where `Loader` doesn’t receive it: SafeDI refuses it, as
+///   2.4.6 does, since `Mixer` passes that place on from a caller that can’t hand it the builder.
 /// - A `Monitor` that requires the builder where `Loader` receives it only if available: SafeDI refuses it.
 /// - The SwiftPM plugin’s integration: a library’s stored file is read the same way under both, and other draws run both.
 /// - A `Sendable` builder on the way: its `@Sendable` function would capture the loop’s plain builder.
@@ -52,7 +54,7 @@ import Foundation
 ///   its optional form from its own inputs, which count what fills read.
 /// - One parent: `Courier` always has two, `Mixer` and `Cache`.
 ///
-/// Seeds 2, 5, 11, 13, 19 and 22 draw the shape whose generated code didn’t compile, in both orders.
+/// Seeds 2, 5, 19 and 22 draw the shape whose generated code didn’t compile, in both orders.
 enum GraphFuzzerLoopBuilderReadByFillDraw {
 	/// "LoopRead" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F7052656164
@@ -84,10 +86,8 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 		let loaderIsBuiltByInstantiator: Bool
 		let editorHoldsDetecting: Bool
 
-		/// How `Detector` receives the builder, or `nil` where it doesn’t: as the type that holds its place does.
-		var detectorRead: Read? {
-			editorHoldsDetecting ? editorRead : loaderRead
-		}
+		/// How `Detector` receives the builder, or `nil` where it doesn’t.
+		let detectorRead: Read?
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -100,14 +100,16 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 		let editorRead = random.percentChance(50) ? read(&random) : nil
 		let loaderIsBuiltByInstantiator = random.percentChance(50)
 		let editorHoldsDetecting = random.percentChance(30)
+		let loaderRead = random.percentChance(40) ? (fillRead == .required ? .required : read(&random)) : nil
 		return Draw(
 			seed: seed,
 			fillRead: fillRead,
 			editorRead: editorRead,
-			loaderRead: random.percentChance(40) ? (fillRead == .required ? .required : read(&random)) : nil,
+			loaderRead: loaderRead,
 			mixerDeclaresBuilder: mixerDeclaresBuilder,
 			loaderIsBuiltByInstantiator: loaderIsBuiltByInstantiator,
 			editorHoldsDetecting: editorHoldsDetecting,
+			detectorRead: editorHoldsDetecting ? (random.percentChance(50) ? read(&random) : nil) : loaderRead,
 		)
 	}
 
