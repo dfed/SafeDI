@@ -629,14 +629,15 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsWhatFillsAroundCallHideOnce_whenHiddenLabelsAndPlacesCallPassesUpGrow() async throws {
 		// `Outer`'s fill of `Inner`'s second place calls `Deep`, which passes up N places. The fill of `Inner`'s first place
-		// declares N labels and builds `Inner` again, so each of `Deep`'s places is told of N labels it cannot read. Reading
+		// declares N labels and builds `Inner` again, so each of `Deep`'s places is told of N labels it cannot read,
+		// once for the fill and once for the loop that it closes. Reading
 		// them again for each place made it grow with N². Each place also reads what the path to the call declares, which is
 		// the same few properties whatever N is.
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		#expect(steps == [60, 116, 228, 452])
+		#expect(steps == [120, 232, 456, 904])
 	}
 
 	@Test
@@ -644,7 +645,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
 		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
 		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
-		// N screens, so what the paths declare is N² of the steps (2N² + 12N + 18).
+		// N screens, so what the paths declare is N² of the steps (2N² + 16N + 32).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
@@ -655,7 +656,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [98, 242, 722, 2_450])
+		#expect(steps == [128, 288, 800, 2_592])
 	}
 
 	@Test
@@ -667,7 +668,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(steps == [10, 18, 34, 66])
+		#expect(steps == [20, 36, 68, 132])
 	}
 
 	@Test
@@ -680,7 +681,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(ordered == [8, 16, 32, 64])
+		#expect(ordered == [16, 32, 64, 128])
 	}
 
 	@Test(arguments: [false, true])
@@ -694,7 +695,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			let modules = areCallsInsideFill ? Self.fillsBesideReenteringFill(hiddenLabelCount: 4, placeCount: 4, places: .ofLibraryTypeCalledByPages(count: count)) : Self.pagesCallingLibraryType(pageCount: count, placeCount: 4)
 			try await kept.append(Self.work(in: .keepingHiddenValuesOfPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(kept == (areCallsInsideFill ? [92, 124, 188, 316] : [60, 92, 156, 284]))
+		#expect(kept == (areCallsInsideFill ? [184, 248, 376, 632] : [60, 92, 156, 284]))
 	}
 
 	@Test
