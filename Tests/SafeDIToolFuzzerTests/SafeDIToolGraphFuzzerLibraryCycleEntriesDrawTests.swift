@@ -60,6 +60,7 @@ struct SafeDIToolGraphFuzzerLibraryCycleEntriesDrawTests {
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.shadeReceivesNote == isDrawn }, "a value of the cycle \(isDrawn)")
 			#expect(draws.contains { $0.hasStair == isDrawn }, "three types \(isDrawn)")
+			#expect(draws.count { $0.shadeReceivesNote && $0.shadeReadsOnlyIfAvailable == isDrawn } >= 5, "a value of the cycle read only if available \(isDrawn)")
 		}
 	}
 

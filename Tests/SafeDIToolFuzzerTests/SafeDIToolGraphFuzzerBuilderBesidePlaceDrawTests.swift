@@ -59,6 +59,9 @@ struct SafeDIToolGraphFuzzerBuilderBesidePlaceDrawTests {
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.rowForwardsToken == isDrawn }, "a token of its own \(isDrawn)")
 			#expect(draws.contains { $0.rowReadsToken == isDrawn }, "a place beneath the builder \(isDrawn)")
+			for holder in GraphFuzzerBuilderBesidePlaceDraw.Holder.allCases {
+				#expect(draws.count { $0.holder == holder && $0.gadgetReadsOnlyIfAvailable == isDrawn } >= 5, "\(holder), a fill that reads only if available \(isDrawn)")
+			}
 		}
 		// The fault of a value kept alive: a plain builder, and the same place beneath it that reads another token.
 		#expect(draws.contains { $0.holder != .libraryType && $0.wrapper == .instantiator && $0.rowForwardsToken && $0.rowReadsToken })
