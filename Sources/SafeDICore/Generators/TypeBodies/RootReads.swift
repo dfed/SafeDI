@@ -577,7 +577,11 @@ struct RootReads {
 			guard reads.rows[called].exists, reads.rows[called].itemOfCaller != .other else { return false }
 			let function = reads.function(ofBody: call.body)
 			let callerBody = reads.bodies[reads.functions[caller].body]
-			let callerIsType = if case .type = callerBody.kind { true } else { false }
+			let callerIsType = if case .type = callerBody.kind {
+				true
+			} else {
+				false
+			}
 			let isCapturedAlready = !reads.isSendable(function: function) || callerBody.captures(call.answers[row], for: call) || mayCapture[caller] && reads.isSendable(function: caller)
 			let item: ItemOfCaller
 			switch call.answers[row] {
