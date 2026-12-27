@@ -40,26 +40,41 @@ struct TypeBodies: Sendable {
 		// bodies are then made once more, with the types of the loop making the levels they are handed none of, or reading the
 		// `Sendable` one where a place that fills another library's hands no plain one.
 		let levelsLacking = levelsLackingAtRoots
+		let levelsInManyOrders = levelsAskedForInManyOrders
+		var formsLevelsInLoops = false
+		var levelsLackedWhereFormed = Set<TypeBody.Level>()
+		if !levelsInManyOrders.isEmpty {
+			// Each order of the library types on a loop would be a parameter of the loop's functions. The types of the loop are handed
+			// the innermost level alone then, and form the levels around it themselves. Where a root lacked a level before, that stands
+			// only if it lacks none now. Where no root did, the orders are what multiplies, so a root that lacks a level now is an error.
+			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: [], formingInLoops: levelsInManyOrders)
+			levelsLackedWhereFormed = levelsLackingAtRoots
+			formsLevelsInLoops = levelsLacking.isEmpty || levelsLackedWhereFormed.isEmpty
+		}
 		if !levelsLacking.isEmpty {
-			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: [])
-			// A level that no type made, as it would leave out a value, and that no way into the loop hands either would be an empty
-			// one, with `nil` for every place beneath it. The bodies are then made a last time, with the types making those levels.
-			let levelsLeftEmpty = levelsNotMade.intersection(levelsLackingAtRoots.lazy.map { $0.keys[$0.keys.count - 1] })
-			if !levelsLeftEmpty.isEmpty {
-				try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty)
+			if !formsLevelsInLoops {
+				try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: [])
+				// A level that no type made, as it would leave out a value, and that no way into the loop hands either would be an empty
+				// one, with `nil` for every place beneath it. The bodies are then made a last time, with the types making those levels.
+				let levelsLeftEmpty = levelsNotMade.intersection(levelsLackingAtRoots.lazy.map { $0.keys[$0.keys.count - 1] })
+				if !levelsLeftEmpty.isEmpty {
+					try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty)
+				}
 			}
 			findLevelsBehindValuesOfOtherModules()
 			handNothingForOptionalLevels()
 		}
+		levelsLackedAnew = levelsLacking.isEmpty ? levelsLackedWhereFormed : []
 		finish(forMockGeneration: declarations.forMockGeneration)
 	}
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
 	/// the bodies read before in vain, name one of its library's. It makes one that leaves out a value only of `levelsLeftEmpty`,
-	/// which no way into the loop hands on.
-	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, givenLevelsLacking levelsLacking: Set<TypeBody.Level>, leavingEmpty levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>) throws {
+	/// which no way into the loop hands on. Each type of a loop is handed a level of `levelsFormedInLoops` alone, and forms the
+	/// levels around it itself.
+	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, givenLevelsLacking levelsLacking: Set<TypeBody.Level>, leavingEmpty levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>, formingInLoops levelsFormedInLoops: Set<SeamSignature.ScopeEnum.Key> = []) throws {
 		self.levelsLeftEmpty = levelsLeftEmpty
-		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty
+		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty && levelsFormedInLoops.isEmpty
 		self.instantiables = instantiables
 		makeMentionedDeclarations = mentionedDeclarations
 		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
@@ -67,6 +82,7 @@ struct TypeBodies: Sendable {
 		librariesMakingLevels = Set(levelsLacking.lazy.map { $0.keys[$0.keys.count - 1].seamType })
 		ownLevelsLacking = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0]))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
+		self.levelsFormedInLoops = levelsFormedInLoops
 		for var library in boundByRoots.compactMap(\.library) {
 			let moduleName = instantiables[library.type]?.moduleName
 			library.librariesOfOtherModules = Set(library.enumsByKey.keys.lazy.map(\.seamType)).filter { instantiables[$0]?.moduleName != moduleName }
@@ -251,7 +267,7 @@ struct TypeBodies: Sendable {
 			let holeType = level.keys[level.keys.count - 1].holeType
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
-			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
+			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) || levelsLackedAnew.contains(level), reasons[holeType] == nil {
 				reasons[holeType] = .insideSendableFunction
 			}
 		}
@@ -449,6 +465,8 @@ struct TypeBodies: Sendable {
 
 	/// Whether the bodies are read for the first time. They are then thrown away and made again if a library's own root lacks a level.
 	private let isMadeAgainWhereRootLacksLevel: Bool
+	/// The levels that a root lacks only since the types of its loops form levels themselves: nothing read before said so.
+	private var levelsLackedAnew = Set<TypeBody.Level>()
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
 	/// The levels of a library's own type that no root holds. Of any other the caller holds one that a type of the loop reads, so
@@ -457,6 +475,12 @@ struct TypeBodies: Sendable {
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
+	/// The levels that each type of a loop is handed alone, also in a closure that returns it, and forms the levels around itself:
+	/// those that the bodies read before asked for in more than one order of the library types around them.
+	private let levelsFormedInLoops: Set<SeamSignature.ScopeEnum.Key>
+	/// The innermost levels that the bodies ask for in more than one order of the library types around them, as far as the
+	/// types of the loop can form those around it (`TypeBody.Library.levelOfTree(heldAtPlacesOf:isReadByRoot:)`).
+	private var levelsAskedForInManyOrders = Set<SeamSignature.ScopeEnum.Key>()
 	/// The levels that nothing hands to some place that reads them, even where the loop’s types make those that leave out no
 	/// value, and that a type can make from its own if it leaves out one.
 	private let levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>
@@ -2189,7 +2213,7 @@ struct TypeBodies: Sendable {
 						}
 					}
 					use?.isMadeInClosure = level.isReturnedByClosure
-				} else if bodies[index].isRoot || levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]),
+				} else if bodies[index].isRoot || levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]) || levelsFormedInLoops.contains(level.keys[level.keys.count - 1]),
 				          // A loop comes back to the type through a library that another type of the module fills, so that its own level goes
 				          // to the library's places. Its members took the values of the round before: the signature lists those that the
 				          // way round makes anew, and no fill that reads one is built (`SeamLoopsThroughFills`).
@@ -2197,9 +2221,15 @@ struct TypeBodies: Sendable {
 				          // Another type of the loop asks its callers for that level alone and forms the levels around it itself. It
 				          // would else ask for one level more on each lap that doesn't pass the level's own type, and each order of the
 				          // libraries on those laps would be a parameter of its own.
-				          let library = bodies[index].library, let heldLevel = libraries[library]?.levelOfTree(heldAtPlacesOf: level, isReadByRoot: bodies[index].isRoot), heldLevel.keys[0].isSendable || !item.property.propertyType.isSendable
+				          let library = bodies[index].library, let heldLevel = libraries[library]?.levelOfTree(heldAtPlacesOf: level, isReadByRoot: bodies[index].isRoot), !level.isReturnedByClosure, heldLevel.keys[0].isSendable || !item.property.propertyType.isSendable
 				{
 					use = TypeBody.LevelUse(level: self.index(ofLevel: heldLevel, of: library), levelMadeAround: level, spot: made.spot)
+				} else if !bodies[index].isRoot, levelsFormedInLoops.contains(level.keys[level.keys.count - 1]), level.forwarded.isEmpty,
+				          let library = bodies[index].library, let heldLevel = libraries[library]?.levelOfTree(heldAtPlacesOf: level, isReadByRoot: false), !heldLevel.keys[0].isSendable
+				{
+					// The same where a `@Sendable` function makes the level, which can't capture the plain level that its places hold: the
+					// function calls a closure that returns that one.
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: heldLevel.keys, isReturnedByClosure: true), of: library), levelMadeAround: TypeBody.Level(keys: level.keys), spot: made.spot, isMadeInClosure: level.isReturnedByClosure, callsClosure: true)
 				} else if bodies[index].isRoot, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let typeOfLibrary = bodies[index].library, let library = libraries[typeOfLibrary] {
 					// The first round of a loop reads a place of a library that the loop begins with, and the later ones the level that
 					// this library's own hold.
@@ -2387,8 +2417,13 @@ struct TypeBodies: Sendable {
 		// its own, asked for one around the other. Once a library's own root lacks a level, the bodies are made again, and all
 		// that is kept of these is the innermost level of each that a root lacks. So of the levels that no look-up on the way to a
 		// root tells apart (`LevelAskedForInVain`), a body then hands on only the first: a root can lack the others only
-		// where it lacks that one, which names the same innermost level. Until a root lacks one the others wait, and they
-		// are all handed on where none does, since the bodies stay as they are then.
+		// where it lacks that one, which names the same innermost level. Until a root lacks one the others wait.
+		//
+		// Where no root lacks one, a level that waits still shows that its innermost level is asked for in more than one order of
+		// the library types around it. The bodies are then made again with the loop's types forming those levels. Only if no type
+		// can form them are the waiting levels handed on, since the bodies stay as they are then. Which innermost levels wait doesn't depend on
+		// the order of the rows: a level hands on only levels around the same innermost one, and until a first one waits, all are
+		// handed on.
 		//
 		// A lack of a level isn’t known to go unnoticed. It could where three library types stand in each other’s trees and a place
 		// of the innermost one leads back to the middle one: a level that holds the called library already goes on unchanged
@@ -2396,7 +2431,7 @@ struct TypeBodies: Sendable {
 		var rowsByLevelAskedFor = [LevelAskedForInVain: Int32]()
 		var rowsWaiting = [(body: Int, row: Int32)]()
 		var isMadeInVain = false
-		let levelsPublished = isMadeAgainWhereRootLacksLevel ? levelsPublishedByLibraries() : []
+		let levelsPublished = isMadeAgainWhereRootLacksLevel ? levelsPublishedByLibraries() : LevelsPublished()
 		func handOn(row: Int32, ofBody body: Int) {
 			for (caller, call) in unsettled[body].callers {
 				hand(row: row, ofBody: body, atCall: call, of: caller)
@@ -2410,12 +2445,15 @@ struct TypeBodies: Sendable {
 						let levelAskedFor = LevelAskedForInVain(level, by: bodies[body], at: body, levelsPublished: levelsPublished)
 						guard rowsByLevelAskedFor[levelAskedFor, default: row] == row else {
 							rowsWaiting.append((body, row))
+							if let library = bodies[body].library, let heldLevel = libraries[library]?.levelOfTree(heldAtPlacesOf: level, isReadByRoot: false) {
+								levelsAskedForInManyOrders.insert(heldLevel.keys[0])
+							}
 							continue
 						}
 						rowsByLevelAskedFor[levelAskedFor] = row
 					}
 					handOn(row: row, ofBody: body)
-				} else if !isMadeInVain, let (body, row) = rowsWaiting.popLast() {
+				} else if !isMadeInVain, levelsAskedForInManyOrders.isEmpty, let (body, row) = rowsWaiting.popLast() {
 					handOn(row: row, ofBody: body)
 				} else {
 					break
@@ -2494,16 +2532,52 @@ struct TypeBodies: Sendable {
 
 	/// The levels of a library's tree that a member of an enum returns, or that a level is formed of
 	/// (`TypeBody.Library.levelsHolding`), each with every level that ends the same way further in.
-	private func levelsPublishedByLibraries() -> Set<[SeamSignature.ScopeEnum.Key]> {
-		var levelsPublished = Set<[SeamSignature.ScopeEnum.Key]>()
+	private func levelsPublishedByLibraries() -> LevelsPublished {
+		var levelsPublished = LevelsPublished()
 		for library in libraries.values {
 			for level in library.levelsHolding {
-				for start in level.indices {
-					levelsPublished.insert(Array(level[start...]))
-				}
+				levelsPublished.insert(level)
 			}
 		}
 		return levelsPublished
+	}
+
+	/// Levels, each with every level that ends the same way further in. A level is held key by key from its innermost one, so that
+	/// adding or finding one reads each of its keys once.
+	private struct LevelsPublished {
+		mutating func insert(_ keys: [SeamSignature.ScopeEnum.Key]) {
+			var level: Int?
+			for key in keys.reversed() {
+				let next = KeyAroundLevel(level: level, key: key)
+				let number = numbers[next] ?? numbers.count
+				numbers[next] = number
+				level = number
+			}
+			GenerationWork.record(keys.count, by: .comparingLevelsAskedFor)
+		}
+
+		/// Where the longest of these levels starts that `keys` ends with, or the innermost key if none has it.
+		func start(in keys: [SeamSignature.ScopeEnum.Key]) -> Int {
+			var level: Int?
+			var steps = 0
+			var start = keys.count
+			while start > 0 {
+				steps += 1
+				guard let number = numbers[KeyAroundLevel(level: level, key: keys[start - 1])] else { break }
+				level = number
+				start -= 1
+			}
+			GenerationWork.record(steps, by: .comparingLevelsAskedFor)
+			return min(start, keys.count - 1)
+		}
+
+		/// A level by the number of the one inside it, or `nil` where `key` is the innermost, and the key around that.
+		private struct KeyAroundLevel: Hashable {
+			let level: Int?
+			let key: SeamSignature.ScopeEnum.Key
+		}
+
+		private var numbers = [KeyAroundLevel: Int]()
 	}
 
 	/// What the look-ups of a level (`settleReads()`) tell of one that a body asks its callers for: two levels that are equal here
@@ -2513,12 +2587,9 @@ struct TypeBodies: Sendable {
 	/// A look-up finds a level by its last keys, as far as a library publishes them, and by whether more stand around those. A
 	/// level's function takes off the keys that it put around a level itself, so as many of those as it has count too.
 	private struct LevelAskedForInVain: Hashable {
-		init(_ level: TypeBody.Level, by body: TypeBody, at index: Int, levelsPublished: Set<[SeamSignature.ScopeEnum.Key]>) {
+		init(_ level: TypeBody.Level, by body: TypeBody, at index: Int, levelsPublished: LevelsPublished) {
 			self.index = index
-			var start = level.keys.count - 1
-			while start > 0, levelsPublished.contains(Array(level.keys[(start - 1)...])) {
-				start -= 1
-			}
+			let start = levelsPublished.start(in: level.keys)
 			innermostKeys = level.keys[start...]
 			keysAround = min(start, 2 + body.levelsHeldAtPlaces.count)
 			isReturnedByClosure = level.isReturnedByClosure

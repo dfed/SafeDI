@@ -800,6 +800,10 @@ public struct GenerationWork: Sendable {
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
 		/// its trees, in a world that opens a `@Sendable` function.
 		case findingLoopsEnteredWithSendableWay
+		/// Telling apart the levels of libraries that a module's bodies ask their callers for (`TypeBodies.LevelAskedForInVain`):
+		/// each key of each level that a library publishes, and of each level asked for, from its innermost one as far as a library
+		/// publishes them. No step where the module has no library type.
+		case comparingLevelsAskedFor
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
