@@ -2826,7 +2826,7 @@ struct TypeBodies: Sendable {
 	/// Whether a member that `use` reads is handed anything that SafeDI doesn’t know to be `Sendable`, which what the member
 	/// returns may then hold: a value of the body, a builder or lazy wrapper it makes, or what a library type is forwarded.
 	private func readsMemberHandedMoreThanSendableValues(_ use: TypeBody.LevelUse, countingStepsIn steps: inout Int) -> Bool {
-		return !(use.way + [use.member, use.memberOfFillersLevel].compactMap(\.self)).allSatisfy { member in
+		!(use.way + [use.member, use.memberOfFillersLevel].compactMap(\.self)).allSatisfy { member in
 			let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
 			steps += 1 + fields.count
 			return fields.allSatisfy { isKnownToBeSendable($0, takenBy: member) }
