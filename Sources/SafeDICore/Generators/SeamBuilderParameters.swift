@@ -2511,6 +2511,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		let hole: SeamSignature.Hole
 		let kind: Kind
 
+		/// Whether each round of a loop makes the value anew that the fill reads, behind a `@Sendable` builder, which can't be handed it.
+		var losesValueOfRoundBehindSendableBuilder: Bool {
+			if case .declarationBoundOnCycleReentry = kind {
+				hole.isSendable
+			} else {
+				false
+			}
+		}
+
 		/// Whether the finding is reported where a type of the fill's tree reads or builds a value, not at the declaration of a
 		/// library type.
 		var standsInFill: Bool {

@@ -563,6 +563,17 @@ extension DependencyTreeGenerator {
 		let ways = WaysThroughScopes(scopes.keys.sortedBySpelling().compactMap { type in
 			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? $0 : nil }
 		})
+		func step(ofFillOf hole: SeamSignature.Hole) -> Int? {
+			ways.stepByPlace[hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType]?[hole.fillCaseKey]
+		}
+		// A place whose fill loses a value that each round makes anew stays an error, whatever else is wrong with its fill: `nil` would
+		// drop it from every round without a word, and the message names the one line that brings the value there.
+		var stepsThatStayErrors = Set<Int>()
+		for finding in refusedFills.findings where finding.losesValueOfRoundBehindSendableBuilder {
+			let filledPlaces = finding.filledPlaces
+			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
+			stepsThatStayErrors.formUnion(filledPlaces.compactMap { step(ofFillOf: $0.hole) })
+		}
 		// Each fill that is an error, by its step, with what the first finding of it says.
 		var refused = [Int]()
 		var messageByRefusedStep = [Int: () -> String]()
@@ -570,8 +581,7 @@ extension DependencyTreeGenerator {
 			let filledPlaces = finding.filledPlaces
 			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 			for place in filledPlaces {
-				let calledType = place.hole.passedUpRoute.first?.declaringType ?? place.hole.scopeSeamType
-				if let step = ways.stepByPlace[calledType]?[place.hole.fillCaseKey], messageByRefusedStep[step] == nil {
+				if let step = step(ofFillOf: place.hole), !stepsThatStayErrors.contains(step), messageByRefusedStep[step] == nil {
 					refused.append(step)
 					messageByRefusedStep[step] = { finding.message(naming: place) }
 				}
