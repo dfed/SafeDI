@@ -2021,6 +2021,13 @@ public struct SeamSignature: Sendable {
 	/// and a builder it fills with a type whose tree leads to a place – and carries what that type binds before the property
 	/// (`Case.values`).
 	public struct ScopeEnum: Codable, Sendable {
+		/// The declaration whose level an enum is: `describedType` as the module that declares the library type `libraryType`
+		/// names it, or that library type itself.
+		struct LevelDeclaration: Hashable {
+			let libraryType: TypeDescription
+			let describedType: TypeDescription?
+		}
+
 		public struct Key: Codable, Hashable, Sendable {
 			public init(seamType: TypeDescription, holeType: HoleType, isSendable: Bool, describedType: TypeDescription? = nil) {
 				var hasher = Hasher()
@@ -2061,6 +2068,12 @@ public struct SeamSignature: Sendable {
 			/// The type of the seam's tree whose enum this is, or `nil` for a root enum, which a builder is handed.
 			public var describedType: TypeDescription? {
 				storage.describedType
+			}
+
+			/// The declaration whose level this enum is. Another module can declare a type of the same name, so what one
+			/// declaration is or holds is looked up by this and never by the type's name alone.
+			var declaration: LevelDeclaration {
+				LevelDeclaration(libraryType: seamType, describedType: describedType)
 			}
 
 			public func encode(to encoder: any Encoder) throws {

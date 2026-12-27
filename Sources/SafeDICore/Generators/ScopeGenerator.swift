@@ -1068,7 +1068,7 @@ actor ScopeGenerator: Sendable {
 					// and never what its caller wrote.
 					// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
 					// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
-					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums, instantiables: instantiables)
+					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums, knownTypes: LevelsWithoutScope.KnownTypes(instantiables: instantiables, moduleName: instantiable.moduleName))
 					bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
 					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
 						+ signature.builders.map { builder in
