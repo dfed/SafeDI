@@ -791,6 +791,10 @@ public struct GenerationWork: Sendable {
 		/// Finding the functions of one mock that no override arrives at
 		/// (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`): each function the mock writes and each call in it.
 		case findingFunctionsWithoutOverrides
+
+		/// Walking back from a type that a library's tree builds and its module saw no declaration of, to the trees of the run
+		/// that reach it (`ModulesBeneathSelection.routes(to:callersOfVisits:)`): one element per visit on the way.
+		case walkingBackFromPlacesBeneath
 		/// Finding the places that a public mock's `Sendable` builder fills where a test hands in no plain one
 		/// (`PublicMockPlan.sendableBuildersSteppingIn(among:indent:)`): each member of the mock's levels once for the loops the
 		/// levels are in, each member of a type's two levels once more, where it has both, and each member of a level that a
@@ -1125,7 +1129,7 @@ public struct GenerationWork: Sendable {
 	}
 
 	/// Hands `observer`, when set, the work `step` did, when `step` is not `nil`.
-	static func record(_ elementCount: Int, by step: Step?) {
+	public static func record(_ elementCount: Int, by step: Step?) {
 		if let observer, let step {
 			observer(GenerationWork(step: step, elementCount: elementCount))
 		}

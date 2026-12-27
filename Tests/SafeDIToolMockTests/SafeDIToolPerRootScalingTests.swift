@@ -288,6 +288,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
+		// Only a run that reads other modules’ files walks them.
+		.walkingBackFromPlacesBeneath: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
