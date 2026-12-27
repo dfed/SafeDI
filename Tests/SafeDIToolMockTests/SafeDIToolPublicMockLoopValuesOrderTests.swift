@@ -350,6 +350,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""")
 	}
 
@@ -734,6 +735,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""")
 	}
 

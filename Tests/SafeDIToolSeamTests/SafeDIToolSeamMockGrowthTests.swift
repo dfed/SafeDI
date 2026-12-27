@@ -156,8 +156,8 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					.readingLevelsRecords: [1_304, 4_400, 15_968],
 				]
 			case .placeOnSeveralPaths:
-				// Each layer’s levels tell their caller the values of the layers above.
-				[.readingLevelsRecords: [516, 1_224, 2_928]]
+				// Each layer’s levels tell their caller the values of the layers above, and its places stand in the list of each layer above.
+				[.listingPlacesInTrees: [159, 753, 3_237], .readingLevelsRecords: [516, 1_224, 2_928]]
 			}
 		}
 
