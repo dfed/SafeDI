@@ -356,7 +356,7 @@ extension TypeFactsGraph {
 					continue
 				}
 				visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
-				if !visitPath.contains(where: { closes(child, on: $0) }) {
+				if !isBuiltAbove(child, on: visitPath, cycleGroups: cycleGroups) {
 					enterVisit(child)
 				}
 			}
@@ -599,6 +599,14 @@ extension TypeFactsGraph {
 	/// itself, or its twin, a value and a lazily instantiated wrapper of one label and type.
 	func closesCycle(_ declaration: Int32, on other: Int32) -> Bool {
 		declaration == other || cycle(of: declaration) == cycle(of: other)
+	}
+
+	/// Whether a call of `declaration` beneath `path` closes a cycle on a declaration of `path`, so that a walk of the places
+	/// stops at it. Only a declaration of its own group is closed on (`TypeFactsCycleFunctionParameters.cycleGroups`): a type
+	/// that a fill builds again has functions of its own beside those of the loop around the fill. A walk that stopped there
+	/// would find them or not by which property of a type it follows first, since it meets what lies beneath the fill once.
+	func isBuiltAbove(_ declaration: Int32, on path: [Int32], cycleGroups: [Int32]) -> Bool {
+		path.contains { cycleGroups[Int($0)] == cycleGroups[Int(declaration)] && closesCycle(declaration, on: $0) }
 	}
 
 	/// The members of `declaration`'s group (`TypeFactsCycleFunctionParameters.cycleGroups`) on `path`, outermost first;
