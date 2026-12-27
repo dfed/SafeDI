@@ -1178,6 +1178,30 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The only `Sendable` way round a loop of fills is a builder that the called mock holds, not the calling module. A call of
+	/// that loop takes the `Sendable` builder a test passes, as in 2.4.6. There it takes it one round later: ours builds one
+	/// place more from the test’s shade, since one function writes the call for every round.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToCallInLoopOfFills_whenOnlyCalledMocksOwnBuilderIsSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsLoopThroughSendableBuilderOfCalledMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  bulb: Bulb 2
+			    tint: Note 3 text=plain
+			House.mock, sendable shade: House 1
+			  bulb: Bulb 2
+			    tint: Shade 3
+			      spareLampBuilder(): Lamp 4
+			        bulbBuilder(): Bulb 5
+			          tint: Note 6 text=sendable
+			        shade: Note 7 text=sendable
+			"""#,
+		)
+	}
+
 	/// The entry of a called public mock’s own builder also counts there where the called type receives its own builder only if available. 2.4.6 followed only one of the two entries there too, by the order of the properties.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

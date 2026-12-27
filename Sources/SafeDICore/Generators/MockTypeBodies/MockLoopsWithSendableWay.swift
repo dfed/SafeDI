@@ -37,6 +37,7 @@ struct MockLoopsWithSendableWay: Sendable {
 		var childrenWithFills = children
 		var sendableEdges = [(parent: Int, child: Int)]()
 		var sendableEdgesWithFills = [(parent: Int, child: Int)]()
+		let startedBySendableBuilderOfCalledMock = Self.bodiesStartedBySendableBuilderOfCalledMock(in: module, types: types)
 		for (index, body) in module.bodies.enumerated() {
 			let parent = types[index]
 			for call in body.calls {
@@ -51,7 +52,7 @@ struct MockLoopsWithSendableWay: Sendable {
 				// The body that forms a call's builder is one of the called type's, so the step to it closes no loop.
 				if body.scope.calledBuilders == nil || parent != child {
 					childrenWithFills[parent].insert(child)
-					if isSendableProperty {
+					if isSendableProperty || startedBySendableBuilderOfCalledMock.contains(index) {
 						sendableEdgesWithFills.append((parent, child))
 					}
 				}
@@ -82,6 +83,29 @@ struct MockLoopsWithSendableWay: Sendable {
 	/// type of such a loop, in a fill also of a loop that closes only through fills; the plain fills of a place that the called
 	/// mock builds both ways; and every body beneath either.
 	private(set) var bodiesBuiltBothWays = Set<Int>()
+
+	/// The bodies of a public mock’s call that a `Sendable` builder of the called mock’s own starts: the fills they hand are
+	/// built in a `@Sendable` function, though no property of the calling module says so.
+	private static func bodiesStartedBySendableBuilderOfCalledMock(in module: TypeBodies, types: [Int]) -> Set<Int> {
+		var started = Set<Int>()
+		var waiting = [Int]()
+		func startBodies(calledBy index: Int, startedBySendableBuilder: Bool) {
+			let body = module.bodies[index]
+			for call in body.calls where types[Int(call.body)] == types[index] {
+				if startedBySendableBuilder || body.items[Int(call.spot)].property.propertyType.isSendable, started.insert(Int(call.body)).inserted {
+					waiting.append(Int(call.body))
+				}
+			}
+		}
+		for (index, body) in module.bodies.enumerated() where body.scope.calledBuilders != nil {
+			startBodies(calledBy: index, startedBySendableBuilder: false)
+		}
+		while let index = waiting.popLast() {
+			startBodies(calledBy: index, startedBySendableBuilder: true)
+		}
+		GenerationWork.record(started.count, by: .findingInlinePlacesOfMockTypes)
+		return started
+	}
 
 	/// The fills that a plain call of a public mock hands for a place that a loop of the called mock's own builds in a
 	/// `@Sendable` function too, for which the call hands a second fill.
