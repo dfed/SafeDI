@@ -4965,9 +4965,12 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// types, and most steps look at each way once. The ways are compared by the labels of the types above them, which adds
 				// another factor of the size: the cube, as 2.4.6’s time on this shape grows with it. A form of a label that is hashed
 				// (`hashingFormsOfSeamWays`) is hashed once, however often the set of known forms grows.
+				// What the loop declares is listed once for each of its types (`collectingDeclarationsOfACycle`), and every call shares
+				// the list.
 				[
 					.answeringReadsFromAbove: [236, 614, 1_802],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
+					.collectingDeclarationsOfACycle: [120, 528, 2_208],
 					.comparingFormsOfSeamWays: [7_582, 58_078, 453_694],
 					.findingSeamReentrySteps: [312, 1_200, 4_704],
 					.findingSeamRouteChildren: [600, 2_352, 9_312],
@@ -4986,6 +4989,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				[
 					.answeringReadsFromAbove: [332, 944, 3_032],
 					.collectingCycleReentriesFromFacts: [313, 1_201, 4_705],
+					.collectingDeclarationsOfACycle: [145, 577, 2_305],
 					.comparingFormsOfSeamWays: [7_937, 52_157, 373_877],
 					.findingSeamReentrySteps: [1_068, 4_152, 16_368],
 					.findingSeamRouteChildren: [962, 3_650, 14_210],
