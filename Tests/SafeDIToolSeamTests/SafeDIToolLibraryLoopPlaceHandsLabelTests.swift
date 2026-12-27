@@ -66,7 +66,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 				refused.typesEntering.map { typeEntering in
 					"""
-					\(fixtures["App"]!["App.swift"]):\(app.porchStandsBesideHouse ? 5 : 6):2: error: `Pane` receives `lamp: \(lamp)`, which `\(refused.typeWithLamp)` declares between where `\(typeEntering)` instantiates `\(refused.typeBuiltAgain.lowercased()): \(refused.typeBuiltAgain)` and where `\(refused.typeReentering)` instantiates it again. Inline, the `\(refused.typeBuiltAgain)` built again receives `\(refused.typeWithLamp)`’s `lamp`, but SafeDI hands the builder for \(refused.place) the same values at every level of that cycle. Declare `\(received) let lamp: \(lamp)` on `\(refused.typeBuiltAgain)`, so each `\(refused.typeBuiltAgain)` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+					\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: \(lamp)`, which `\(refused.typeWithLamp)` declares between where `\(typeEntering)` instantiates `\(refused.typeBuiltAgain.lowercased()): \(refused.typeBuiltAgain)` and where `\(refused.typeReentering)` instantiates it again. Inline, the `\(refused.typeBuiltAgain)` built again receives `\(refused.typeWithLamp)`’s `lamp`, but SafeDI hands the builder for \(refused.place) the same values at every level of that cycle. Declare `\(received) let lamp: \(lamp)` on `\(refused.typeBuiltAgain)`, so each `\(refused.typeBuiltAgain)` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 					\(fixtures["Houses"]!["Houses.swift"]):\(refused.lineOfLamp(reversed: reversed)!):2: note: `\(refused.typeWithLamp)` declares `lamp: Lamp` here.
 					"""
 				}.joined(separator: "\n")
@@ -255,6 +255,17 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Pole", "Post", ["@Instantiated let room: SendableInstantiator<Room>"]),
 					("House", nil, ["@Instantiated let room: Room"]),
 				],
+			),
+			App(
+				testDescription: "a Sendable builder of another library type on one of two ways round",
+				types: [
+					("Room", nil, [lamp, "@Instantiated let hall: Hall"]),
+					("Hall", nil, ["@Instantiated let passage: Passage", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Passage", nil, [window, "@Instantiated let room: Instantiator<Room>"]),
+					("Pole", "Post", ["@Received let lamp: Lamp", "@Instantiated let hall: Instantiator<Hall>"]),
+					("House", nil, ["@Instantiated let room: Room", lamp]),
+				],
+				porchStandsBesideHouse: true,
 			),
 		]
 
@@ -474,24 +485,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				lineOfLampReversed: 11,
 				typeReentering: "Room",
 				typesEntering: ["House"],
-			),
-			RefusedApp(
-				app: App(
-					testDescription: "a Sendable builder of another library type on one of two ways round",
-					types: [
-						("Room", nil, [App.lamp, "@Instantiated let hall: Hall"]),
-						("Hall", nil, ["@Instantiated let passage: Passage", "@Instantiated let porch: SendableInstantiator<Porch>"]),
-						("Passage", nil, [App.window, "@Instantiated let room: Instantiator<Room>"]),
-						("Pole", "Post", ["@Received let lamp: Lamp", "@Instantiated let hall: Instantiator<Hall>"]),
-						("House", nil, ["@Instantiated let room: Room", App.lamp]),
-					],
-					porchStandsBesideHouse: true,
-				),
-				place: "`Passage`’s `window: any Window` (`window` of `windowBuilder_post_hall_passage`)",
-				typeWithLamp: "Room",
-				lineOfLamp: 16,
-				lineOfLampReversed: 17,
-				typesEntering: ["Hall"],
 			),
 			hallBuiltBeforeTheLamp,
 			placeBeneathTheLoop(
