@@ -1786,23 +1786,25 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				#"""
 				@Instantiable(generateDependencyTree: true)
 				public struct Home: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
+				    public init(cache: Cache, step: Step) {
+				        self.cache = cache
+				        self.step = step
 				    }
 
-				    @Instantiated public let screen: Screen
+				    @Instantiated public let cache: Cache
+				    @Instantiated public let step: Step
 				}
 				"""#,
 				#"""
 				@Instantiable
 				public struct Screen: Instantiable {
-				    public init(cache: Cache, stepBuilder: Instantiator<Step>) {
+				    public init(cache: Cache, step: Step) {
 				        self.cache = cache
-				        self.stepBuilder = stepBuilder
+				        self.step = step
 				    }
 
 				    @Instantiated public let cache: Cache
-				    @Instantiated public let stepBuilder: Instantiator<Step>
+				    @Instantiated public let step: Step
 				}
 				"""#,
 				#"""
@@ -1871,23 +1873,25 @@ extension SafeDIToolSeamFillFindingAttackTests {
 				#"""
 				@Instantiable(generateDependencyTree: true)
 				public struct Home: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
+				    public init(cache: Cache, step: Step) {
+				        self.cache = cache
+				        self.step = step
 				    }
 
-				    @Instantiated public let screen: Screen
+				    @Instantiated public let cache: Cache
+				    @Instantiated public let step: Step
 				}
 				"""#,
 				#"""
 				@Instantiable
 				public struct Screen: Instantiable {
-				    public init(cache: Cache, stepBuilder: Instantiator<Step>) {
+				    public init(cache: Cache, step: Step) {
 				        self.cache = cache
-				        self.stepBuilder = stepBuilder
+				        self.step = step
 				    }
 
 				    @Instantiated public let cache: Cache
-				    @Instantiated public let stepBuilder: Instantiator<Step>
+				    @Instantiated public let step: Step
 				}
 				"""#,
 				#"""
