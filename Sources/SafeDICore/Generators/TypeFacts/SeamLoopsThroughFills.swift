@@ -277,6 +277,11 @@ struct SeamLoopsThroughFills {
 		/// Those that a type binds only after what leads to the place, each with the parts that such a type leads to:
 		/// the level that they are handed lacks the label.
 		fileprivate(set) var partsWithoutLabelBoundLater = [String: Set<Int>]()
+
+		/// Whether some type binds `label` only after what leads to the place.
+		func isBoundLater(_ label: String) -> Bool {
+			partsWithoutLabelBoundLater[label] != nil
+		}
 	}
 
 	/// The labels that some loop binds and a level of an earlier round is handed on past, one that leads to `place`: the loops
@@ -358,30 +363,103 @@ struct SeamLoopsThroughFills {
 		return partsByLabel
 	}
 
-	/// The types whose level lacks `label`, since a type before them binds it only after what leads on: a place there would hand
-	/// on what an earlier round or the root bound. Such a type can be on a loop or beneath one, as a loop’s type can hold a type
-	/// that never leads back to it. A type on the way that binds the label anew hands on its own.
+	/// The labels that each type's level lacks, since a type before it binds them only after what leads on: a place there would
+	/// hand on what an earlier round or the root bound. Such a type can be on a loop or beneath one, as a loop’s type can hold a
+	/// type that never leads back to it. A type on the way that binds a label anew hands on its own.
 	///
-	/// Each step of the tree is taken once at most for the label, so for a whole library this grows with its types times the
-	/// labels that its types bind too late.
-	mutating func typesHandedLevel(without label: String, in labels: LabelsOfEarlierRounds) -> Set<TypeDescription> {
-		guard let firstParts = labels.partsWithoutLabelBoundLater[label] else { return [] }
+	/// All labels are followed at once, as one set for each type. Each pass takes the types from the root down
+	/// (`partsFromTheRootDown()`), so what one lacks reaches all beneath it in the same pass, and only the step that closes a loop
+	/// needs another. The passes grow with how many loops lie within one another, not with the types or the labels; joining two
+	/// sets takes one step for each 64 labels.
+	mutating func labelsLacking(in labels: LabelsOfEarlierRounds) -> LabelsLackingByType {
 		var steps = 0
-		var partsWithoutLabel = firstParts
-		var toVisit = Array(firstParts)
-		while let part = toVisit.popLast() {
-			let bound = bound(byPart: part)
-			steps += bound.count
-			guard !bound.contains(where: { $0.property.label == label }) else { continue }
-			for target in parts[part].beneath {
-				steps += 1
-				if partsWithoutLabel.insert(target).inserted {
-					toVisit.append(target)
+		var positionByLabel = [String: Int]()
+		for (position, label) in labels.partsWithoutLabelBoundLater.keys.sorted().enumerated() {
+			positionByLabel[label] = position
+		}
+		let wordCount = (positionByLabel.count + 63) / 64
+		var lacking = [UInt64](repeating: 0, count: parts.count * wordCount)
+		for (label, partsWithoutLabel) in labels.partsWithoutLabelBoundLater {
+			guard let position = positionByLabel[label] else { continue }
+			steps += partsWithoutLabel.count
+			for part in partsWithoutLabel {
+				lacking[part * wordCount + position / 64] |= 1 << UInt64(position % 64)
+			}
+		}
+		let partsInOrder = partsFromTheRootDown()
+		steps += parts.reduce(parts.count) { $0 + $1.beneath.count }
+		var isWaiting = parts.indices.map { part in (0..<wordCount).contains { lacking[part * wordCount + $0] != 0 } }
+		var handedOn = [UInt64](repeating: 0, count: wordCount)
+		while isWaiting.contains(true) {
+			steps += parts.count
+			for part in partsInOrder where isWaiting[part] {
+				isWaiting[part] = false
+				for word in 0..<wordCount {
+					handedOn[word] = lacking[part * wordCount + word]
+				}
+				let bound = bound(byPart: part)
+				steps += bound.count + wordCount
+				for bound in bound {
+					if let position = positionByLabel[bound.property.label] {
+						handedOn[position / 64] &= ~(1 << UInt64(position % 64))
+					}
+				}
+				for target in parts[part].beneath {
+					steps += wordCount
+					for word in 0..<wordCount where handedOn[word] & ~lacking[target * wordCount + word] != 0 {
+						lacking[target * wordCount + word] |= handedOn[word]
+						isWaiting[target] = true
+					}
 				}
 			}
 		}
+		var lackingByType = [TypeDescription: [UInt64]]()
+		for part in parts.indices {
+			for word in 0..<wordCount where lacking[part * wordCount + word] != 0 {
+				lackingByType[typeByPart[part] ?? parts[part].type, default: [UInt64](repeating: 0, count: wordCount)][word] |= lacking[part * wordCount + word]
+				steps += 1
+			}
+		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
-		return Set(partsWithoutLabel.lazy.map { [parts, typeByPart] in typeByPart[$0] ?? parts[$0].type })
+		return LabelsLackingByType(positionByLabel: positionByLabel, lackingByType: lackingByType)
+	}
+
+	/// The tree’s parts, each before those that it leads to, but for the step that closes a loop.
+	private func partsFromTheRootDown() -> [Int] {
+		var order = [Int]()
+		order.reserveCapacity(parts.count)
+		var isEntered = [Bool](repeating: false, count: parts.count)
+		for start in parts.indices where !isEntered[start] {
+			isEntered[start] = true
+			var way = [(part: start, next: 0)]
+			while let (part, next) = way.last {
+				if next < parts[part].beneath.count {
+					way[way.count - 1].next += 1
+					let target = parts[part].beneath[next]
+					if !isEntered[target] {
+						isEntered[target] = true
+						way.append((target, 0))
+					}
+				} else {
+					order.append(part)
+					way.removeLast()
+				}
+			}
+		}
+		return order.reversed()
+	}
+
+	/// The labels that the levels of a tree’s types lack (`labelsLacking(in:)`).
+	struct LabelsLackingByType {
+		/// Each label that some type’s level lacks, by its bit.
+		fileprivate var positionByLabel = [String: Int]()
+		fileprivate var lackingByType = [TypeDescription: [UInt64]]()
+
+		/// Whether the level of `type` lacks `label`.
+		func isLacking(_ label: String, in type: TypeDescription) -> Bool {
+			guard let position = positionByLabel[label], let lacking = lackingByType[type] else { return false }
+			return lacking[position / 64] & (1 << UInt64(position % 64)) != 0
+		}
 	}
 
 	/// What a loop comes back to as one: the declarations of one property of one type, or a type wherever it fills a place. The
