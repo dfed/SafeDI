@@ -1142,25 +1142,6 @@ extension InstantiableVisitor {
 		return attributes.contains("unchecked") && isSendable(type)
 	}
 
-	/// The types that `clause` says a type inherits from or conforms to, as `Instantiable.inheritedTypes` and
-	/// `PlainTypeDeclaration.inheritedTypes` record them: each member of a composition by itself, without attributes and generic
-	/// arguments, less the `Instantiable` and `Sendable` that lead to no type a place can have.
-	static func typesInherited(by clause: InheritanceClauseSyntax?) -> [TypeDescription] {
-		func types(namedBy type: TypeDescription) -> [TypeDescription] {
-			switch type {
-			case let .attributed(attributedType, _, _):
-				types(namedBy: attributedType)
-			case let .composition(members):
-				Array(members).flatMap(types(namedBy:))
-			case .simple, .nested:
-				isSendable(type) || isInstantiable(type) ? [] : type.withoutGenericArguments.map { [$0] } ?? []
-			case .any, .array, .closure, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
-				[]
-			}
-		}
-		return (clause?.inheritedTypes ?? []).flatMap { types(namedBy: $0.type.typeDescription) }
-	}
-
 	/// Whether `conformance`, an entry of a type declaration’s conformance list, is SafeDI’s `Instantiable`. Only an
 	/// extension spells `@retroactive`.
 	fileprivate static func isInstantiable(_ conformance: TypeDescription) -> Bool {

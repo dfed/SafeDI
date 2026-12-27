@@ -53,7 +53,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		attributesNameMainActor: Bool = false,
 		refusesTypeAlias: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
-		inheritedTypes: [TypeDescription] = [],
 	) {
 		storage = Storage(Fields(
 			instantiableTypes: [instantiableType] + (additionalInstantiables ?? []),
@@ -69,7 +68,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 				mockDeclarationAccess: mockDeclarationAccess,
 				mockDeclarationModuleName: mockDeclarationModuleName,
 				mockDeclarationPackageName: mockDeclarationPackageName,
-				inheritedTypes: inheritedTypes,
 			)),
 			isRoot: isRoot,
 			generatesDependencyTree: generatesDependencyTree,
@@ -617,15 +615,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		storage.fields.declarationLocation
 	}
 
-	/// The types that the declaration, or an extension of its type in the same file, says the type inherits from or conforms to,
-	/// as written, without generic arguments. Recorded only for a declaration with `fulfillingAdditionalTypes`: a claim whose
-	/// name means another type in a library fills the library's place where one of these leads to that library's type
-	/// (`TypesOfLibraryPlaces`).
-	public var inheritedTypes: [TypeDescription] {
-		get { rarelySetFields?.fields.inheritedTypes ?? [] }
-		set { updateRarelySetFields { $0.inheritedTypes = newValue } }
-	}
-
 	// MARK: Rarely set fields
 
 	/// The fields few declarations set – a hand-written mock's, an enclosing extension's access, a `generateMock:`
@@ -719,7 +708,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var mockDeclarationModuleName: String?
 		var mockDeclarationPackageName: String?
 		var declaredName: TypeDescription?
-		var inheritedTypes = [TypeDescription]()
 	}
 
 	/// `RarelySetFields` behind a reference, compared and hashed by its fields, so an `Instantiable` equals another
@@ -822,7 +810,6 @@ extension Instantiable {
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
 		case declaredName
-		case inheritedTypes
 		case sourceFilePath
 		case declarationLocation
 	}
@@ -844,7 +831,6 @@ extension Instantiable {
 				mockDeclarationModuleName: container.decodeIfPresent(String.self, forKey: .mockDeclarationModuleName),
 				mockDeclarationPackageName: container.decodeIfPresent(String.self, forKey: .mockDeclarationPackageName),
 				declaredName: container.decodeIfPresent(TypeDescription.self, forKey: .declaredName),
-				inheritedTypes: container.decodeIfPresent([TypeDescription].self, forKey: .inheritedTypes) ?? [],
 			)),
 			isRoot: container.decode(Bool.self, forKey: .isRoot),
 			generatesDependencyTree: container.decode(Bool.self, forKey: .generatesDependencyTree),
@@ -917,9 +903,6 @@ extension Instantiable {
 		try container.encode(dependencyLabelsInUnselectedClauses, forKey: .dependencyLabelsInUnselectedClauses)
 		try container.encode(dependencyLabelsInsideConditionalBlocks, forKey: .dependencyLabelsInsideConditionalBlocks)
 		try container.encodeIfPresent(declaredName, forKey: .declaredName)
-		if !inheritedTypes.isEmpty {
-			try container.encode(inheritedTypes, forKey: .inheritedTypes)
-		}
 		try container.encodeIfPresent(sourceFilePath, forKey: .sourceFilePath)
 		try container.encodeIfPresent(declarationLocation, forKey: .declarationLocation)
 	}

@@ -248,16 +248,10 @@ extension DependencyTreeGenerator {
 	func noInstantiableFoundErrors(of unbuildableTypeDescriptions: Set<TypeDescription>) -> DependencyTreeGeneratorError {
 		// The map's values can hold the same instantiable under several keys, so collect into sets.
 		var referencingPropertiesByType = [TypeDescription: Set<DependencyTreeGeneratorError.LocatedProperty>]()
-		var fulfillerOfAnotherTypeByType = [TypeDescription: TypesOfLibraryPlaces.FulfillerOfAnotherType]()
 		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
 			for dependency in instantiable.dependencies where dependency.isInstantiated {
 				let typeToBuild = typeToBuild(for: dependency, declaredBy: instantiable)
 				guard unbuildableTypeDescriptions.contains(typeToBuild) else { continue }
-				if let fulfiller = fulfillerOfAnotherType(of: dependency, declaredBy: instantiable, isInMock: true),
-				   fulfillerOfAnotherTypeByType[typeToBuild].map({ fulfiller.claimToAdd < $0.claimToAdd }) ?? true
-				{
-					fulfillerOfAnotherTypeByType[typeToBuild] = fulfiller
-				}
 				referencingPropertiesByType[typeToBuild, default: []].insert(
 					DependencyTreeGeneratorError.LocatedProperty(property: dependency.property, declarationLocation: dependency.declarationLocation),
 				)
@@ -268,7 +262,6 @@ extension DependencyTreeGenerator {
 			return DependencyTreeGeneratorError.noInstantiableFound(
 				unbuildableTypeDescription,
 				referencedBy: referencingProperties,
-				fulfillerOfAnotherType: fulfillerOfAnotherTypeByType[unbuildableTypeDescription],
 				fulfilledByMockOnlyDeclaration: typeDescriptionToFulfillingInstantiableMap[unbuildableTypeDescription] != nil,
 				unreadImports: unreadImports.map { unreadImports in
 					DependencyTreeGeneratorError.UnreadImportsOfFiles(

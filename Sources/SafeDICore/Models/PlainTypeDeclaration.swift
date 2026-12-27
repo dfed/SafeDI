@@ -42,7 +42,6 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		aliasedType: TypeDescription? = nil,
 		importKind: String? = nil,
 		refusesTypeAlias: Bool = false,
-		inheritedTypes: [TypeDescription] = [],
 	) {
 		self.typeDescription = typeDescription
 		self.access = access
@@ -54,7 +53,6 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		self.aliasedType = aliasedType
 		self.importKind = importKind
 		self.refusesTypeAlias = refusesTypeAlias
-		self.inheritedTypes = inheritedTypes
 	}
 
 	/// The type the declaration declares, with the types enclosing it in its file, and, for a declaration inside an
@@ -84,9 +82,6 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 	/// Whether a type alias of the type, or of one declared in an extension of it, would be a warning or an error
 	/// (`Instantiable.refusesTypeAlias`).
 	public let refusesTypeAlias: Bool
-	/// The types that the declaration, or an extension of it in the same file, says the type inherits from or conforms to, as
-	/// written, without generic arguments.
-	public var inheritedTypes: [TypeDescription]
 
 	/// Whether code in another file than the declaration's can name the type: a `private` or `fileprivate` level
 	/// anywhere in its chain – its own, or that of a type enclosing it in its file – keeps code in any other file from

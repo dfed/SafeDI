@@ -36,7 +36,6 @@ struct InstantiableCodingTests {
 		#expect(decoded.map(\.conformanceListNamesUncheckedSendable) == [false, true, false])
 		#expect(decoded.map(\.attributesNameMainActor) == [false, true, false])
 		#expect(decoded.map(\.refusesTypeAlias) == [false, true, false])
-		#expect(decoded.map(\.inheritedTypes) == [[], [.simple(name: "Hall")], []])
 		#expect(decoded.map { $0.mockGenerationArgumentRange != nil } == [true, false, false])
 		#expect(decoded.map { $0.enclosingExtensionAccess?.level } == [nil, nil, .public])
 	}
@@ -80,8 +79,8 @@ struct InstantiableCodingTests {
 	}
 	@MainActor
 	@available(*, deprecated)
-	@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
-	public struct Plain: Instantiable, Hall, @unchecked Sendable {
+	@Instantiable
+	public struct Plain: Instantiable, @unchecked Sendable {
 	    public init() {}
 	}
 	public extension Outer {

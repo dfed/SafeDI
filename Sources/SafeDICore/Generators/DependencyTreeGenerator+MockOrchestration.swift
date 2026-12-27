@@ -1140,16 +1140,19 @@ extension DependencyTreeGenerator {
 		Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule)
 	}
 
-	/// Which of the declarations each module means by a type's name, as the run of `emittingModule` sees them.
+	/// Which of the declarations each module means by a type's name, as the run of `emittingModule` sees them: by one of `names`,
+	/// or by any name for `nil`.
 	static func mentionedDeclarations(
 		among instantiables: [TypeDescription: Instantiable],
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		emittingModule: EmittingModule?,
+		named names: Set<String>? = nil,
 	) -> TypeAccessProof.MentionedDeclarations {
 		TypeAccessProof.MentionedDeclarations(
 			instantiables: Array(instantiables.values),
 			plainTypeDeclarations: plainTypeDeclarations,
 			reach: moduleReach(viewedFrom: emittingModule?.identity, instantiables: instantiables, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
+			names: names,
 		)
 	}
 
@@ -1360,10 +1363,6 @@ extension DependencyTreeGenerator {
 		// promotes received dependencies as instantiated children. A type another module generates a public mock for,
 		// whose tree this module cannot build, is a leaf that calls that mock, so the map is built again with those.
 		var typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: [:])
-		// A place that a type claims to fill, but whose type is another of the name, is production's error too.
-		if compilesGeneratedMocks {
-			try validateFillsInstantiateOnlyWhatCanBeFulfilled(declarationsSpelledForMocks.typesFulfilledUnderAnotherMeaningByDeclaringType, additionalMocksToGenerate: additionalMocksToGenerate)
-		}
 		// Every type built inline, the types whose public mocks the trees call among them, with this module's fills.
 		let inlineTypeDescriptionToScopeMap = typeDescriptionToScopeMap
 		var publicMockCalls = try await publicMockCalls(in: typeDescriptionToScopeMap, foreignPublicMockPlans: &foreignPublicMockPlans)
@@ -2016,7 +2015,9 @@ extension DependencyTreeGenerator {
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case let .instantiated(_, erasedToConcreteExistential):
-					if let instantiatedScope = Self.mockScope(
+					// A type of another module that keeps the name it writes is built with what fills a library's place of it.
+					let typeToBuild = typeToBuild(for: dependency, declaredBy: scope.instantiable)
+					if let instantiatedScope = (typeToBuild == dependency.asInstantiatedType ? nil : typeDescriptionToScopeMap[typeToBuild]) ?? Self.mockScope(
 						instantiating: dependency.property,
 						as: dependency.asInstantiatedType,
 						in: typeDescriptionToScopeMap,
@@ -2085,24 +2086,14 @@ extension DependencyTreeGenerator {
 		let instantiables: [TypeDescription: Instantiable]
 		/// The type to look up what fulfills each type by that is spelled with its module here.
 		let typesByTypeSpelledWithModule: [TypeDescription: TypeDescription]
-		/// The types that a declaration instantiates and nothing fulfills, though a type fulfills another of the name, by the type
-		/// that declares it (`TypesOfLibraryPlaces.FulfillerOfAnotherType`).
-		let typesFulfilledUnderAnotherMeaningByDeclaringType: [TypeDescription: Set<TypeDescription>]
 	}
 
 	/// A mock builds another module's type inline, so it writes the types of that type's dependencies. They are spelled with
 	/// their module where the name means another type here (`TypesOfLibraryPlaces`), as production spells a library's places.
 	func makeDeclarationsSpelledForMocks() -> DeclarationsSpelledForMocks {
 		var typesByTypeSpelledWithModule = [TypeDescription: TypeDescription]()
-		var typesFulfilledUnderAnotherMeaningByDeclaringType = [TypeDescription: Set<TypeDescription>]()
 		let instantiables = typeDescriptionToFulfillingInstantiableMap.mapValues { instantiable in
-			guard instantiable.moduleName != callingModuleName else { return instantiable }
-			for dependency in instantiable.dependencies where dependency.isInstantiated {
-				if let fulfiller = fulfillerOfAnotherType(of: dependency, declaredBy: instantiable, isInMock: true) {
-					typesFulfilledUnderAnotherMeaningByDeclaringType[instantiable.concreteInstantiable, default: []].insert(fulfiller.typeToFulfill)
-				}
-			}
-			return spelledForThisModule(instantiable, isInMock: true) { spelledType, typeToFulfill in
+			spelledForThisModule(instantiable, isInMock: true) { spelledType, typeToFulfill in
 				typesByTypeSpelledWithModule[spelledType.asInstantiatedType] = typeToFulfill
 			}
 		}
@@ -2112,7 +2103,6 @@ extension DependencyTreeGenerator {
 		return DeclarationsSpelledForMocks(
 			instantiables: instantiables,
 			typesByTypeSpelledWithModule: typesByTypeSpelledWithModule,
-			typesFulfilledUnderAnotherMeaningByDeclaringType: typesFulfilledUnderAnotherMeaningByDeclaringType,
 		)
 	}
 

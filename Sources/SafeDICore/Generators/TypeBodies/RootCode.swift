@@ -972,7 +972,7 @@ struct RootCode {
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
+			writing: (body.scope.seamCall.map { Self.commentsOnPlaces(of: $0, in: carrier, handing: body.items) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
 		)
 	}
 
@@ -997,14 +997,21 @@ struct RootCode {
 		}
 	}
 
-	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it, and says why
-	/// (`SeamCall.reasonsLeftNil`).
-	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?) -> [String] {
-		guard !call.reasonsLeftNil.isEmpty else { return [] }
-		return (scopeEnum?.cases ?? []).compactMap { enumCase in
+	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it
+	/// (`SeamCall.reasonsLeftNil`), or that a type listed for another type of the name fills
+	/// (`SeamSignature.Hole.TypesSpelledWithModule.reasonFilled`), and says why. `items` are what the level's function holds at
+	/// each case.
+	private static func commentsOnPlaces(of call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?, handing items: [TypeBody.Item]) -> [String] {
+		zip(scopeEnum?.cases ?? [], items).compactMap { enumCase, item in
 			enumCase.placeSites.lazy.compactMap { site in
 				call.calledBuilders.holeBySite[site].flatMap { hole in
-					call.reasonsLeftNil[hole.fillCaseKey].map { "// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \($0)" }
+					if let reason = call.reasonsLeftNil[hole.fillCaseKey] {
+						"// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \(reason)"
+					} else if case .built = item.kind, let reason = hole.typesSpelledWithModule?.reasonFilled {
+						"// `\(hole.property.label)` of `\(hole.ownerType.asSource)`: \(reason)"
+					} else {
+						nil
+					}
 				}
 			}.first
 		}

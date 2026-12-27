@@ -25,8 +25,7 @@ extension DependencyTreeGenerator {
 		/// the modules it imports that the run read nothing of, or is `nil` when the run cannot tell.
 		/// `viewDeclaringModule`, when set, is a module this module depends on through another, whose declaration of the
 		/// type a module info's view carries, though the module lists only the module it reaches it through.
-		/// `fulfillerOfAnotherType` is a type that fulfills another type of the name.
-		case noInstantiableFound(TypeDescription, referencedBy: [LocatedProperty], fulfillerOfAnotherType: TypesOfLibraryPlaces.FulfillerOfAnotherType?, fulfilledByMockOnlyDeclaration: Bool, unreadImports: UnreadImportsOfFiles?, viewDeclaringModule: ViewDeclaringModule?)
+		case noInstantiableFound(TypeDescription, referencedBy: [LocatedProperty], fulfilledByMockOnlyDeclaration: Bool, unreadImports: UnreadImportsOfFiles?, viewDeclaringModule: ViewDeclaringModule?)
 		case unfulfillableProperties([UnfulfillableProperty])
 		/// Reported at the dependency of a root through which its tree calls a seam whose builder for a hole it cannot
 		/// fill, with a note at the hole's declaration where its file can be read. See `UnfilledHole`.
@@ -299,7 +298,7 @@ extension DependencyTreeGenerator {
 						)
 					}
 					.sorted(by: SourceDiagnostic.precedesInSourceOrder)
-			case let .noInstantiableFound(typeDescription, referencedBy, fulfillerOfAnotherType, fulfilledByMockOnlyDeclaration, unreadImports, viewDeclaringModule):
+			case let .noInstantiableFound(typeDescription, referencedBy, fulfilledByMockOnlyDeclaration, unreadImports, viewDeclaringModule):
 				// Sorted by location so the order never depends on map iteration.
 				referencedBy.map { locatedProperty in
 					SourceDiagnostic(
@@ -308,7 +307,6 @@ extension DependencyTreeGenerator {
 						message: Self.noInstantiableFoundMessage(
 							typeDescription: typeDescription,
 							referencingProperty: locatedProperty.property,
-							fulfillerOfAnotherType: fulfillerOfAnotherType,
 							fulfilledByMockOnlyDeclaration: fulfilledByMockOnlyDeclaration,
 							unreadImports: unreadImports.map { unreadImports in
 								(
@@ -522,7 +520,6 @@ extension DependencyTreeGenerator {
 		private static func noInstantiableFoundMessage(
 			typeDescription: TypeDescription,
 			referencingProperty: Property,
-			fulfillerOfAnotherType: TypesOfLibraryPlaces.FulfillerOfAnotherType?,
 			fulfilledByMockOnlyDeclaration: Bool,
 			unreadImports: (integration: UnreadImports.Integration, importsModuleNotRead: Bool?)?,
 			viewDeclaringModule: ViewDeclaringModule?,
@@ -536,7 +533,7 @@ extension DependencyTreeGenerator {
 				return "No production @\(InstantiableVisitor.macroName) declaration fulfills \(reference). A `mockOnly: true` declaration fulfills it, but is used only to generate mocks. Add a production @\(InstantiableVisitor.macroName) declaration that fulfills `\(typeName)`."
 			} else {
 				// The usual cause, a declaration SafeDI reads that is not decorated, leads.
-				var message = "No @\(InstantiableVisitor.macroName) type or extension fulfills \(reference).\(fulfillerOfAnotherType.map { " " + $0.remedy } ?? "") \(fulfillingDeclarationRemedy(typeName: typeName))."
+				var message = "No @\(InstantiableVisitor.macroName) type or extension fulfills \(reference). \(fulfillingDeclarationRemedy(typeName: typeName))."
 				if let unreadImports {
 					// A file that imports only modules the run read names no type of a module the run could be given.
 					if unreadImports.importsModuleNotRead ?? true {

@@ -238,7 +238,7 @@ extension DependencyTreeGenerator {
 					spelled.typesSpelledWithModule = SeamSignature.Hole.TypesSpelledWithModule(
 						builtType: builtType,
 						instantiatedType: instantiatedType,
-						fulfillerOfAnotherType: typesOfPlaces.fulfillerOfAnotherType(of: hole.instantiatedType, declaredAs: hole.builtType, writtenIn: libraryModuleName, isInMock: false),
+						reasonFilled: typesOfPlaces.reasonFilled(for: hole.instantiatedType, writtenIn: libraryModuleName),
 					)
 				} else if typesOfPlaces.isFilledUnderUncertainName(hole.instantiatedType, writtenIn: libraryModuleName) {
 					spelled.isFilledUnderUncertainName = true

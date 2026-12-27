@@ -1303,7 +1303,17 @@ extension TypeAccessProof {
 		///     one a mention can name; an extension declares no type, and a `mockOnly` declaration names one declared elsewhere.
 		///   - plainTypeDeclarations: The plain declarations of the run, each with its module.
 		///   - reach: Which declarations a mention in each module can name.
-		public init(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], reach: ModuleReach) {
+		///   - names: The names that a mention is asked about, or `nil` for every name. Only the declarations that one of them
+		///     can lead to are read, those a `typealias` of the name stands for included.
+		public init(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], reach: ModuleReach, names: Set<String>? = nil) {
+			let moduleNames = Set(instantiables.compactMap(\.moduleName)).union(plainTypeDeclarations.compactMap(\.moduleName))
+			let namesReached = names.map { Self.namesReached(from: $0, plainTypeDeclarations: plainTypeDeclarations) }
+			func isRead(_ type: TypeDescription) -> Bool {
+				guard let namesReached else { return true }
+				return type.outermostTypeName.map(namesReached.contains) ?? false
+			}
+			let instantiables = instantiables.filter { isRead($0.concreteInstantiable) }
+			let plainTypeDeclarations = plainTypeDeclarations.filter { isRead($0.typeDescription) }
 			let instantiableTypeDeclarations = instantiables
 				.filter { !$0.mockOnly && !$0.declarationType.isExtension }
 				.map {
@@ -1315,16 +1325,39 @@ extension TypeAccessProof {
 						moduleName: $0.moduleName,
 						packageName: $0.packageName,
 						sourceFilePath: $0.sourceFilePath,
-						inheritedTypes: $0.inheritedTypes,
 					)
 				}
 			declarations = PlainTypeDeclarations(
 				plainTypeDeclarations + instantiableTypeDeclarations,
 				entryTypes: Set(instantiables.map(\.concreteInstantiable)),
-				moduleNames: Set(instantiables.compactMap(\.moduleName)),
+				moduleNames: moduleNames,
 				isOwnFile: nil,
 				reach: reach,
 			)
+		}
+
+		/// `names` and every name on the way of a type alias of one of them, whose first may be a module's.
+		private static func namesReached(from names: Set<String>, plainTypeDeclarations: [PlainTypeDeclaration]) -> Set<String> {
+			var aliasedTypesByName = [String: [TypeDescription]]()
+			for declaration in plainTypeDeclarations {
+				if let aliasedType = declaration.aliasedType, let name = declaration.typeDescription.outermostTypeName {
+					aliasedTypesByName[name, default: []].append(aliasedType)
+				}
+			}
+			var namesReached = names
+			var namesToFollow = Array(names)
+			while let name = namesToFollow.popLast() {
+				for aliasedType in aliasedTypesByName[name] ?? [] {
+					var type: TypeDescription? = aliasedType
+					while let typeToRead = type {
+						if let name = typeToRead.outermostTypeName, namesReached.insert(name).inserted {
+							namesToFollow.append(name)
+						}
+						type = typeToRead.droppingOutermostType
+					}
+				}
+			}
+			return namesReached
 		}
 
 		/// What a mention of `type` in `mentioningModule` means, as `PlainTypeDeclarations.meaning(of:mentionedFrom:)` finds
@@ -1351,22 +1384,6 @@ extension TypeAccessProof {
 				type = aliasedType
 				mentioningModule = .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: false)
 			}
-		}
-
-		/// Whether one of `types`, as the module named `moduleName` writes them, is `declaredType` or inherits from it by what the
-		/// declarations on the way say. `false` too where SafeDI knows no single declaration of a type on the way.
-		func isAny(of types: [TypeDescription], writtenIn moduleName: String, inheritingFrom declaredType: DeclaredType) -> Bool {
-			var typesToFollow = types.map { (type: $0, moduleName: moduleName) }
-			var followedTypes = Set<DeclaredType>()
-			while let (type, moduleName) = typesToFollow.popLast() {
-				guard let inheritedType = self.declaredType(meantBy: type, mentionedFrom: .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: false)) else { continue }
-				guard inheritedType != declaredType else { return true }
-				guard followedTypes.insert(inheritedType).inserted else { continue }
-				for declaration in declarations.declarations(of: inheritedType) {
-					typesToFollow += declaration.inheritedTypes.map { ($0, inheritedType.moduleName) }
-				}
-			}
-			return false
 		}
 
 		/// A type by the module that declares it and its name there, with the types enclosing it.
@@ -1486,11 +1503,6 @@ extension TypeAccessProof {
 						&& AccessLevel.normalized(declaration.levelBeforeExtendedTypeCap) >= .package
 				}
 			}
-		}
-
-		/// The declarations of `type` in the module that declares it.
-		func declarations(of type: MentionedDeclarations.DeclaredType) -> [PlainTypeDeclaration] {
-			(declarationsByType[type.name] ?? []).filter { $0.moduleName == type.moduleName }
 		}
 
 		/// The name of each nested declaration a mention can find, without the types enclosing it: what follows the last

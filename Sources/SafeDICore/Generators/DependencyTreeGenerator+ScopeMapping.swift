@@ -143,58 +143,83 @@ extension DependencyTreeGenerator {
 	}
 
 	/// `instantiable` with the types of its dependencies as this module's code writes them (`TypesOfLibraryPlaces`), but for the
-	/// properties that keep their types (`makePropertiesKeepingTheirTypes(isInMock:)`). `spelledType` is told each type that is spelled with
+	/// properties that keep them as written (`PropertiesKeepingTheirTypes`). `spelledType` is told each type that is spelled with
 	/// its module, and the type to look up what fulfills it by.
-	/// Outside mocks a library type with a tree of its own keeps its types, since its signature hands them on.
 	func spelledForThisModule(_ instantiable: Instantiable, isInMock: Bool, spelledType: (_ spelledType: TypeDescription, _ typeToFulfill: TypeDescription) -> Void) -> Instantiable {
-		guard instantiable.moduleName != callingModuleName, isInMock || !instantiable.generatesDependencyTree else { return instantiable }
+		guard isSpelledForThisModule(instantiable, isInMock: isInMock) else { return instantiable }
 		return instantiable.respellingDependencyTypes { property in
-			guard let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
-			      !(isInMock ? propertiesKeepingTheirTypesInMocks : propertiesKeepingTheirTypesInProduction).contains(property),
-			      let typeToFulfill = typesOfLibraryPlaces.typeToFulfill(for: property.typeDescription.asInstantiatedType, writtenIn: instantiable.moduleName)
+			guard let (type, typeToFulfill) = typesSpelledForThisModule(of: property, declaredBy: instantiable),
+			      !(isInMock ? propertiesKeepingTheirTypesInMocks : propertiesKeepingTheirTypesInProduction).contains(property, declaredBy: instantiable)
 			else { return nil }
 			spelledType(type, typeToFulfill)
 			return type
 		}
 	}
 
-	/// The properties whose types stay as written, since a type that isn't spelled for this module declares them too: one of
-	/// this module's own, or outside mocks a library type with a tree of its own. A value finds its receiver by its label and its
-	/// type, so a library's type keeps what it receives as this module's type makes it, whether this module means the library's
-	/// type by the name or one that conforms to it. Swift tells whether the one is the other.
-	func makePropertiesKeepingTheirTypes(isInMock: Bool) -> Set<Property> {
-		var properties = Set<Property>()
-		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
-			guard instantiable.moduleName == callingModuleName || !isInMock && instantiable.generatesDependencyTree else { continue }
-			for dependency in instantiable.dependencies {
-				properties.insert(dependency.property)
-				switch dependency.source {
-				case let .aliased(fulfillingProperty, _, _):
-					properties.insert(fulfillingProperty)
-				case .forwarded, .instantiated, .received:
-					break
-				}
-			}
-		}
-		return properties
+	/// Whether the types of the dependencies of `instantiable` are spelled for this module. A type of this module means its
+	/// names as this module does, and outside mocks a library type with a tree of its own keeps its types, since its signature
+	/// hands them on.
+	private func isSpelledForThisModule(_ instantiable: Instantiable, isInMock: Bool) -> Bool {
+		instantiable.moduleName != callingModuleName && (isInMock || !instantiable.generatesDependencyTree) && typesOfLibraryPlaces.hasNamesOfSeveralModules
 	}
 
-	/// The type that fulfills another type of the name of what `dependency`, an `@Instantiated` one of `instantiable`,
-	/// instantiates, where nothing fulfills that (`TypesOfLibraryPlaces`).
-	func fulfillerOfAnotherType(of dependency: Dependency, declaredBy instantiable: Instantiable, isInMock: Bool) -> TypesOfLibraryPlaces.FulfillerOfAnotherType? {
-		typesOfLibraryPlaces.fulfillerOfAnotherType(of: dependency.asInstantiatedType, declaredAs: dependency.property.typeDescription, writtenIn: instantiable.moduleName, isInMock: isInMock)
+	/// The type of `property`, which `instantiable` declares, spelled for this module, and the type to look up what fulfills it
+	/// by, or `nil` where it stays as written.
+	private func typesSpelledForThisModule(of property: Property, declaredBy instantiable: Instantiable) -> (type: TypeDescription, typeToFulfill: TypeDescription)? {
+		guard let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
+		      let typeToFulfill = typesOfLibraryPlaces.typeToFulfill(for: property.typeDescription.asInstantiatedType, writtenIn: instantiable.moduleName)
+		else { return nil }
+		return (type, typeToFulfill)
+	}
+
+	/// The properties of other modules' types that keep their types as written, since a value could reach them, or go from them,
+	/// that a declaration of the same label holds whose type isn't spelled alike for this module. A value finds its receiver by
+	/// its label and its type, whatever wrapper or optional the receiver writes around it, so either both are spelled alike or
+	/// neither is changed. Swift tells whether the one type is the other.
+	///
+	/// So a type that receives `(any Hall)?` only if available gets the app's `any Hall`, where the app's protocol refines the
+	/// library's, though in one module with two names it would get `nil`: an app that builds must not lose a value silently.
+	func makePropertiesKeepingTheirTypes(isInMock: Bool) -> PropertiesKeepingTheirTypes {
+		guard typesOfLibraryPlaces.hasNamesOfSeveralModules else { return PropertiesKeepingTheirTypes() }
+		var modulesByName = [PropertiesKeepingTheirTypes.LabeledTypeName: TypeDescription?]()
+		var propertiesByLabel = [String: [PropertiesKeepingTheirTypes.SpelledProperty]]()
+		var labelsSpelledApart = Set<String>()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
+			let isSpelled = isSpelledForThisModule(instantiable, isInMock: isInMock)
+			for property in instantiable.dependencies.flatMap(\.propertiesHeldOrReceived) where typesOfLibraryPlaces.holdsNameOfSeveralModules(property.typeDescription) {
+				let modulesSpelled = isSpelled && typesSpelledForThisModule(of: property, declaredBy: instantiable) != nil
+					? typesOfLibraryPlaces.modulesSpelled(in: property.typeDescription, writtenIn: instantiable.moduleName)
+					: [:]
+				var spelledProperty = PropertiesKeepingTheirTypes.SpelledProperty(declaringType: type, modulesByName: [:])
+				_ = property.typeDescription.nestingOutermostNames { name in
+					let module = modulesSpelled[name] ?? nil
+					spelledProperty.modulesByName.updateValue(module, forKey: name)
+					let labeledName = PropertiesKeepingTheirTypes.LabeledTypeName(label: property.label, name: name)
+					if let otherModule = modulesByName.updateValue(module, forKey: labeledName), otherModule != module {
+						labelsSpelledApart.insert(property.label)
+					}
+					return nil
+				}
+				propertiesByLabel[property.label, default: []].append(spelledProperty)
+			}
+		}
+		guard !labelsSpelledApart.isEmpty else { return PropertiesKeepingTheirTypes() }
+		return PropertiesKeepingTheirTypes(
+			propertiesByLabel: propertiesByLabel.filter { labelsSpelledApart.contains($0.key) },
+			instantiables: typeDescriptionToFulfillingInstantiableMap,
+			typesBuilt: { instantiable in
+				instantiable.dependencies.filter(\.isInstantiated).map { self.typeToBuild(for: $0, declaredBy: instantiable) }
+			},
+		)
 	}
 
 	/// Whether a production tree instantiates `dependency`, an `@Instantiated` one of `instantiable`: always, unless it is declared with
 	/// `onlyIfAvailable: true` and no production declaration this module reads fulfills its type – none at all, or only a
 	/// `mockOnly` one, which only mocks build. Such a dependency reaches no type, so its type is never reported as one no
-	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it. Where a declaration fulfills another
-	/// type of the name, the dependency counts, and is reported as one without the option is
-	/// (`TypesOfLibraryPlaces.fulfillerOfAnotherType(of:declaredAs:writtenIn:isInMock:)`).
+	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it.
 	func instantiates(_ dependency: Dependency, declaredBy instantiable: Instantiable) -> Bool {
 		!dependency.isInstantiatedOnlyIfAvailable
 			|| Self.productionInstantiable(fulfilling: typeToBuild(for: dependency, declaredBy: instantiable), in: typeDescriptionToFulfillingInstantiableMap) != nil
-			|| fulfillerOfAnotherType(of: dependency, declaredBy: instantiable, isInMock: false) != nil
 	}
 
 	/// What a scope generates for `dependency`, an `@Instantiated(onlyIfAvailable: true)` one no production declaration

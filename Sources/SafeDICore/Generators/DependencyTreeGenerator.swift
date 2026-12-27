@@ -1276,12 +1276,12 @@ public actor DependencyTreeGenerator {
 		instantiables: typeDescriptionToFulfillingInstantiableMap,
 		declaredTypeNames: declaredTypeNames,
 		// The values and not the generator, which holds this one.
-		mentionedDeclarations: { [typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations, emittingModule] in
-			Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule)
+		mentionedDeclarations: { [typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations, emittingModule] names in
+			Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule, named: names)
 		},
 	)
 
-	/// The properties whose types stay as written outside mocks, and in them (`makePropertiesKeepingTheirTypes(isInMock:)`).
+	/// The properties that keep their types as written outside mocks, and in them (`makePropertiesKeepingTheirTypes(isInMock:)`).
 	lazy var propertiesKeepingTheirTypesInProduction = makePropertiesKeepingTheirTypes(isInMock: false)
 	lazy var propertiesKeepingTheirTypesInMocks = makePropertiesKeepingTheirTypes(isInMock: true)
 

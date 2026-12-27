@@ -168,7 +168,6 @@ func normalizingInstantiableTypes(of unnormalizedInstantiables: [Instantiable], 
 		normalizedInstantiable.attributesNameMainActor = unnormalizedInstantiable.attributesNameMainActor
 		normalizedInstantiable.refusesTypeAlias = typesRefusingAliases.contains(unnormalizedInstantiable)
 		normalizedInstantiable.conformanceListNamesOtherTypes = unnormalizedInstantiable.conformanceListNamesOtherTypes
-		normalizedInstantiable.inheritedTypes = unnormalizedInstantiable.inheritedTypes
 		normalizedInstantiable.dependencyLabelsInUnselectedClauses = unnormalizedInstantiable.dependencyLabelsInUnselectedClauses
 		normalizedInstantiable.dependencyLabelsInsideConditionalBlocks = unnormalizedInstantiable.dependencyLabelsInsideConditionalBlocks
 		return normalizedInstantiable

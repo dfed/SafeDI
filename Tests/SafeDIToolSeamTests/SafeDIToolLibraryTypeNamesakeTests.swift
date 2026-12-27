@@ -244,8 +244,8 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
-	/// `Passage` is listed for the protocol `Hall` that its own module declares, `Walls` or the app, and its declarations say in
-	/// one way or another that it conforms to the library's `Hall`.
+	/// `Passage` is listed for the protocol `Hall` that its own module declares, `Walls` or the app, and declarations somewhere
+	/// say in one way or another that it conforms to the library's `Hall` too.
 	@Test(arguments: ConformanceToTheLibrarysProtocol.allCases.flatMap { conformance in [false, true].map { (conformance, $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPlace_whenTypeListedForItsModulesProtocolOfTheNameConformsToTheLibrarysToo(conformanceAndModule: (conformance: ConformanceToTheLibrarysProtocol, isInApp: Bool), reversed: Bool) async throws {
@@ -261,14 +261,15 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
-	/// The library's types find a value by its label and type, whichever module's type makes it.
-	@Test(arguments: HallThatIsHanded.allCases, [false, true])
+	/// The library's types find a value by its label and type, whichever module's type makes it and whatever optional or wrapper
+	/// they write around the type.
+	@Test(arguments: HallThatIsHanded.allCases.filter { $0 != .appsUnrelatedProtocol }.flatMap { hall in ReceivedHall.allCases.map { (hall, $0) } }.filter { $0 == .appsTypeAlias || $1 != .lazyIfAvailable }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsLibrarysTypesTheValue_whenAnotherModuleMeansItsProtocolByNameOrRefinesIt(hall: HallThatIsHanded, reversed: Bool) async throws {
+	mutating func generate_handsLibrarysTypesTheValue_whenAnotherModuleMeansItsProtocolByNameOrRefinesIt(hallAndReceived: (hall: HallThatIsHanded, received: ReceivedHall), reversed: Bool) async throws {
 		for isMadeInLibrary in [false, true] {
 			for (hasOwnTree, isMocked) in [(true, false), (true, true), (false, false), (false, true)] {
 				try await expectSameValuesAsOneModule(
-					{ Self.appHandingHall(hall, isMadeInLibrary: isMadeInLibrary, hasOwnTree: hasOwnTree, isMocked: isMocked, named: $0) },
+					{ Self.appHandingHall(hallAndReceived.hall, received: hallAndReceived.received, isMadeInLibrary: isMadeInLibrary, hasOwnTree: hasOwnTree, isMocked: isMocked, named: $0) },
 					namesake: "Hall",
 					spellingRemovedInOneModule: "Doors.",
 					reversed: reversed,
@@ -277,36 +278,82 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
-	/// Only the app says that `Passage` conforms to the library's protocol, in an extension.
-	@Test(arguments: [false, true], [false, true])
-	mutating func generate_throwsUnfilledPlaceAndNamesTheClaimToAdd_whenExtensionInAnotherModuleConformsTypeToTheLibrarysProtocol(isOptional: Bool, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):7:2: error: No @Instantiable type or extension that module `App` can see fulfills `Doors.Hall`, which @Instantiated property `hall: \(isOptional ? "(any Hall)?" : "any Hall")` instantiates in chain: Root -> Door. `Door` generates its dependency tree in module `Doors`, which cannot see one either, so the initializer SafeDI generated for it takes `\(isOptional ? "hallOptionalBuilder" : "hallBuilder")`, whose member `hall` builds `hall`, and the root `Root` must fill it. `Passage` fulfills another `Hall`. If `Passage` conforms to `Doors.Hall` too, add `(any Doors.Hall).self` to its `fulfillingAdditionalTypes`. Decorate `Doors.Hall`, or an extension of it, with @Instantiable; list `Doors.Hall` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
-			\(fixtures["Doors"]!["Doors.swift"]):5:2: note: `Door` instantiates `hall: \(isOptional ? "(any Hall)?" : "any Hall")` here.
-			"""
-		}) {
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: Self.appWithConformanceInAppsExtension(isOptional: isOptional, isMocked: false).modules(reversed: reversed),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
+	/// The library's types take no value of the app's protocol where that has nothing to do with theirs, and no
+	/// `LazilyInstantiated` of it where it refines theirs. A value received only if available is no silent `nil` then.
+	@Test(arguments: ReceivedHall.allCases.map { (HallThatIsHanded.appsUnrelatedProtocol, $0) } + [(HallThatIsHanded.appsProtocol, ReceivedHall.lazyIfAvailable)], [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenAppHandsValueThatIsNoneOfTheLibrarysProtocol(hallAndReceived: (hall: HallThatIsHanded, received: ReceivedHall), hasOwnTree: Bool) async throws {
+		for isMocked in [false, true] {
+			try await expectSwiftRefusesApp(
+				Self.appHandingHall(hallAndReceived.hall, received: hallAndReceived.received, isMadeInLibrary: false, hasOwnTree: hasOwnTree, isMocked: isMocked, named: "Hall"),
+				message: hallAndReceived.received == .lazyIfAvailable ? "LazilyInstantiated<any App.Hall>" : "type 'any Hall' does not conform to",
+				reversed: false,
 			)
 		}
 	}
 
+	/// The app lists one type for its own protocol and another for the library's of the same name. The library's place gets the
+	/// one listed for the library's, and the app's own `hall`, which has the label of the library's, the other one.
+	@Test(arguments: [false, true].flatMap { conformsToBoth in [false, true].map { (conformsToBoth, $0) } }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsEachPlaceWithTypeListedForItsProtocol_whenAppListsOneForItsOwnAndOneForTheLibrarysOfTheName(conformsToBothAndIsOptional: (conformsToBoth: Bool, isOptional: Bool), reversed: Bool) async throws {
+		for (hasOwnTree, isMocked) in [(true, false), (true, true), (false, false), (false, true)] {
+			for rootHoldsItsOwn in [false, true] {
+				try await expectSameValuesAsOneModule(
+					{ Self.appWithTypeListedForEachProtocol(conformsToBoth: conformsToBothAndIsOptional.conformsToBoth, isOptional: conformsToBothAndIsOptional.isOptional, hasOwnTree: hasOwnTree, isMocked: isMocked, rootHoldsItsOwn: rootHoldsItsOwn, named: $0) },
+					namesake: "Hall",
+					spellingRemovedInOneModule: "Doors.",
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
+	/// Only the app says that `Passage` conforms to the library's protocol, which SafeDI doesn’t read.
+	@Test
+	mutating func generate_saysWhyTypeFillsPlace_whenItIsListedForAnotherModulesProtocolOfTheName() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWithTypeListedForAnotherProtocolOfTheName(conforms: true, isOptional: true, hasOwnTree: true, isMocked: false).modules(reversed: false),
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Doors)
+		import Doors
+		#endif
+		#if canImport(Walls)
+		import Walls
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hallOptionalBuilder() -> __safeDI_Doors_Door.__safeDI_HallOptionalCarrier<__safeDI_Doors_Door.__safeDI_HallOptionalBuilt> {
+		            // `hall` of `Door`: `Passage` is listed for another `Hall`, and no type is listed for `Doors.Hall`. If Swift reports that `Passage` doesn’t conform to it, list a type that does, or rename one of the two types.
+		            .init(hall: { Passage() })
+		        }
+		        func __safeDI_door() -> Door {
+		            _ = Door.__safeDI_Door_910A8E84553A941D.self // If this line does not compile, add the SafeDI plugin to the target that declares Door.
+		            return Door(__safeDI_hallOptionalBuilder: __safeDI_hallOptionalBuilder())
+		        }
+		        let door: Door = __safeDI_door()
+		        self.init(door: door)
+		    }
+		}
+		""")
+	}
+
+	/// Nothing says that `Passage` conforms to the library's protocol.
 	@Test(arguments: [false, true], [false, true])
-	mutating func mock_throwsUnfilledPlaceAndNamesTheClaimToAdd_whenExtensionInAnotherModuleConformsTypeToTheLibrarysProtocol(isOptional: Bool, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["Doors"]!["Doors.swift"]):5:2: error: No @Instantiable type or extension fulfills `Doors.Hall`, which @Instantiated property `hall: \(isOptional ? "(any Hall)?" : "any Hall")` instantiates. `Passage` fulfills another `Hall`. If `Passage` conforms to `Doors.Hall` too, add `(any Doors.Hall).self` to its `fulfillingAdditionalTypes`. Decorate `Doors.Hall`, or an extension of it, with @Instantiable, or list `Doors.Hall` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Doors.Hall` is in another module, run SafeDI on that module and list it among this module’s SafeDI dependencies: under Bazel, declare it with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps`; under Tuist, give its target `SafeDI.preCompileScript` and list it in the `dependencies:` of this target’s `SafeDI.preCompileScript`; in a custom build, list its `.safedi` file in the file you pass to `--dependent-module-info-file-path`.
-			"""
-		}) {
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: Self.appWithConformanceInAppsExtension(isOptional: isOptional, isMocked: true).modules(reversed: reversed).map {
-					ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath, dependencies: $0.dependencies, activeCompilationConditions: ["DEBUG"])
-				},
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
+	mutating func generate_writesCodeSwiftRefuses_whenTypeListedForAnotherModulesProtocolOfTheNameDoesNotConformToTheLibrarys(isOptional: Bool, hasOwnTree: Bool) async throws {
+		for isMocked in [false, true] {
+			try await expectSwiftRefusesApp(
+				Self.appWithTypeListedForAnotherProtocolOfTheName(conforms: false, isOptional: isOptional, hasOwnTree: hasOwnTree, isMocked: isMocked),
+				message: "'Passage'",
+				reversed: false,
 			)
 		}
 	}
@@ -584,7 +631,37 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 		)
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: splitApp.modules(reversed: reversed), oneModule: oneModule.oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: Self.partingFiles(of: splitApp.modules(reversed: reversed)), oneModule: oneModule.oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
+	}
+
+	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: app.modules(reversed: reversed),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "App")
+		#expect(failure.standardError.contains(message), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	/// The line that begins another file in the text of a module.
+	private static let beginningOfAnotherFile = "// another file"
+
+	/// `modules` with what follows `beginningOfAnotherFile` in a file of its own.
+	private static func partingFiles(of modules: [ModuleFixture]) -> [ModuleFixture] {
+		modules.map { module in
+			var files = [String: String]()
+			for (path, content) in module.swiftFileContentByFilePath {
+				for (index, part) in content.components(separatedBy: beginningOfAnotherFile).enumerated() {
+					files[index == 0 ? path : "Another\(path)"] = part
+				}
+			}
+			return ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContentByFilePath: files, dependencies: module.dependencies, compilerSettings: module.compilerSettings)
+		}
 	}
 
 	private static func app(_ name: String, openedValues: String? = nil, _ text: String) -> LibraryOwnTreeApp {
@@ -775,41 +852,65 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		""")
 	}
 
-	/// How the declarations of a module with a protocol of the library's name say that its `Passage` conforms to the library's.
+	/// How declarations say that a `Passage` listed for its own module's protocol of the library's name conforms to the
+	/// library's.
 	enum ConformanceToTheLibrarysProtocol: CaseIterable {
 		case declaration
 		case protocolOfTheName
+		case protocolOfTheNameInTwoSteps
 		case anotherProtocol
 		case superclass
+		case superclassInTwoSteps
 		case typeAlias
 		case composition
+		case typeAliasOfComposition
 		case extensionInTheFile
+		case extensionInAnotherFile
+		case extensionInTheApp
 
-		/// The declarations before `Passage`, what `Passage` inherits from beside `Instantiable`, and those after it.
-		func declarations(protocolNamed name: String) -> (before: String, inherited: String, after: String) {
+		/// What the protocol of the name refines, and what `Passage` inherits from beside `Instantiable`.
+		func inherited(protocolNamed name: String) -> (byProtocol: String?, byPassage: String) {
 			switch self {
-			case .declaration: ("", "\(name), Doors.Hall", "")
-			case .protocolOfTheName: ("", name, "")
-			case .anotherProtocol: ("public protocol Porch: Doors.Hall {}", "\(name), Porch", "")
-			case .superclass: ("open class Way: Doors.Hall {\n\tpublic init() {}\n}", "Way, \(name)", "")
-			case .typeAlias: ("public typealias Porch = Doors.Hall", "\(name), Porch", "")
-			case .composition: ("", "\(name) & Doors.Hall", "")
-			case .extensionInTheFile: ("", name, "extension Passage: Doors.Hall {}")
+			case .declaration: (nil, "\(name), Doors.Hall")
+			case .protocolOfTheName: ("Doors.Hall", name)
+			case .protocolOfTheNameInTwoSteps: ("Porch", name)
+			case .anotherProtocol, .typeAlias: (nil, "\(name), Porch")
+			case .superclass, .superclassInTwoSteps: (nil, "Way, \(name)")
+			case .composition: (nil, "\(name) & Doors.Hall")
+			case .typeAliasOfComposition: (nil, "Porch")
+			case .extensionInTheFile, .extensionInAnotherFile, .extensionInTheApp: (nil, name)
 			}
+		}
+
+		/// The declarations beside `Passage`.
+		func declarations(protocolNamed name: String) -> String {
+			switch self {
+			case .declaration, .protocolOfTheName, .composition, .extensionInTheApp: ""
+			case .protocolOfTheNameInTwoSteps, .anotherProtocol: "public protocol Porch: Doors.Hall {}"
+			case .superclass: "open class Way: Doors.Hall {\n\tpublic init() {}\n}"
+			case .superclassInTwoSteps: "open class Road: Doors.Hall {\n\tpublic init() {}\n}\nopen class Way: Road {}"
+			case .typeAlias: "public typealias Porch = Doors.Hall"
+			case .typeAliasOfComposition: "public typealias Porch = \(name) & Doors.Hall"
+			case .extensionInTheFile: "extension Passage: Doors.Hall {}"
+			case .extensionInAnotherFile: "\(beginningOfAnotherFile)\nimport Doors\nextension Passage: Doors.Hall {}"
+			}
+		}
+
+		var isSuperclass: Bool {
+			self == .superclass || self == .superclassInTwoSteps
 		}
 	}
 
 	private static func appWithTypeConformingToTheLibrarysProtocol(_ conformance: ConformanceToTheLibrarysProtocol, isInApp: Bool, isOptional: Bool, hasOwnTree: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
 		let placeType = isOptional ? "(any Hall)?" : "any Hall"
-		let (before, inherited, after) = conformance.declarations(protocolNamed: name)
+		let inherited = conformance.inherited(protocolNamed: name)
 		let passage = """
-		public protocol \(name)\(conformance == .protocolOfTheName ? ": Doors.Hall" : "") {}
-		\(before)
+		public protocol \(name)\(inherited.byProtocol.map { ": \($0)" } ?? "") {}
 		@Instantiable(fulfillingAdditionalTypes: [(any \(name)).self\(name == "Hall" ? "" : ", (any Hall).self")])
-		public final class Passage: \(conformance == .superclass ? "\(inherited), Instantiable" : "Instantiable, \(inherited)") {
-			public \(conformance == .superclass ? "override " : "")init() {}
+		public final class Passage: \(conformance.isSuperclass ? "\(inherited.byPassage), Instantiable" : "Instantiable, \(inherited.byPassage)") {
+			public \(conformance.isSuperclass ? "override " : "")init() {}
 		}
-		\(after)
+		\(conformance.declarations(protocolNamed: name))
 		"""
 		return app("type-conforming-to-the-library-protocol", openedValues: isMocked ? "Root.mock()" : nil, """
 		// module: Doors package: Shop
@@ -825,12 +926,13 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		// module: App package: Shop
 		import Doors
 		import Walls
-		\(isInApp ? passage : "")
+		\(conformance == .extensionInTheApp ? "extension Passage: Doors.Hall {}" : "")
 		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
 		public final class Root: Instantiable {
 			public init(door: Door) { self.door = door }
 			@Instantiated public let door: Door
 		}
+		\(isInApp ? passage : "")
 		""")
 	}
 
@@ -839,14 +941,33 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		case appsTypeAlias
 		case appsProtocol
 		case thirdModulesProtocol
+		/// A protocol that doesn't refine the library's.
+		case appsUnrelatedProtocol
 	}
 
-	private static func appHandingHall(_ hall: HallThatIsHanded, isMadeInLibrary: Bool, hasOwnTree: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
+	/// How the library's types receive the `Hall`.
+	enum ReceivedHall: CaseIterable {
+		case required
+		case ifAvailable
+		case lazyIfAvailable
+	}
+
+	private static func appHandingHall(_ hall: HallThatIsHanded, received: ReceivedHall, isMadeInLibrary: Bool, hasOwnTree: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
 		let declaration = switch hall {
 		case .appsTypeAlias: "public typealias \(name) = Doors.Hall"
 		case .appsProtocol: "public protocol \(name): Doors.Hall {}"
 		case .thirdModulesProtocol: "protocol \(name): Doors.Hall {}"
+		case .appsUnrelatedProtocol: "public protocol \(name) {}"
 		}
+		let (madeType, receivedType) = switch received {
+		case .required: ("any Hall", "any Hall")
+		case .ifAvailable: ("any Hall", "(any Hall)?")
+		case .lazyIfAvailable: ("LazilyInstantiated<any Hall>", "LazilyInstantiated<any Hall>?")
+		}
+		let source = received == .required ? "" : "(onlyIfAvailable: true)"
+		// SafeDI makes no lazy value only if available.
+		let isLazilyMadeInLibrary = isMadeInLibrary && received == .lazyIfAvailable
+		let doorsType = isLazilyMadeInLibrary ? madeType : receivedType
 		let passage = """
 		\(declaration)
 		@Instantiable(fulfillingAdditionalTypes: [(any \(hall == .appsTypeAlias ? "Hall" : name)).self\(name == "Hall" || hall == .appsTypeAlias ? "" : ", (any Hall).self")])
@@ -859,14 +980,14 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		public protocol Hall {}
 		@Instantiable
 		public final class Desk: Instantiable {
-			public init(hall: any Hall, way: any Hall) { self.hall = hall; self.way = way }
-			@Received public let hall: any Hall
-			@Received(fulfilledByDependencyNamed: "hall", ofType: (any Hall).self) public let way: any Hall
+			public init(hall: \(receivedType), way: \(receivedType)) { self.hall = hall; self.way = way }
+			@Received\(source) public let hall: \(receivedType)
+			@Received(fulfilledByDependencyNamed: "hall", ofType: (\(madeType)).self\(received == .required ? "" : ", onlyIfAvailable: true")) public let way: \(receivedType)
 		}
 		@Instantiable\(hasOwnTree ? "(generateDependencyTree: true)" : "")
 		public final class Door: Instantiable {
-			public init(hall: any Hall, desk: Desk) { self.hall = hall; self.desk = desk }
-			@\(isMadeInLibrary ? "Instantiated" : "Received") public let hall: any Hall
+			public init(hall: \(doorsType), desk: Desk) { self.hall = hall; self.desk = desk }
+			@\(isMadeInLibrary ? "Instantiated" : "Received")\(isLazilyMadeInLibrary ? "" : source) public let hall: \(doorsType)
 			@Instantiated public let desk: Desk
 		}
 		// module: Walls package: Shop
@@ -878,19 +999,56 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		\(hall == .thirdModulesProtocol ? "" : passage)
 		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
 		public final class Root: Instantiable {
-			public init(\(isMadeInLibrary ? "" : "hall: any Hall, ")door: Door) { \(isMadeInLibrary ? "" : "self.hall = hall; ")self.door = door }
-			\(isMadeInLibrary ? "" : "@Instantiated public let hall: any Hall")
+			public init(\(isMadeInLibrary ? "" : "hall: \(madeType), ")door: Door) { \(isMadeInLibrary ? "" : "self.hall = hall; ")self.door = door }
+			\(isMadeInLibrary ? "" : "@Instantiated public let hall: \(madeType)")
 			@Instantiated public let door: Door
 		}
 		""")
 	}
 
-	private static func appWithConformanceInAppsExtension(isOptional: Bool, isMocked: Bool) -> LibraryOwnTreeApp {
+	private static func appWithTypeListedForEachProtocol(conformsToBoth: Bool, isOptional: Bool, hasOwnTree: Bool, isMocked: Bool, rootHoldsItsOwn: Bool, named name: String) -> LibraryOwnTreeApp {
 		let placeType = isOptional ? "(any Hall)?" : "any Hall"
-		return app("conformance-in-extension-of-the-app", """
+		let argument = isOptional ? "(onlyIfAvailable: true)" : ""
+		return app("type-listed-for-each-protocol", openedValues: isMocked ? "Root.mock()" : nil, """
 		// module: Doors package: Shop
 		public protocol Hall {}
-		@Instantiable\(isMocked ? "" : "(generateDependencyTree: true)")
+		@Instantiable
+		public final class Desk: Instantiable {
+			public init(hall: \(placeType)) { self.hall = hall }
+			@Received\(argument) public let hall: \(placeType)
+		}
+		@Instantiable\(hasOwnTree ? "(generateDependencyTree: true)" : "")
+		public final class Door: Instantiable {
+			public init(hall: \(placeType), desk: Desk) { self.hall = hall; self.desk = desk }
+			@Instantiated\(argument) public let hall: \(placeType)
+			@Instantiated public let desk: Desk
+		}
+		// module: App package: Shop
+		import Doors
+		public protocol \(name): Doors.Hall {}
+		@Instantiable(fulfillingAdditionalTypes: [(any \(name)).self])
+		public final class Passage: Instantiable, \(name) {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Doors.Hall).self])
+		public final class Hallway: Instantiable, \(conformsToBoth ? name : "Doors.Hall") {
+			public init() {}
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(\(rootHoldsItsOwn ? "hall: any \(name), " : "")door: Door) { \(rootHoldsItsOwn ? "self.hall = hall; " : "")self.door = door }
+			\(rootHoldsItsOwn ? "@Instantiated public let hall: any \(name)" : "")
+			@Instantiated public let door: Door
+		}
+		""")
+	}
+
+	private static func appWithTypeListedForAnotherProtocolOfTheName(conforms: Bool, isOptional: Bool, hasOwnTree: Bool, isMocked: Bool) -> LibraryOwnTreeApp {
+		let placeType = isOptional ? "(any Hall)?" : "any Hall"
+		return app("type-listed-for-another-protocol-of-the-name", """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable\(hasOwnTree ? "(generateDependencyTree: true)" : "")
 		public final class Door: Instantiable {
 			public init(hall: \(placeType)) { self.hall = hall }
 			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(placeType)
@@ -905,7 +1063,7 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		// module: App package: Shop
 		import Doors
 		import Walls
-		extension Passage: Doors.Hall {}
+		\(conforms ? "extension Passage: Doors.Hall {}" : "")
 		@Instantiable(\(isMocked ? "generateMock" : "isRoot"): true)
 		public final class Root: Instantiable {
 			public init(door: Door) { self.door = door }

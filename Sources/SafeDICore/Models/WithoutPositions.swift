@@ -62,7 +62,6 @@ extension Instantiable {
 		instantiable.attributesNameMainActor = attributesNameMainActor
 		instantiable.refusesTypeAlias = refusesTypeAlias
 		instantiable.conformanceListNamesOtherTypes = conformanceListNamesOtherTypes
-		instantiable.inheritedTypes = inheritedTypes
 		instantiable.dependencyLabelsInUnselectedClauses = dependencyLabelsInUnselectedClauses.map {
 			DependencyLabelInUnselectedClause(label: $0.label, clause: $0.clause, clauseLocation: nil, isDeclaredDirectlyInClause: $0.isDeclaredDirectlyInClause)
 		}
@@ -115,7 +114,6 @@ extension PlainTypeDeclaration {
 			aliasedType: aliasedType,
 			importKind: importKind,
 			refusesTypeAlias: refusesTypeAlias,
-			inheritedTypes: inheritedTypes,
 		)
 	}
 }

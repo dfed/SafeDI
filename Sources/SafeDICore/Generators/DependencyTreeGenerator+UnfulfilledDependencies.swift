@@ -106,7 +106,7 @@ extension DependencyTreeGenerator {
 			switch error {
 			case let .independentErrors(independentErrors):
 				errors.append(contentsOf: independentErrors)
-			case let .noInstantiableFound(typeDescription, referencedBy, _, _, _, _):
+			case let .noInstantiableFound(typeDescription, referencedBy, _, _, _):
 				reported.typesNoDeclarationFulfills.insert(typeDescription)
 				for case let location? in referencedBy.map(\.declarationLocation) {
 					reported.instantiatingLocations.insert(location)
