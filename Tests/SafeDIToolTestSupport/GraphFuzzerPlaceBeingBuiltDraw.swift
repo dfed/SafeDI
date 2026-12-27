@@ -209,6 +209,9 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 			declaration(of: "PageLogger", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Logger.self])", conformingTo: "Logger", pageLoggersMembers),
 			declaration(of: "PageRoute", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Route.self])", conformingTo: "Route", pageRoutesMembers),
 		]
+		if draw.hasMock {
+			app.append(declaration(of: "MockRoot", macro: "@Instantiable(generateMock: true)", rootsMembers))
+		}
 		if draw.reader != .fill {
 			app.append(declaration(of: "Inner", reads))
 		}

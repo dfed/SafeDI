@@ -2814,6 +2814,20 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 	// MARK: Private
 
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSwiftRefusesLedgerSharedWithActor(modules: [ModuleFixture], code: String) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: modules,
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": code])
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("sending value of non-Sendable type 'Instantiator<Service>' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	private var filesToDelete: [URL]
 
 	/// Whether `standardError` holds the error for a value an actor may not take, which Swift 6.2 spells “task or actor isolated

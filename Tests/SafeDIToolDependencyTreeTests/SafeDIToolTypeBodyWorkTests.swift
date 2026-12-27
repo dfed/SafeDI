@@ -529,6 +529,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		}
 	}
 
+	/// `Root` and each owner declare the loop of `Service` and `Screen`, an actor of which every child takes the loop’s builder
+	/// inside a type that erases the child.
+	private static func loopsWithErasedChildrenOfActor(childCount: Int, ownerCount: Int) -> [String] {
+		let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Screen>"]
+		return [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<ownerCount).map { "@Instantiated let owner\($0): Owner\($0)" } + loop),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			actor(named: "Screen", declarations: (0..<childCount).map { "@Instantiated(fulfilledByType: \"Child\($0)\", erasedToConcreteExistential: true) let child\($0): AnyChild\($0)" }),
+		] + (0..<ownerCount).map { owner in
+			seamFixtureType(named: "Owner\(owner)", isFinalClass: true, declarations: loop)
+		} + (0..<childCount).flatMap { child in
+			[
+				seamFixtureType(named: "Child\(child)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+				"public final class AnyChild\(child) { public init(_ child: Child\(child)) {} }",
+			]
+		}
+	}
+
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(ofSizes sizes: [Int], in fixture: (Int) -> [String]) async throws -> TypeBodyWork.BySize {
 		try await TypeBodyWork.counts(ofSizes: sizes, filesToDelete: &filesToDelete, in: fixture)

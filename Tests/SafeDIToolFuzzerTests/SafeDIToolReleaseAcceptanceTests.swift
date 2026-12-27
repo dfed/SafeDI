@@ -467,7 +467,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				638, 640, 642, 644, 646, 647, 650, 651, 652, 653, 654, 656, 657, 658, 659, 660, 661, 666, 667, 673, 674,
 			]),
 			openDefects(.crossModuleReceived, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				476, 585, 686, 1_275,
+				585,
 			]),
 			openDefects(.crossModuleReceived, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				7, 10, 27, 32, 40, 44, 47, 49, 50, 51, 52, 59, 67, 77, 79, 86, 87, 94, 98, 106, 112, 117, 118, 127, 135,
@@ -628,7 +628,16 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	private static func exemptions(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
-		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .exemption, verdictClass: verdictClass, reason: reason) }
+		seeds.map { seed in
+			ListedSeed(
+				corpus: corpus,
+				seed: seed,
+				kind: .exemption,
+				verdictClass: verdictClass,
+				reason: reason,
+				expectedDetailsDigest: GraphFuzzerAcceptedDifferences.detailsDigestsByCorpus[corpus]?[seed],
+			)
+		}
 	}
 
 	private static func openDefects(_ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
@@ -690,6 +699,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// `__safeDI_mock` and a library’s initializer for generated code take a builder for each place, and a probe’s builders
 	/// write into the value they build the levels they were opened through. This tree opens other levels on the way than
 	/// 2.4.6, so that text differs; compared object by object, with what each builder is handed, the values are equal.
+	/// No app can build the root of `above` seed 2934, where a type receives a label nothing provides, so there the objects
+	/// are equal in everything an app can build.
 	static let placeIsReachedAnotherWayReason = "generated code reaches a place’s builder through other levels than in 2.4.6; the objects are equal"
 	/// Every object is the same, and only a lazily instantiated one, or one an initializer for generated code takes as a
 	/// closure, is created later than by 2.4.6, at its first read. More lazy is what the wrapper promises.

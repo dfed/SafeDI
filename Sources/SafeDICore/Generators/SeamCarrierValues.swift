@@ -23,7 +23,9 @@
 ///
 /// A level's values are what its type binds before a case's property, so the values of one level's cases are prefixes
 /// of one sequence, but for those of a library type's calls, which hand on what the library type forwards wherever its
-/// type binds it, and are prefixes of a sequence of their own (`Sequence`). A level whose longest case takes at most
+/// type binds it, and are prefixes of a sequence of their own (`Sequence`). Where a library type forwards at most
+/// `maximumPositionalValues` values, a call leaves out those that the library type it builds is forwarded too, so calls that
+/// leave out different ones have a sequence each, of no more values than that. A level whose longest case takes at most
 /// `maximumPositionalValues` values, each at least as visible as the carrier's `public` members are where the seam's type
 /// caps them (`ScopeEnum.carrierMemberAccess`), hands them positionally: a struct costs a narrow level more to form and copy
 /// than its few arguments do. Every other level is cut into runs at the lengths its cases take (each plain carrier enum of
@@ -134,7 +136,8 @@ struct SeamCarrierValues: Sendable {
 
 	/// Values that cases of a level of a seam's plain carriers take, each case's a prefix of the longest: what the type binds
 	/// before each property (`SeamScopeEnumsByType` cuts those cases of every hole type from what the type binds), or, where
-	/// they don't begin so, what a call hands on, the values among them that the library type forwards.
+	/// they don't begin so, what a call hands on, the values among them that the library type forwards, without those that the
+	/// library type it builds is forwarded too (`SeamScopeEnumsByType`, `fieldsHandedOn(toCall:among:)`).
 	private struct Sequence {
 		let level: Level
 		var lengths = Set<Int>()
@@ -168,12 +171,12 @@ struct SeamCarrierValues: Sendable {
 	/// apart the sequences of the level.
 	private struct End: Hashable {
 		init(of level: Level, fields: some BidirectionalCollection<SeamSignature.Hole.Field>) {
-			self.level = level
+			first = Labels(of: level, fields: fields)
 			count = fields.count
 			lastLabel = fields.last?.property.label
 		}
 
-		let level: Level
+		let first: Labels
 		let count: Int
 		let lastLabel: String?
 	}
@@ -185,25 +188,50 @@ struct SeamCarrierValues: Sendable {
 	/// level has, so this grows with the cases.
 	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum]) -> [Sequence] {
 		var sequences = [Sequence]()
-		var indicesByLevel = [Level: [Int]]()
+		var indicesByBeginning = [Labels: [Int]]()
+		var indexByAllLabels = [Labels: Int]()
+		// How many values the sequences of each level in `indexByAllLabels` have, with how many of them have as many.
+		var sequencesByCount = [Level: [Int: Int]]()
+		var steps = 0
 		for scopeEnum in scopeEnums {
 			for enumCase in scopeEnum.cases {
 				guard let fields = enumCase.values?.fields, !fields.isEmpty, let level = level(ofEnum: scopeEnum.type, isSendable: scopeEnum.key.isSendable, fields: fields) else { continue }
+				let compared = min(fields.count, maximumPositionalValues)
+				var existing = indicesByBeginning[Labels(of: level, fields: fields), default: []].first { index in
+					steps += 1
+					return sequences[index].isBegun(by: fields)
+				}
+				for count in sequencesByCount[level, default: [:]].keys.filter({ $0 < compared }).sorted(by: >) where existing == nil {
+					steps += 1
+					existing = indexByAllLabels[Labels(of: level, fields: fields[..<count])]
+				}
 				let index: Int
-				if let existing = indicesByLevel[level]?.first(where: { sequences[$0].isBegun(by: fields) }) {
+				if let existing {
 					index = existing
 				} else {
 					index = sequences.count
-					indicesByLevel[level, default: []].append(index)
-					sequences.append(Sequence(level: level, longest: fields))
+					sequences.append(Sequence(level: level, longest: []))
 				}
 				sequences[index].takesValuesPositionally = sequences[index].takesValuesPositionally || scopeEnum.takesValuesPositionally
 				sequences[index].lengths.insert(fields.count)
 				if sequences[index].longest.count < fields.count {
+					if indexByAllLabels.removeValue(forKey: Labels(of: level, fields: sequences[index].longest)) != nil {
+						let count = sequences[index].longest.count
+						let others = sequencesByCount[level, default: [:]][count, default: 0] - 1
+						sequencesByCount[level, default: [:]][count] = others > 0 ? others : nil
+					}
+					for count in sequences[index].longest.count..<max(compared, sequences[index].longest.count) {
+						indicesByBeginning[Labels(of: level, fields: fields[...count]), default: []].append(index)
+					}
 					sequences[index].longest = fields
+					if fields.count < maximumPositionalValues {
+						indexByAllLabels[Labels(of: level, fields: fields)] = index
+						sequencesByCount[level, default: [:]][fields.count, default: 0] += 1
+					}
 				}
 			}
 		}
+		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
 		return sequences
 	}
 

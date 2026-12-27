@@ -629,6 +629,22 @@ public struct SeamSignature: Sendable {
 				self.placeIsInFurtherSendableFunction = placeIsInFurtherSendableFunction
 			}
 
+			/// Where a loop leaves the place that `ownerType` declares for `property` `nil` (`declarationLeavingNil`).
+			/// - Parameter closedOnDeclaringType: The type that declares `closedOnProperty`, or `nil` for a scope beneath a fill.
+			static func leavingNil(_ property: Property, of ownerType: TypeDescription, declaredAt declarationLocation: Dependency.DeclarationLocation?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription?, reenteringType: TypeDescription) -> Self {
+				Self(
+					property: property,
+					declaringType: ownerType,
+					declarationLocation: declarationLocation,
+					parameterTakingType: nil,
+					closedOnProperty: closedOnProperty,
+					closedOnBuiltType: closedOnBuiltType,
+					closedOnDeclaringType: closedOnDeclaringType ?? reenteringType,
+					reenteringType: reenteringType,
+					placeIsInFurtherSendableFunction: true,
+				)
+			}
+
 			/// The declaration between the function and the cycle-closing scope, or, where a scope between takes the label as
 			/// a parameter of a builder function a cycle nested inside closes on, the declaration that cycle passes it.
 			public let property: Property
@@ -651,7 +667,9 @@ public struct SeamSignature: Sendable {
 			public let calledSeamType: TypeDescription?
 			/// Whether a `@Sendable` function beneath the closed-on scope's own builds the place. A value the closed-on type
 			/// received would be bound outside that function, which hands the place's builder no value bound outside it, so
-			/// the message does not offer that receive.
+			/// the message does not offer that receive. It is `true` as well where the cycle closes beneath what fills another
+			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
+			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
 		}
 
@@ -1606,6 +1624,14 @@ public struct SeamSignature: Sendable {
 			HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: builtType.spelledCanonically)
 		}
 
+		/// The `holeType` of the place that `property` is, declared by `dependency`.
+		static func holeType(of property: Property, declaredBy dependency: Dependency?) -> HoleType {
+			HoleType(
+				instantiatedType: (dependency?.asInstantiatedType ?? property.typeDescription.asInstantiatedType).spelledCanonically,
+				builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically,
+			)
+		}
+
 		/// The label the tier at `tier` takes the place's builder under.
 		func builderLabel(inTierAt tier: AccessLevel) -> String {
 			narrowerTierBuilderLabels[tier] ?? builderLabel
@@ -2008,6 +2034,13 @@ public struct SeamSignature: Sendable {
 	/// and a builder it fills with a type whose tree leads to a place – and carries what that type binds before the property
 	/// (`Case.values`).
 	public struct ScopeEnum: Codable, Sendable {
+		/// The declaration whose level an enum is: `describedType` as the module that declares the library type `libraryType`
+		/// names it, or that library type itself.
+		struct LevelDeclaration: Hashable {
+			let libraryType: TypeDescription
+			let describedType: TypeDescription?
+		}
+
 		public struct Key: Codable, Hashable, Sendable {
 			public init(seamType: TypeDescription, holeType: HoleType, isSendable: Bool, describedType: TypeDescription? = nil) {
 				var hasher = Hasher()
@@ -2032,6 +2065,11 @@ public struct SeamSignature: Sendable {
 				storage.seamType
 			}
 
+			/// The key of the `@Sendable` enum of the same places, whose builder can be handed on where this one's isn't given.
+			var ofSendableFamily: Key {
+				isSendable ? self : Key(seamType: seamType, holeType: holeType, isSendable: true, describedType: describedType)
+			}
+
 			public var holeType: HoleType {
 				storage.holeType
 			}
@@ -2043,6 +2081,12 @@ public struct SeamSignature: Sendable {
 			/// The type of the seam's tree whose enum this is, or `nil` for a root enum, which a builder is handed.
 			public var describedType: TypeDescription? {
 				storage.describedType
+			}
+
+			/// The declaration whose level this enum is. Another module can declare a type of the same name, so what one
+			/// declaration is or holds is looked up by this and never by the type's name alone.
+			var declaration: LevelDeclaration {
+				LevelDeclaration(libraryType: seamType, describedType: describedType)
 			}
 
 			public func encode(to encoder: any Encoder) throws {
@@ -2950,6 +2994,14 @@ public struct SeamCall: Sendable {
 		reasonsLeftNil.isEmpty ? [] : Set(holes.lazy.filter { reasonsLeftNil[$0.fillCaseKey] != nil }.map(\.holeType))
 	}
 
+	/// Whether the calling module leaves no place `nil` where filling it is an error, because a library type it declares or
+	/// calls is of a module with a required place beneath a fulfiller’s own level
+	/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`).
+	var leavesNoPlaceNil = false
+	/// Whether the callers of the tree are asked for what the fills read whose place stays `nil`, too
+	/// (`DependencyTreeGenerator.settleLoop(_:context:baseFrozenScopeMap:)`).
+	var makesRefusedFills = false
+
 	/// The `SeamSignature.guardTypeName` of the signature the call was generated from.
 	public let guardTypeName: String
 	/// The comment the call carries saying what to do when it does not compile.
@@ -3615,5 +3667,19 @@ extension SeamSignature.Hole.Field: CustomReflectable {
 extension SeamSignature.Hole: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.fields).children, displayStyle: .struct)
+	}
+}
+
+extension SeamSignature.ScopeEnum {
+	/// The keys of the levels that the enum holds as the own level of the library type it describes, one that fills a place and
+	/// is filled itself (`SeamSignature.SitesBefore`): none in a builder's own enum, which describes no type.
+	var keysOfFulfillersOwnLevels: [Key] {
+		guard let describedType = key.describedType else { return [] }
+		return cases.compactMap { enumCase in
+			switch enumCase.kind {
+			case let .fill(filledKey, _, innerKey, _, _): filledKey.seamType == describedType ? innerKey : nil
+			case .place, .nested, .inner: nil
+			}
+		}
 	}
 }

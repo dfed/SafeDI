@@ -759,6 +759,7 @@ struct FillDispatcher: Sendable {
 			}
 			/// What declaring `level`'s function needs, or `nil` where it declares none.
 			func parts(of level: CarriedLevel) -> (nearestFillLevelKey: SeamSignature.ScopeEnum.Key, ownFillLevelKey: SeamSignature.ScopeEnum.Key, fillLevelDispatcher: FillDispatcher, fillLevelEnum: SeamSignature.ScopeEnum, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
+				lookUps += 1
 				guard let nearestFillLevelKey = level.fillLevelKeys.first,
 				      let ownFillLevelKey = level.fillLevelKeys.last,
 				      let fillLevelDispatcher = levelDispatcherIndexByKey[ownFillLevelKey].map({ dispatchers[$0] }),
@@ -881,6 +882,9 @@ struct FillDispatcher: Sendable {
 				dispatchers[index].cases[caseIndex] = carriedCase
 			}
 			dispatchers += carriedDispatchers
+			if lookUps > 0 {
+				GenerationWork.record(lookUps, by: .findingFunctionsOfCarriedLevels)
+			}
 		}
 		// The level functions on the route from the called seam's root to a place inside a fill take the struct of their level.
 		// A fill that holds places of several hole types or families of the calling seam is handed a struct for each, so its

@@ -252,6 +252,46 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])
 	}
 
+	/// Each `Room` holds a builder of one library type that its function makes again, and one type fills that library type’s
+	/// place for all of them. What that type’s level carries is read once for each builder.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksTheTreeForBuildersInProportionToThem_whenOneTypeFillsThePlaceThatEachMakesAgain() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let roomCounts = [8, 16, 32]
+		for count in roomCounts {
+			try await work.append(countedWork(of: Self.buildersOfOneLibraryType(count: count)))
+		}
+		#expect(work.allSatisfy { $0[.walkingTreeForBuilders, default: 0] > 0 })
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: roomCounts).contains(.walkingTreeForBuilders))
+	}
+
+	/// `Room` holds a builder of each library type, and `Brick`, which fills the place of every one, reads them all. So each
+	/// call makes every label again, and what `Brick`’s level carries is worked out by reading each label of each call once,
+	/// never by comparing it with the labels read before it: twice the square of `count`, and a share that grows evenly.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachLabelOfEachCallOnce_whenOneTypeFillsThePlacesOfCallsThatMakeManyLabelsAgain() async throws {
+		var walked = [Int]()
+		for count in [4, 8, 16] {
+			try await walked.append(countedWork(of: Self.roomOfBuilders(count: count))[.walkingTreeForBuilders, default: 0])
+		}
+		#expect(walked == [240, 520, 1_272])
+	}
+
+	/// One type fills the places of many library types whose calls make nothing again. What the type declares is read no more
+	/// often for more of those calls: twice the declarations add as much work with eight calls as with four.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsDeclarationsOfOneTypeNoMoreOften_whenItFillsThePlacesOfMoreCalls() async throws {
+		var walked = [Int]()
+		for (calls, declarations) in [(4, 4), (4, 8), (8, 4), (8, 8)] {
+			try await walked.append(countedWork(of: Self.callsByValue(count: calls, places: 4, declarationsOfBrick: declarations))[.walkingTreeForBuilders, default: 0])
+		}
+		#expect(walked == [618, 722, 1_106, 1_210])
+		#expect(walked[1] - walked[0] == walked[3] - walked[2])
+	}
+
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place
 	/// of the first and builds that one again. Each type of the loop adds the same work: a level never holds itself, so none
 	/// asks for one level more in each round, and `App` makes no call of a library type beneath the one it calls. Only
@@ -382,6 +422,21 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
 	}
 
+	/// A library type that takes a value in a wrapper asks which of the values it takes its code reads. Each screen’s functions
+	/// have a row for every screen built before it, so asking visits what is captured and what the library’s own body hands,
+	/// and not those rows.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesInProportionToTheScreens_whenLibraryTypeTakesAValueInAWrapper() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [8, 16, 32]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.screensBesideReaderOfReceivedValue(count: size)]))
+		}
+		#expect(work.allSatisfy { $0[.settlingReadsOfRoot, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenLibraryTypesReceiveTheirOwnLazyValue() async throws {
@@ -428,6 +483,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		]
 	}
 
+	/// A library type that builds `count` screens, which all lead to one open place, and a desk behind an `Instantiator`. The
+	/// desk receives a leaf that the library’s caller builds.
+	private static func screensBesideReaderOfReceivedValue(count: Int) -> ModuleFixture {
+		let screens = (0..<count).map { finalClass("Screen\($0)", ["@Instantiated let panel: Panel"]) }
+		let home = seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let screen\($0): Screen\($0)" } + ["@Instantiated let deskBuilder: Instantiator<Desk>"])
+		return module([
+			placeProtocol("Place"),
+			finalClass("Leaf"),
+			finalClass("Desk", ["@Received let leaf: Leaf"]),
+			finalClass("Panel", ["@Instantiated let place: any Place"]),
+			home,
+		] + screens)
+	}
+
 	/// `count` library types of `Core`, each with a place for a `Service` of its own beneath a page that forwards an event, and
 	/// a library type of `Session` that reaches them through a binary tree of types and fills each place with a type that
 	/// opens a place for the app.
@@ -450,6 +519,49 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core),
 			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
+		]
+	}
+
+	/// `count` types of one library, each with a builder of `Hall`, whose place one type fills that reads the builder.
+	private static func buildersOfOneLibraryType(count: Int) -> [ModuleFixture] {
+		let brick = finalClass("Brick", ["@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?", "@Instantiated let window: any Window"], conformances: ", Wall")
+		let rooms = (0..<count).map { finalClass("Room\($0)", ["@Instantiated let hallBuilder: Instantiator<Hall>"]) }
+		return [
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: [placeProtocol("Wall"), seamFixtureType(named: "Hall", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let wall: any Wall"])]),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: ([
+				placeProtocol("Window"),
+				brick.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall.self])"),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let room\($0): Room\($0)" }),
+			] + rooms).map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
+		]
+	}
+
+	/// `count` library types with `places` places each, which `House` holds by value. One type fills all the places, declares
+	/// `declarationsOfBrick` values and leaves a place of its own to the app.
+	private static func callsByValue(count: Int, places: Int, declarationsOfBrick: Int) -> [ModuleFixture] {
+		let walls = (0..<places).map { "Wall\($0)" }
+		let brick = finalClass("Brick", (0..<declarationsOfBrick).map { "@Instantiated let clay\($0): Clay\($0)" } + ["@Instantiated let paint: any Paint"], conformances: walls.map { ", \($0)" }.joined())
+		return [
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: walls.map(placeProtocol) + (0..<count).map { seamFixtureType(named: "Hall\($0)", isSeam: true, isFinalClass: true, declarations: walls.map { "@Instantiated let \($0.lowercased()): any \($0)" }) }),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: ([
+				placeProtocol("Paint"),
+				brick.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [\(walls.map { "\($0).self" }.joined(separator: ", "))])"),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let hall\($0): Hall\($0)" }),
+			] + (0..<declarationsOfBrick).map { finalClass("Clay\($0)") }).map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
+		]
+	}
+
+	/// `count` library types with a place each, and a `Room` with a builder of each of them. One type fills all the places,
+	/// reads all the builders and leaves a place of its own to the app.
+	private static func roomOfBuilders(count: Int) -> [ModuleFixture] {
+		let brick = finalClass("Brick", (0..<count).map { "@Received(onlyIfAvailable: true) let hall\($0)Builder: Instantiator<Hall\($0)>?" } + ["@Instantiated let paint: any Paint"], conformances: ", Wall")
+		return [
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: [placeProtocol("Wall"), placeProtocol("Paint")] + (0..<count).map { seamFixtureType(named: "Hall\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let wall: any Wall"]) }),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: [
+				brick.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall.self])"),
+				finalClass("Room", (0..<count).map { "@Instantiated let hall\($0)Builder: Instantiator<Hall\($0)>" }),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
+			].map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
 		]
 	}
 

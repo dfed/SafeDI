@@ -62,9 +62,133 @@ struct SafeDIToolLibraryManyForwardedValuesTests: ~Copyable {
 		)
 	}
 
+	/// `Page` opens two libraries that are each forwarded another of its values again, so each call leaves out another one of
+	/// them, or none where `Page` is forwarded too many. `Page` may also bind more than eight values before a place of its own.
+	@Test(arguments: [3, 8, 9], [(first: 0, second: 1), (first: 1, second: 0)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachLibraryTheValuesOfItsPage_whenEachIsForwardedAnotherOfThemAgain(valueCount: Int, forwarded: (first: Int, second: Int)) async throws {
+		for toolCount in [0, 9] {
+			for reversed in [false, true] {
+				try await expectSameValuesAsOneModule(
+					text: Self.twoLibrariesText(valueCount: valueCount, forwarded: forwarded, toolCount: toolCount),
+					openedValues: Self.valuesReadThroughTwoLibraries(valueCount: valueCount, forwarded: forwarded),
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
+	/// `size` libraries are each forwarded another two of the page’s values again. Looking up which struct each call’s member
+	/// takes, and which values it hands on, takes as many steps for each library more.
+	@Test(arguments: [8, 40])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_looksAtEachCallAsOften_whenMoreLibrariesAreForwardedDifferentValuesAgain(valueCount: Int) async throws {
+		var work = [Int]()
+		for size in [7, 14, 28] {
+			let pairs = (0..<valueCount).flatMap { first in (first + 1..<valueCount).map { (first, $0) } }.prefix(size)
+			try await work.append(countedElements(of: .declaringLevelsOfHoleTypes, generating: [ModuleFixture(
+				name: "Library",
+				packageName: "shop",
+				swiftFileContent: [
+					"public protocol Badge {}",
+					seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: (0..<valueCount).map { "@Forwarded public let value\($0): Int" } + pairs.indices.map { "@Instantiated public let panel\($0)Builder: Instantiator<Panel\($0)>" }),
+				] + pairs.enumerated().map { index, pair in
+					seamFixtureType(named: "Panel\(index)", isSeam: true, isFinalClass: true, declarations: ["@Forwarded public let value\(pair.0): Int", "@Forwarded public let value\(pair.1): Int", "@Instantiated public let badge: any Badge"])
+				},
+			)]))
+		}
+		#expect(work[0] > 0)
+		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// How many elements `step` counts while the code of `modules` is generated.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedElements(of step: GenerationWork.Step, generating modules: [ModuleFixture]) async throws -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				checksEveryWorldReport: false,
+				filesToDelete: &files,
+			)
+		}
+		return work.recorded.reduce(0) { $0 + ($1.step == step ? $1.elementCount : 0) }
+	}
+
+	/// Whether the fills of two pages, each built with values of its own, read those, but for the value that each library is
+	/// forwarded again.
+	private static func valuesReadThroughTwoLibraries(valueCount: Int, forwarded: (first: Int, second: Int)) -> String {
+		"""
+		(0..<2).flatMap { _ in
+			let values = (\((0..<valueCount).map { "value\($0): Value\($0)()" }.joined(separator: ", ")))
+			let page = Root().pageBuilder.instantiate(values)
+			let (first, second) = (Value\(forwarded.first)(), Value\(forwarded.second)())
+			let badge = page.firstBuilder.instantiate(first).badge as! Badge
+			let label = page.secondBuilder.instantiate(second).label as! Label
+			return [
+				badge.value\(forwarded.first) === first, badge.value\(forwarded.second) === values.value\(forwarded.second), badge.value\(valueCount - 1) === values.value\(valueCount - 1),
+				label.value\(forwarded.second) === second, label.value\(forwarded.first) === values.value\(forwarded.first), label.value\(valueCount - 1) === values.value\(valueCount - 1),
+			]
+		}
+		"""
+	}
+
+	private static func twoLibrariesText(valueCount: Int, forwarded: (first: Int, second: Int), toolCount: Int) -> String {
+		func type(_ attribute: String, _ name: String, _ properties: [(macro: String, label: String, type: String)], conformance: String = "") -> String {
+			"""
+			@Instantiable\(attribute)
+			public final class \(name): Instantiable\(conformance) {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+
+			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let isLibraryType = "(generateDependencyTree: true)"
+		let read = Set([forwarded.first, forwarded.second, valueCount - 1]).sorted().map { (macro: "@Received", label: "value\($0)", type: "Value\($0)") }
+		let instances = (0..<valueCount).map { "Value\($0)" } + (0..<toolCount).map { "Tool\($0)" }
+		return """
+		// module: Base package: shop
+
+		\(instances.map { "@Instantiable\npublic final class \($0): Instantiable {\n    public init() {}\n}" }.joined(separator: "\n\n"))
+
+		public protocol Badging {}
+
+		public protocol Labeling {}
+
+		\(type(isLibraryType, "First", [("@Forwarded", "value\(forwarded.first)", "Value\(forwarded.first)"), ("@Instantiated", "badge", "any Badging")]))
+
+		\(type(isLibraryType, "Second", [("@Forwarded", "value\(forwarded.second)", "Value\(forwarded.second)"), ("@Instantiated", "label", "any Labeling")]))
+
+		\(type(isLibraryType, "Page", (0..<valueCount).map { ("@Forwarded", "value\($0)", "Value\($0)") } + (0..<toolCount).map { ("@Instantiated", "tool\($0)", "Tool\($0)") } + [("@Instantiated", "firstBuilder", "Instantiator<First>"), ("@Instantiated", "secondBuilder", "Instantiator<Second>"), ("@Instantiated", "badge", "any Badging"), ("@Instantiated", "label", "any Labeling")]))
+
+		// module: App package: shop
+		import Base
+
+		\(type("(fulfillingAdditionalTypes: [(any Badging).self])", "Badge", read, conformance: ", Badging"))
+
+		\(type("(fulfillingAdditionalTypes: [(any Labeling).self])", "Label", read, conformance: ", Labeling"))
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(pageBuilder: Instantiator<Page>) {
+		        self.pageBuilder = pageBuilder
+		    }
+
+		    @Instantiated public let pageBuilder: Instantiator<Page>
+		}
+		"""
+	}
 
 	private static let valueIndices = 0..<9
 	private static let forwardedType = "(\(valueIndices.map { "value\($0): Value\($0)" }.joined(separator: ", ")))"

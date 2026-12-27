@@ -30,7 +30,9 @@ import Testing
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
 ///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed.
+///   floor’s seeds to pass, and only a judged graph passes. Without the fix of the refused loop SafeDI refuses every seed.
+///   Without the fix of the root’s older lamp, `generate_refusesTheGraph…` finds that SafeDI builds every graph it expects
+///   an error for.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -64,7 +66,15 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			#expect(draws.count { $0.cellars == cellars } >= 5, "\(cellars) cellars")
 		}
 		for isDrawn in [false, true] {
-			#expect(draws.count { $0.handsEveryRoundItsLamp == isDrawn } >= 10, "hands every round its lamp \(isDrawn)")
+			#expect(draws.count { $0.paneFillsWindow == isDrawn } >= 10, "pane fills the window \(isDrawn)")
+			#expect(draws.count { $0.rootMakesLamp == isDrawn } >= 10, "root makes the lamp \(isDrawn)")
+			#expect(draws.count { $0.paneReadsLamp == isDrawn } >= 10, "pane reads the lamp \(isDrawn)")
+			#expect(draws.count { $0.passageHoldsWindow == isDrawn } >= 10, "passage holds a window \(isDrawn)")
+			#expect(draws.count { $0.roomHoldsSkylight == isDrawn } >= 10, "room holds a second window \(isDrawn)")
+			// The shapes whose later rounds would be handed the older lamp, here with a pane that reads none.
+			for rootMakesLamp in [false, true] {
+				#expect(draws.count { $0.readingEarlierLamp != nil && $0.rootMakesLamp == rootMakesLamp && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "older lamp made by the root \(rootMakesLamp), window only if available \(isDrawn)")
+			}
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
 			for maker in GraphFuzzerLoopThroughAnotherLibraryDraw.MakerOfLamp.allCases {
 				#expect(draws.contains { $0.doorIsSendable == isDrawn && $0.makerOfLamp == maker }, "\(maker), Sendable door \(isDrawn)")
@@ -83,6 +93,64 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerLoopThroughAnotherLibraryDraw.graph(of: GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
 			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		}
+	}
+
+	/// Where `House` or the root makes the older lamp and the way round another, a pane that reads the lamp is refused in every form of the
+	/// window. The same graph with a pane that reads none passes above.
+	@Test
+	func generate_refusesTheGraph_whenThePaneReadsTheLampThatTheWayRoundMakesAnew() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		let draws = (UInt64(0)..<Self.floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).readingEarlierLamp }
+		#expect(draws.count >= 15)
+		var refusedSeeds = [UInt64]()
+		for draw in draws {
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerLoopThroughAnotherLibraryDraw.modules(of: draw), integration: draw.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("error: `\(draw.typePrefix)Pane` receives `lamp: \(draw.typePrefix)Lamp`, which ") {
+				refusedSeeds.append(draw.seed)
+			}
+		}
+		#expect(refusedSeeds == draws.map(\.seed))
+	}
+
+	/// Where the door is `Sendable`, each later round gets the level of its window anew, inside the door’s function. A pane that
+	/// reads a lamp which that level lacks is refused.
+	@Test
+	func generate_refusesTheGraph_whenThePaneReadsLampThatTheLevelBehindASendableDoorLacks() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		let draws = Self.drawsWithWindowBehindSendableDoor.filter(\.losesLampBehindSendableDoor)
+		#expect(draws.count >= 5)
+		var refusedSeeds = [UInt64]()
+		for draw in draws {
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerLoopThroughAnotherLibraryDraw.modules(of: draw), integration: draw.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("error: `\(draw.typePrefix)Pane` receives `lamp: \(draw.typePrefix)Lamp`, which ") {
+				refusedSeeds.append(draw.seed)
+			}
+		}
+		#expect(refusedSeeds == draws.map(\.seed))
+	}
+
+	/// Every other pane behind a `Sendable` door stands in the window of each round, with the lamp of its own round.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenThePaneFillsTheWindowBehindASendableDoor() async throws {
+		let draws = Self.drawsWithWindowBehindSendableDoor.filter { !$0.losesLampBehindSendableDoor }
+		#expect(draws.count >= 5)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerLoopThroughAnotherLibraryDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 		}
 	}
 
@@ -112,4 +180,6 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 
 	/// How many seeds, from 0, the floor’s batch judges.
 	private static let floorSeedCount: UInt64 = 80
+
+	private static let drawsWithWindowBehindSendableDoor = (0..<floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).fillingWindowBehindSendableDoor }
 }

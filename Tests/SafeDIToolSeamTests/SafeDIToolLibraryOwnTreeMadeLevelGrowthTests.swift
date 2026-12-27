@@ -66,6 +66,17 @@ struct SafeDIToolLibraryOwnTreeMadeLevelGrowthTests: ~Copyable {
 		}
 	}
 
+	/// Each `Cache` builds the library type again, and takes its level from a closure that reads it with the note.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheActors_whenEachBuildsTheLibraryTypeAgain() async throws {
+		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), moduleName: "Feature", filesToDelete: &filesToDelete) { size in
+			["public protocol Engine: AnyObject {}", "public final class Note { public init() {} }"]
+				+ (0..<size).map { Self.type("Cache\($0)", isLibraryType: true, ["@Instantiated public let engine: any Engine", "@Instantiated public let libraryBuilder: Instantiator<Library>"]).replacingOccurrences(of: "public final class", with: "public actor") }
+				+ [Self.type("Library", isLibraryType: true, ["@Forwarded public let note: Note"] + (0..<size).map { "@Instantiated public let cache\($0): Cache\($0)" })]
+		}
+	}
+
 	/// Every type from the middle of the chain on closes a loop at the type in the middle, whose level the library reaches
 	/// through half of the chain.
 	@Test(arguments: [("Instantiator", [17, 35, 71]), ("SendableInstantiator", [29, 61, 125])])
