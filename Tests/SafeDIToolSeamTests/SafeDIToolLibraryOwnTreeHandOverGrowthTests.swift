@@ -285,6 +285,21 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(bytes[1][1] <= 35_000)
 	}
 
+	/// Each type of the chain lists the places beneath the next one, so the lists name each place once for each type above it.
+	/// The way to a place is written once, however many lists name it: written in each, it grew with the cube of the chain.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheWayToEachPlaceOnceInModuleInfo_whenEveryTypeOfAChainHasAPlace() async throws {
+		var bytes = [Int]()
+		for length in [8, 16, 32] {
+			try await bytes.append(output(ofLastOf: [Self.chainOfTypesWithPlaces(length)]).moduleInfoBytes)
+		}
+		// At most four times as much over the second doubling as over the first.
+		#expect((bytes[2] - bytes[1]) <= (bytes[1] - bytes[0]) * 4)
+		// Measured: 4,956, 10,824 and 28,509 bytes.
+		#expect(bytes[2] <= 31_000)
+	}
+
 	// MARK: Shapes
 
 	private static let lengths = [4, 8, 16]
@@ -299,6 +314,15 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			(0..<values).map { "@Instantiated let value\($0): Value\($0)" } + (0..<places).map { "@Instantiated let card\($0): Card\($0)" },
 		)
 		return ModuleFixture(name: "Screens", packageName: "Shop", swiftFileContent: ["public protocol Detail: AnyObject {}"] + valueTypes + cards + [screen])
+	}
+
+	/// A library whose `Screen` builds the first of `length` types, each of which has a place and then builds the next one.
+	private static func chainOfTypesWithPlaces(_ length: Int) -> ModuleFixture {
+		let steps = (0..<length).map { index in
+			type("Step\(index)", ["@Instantiated let detail: any Detail"] + (index < length - 1 ? ["@Instantiated let next: Instantiator<Step\(index + 1)>"] : []))
+		}
+		let screen = type("Screen", isLibraryType: true, ["@Instantiated let first: Step0"])
+		return ModuleFixture(name: "Screens", packageName: "Shop", swiftFileContent: ["public protocol Detail: AnyObject {}"] + steps + [screen])
 	}
 
 	/// `library(values:places:)` beneath `length` middle libraries. Each builds the library type beneath it and fills that
