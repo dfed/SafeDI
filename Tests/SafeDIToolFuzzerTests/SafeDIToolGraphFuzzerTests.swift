@@ -7959,7 +7959,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x61F834DE72C43DDC
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x9189292828E88421
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -10653,7 +10653,6 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
 	static let loopLazyWrapperCapturedByASendableBuilderReason = "A `Sendable` builder in a loop captures a `LazilyInstantiated` declared above it (Intended: SafeDI leaves this to the compiler, which reports the capture; accepted only while the last stable release refuses the graph for the same value, 2.4.6 with an error of its own, which release acceptance checks: `GraphFuzzerRefusedLazyCapture`)"
-	static let remedySendableBuilderCapturesLazyWrapperInLoopReason = "Declaring a builder as its `Sendable` wrapper, as an error advises, leaves a loop with a `SendableInstantiator` whose function captures a `LazilyInstantiated` declared above it (Intended: SafeDI leaves this to the compiler, which reports the capture; 2.4.6 refuses the remedied graph for the same value with an error of its own)"
 	static let remedySendableWrapperNamesOneDeclarationReason = "An error at a receive inside a `@Sendable` function advises declaring the captured property as its `Sendable` wrapper on the one root its chain starts at, and at the receive, where another root declares the property, or another type receives it, as the wrapper that is not `Sendable`: the receive is then unfulfilled beneath the other root, or hidden beneath the other receiver (remedyRuns_leaveNoErrorAtTheReceive_whenAnotherRootDeclaresThePropertyTheSendableBuilderCannotCapture: Root0 builds T1 through `SendableInstantiator<T1>` and Root1 as a constant, each declares `t2Builder: Instantiator<T2>`, and T1 receives it). Naming every declaration whose `@Sendable` chain reaches the receive leaves out, in the base corpus's seeds 1436 and 4829, a root that reaches it on a chain that is not `@Sendable`, or the mock of a type that receives it"
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
@@ -10662,12 +10661,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
 		reason: valueOracleSharedFunctionParametersReason,
 		seeds: valueOracleSharedFunctionParametersSeeds,
-		to: GraphFuzzerKnownIssue.adding(
-			.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
-			reason: valueOracleSharedFunctionReadsReason,
-			seeds: valueOracleSharedFunctionReadsSeeds,
-			to: addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes)),
-		),
+		to: addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes)),
 	)
 
 	/// Why a value-oracle run writes a drawn mock's functions with other parameters: the roots' mocks the oracle adds build
@@ -10679,21 +10673,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// run writes a function for each place (3195). Release acceptance compares their values with an older release's.
 	static let valueOracleSharedFunctionParametersSeeds: [UInt64] = [630, 696, 1_142, 3_195]
 
-	/// Why a value-oracle run writes the body of a drawn mock's function otherwise: a type's function in a loop is written once
-	/// for all mocks of the module, and the roots' mocks the oracle adds hand it an override that no drawn mock does.
-	static let valueOracleSharedFunctionReadsReason = "A value-oracle fixture limit: the roots' mocks the oracle adds hand a function the module's mocks share an override that no drawn mock hands it, so the function looks for the override, or a loop's places get other numbers, while the drawn mock's values are the same"
-
-	/// The base corpus's seeds that show `valueOracleSharedFunctionReadsReason`, without a changed signature of a mock.
-	/// Release acceptance finds the values of every one of them equal to 2.4.6's.
-	static let valueOracleSharedFunctionReadsSeeds: [UInt64] = [
-		14, 107, 208, 223, 241, 311, 368, 533, 594, 735, 794, 821, 847, 1_003, 1_051, 1_244, 1_258, 1_738, 1_756,
-		1_764, 1_791, 2_270, 2_282, 2_536, 2_590, 2_732, 2_773, 3_282, 3_482, 3_502, 3_584, 3_699, 3_723, 3_820,
-		3_823, 3_826, 3_871, 3_885, 3_915, 4_208, 4_428, 4_450, 4_795, 4_918, 4_921, 4_934, 4_964, 4_978,
-	]
-
 	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
 	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
-	/// other walks (2553), leaves another way round a loop out of the overrides (35, 265), or a function is reached only through the nearest place of its type within a function
+	/// other walks (2553), or a function is reached only through the nearest place of its type within a function
 	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
 	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'
 	/// value-oracle fixtures with every mock root laid out.
@@ -10702,7 +10684,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that stops
 	/// choosing a cycle edge by name deletes this list.
-	static let cycleEdgeChosenByNameSeeds: [UInt64] = [35, 265, 2_553]
+	static let cycleEdgeChosenByNameSeeds: [UInt64] = [993, 2_553, 3_805]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
@@ -10912,11 +10894,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
-		),
-		GraphFuzzerKnownIssue(
-			reason: remedySendableBuilderCapturesLazyWrapperInLoopReason,
-			signatures: [.compilerError(containing: "capture of 'lazyAnyT1' with non-Sendable type 'LazilyInstantiated<S2580_AnyT1>' in a '@Sendable' closure")],
-			seeds: [2_580],
 		),
 		GraphFuzzerKnownIssue(
 			reason: loopLazyWrapperCapturedByASendableBuilderReason,
