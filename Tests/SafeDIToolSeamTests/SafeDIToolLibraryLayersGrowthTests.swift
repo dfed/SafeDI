@@ -384,12 +384,12 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
 		switch self {
 		case .underTwoLibraryTypes:
-			// The tree of each layer holds the places of every layer beneath it.
+			// Each type’s list of places holds those of every layer beneath it.
 			[.comparingFormsOfSeamWays, .listingPlacesInTrees]
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 
