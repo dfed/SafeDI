@@ -320,6 +320,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingFillsThatReadForwardedValues: Unit(of: .world, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.findingVariantsBuiltInEachRound: Unit(of: .seam, asserting: .noInteraction),
+		.spellingAnswersMadeAgain: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
