@@ -40,7 +40,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: (App.all + App.withLevelOnEachStep + [App.makerBuiltForTwoProperties, App.twoLoopsOfWhichOneMakesAnotherValue]).flatMap { [$0, $0.whosePaneRequiresTheLamp] }, [false, true])
+	@Test(arguments: (App.all + App.withLevelOnEachStep + App.whoseBuilderIsHandedTheLamp + [App.makerBuiltForTwoProperties, App.twoLoopsOfWhichOneMakesAnotherValue]).flatMap { [$0, $0.whosePaneRequiresTheLamp] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheValueOfItsRound_whenPlaceOnLoopHandsWhatTheLoopMakesAnew(app: App, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
@@ -105,7 +105,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				modules: ownTree.modules(reversed: reversed),
 				oneModule: ownTree.oneModule(reversed: reversed),
 				probe: ownTree.probe,
-				keepsMoreAliveUntil: app.keepsMoreAliveUntil,
 				limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 				filesToDelete: &files,
 			)
@@ -215,15 +214,11 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		var porchStandsBesideHouse = false
 		/// Places beside `window`, each of a protocol of its own that a type of the app fulfills.
 		var addedPlaces = 0
-		/// Why a builder on the loop keeps a `Lamp` alive that it doesn’t in one module, and until when.
-		var keepsMoreAliveUntil: String?
-
-		/// The builder that leads round holds the level that it opens the next one of, and with it the `Lamp` of the place there.
-		static let builderHoldsLevelOfItsRound = "A kept builder holds the level of its round, until it takes the member that opens the next one alone (left to the release)."
 
 		static let window = "@Instantiated let window: any Window"
 		static let windowOnlyIfAvailable = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
 		static let lamp = "@Instantiated let lamp: Lamp"
+		static let lampOnlyIfAvailable = "@Received(onlyIfAvailable: true) let lamp: Lamp?"
 
 		static let all = [
 			App(
@@ -292,7 +287,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", window]),
 					("House", nil, ["@Instantiated let passage: Passage", lamp, "@Instantiated let room: Room"]),
 				],
-				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "the same with a type beside the loop that reads the value",
@@ -302,7 +296,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", window]),
 					("House", nil, ["@Instantiated let passage: Passage", lamp, "@Instantiated let room: Room"]),
 				],
-				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "a loop entered at the two types between which the place’s owner stands",
@@ -312,7 +305,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Room", nil, ["@Instantiated let hall: Hall"]),
 					("House", nil, [lamp, "@Instantiated let passage: Passage", "@Instantiated let room: Room"]),
 				],
-				keepsMoreAliveUntil: builderHoldsLevelOfItsRound,
 			),
 			App(
 				testDescription: "two ways into the loop, of which one leads through another library’s place",
@@ -330,6 +322,29 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("Hall", nil, [lamp, "@Instantiated let passage: Passage"]),
 					("Pole", "Post", [windowOnlyIfAvailable, "@Instantiated let passage: Passage"]),
 					("House", nil, [lamp, "@Instantiated let hall: Hall", "@Instantiated let porch: Instantiator<Porch>"]),
+				],
+			),
+		]
+
+		/// Loops in which a type builds the builder that leads round, and what makes the next level is handed a `Lamp` that the type
+		/// is handed itself. A builder that the app keeps holds no other `Lamp`.
+		static let whoseBuilderIsHandedTheLamp = [
+			App(
+				testDescription: "the builder’s type takes the value itself, and builds nothing after the builder",
+				types: [
+					("Passage", nil, ["@Instantiated let room: Instantiator<Room>", lampOnlyIfAvailable]),
+					("Room", nil, [lamp, "@Instantiated let passage: Passage", window]),
+					("House", nil, ["@Instantiated let passage: Instantiator<Passage>", "@Instantiated let room: Room"]),
+				],
+			),
+			App(
+				testDescription: "the builder’s type builds a type first whose level is handed the value too",
+				types: [
+					("Hall", nil, ["@Instantiated let door: Door", lampOnlyIfAvailable]),
+					("Door", nil, [window, "@Instantiated let passage: Instantiator<Passage>", lamp]),
+					("Passage", nil, ["@Instantiated let hall: Hall", "@Instantiated let room: Room"]),
+					("Room", nil, ["@Instantiated let hall: Instantiator<Hall>", "@Instantiated let door: Door"]),
+					("House", nil, ["@Instantiated let passage: Passage", "@Instantiated let hall: Hall"]),
 				],
 			),
 		]
@@ -507,7 +522,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				testDescription: "a place beneath the loop, which is entered at two types",
 				heldByPassage: "@Instantiated let nook: Nook",
 				owner: ("Nook", nil, [App.window]),
-				keepsMoreAliveUntil: App.builderHoldsLevelOfItsRound,
 			),
 			placeBeneathTheLoop(
 				testDescription: "the same on what fills another library’s place beneath the loop",
@@ -519,7 +533,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		/// `owner` stands beneath `Passage` and never leads back to the loop. `House` enters the loop at `Hall` and `Passage`, so
 		/// each type on it has a level of its own. As written `Room` builds `Hall` before the `Lamp`, so the level that it hands on
 		/// lacks the `Lamp`, and with the properties in reverse it holds it.
-		private static func placeBeneathTheLoop(testDescription: String, heldByPassage: String, owner: (name: String, conformance: String?, declarations: [String]), keepsMoreAliveUntil: String? = nil) -> RefusedApp {
+		private static func placeBeneathTheLoop(testDescription: String, heldByPassage: String, owner: (name: String, conformance: String?, declarations: [String])) -> RefusedApp {
 			RefusedApp(
 				app: App(
 					testDescription: testDescription,
@@ -530,7 +544,6 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 						owner,
 						("House", nil, ["@Instantiated let hall: Instantiator<Hall>", "@Instantiated let passage: Passage", App.lamp]),
 					],
-					keepsMoreAliveUntil: keepsMoreAliveUntil,
 				),
 				place: "`\(owner.name)`’s `window: any Window` (`window` of `windowBuilder`)",
 				typeWithLamp: "Room",
