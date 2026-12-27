@@ -3160,8 +3160,9 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_9FEE5F70C886577B.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_liveService_ServiceBuilder: up)
 		        }
+		        let __safeDI_liveService_ServiceSendableBuilder_panel = __safeDI_liveService_ServiceSendableBuilder.panel
 		        let panel = SendableInstantiator<Panel> {
-		            __safeDI_panel(up: __safeDI_liveService_ServiceSendableBuilder.panel())
+		            __safeDI_panel(up: __safeDI_liveService_ServiceSendableBuilder_panel())
 		        }
 		        let serviceBuilder = SendableErasedInstantiator<(), any Service>(__safeDI_liveService_ServiceSendableBuilder.serviceBuilder())
 		        self.init(panel: panel, serviceBuilder: serviceBuilder)
