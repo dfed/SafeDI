@@ -399,6 +399,10 @@ extension TypeFactsGraph {
 				receivedForms.formUnion(receive.property.formsReadByOnlyIfAvailableReceive)
 			}
 		}
+		// A parameter passes a label that a receive reads, so the walk hands on the declarations of no other label. A loop whose
+		// types each declare a label of their own would hand each of them past every type else.
+		let receivedLabels = Set(ownReceives.lazy.flatMap(\.self).map(\.property.label))
+		declaredLabels = declaredLabels.map { $0.filter { receivedLabels.contains($0.key) } }
 		func closes(_ declaration: Int32, on other: Int32) -> Bool {
 			closesCycle(declaration, on: other)
 		}

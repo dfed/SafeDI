@@ -75,7 +75,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
 		// does too.
 		#expect(verdict.broken == [
-			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 		])
 		#expect(verdict.debt == [:])
@@ -83,7 +82,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each root’s mock writes its own functions around that call, though another root’s are alike. The maintainer allows
 		// mocks without loops to repeat code in 2.4.7 as long as they write no more in total than 2.4.6
 		// (`generate_writesNoMoreLinesThanLastRelease_whenMockRootsCallPublicMock`); one function for all of them is 2.4.8’s.
-		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36], "writingFunctionLines": [27, 36]])
+		// Whether an override arrives at a function is asked once for each that a mock writes itself.
+		#expect(verdict.besideOutput == ["findingFunctionsWithoutOverrides": [27, 36], "settlingReadsOfMock": [9, 36], "writingFunctionLines": [27, 36]])
 		#expect(verdict.superlinearInRoots == [:])
 	}
 
@@ -105,7 +105,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
 		// does too.
 		#expect(verdict.broken == [
-			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 		])
 		#expect(verdict.debt == [
@@ -115,7 +114,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each root’s mock writes its own functions around that call, though another root’s are alike. The maintainer allows
 		// mocks without loops to repeat code in 2.4.7 as long as they write no more in total than 2.4.6
 		// (`generate_writesNoMoreLinesThanLastRelease_whenMockRootsCallPublicMock`); one function for all of them is 2.4.8’s.
-		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36], "writingFunctionLines": [27, 36]])
+		// Whether an override arrives at a function is asked once for each that a mock writes itself.
+		#expect(verdict.besideOutput == ["findingFunctionsWithoutOverrides": [27, 36], "settlingReadsOfMock": [9, 36], "writingFunctionLines": [27, 36]])
 		#expect(verdict.superlinearInRoots == [:])
 	}
 
@@ -288,6 +288,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
+		// Only a run that reads other modules’ files walks them.
+		.walkingBackFromPlacesBeneath: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
@@ -532,6 +534,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
+		// Each mock follows the calls of the functions it writes.
+		.findingFunctionsWithoutOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		.findingClosuresOfValues: Unit(of: .world, asserting: .boundedByOutput),
 		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		// Each mock reads what its own `mock()` takes.

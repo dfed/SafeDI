@@ -6122,7 +6122,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		                __safeDI_second(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.secondBuilder, nearestOfType: true))
 		            }
 		            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_entered.configuration.service)
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder, service) } else { First(secondBuilder: secondBuilder, service: service) }
+		            return First(secondBuilder: secondBuilder, service: service)
 		        }
 		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
 		            let database = Database()
@@ -6451,7 +6451,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		                __safeDI_second(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.secondBuilder, nearestOfType: true))
 		            }
 		            let service: ServiceProtocol = __safeDI_service(safeDIOverrides: __safeDI_entered.configuration.service)
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder, service) } else { First(secondBuilder: secondBuilder, service: service) }
+		            return First(secondBuilder: secondBuilder, service: service)
 		        }
 		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
 		            let database = Database()
@@ -11486,11 +11486,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		        }
 		        func __safeDI_delta(safeDIOverrides: Delta.SafeDIMockConfiguration) -> Delta {
 		            let epsilon: Epsilon = __safeDI_epsilon(safeDIOverrides: safeDIOverrides.epsilon)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(epsilon) } else { Delta(epsilon: epsilon) }
+		            return Delta(epsilon: epsilon)
 		        }
 		        func __safeDI_epsilon(safeDIOverrides: Epsilon.SafeDIMockConfiguration) -> Epsilon {
-		            let zeta = if let safeDIBuilder = safeDIOverrides.zeta { safeDIBuilder() } else { Zeta() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(zeta) } else { Epsilon(zeta: zeta) }
+		            let zeta = Zeta()
+		            return Epsilon(zeta: zeta)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {

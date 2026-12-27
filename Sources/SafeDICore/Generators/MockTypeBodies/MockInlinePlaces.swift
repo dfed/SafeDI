@@ -25,9 +25,9 @@
 /// So does a mock build the places beneath a builder that it hands a public mock it calls, where the two are in a loop. The
 /// called mock would build the same places of its own with the builder `mock()` takes, if it weren’t handed that one.
 ///
-/// The builder is for no place elsewhere, and for none beneath a public mock whose own module sees what fills it, where the
-/// nearest public mock on the way counts. A type that a mock builds both where the builder counts and where it doesn’t has
-/// one function, which is told where it is called from (`flags(ofBody:)`).
+/// The builder is for no place elsewhere, and for none beneath a public mock whose own module sees what fills it, whether the
+/// mock is built inline or handed the value, where the nearest public mock on the way counts. A type that a mock builds both
+/// where the builder counts and where it doesn’t has one function, which is told where it is called from (`flags(ofBody:)`).
 ///
 /// Made once per module. A body is visited for each kind of place that it leads to without another public mock built inline
 /// between them, at most three times.
@@ -52,10 +52,14 @@ struct MockInlinePlaces: Sendable {
 		}
 		var sight = ScopeGenerator.DeclaringModulesSight()
 		var visits = module.bodies.reduce(module.bodies.count) { $0 + $1.items.count }
-		handedCalls = Self.callsHandedToPublicMocks(in: module)
+		publicMocksHandedCalls = Self.publicMocksHandedCalls(in: module)
+		var publicMocksHanded = [Int: [Int]]()
+		for (call, handedTo) in publicMocksHandedCalls {
+			publicMocksHanded[Int(module.bodies[call.caller].calls[Int(call.call)].body), default: []] += handedTo
+		}
 		let callers = MockTypeHomes.callers(in: module)
-		// The kinds that no public mock built inline above a place of the kind sees anything for ask one question of a body,
-		// and each other kind one of its own.
+		// The kinds that no public mock above a place of the kind sees anything for ask one question of a body, and each other
+		// kind one of its own.
 		var questions = [Question]()
 		var questionOfUnseenKinds = Question()
 		for (holeType, spots) in spotsByHoleType.sorted(by: { ($0.key.instantiatedType.asSource, $0.key.builtType.asSource) < ($1.key.instantiatedType.asSource, $1.key.builtType.asSource) }) {
@@ -65,6 +69,14 @@ struct MockInlinePlaces: Sendable {
 			while let index = pending.popLast() {
 				guard question.leadsToPlace.insert(index).inserted else { continue }
 				visits += 1 + callers[index].count
+				for handedTo in publicMocksHanded[index, default: []] where !question.publicMocksThatSeeFill.contains(handedTo) {
+					visits += 1
+					if let publicMock = foreignPublicMocks[module.bodies[handedTo].scope.instantiable.concreteInstantiable],
+					   try sight.sees(holeType.instantiatedType, declaredBesides: publicMock)
+					{
+						question.publicMocksThatSeeFill.insert(handedTo)
+					}
+				}
 				if let publicMock = publicMocks[index] {
 					if try sight.sees(holeType.instantiatedType, declaredBesides: publicMock) {
 						question.publicMocksThatSeeFill.insert(index)
@@ -103,7 +115,7 @@ struct MockInlinePlaces: Sendable {
 				reachByBody[index, default: []].formUnion(reach)
 				visits += 1 + module.bodies[index].calls.count
 				for (call, called) in module.bodies[index].calls.enumerated().lazy.map({ ($0.offset, Int($0.element.body)) }) where publicMocks[called] == nil && question.leadsToPlace.contains(called) {
-					pending.append((called, handedCalls.contains(TypeCodeCall(caller: index, call: Int32(call))) ? .beneath : reach))
+					pending.append((called, isHandedToPublicMock(TypeCodeCall(caller: index, call: Int32(call)), whereNotIn: question.publicMocksThatSeeFill) ? .beneath : reach))
 				}
 			}
 			for holeType in question.holeTypes {
@@ -114,7 +126,9 @@ struct MockInlinePlaces: Sendable {
 			for (index, reach) in reachByBody where reach == [.beneath, .elsewhere] {
 				questionsByBody[index, default: []].append(reachByQuestion.count)
 			}
+			flagNames.insert(Self.flagName(ofQuestion: reachByQuestion.count))
 			reachByQuestion.append(reachByBody)
+			publicMocksThatSeeFillByQuestion.append(question.publicMocksThatSeeFill)
 		}
 	}
 
@@ -123,7 +137,7 @@ struct MockInlinePlaces: Sendable {
 		var holeTypes = [SeamSignature.HoleType]()
 		/// The bodies above a place of the kinds with no public mock built inline between them, and such a mock itself.
 		var leadsToPlace = Set<Int>()
-		/// The public mocks among them whose own module sees what fills the places.
+		/// The public mocks among them, and those called that are handed one of them, whose own module sees what fills the places.
 		var publicMocksThatSeeFill = Set<Int>()
 	}
 
@@ -144,30 +158,38 @@ struct MockInlinePlaces: Sendable {
 		static let elsewhere = Reach(rawValue: 1 << 1)
 	}
 
-	/// The calls that make what the mocks hand public mocks of other modules that they call, in a loop with the call.
-	private static func callsHandedToPublicMocks(in module: TypeBodies) -> Set<TypeCodeCall> {
-		var handedCalls = Set<TypeCodeCall>()
+	/// The calls that make what the mocks hand public mocks of other modules that they call, in a loop with the call, each
+	/// with the bodies of those public mocks.
+	private static func publicMocksHandedCalls(in module: TypeBodies) -> [TypeCodeCall: [Int]] {
+		var publicMocksHandedCalls = [TypeCodeCall: [Int]]()
 		for (index, body) in module.bodies.enumerated() {
 			for call in body.calls where module.bodies[Int(call.body)].scope.publicMockCall != nil && body.items[Int(call.spot)].loop >= 0 {
 				for answer in call.answers {
 					switch answer {
 					case let .item(item), let .made(item):
 						guard case let .built(_, handed, _) = body.items[Int(item)].kind, body.items[Int(item)].loop == body.items[Int(call.spot)].loop else { continue }
-						handedCalls.insert(TypeCodeCall(caller: index, call: handed))
+						publicMocksHandedCalls[TypeCodeCall(caller: index, call: handed), default: []].append(Int(call.body))
 					case .forwarded, .field, .row, .handed, .level, .nothing, .notBoundYet:
 						continue
 					}
 				}
 			}
 		}
-		return handedCalls
+		return publicMocksHandedCalls
 	}
 
-	private var handedCalls = Set<TypeCodeCall>()
+	/// Whether `call` makes what a public mock is handed whose own module sees nothing for the places.
+	private func isHandedToPublicMock(_ call: TypeCodeCall, whereNotIn publicMocksThatSeeFill: Set<Int>) -> Bool {
+		publicMocksHandedCalls[call, default: []].contains { !publicMocksThatSeeFill.contains($0) }
+	}
+
+	private var publicMocksHandedCalls = [TypeCodeCall: [Int]]()
 	/// By body: each item that is such a place, by the item's index.
 	private var placesByBody = [Int: [Int: Place]]()
 	/// By question, and by body that leads to a place of its kinds.
 	private var reachByQuestion = [[Int: Reach]]()
+	/// By question: the public mocks above such a place whose own module sees what fills it.
+	private var publicMocksThatSeeFillByQuestion = [Set<Int>]()
 	/// By body: the questions that differ from call to call of its function.
 	private var questionsByBody = [Int: [Int]]()
 
@@ -176,10 +198,8 @@ struct MockInlinePlaces: Sendable {
 		placesByBody.keys.sorted()
 	}
 
-	/// The names of all flags.
-	var flagNames: [String] {
-		reachByQuestion.indices.map(Self.flagName(ofQuestion:))
-	}
+	/// The names of all flags, held once for the module.
+	private(set) var flagNames = Set<String>()
 
 	/// The flags that the function of the body takes.
 	func flags(ofBody index: Int) -> [String] {
@@ -190,7 +210,7 @@ struct MockInlinePlaces: Sendable {
 	func flags(at call: TypeCodeCall, in module: TypeBodies) -> [(name: String, value: String)] {
 		questionsByBody[Int(module.bodies[call.caller].calls[Int(call.call)].body), default: []].map { question in
 			let name = Self.flagName(ofQuestion: question)
-			let reach = handedCalls.contains(call) ? .beneath : reachByQuestion[question][call.caller, default: .elsewhere]
+			let reach = isHandedToPublicMock(call, whereNotIn: publicMocksThatSeeFillByQuestion[question]) ? .beneath : reachByQuestion[question][call.caller, default: .elsewhere]
 			return (name, reach == .beneath ? "true" : reach == .elsewhere ? "false" : name)
 		}
 	}
@@ -228,11 +248,11 @@ extension MockTypeCodeForm {
 			isNotOverridden = nil
 		}
 		guard let builder = builders[MockFilledCallBuilder.Family(holeType: place.holeType, isSendable: body.isSendable || item.property.propertyType.isSendable || isInLoopWithSendableWay)] else { return nil }
-		let call = "\(builder.name)(\(builder.takesForwardedValue ? "()" : ""))"
+		let call = builder.callForwardingNothing
 		let wrapper = item.property.typeDescription.unwrapped.spelledForConstruction
 		let built = if item.property.propertyType.isConstant {
 			call
-		} else if builder.takesForwardedValue {
+		} else if builder.takesForwardedValue, !item.property.propertyType.isLazilyInstantiated {
 			"\(wrapper)(\(builder.name))"
 		} else {
 			"\(wrapper) { \(call) }"

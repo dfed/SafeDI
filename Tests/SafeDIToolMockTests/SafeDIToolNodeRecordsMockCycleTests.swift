@@ -302,7 +302,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let parentBuilder = Instantiator<Parent> {
 		                __safeDI_parentBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.parentBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(parentBuilder) } else { Child(parentBuilder: parentBuilder) }
+		            return Child(parentBuilder: parentBuilder)
 		        }
 		        let parentBuilder = Instantiator<Parent> {
 		            __safeDI_parentBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.parentBuilder))
@@ -6816,7 +6816,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let t2Builder = SendableInstantiator<T2> {
 		                __safeDI_t2Builder(lazyT4: lazyT4, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_t2Builder__overrides))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t2Builder, lazyT4) } else { T1(t2Builder: t2Builder, lazyT4: lazyT4) }
+		            return T1(t2Builder: t2Builder, lazyT4: lazyT4)
 		        }
 		        let __safeDI_t2Builder__overrides = safeDIOverrides.t2Builder
 		        let t2Builder = SendableInstantiator<T2> {

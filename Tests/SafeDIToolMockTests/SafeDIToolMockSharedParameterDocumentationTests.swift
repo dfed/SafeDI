@@ -1638,7 +1638,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		            let z = Instantiator<B> {
 		                __safeDI_b(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.z, nearestOfType: true))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(z, engine) } else { A(z: z, engine: engine) }
+		            return A(z: z, engine: engine)
 		        }
 		        let b = Instantiator<B> {
 		            __safeDI_b(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.b))

@@ -333,7 +333,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The types of a module, one a line: a name, `!` where it has a mock, `^` where it is an actor and `+` where its
-	/// initializer takes a parameter with a default value, `*` where that is a `@Sendable` autoclosure, then its properties.
+	/// initializer takes a parameter with a default value, `*` where that is a `@Sendable` autoclosure and `&` for a library type, then its properties.
 	/// `q` is the value that nothing provides, as is one whose type ends in `!`, and `Motor` a type that nothing builds. `>`
 	/// marks a received property, `?` one received only if available and `<` a forwarded one, `=label/Type`
 	/// after it names what it renames, and `SI`, `I` and `L` stand for the wrappers.
@@ -364,8 +364,9 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			let properties = reversed ? declared.reversed() : declared
 			let parameters = properties.map { "\($0.label): \($0.type)" } + (parts[0].contains("+") ? ["hint: String? = nil"] : [])
 				+ (parts[0].contains("*") ? ["hint: @autoclosure @escaping @Sendable () -> String = String()"] : [])
+			let arguments = (parts[0].contains("&") ? ["generateDependencyTree: true"] : []) + (parts[0].contains("!") ? ["generateMock: true"] : [])
 			return """
-			@Instantiable\(parts[0].contains("!") ? "(generateMock: true)" : "")
+			@Instantiable\(arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))")
 			public \(parts[0].contains("^") ? "actor \(name): Instantiable" : "final class \(name): Instantiable, @unchecked Sendable") {
 			    public init(\(parameters.joined(separator: ", "))) {
 			        \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; "))
@@ -865,6 +866,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 				swiftFileContent: shape.swiftFileContent(reversed: reversed),
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
+				// A library type takes builders of what its module doesn’t build only where SafeDI knows that module.
+				moduleMembershipArguments: ["--module-name", "Garages"],
 			)
 			let text = try #require(output.mockFiles["Root+SafeDIMock.swift"])
 			#expect(text.matches(of: /let q: Q\? = (.*)/).map { String($0.output.1) } == expected, "Unexpected output \(text)")
@@ -1407,6 +1410,17 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
+		Shape(
+			title: "library type whose mock takes a `Sendable` builder of the value nothing builds",
+			types: """
+			Root&!: garage:SI<Garage> spare:Garage shed:SI<Shed>
+			Garage: q
+			Shed: motor:Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			constructionsWithValue: 2,
+		),
 	]
 
 	private static let shapesWithoutAFunctionThatEvaluatesAValue = [
@@ -1426,6 +1440,53 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			types: """
 			Root!*: garage:SI<Garage> spare:Garage
 			Garage: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "value nothing builds that only another mock takes for a `Sendable` builder",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage shed:Shed
+			Garage: q
+			Shed: motor:Motor
+			Other!: shedBuilder:SI<Shed>
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "value nothing builds that another mocked type receives",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage shed:Shed
+			Garage: q
+			Shed: motor:Motor
+			Other!: shedBuilder:I<Shed> motor:>Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "library type whose mock takes a builder of the value nothing builds",
+			types: """
+			Root&!: garage:SI<Garage> spare:Garage shed:Shed
+			Garage: q
+			Shed: motor:Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "mock beside one of a library type that takes a builder of the value nothing builds",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage shed:Shed
+			Garage: q
+			Shed: motor:Motor
+			Other&!: shedBuilder:I<Shed>
 			""",
 			valuesInDeclaredOrder: ["safeDIOverrides.q"],
 			valuesInReversedOrder: ["safeDIOverrides.q"],

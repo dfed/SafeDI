@@ -113,6 +113,59 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Door` opens `Hall` as one type and `Shelf` opens it again under the same label as another. Published SafeDI 2.4.6 counts
+	/// the two as two properties, whatever their wrapper, and makes a function for each, so the first `Hall` gets the override.
+	@Test(arguments: [
+		(first: "ErasedInstantiator<(), any Opening>", later: "ErasedInstantiator<(), any Closing>"),
+		(first: "any Opening", later: "any Closing"),
+		(first: "Hall", later: "any Opening"),
+		(first: "LazilyInstantiated<any Opening>", later: "Hall"),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFirstTypeOnLoopOnly_whenPropertyOfAnotherTypeReopensItUnderSameLabel(properties: (first: String, later: String), reversesProperties: Bool) async throws {
+		func hall(_ type: String) -> (macro: String, label: String, type: String) {
+			(type.contains("any") ? "@Instantiated(fulfilledByType: \"Hall\")" : "@Instantiated", "hall", type)
+		}
+		func opened(_ type: String) -> String {
+			type.contains("Instantiator") ? ".hall.instantiate().hall" : type.contains("Lazily") ? ".hall.instance.hall" : ".hall.hall"
+		}
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+				]),
+				FixtureType("Door", properties: [
+					hall(properties.first),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Shelf", properties: [
+					hall(properties.later),
+				]),
+			],
+			besides: """
+			public protocol Opening {
+			    var hall: Hall { get }
+			}
+			public protocol Closing {
+			    var hall: Hall { get }
+			}
+			extension Hall: Opening, Closing {
+			    public var hall: Hall { self }
+			}
+
+			""",
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = screen.doorBuilder.instantiate()\(opened(properties.first))
+			print([hall.lamp, hall.shelfBuilder.instantiate()\(opened(properties.later)).lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil"]"#,
+		)
+	}
+
 	/// The label also names the `Sendable` builder of `Card`, which `Shelf` needs and which makes the first `Card` on the loop.
 	/// A function that hands the override round the loop would capture a `Lamp` that isn’t `Sendable`, so no `Reader` on it gets
 	/// one, as from published SafeDI 2.4.6.
@@ -976,6 +1029,86 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		case withoutTheBuilder
 		case withReaderBeneath
 		case withSendableBuilder
+	}
+
+	/// `Card`, which the builder of the label makes, reads the `Lamp` itself as well as through its `Reader`, which `Hall` builds
+	/// alike. The builder that `Desk` needs hides the label from `Card` alone.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReaderBeneathOnly_whenTypeOfSendableBuilderOfSameLabelReadsItToo(reversesProperties: Bool) async throws {
+		let needsLamp = ("@Received", "lamp", "SendableInstantiator<Card>")
+		let reader = ("@Instantiated", "reader", "Reader")
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					("@Instantiated", "deskBuilder", "Instantiator<Desk>"),
+				]),
+				FixtureType("Card", properties: [
+					("@Instantiated", "desk", "Desk"),
+					reader,
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Desk", properties: [needsLamp]),
+				FixtureType("Hall", properties: [reader, needsLamp]),
+				Self.reader,
+			],
+			overriding: "lamp_Lamp",
+			reversesProperties: reversesProperties,
+			running: """
+			let card = screen.deskBuilder.instantiate().lamp.instantiate()
+			print([card.lamp, card.reader.lamp, card.desk.lamp.instantiate().lamp, card.desk.lamp.instantiate().reader.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["nil", "set", "nil", "set"]"#,
+		)
+	}
+
+	/// `Screen` needs the `Sendable` builder of `Card`, which goes by the label `lamp` too. A test’s value reaches the loop
+	/// through that builder in every round, whatever else enters the loop, and reaches nothing that `Screen` builds itself.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertiesOfItsOwn(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: Self.typesOfLoop(enteredBy: [
+				("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				("@Instantiated", "spareBuilder", "SendableInstantiator<Hall>"),
+			]),
+			overriding: "lamp_Lamp",
+			reversesProperties: reversesProperties,
+			running: """
+			let desks = [screen.lamp.instantiate().hall.desk, screen.hallBuilder.instantiate().desk, screen.spareBuilder.instantiate().desk]
+			print((desks + desks.map { $0.cardBuilder.instantiate().hall.desk }).map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil", "nil", "set", "nil", "nil"]"#,
+		)
+	}
+
+	/// `Screen` builds the `Hall` as the property that `Card` builds it as, so the loop is written for both.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReaderOnLoop_whenMockedTypeNeedsBuilderOfSameLabelAndEntersLoopByPropertyOfLoop(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: Self.typesOfLoop(enteredBy: [("@Instantiated", "hall", "Hall")]),
+			overriding: "lamp_Lamp",
+			reversesProperties: reversesProperties,
+			running: """
+			let desks = [screen.lamp.instantiate().hall.desk, screen.hall.desk]
+			print(desks.map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "nil"]"#,
+		)
+	}
+
+	private static func typesOfLoop(enteredBy properties: [(macro: String, label: String, type: String)]) -> [FixtureType] {
+		[
+			FixtureType("Screen", properties: [("@Received", "lamp", "SendableInstantiator<Card>")] + properties),
+			FixtureType("Card", properties: [("@Instantiated", "hall", "Hall")]),
+			FixtureType("Hall", properties: [("@Instantiated", "desk", "Desk")]),
+			FixtureType("Desk", properties: [
+				("@Instantiated", "cardBuilder", "SendableInstantiator<Card>"),
+				("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+			]),
+		]
 	}
 
 	/// Reads `lamp` only if available.

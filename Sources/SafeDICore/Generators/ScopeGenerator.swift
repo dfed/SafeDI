@@ -1274,7 +1274,7 @@ actor ScopeGenerator: Sendable {
 					.union(parameters.rootDefaultParameters.map(\.label))
 					.union(uncoveredDependencyNames)
 					.union(treeBindingNames),
-				reservedNames: Set(flatReceivedNames).union(namesDeclaredInBuilderFunctions),
+				reservedNames: namesDeclaredInBuilderFunctions.union(flatReceivedNames),
 			)
 		}
 		return MockRootParameterNames(
@@ -1323,18 +1323,19 @@ actor ScopeGenerator: Sendable {
 			lazilyInstantiatedPropertiesToBind.append(receivedProperty.asUnwrappedProperty)
 		}
 		let onlyIfAvailableOverrides = parameterNames.onlyIfAvailableOverrides
+		let preferredBindingNames = lazilyInstantiatedPropertiesToBind.map { lazilyInstantiatedProperty in
+			"\(lazilyInstantiatedProperty.label)_\(lazilyInstantiatedProperty.propertyType.isSendable ? "sendableLazilyInstantiated" : "lazilyInstantiated")".spelledAsJoinedIdentifier
+		}
 		let lazilyInstantiatedBindingNames = Self.namesApart(
-			preferredNames: lazilyInstantiatedPropertiesToBind.map { lazilyInstantiatedProperty in
-				"\(lazilyInstantiatedProperty.label)_\(lazilyInstantiatedProperty.propertyType.isSendable ? "sendableLazilyInstantiated" : "lazilyInstantiated")".spelledAsJoinedIdentifier
-			},
+			preferredNames: preferredBindingNames,
 			typeDescriptions: lazilyInstantiatedPropertiesToBind.map(\.asValidatedForDependencyCycles.typeDescription),
 			namesInScope: Set(parameterNames.otherFlatLabels + parameters.flatReceivedProperties.map(\.label))
 				.union(parameterNames.flatReceivedNames)
 				.union(parameters.flatUncoveredParameters.map(\.label))
 				.union(onlyIfAvailableOverrides.map(\.name))
-				.union(parameterNames.treeBindingNames)
-				.union(parameterNames.namesDeclaredInBuilderFunctions),
-			reservedNames: [],
+				.union(parameterNames.treeBindingNames),
+			reservedNames: parameterNames.namesDeclaredInBuilderFunctions,
+			hiddenEntries: Set(preferredBindingNames.indices.filter { parameterNames.namesDeclaredInBuilderFunctions.contains(preferredBindingNames[$0]) }),
 		)
 		var lazilyInstantiatedBindingNameByProperty = [Property: String]()
 		for (lazilyInstantiatedProperty, bindingName) in zip(lazilyInstantiatedPropertiesToBind, lazilyInstantiatedBindingNames) {
@@ -1411,8 +1412,11 @@ actor ScopeGenerator: Sendable {
 		struct UncoveredDependency {
 			/// The dependency, as the first type to instantiate it declares it.
 			let dependency: Dependency
-			/// Whether a builder function around a type passed it declares its label.
+			/// Whether a builder function around a type passed it declares its label, or may.
 			let isHiddenWhereReferenced: Bool
+			/// Whether no such function was found, in a loop with too many ways round to follow them all
+			/// (`MockParameterHiding`).
+			let mayBeReadUnderItsLabel: Bool
 			/// Whether a type built inside a `@Sendable` builder function instantiates it.
 			let isInstantiatedInSendableFunction: Bool
 			/// The types that create it: the mocked type, then the types of its tree depth first, each type's children in the
@@ -1428,9 +1432,9 @@ actor ScopeGenerator: Sendable {
 		/// in the order a walk of the tree in generation order first meets them.
 		let uncoveredDependencies: [UncoveredDependency]
 		/// The labels of the dependencies of every node of the tree, which its builder functions declare.
-		let namesDeclaredInBuilderFunctions: Set<String>
+		let namesDeclaredInBuilderFunctions: NamesBoundInMockTree
 		/// The names of the builder functions of every node of the tree.
-		let builderFunctionNames: Set<String>
+		let builderFunctionNames: NamesBoundInMockTree
 		/// The properties the mocked type and the types of its tree instantiate only if available that nothing fulfills, each
 		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
 		/// builder function declares is left out: it is bound to `nil` there, since the function could not capture an override.
@@ -1453,7 +1457,7 @@ actor ScopeGenerator: Sendable {
 		/// holds no internal mock's call, so their names leave these four empty (`treeNames(of:readsFills:)`).
 		var fillPlaces = [FillPlace]()
 		/// The labels the types of those fills' trees declare.
-		var namesDeclaredInFills = Set<String>()
+		var namesDeclaredInFills = NamesBoundInMockTree()
 		/// The families those calls fill places of, where the names are read from the root's world, which holds no
 		/// generator for `filledCalls` to name (`MockTreeNamesFromWorld`); `nil` where they are read from the tree.
 		var filledFamiliesOfWorld: [FilledFamily]?
@@ -1773,6 +1777,7 @@ actor ScopeGenerator: Sendable {
 				instantiatedType: uncoveredDependencies.instantiatedTypes[index],
 				isSendableAutoclosure: isSendableAutoclosure,
 				creatingTypes: creatingTypesByProperty[property] ?? [],
+				mayBeReadUnderItsPropertysLabel: treeNames.uncoveredDependencies[index].mayBeReadUnderItsLabel,
 			)
 		}
 		// A type that generates its dependency tree takes, in its internal mock, a builder for each hole type and family, in
@@ -1810,8 +1815,8 @@ actor ScopeGenerator: Sendable {
 		                                                             flatReceivedProperties.allSatisfy({ treeNames.passedUpBuilderFamilies[$0] == nil && !shared.labels.contains($0.label) }),
 		                                                             shared.labels.isDisjoint(with: seamMockBuilderLabelsOfOtherParameters),
 		                                                             shared.labels.isDisjoint(with: treeBindingNames),
-		                                                             shared.labels.isDisjoint(with: namesDeclaredInBuilderFunctions),
-		                                                             shared.labels.isDisjoint(with: treeNames.namesDeclaredInFills)
+		                                                             namesDeclaredInBuilderFunctions.isDisjoint(with: shared.labels),
+		                                                             treeNames.namesDeclaredInFills.isDisjoint(with: shared.labels)
 		{
 			shared
 		} else {
@@ -1831,7 +1836,7 @@ actor ScopeGenerator: Sendable {
 				builderFunctionNames: treeNames.builderFunctionNames,
 				// The fills' labels name the builders apart only where a fill calls one; a builder `mock()` takes optional is
 				// read by the calls inside fills too, so its name is apart from them whatever the fills call.
-				namesBoundInTheTree: treeBindingNames.union(namesDeclaredInBuilderFunctions).union(treeNames.fillPlaces.isEmpty ? [] : treeNames.namesDeclaredInFills),
+				namesBoundInTheTree: namesDeclaredInBuilderFunctions.union(treeBindingNames).union(treeNames.fillPlaces.isEmpty ? NamesBoundInMockTree() : treeNames.namesDeclaredInFills),
 				namesBoundInTheFills: treeNames.namesDeclaredInFills,
 			)
 		} else {
@@ -1952,9 +1957,9 @@ actor ScopeGenerator: Sendable {
 		flatReceivedProperties: [Property],
 		filledFamilies: [FilledFamily],
 		typesDeclaredEscaping: Set<TypeDescription>,
-		builderFunctionNames: Set<String>,
-		namesBoundInTheTree: Set<String>,
-		namesBoundInTheFills: Set<String>,
+		builderFunctionNames: NamesBoundInMockTree,
+		namesBoundInTheTree: NamesBoundInMockTree,
+		namesBoundInTheFills: NamesBoundInMockTree,
 	) -> [MockRootParameters.SeamMockBuilder] {
 		var placesByFamily = [MockRootParameters.SeamMockBuilder.Family: [MockRootParameters.UncoveredParameter]]()
 		var familiesInOrder = [MockRootParameters.SeamMockBuilder.Family]()
@@ -2189,7 +2194,7 @@ actor ScopeGenerator: Sendable {
 	static func disambiguatePropertyLabels(
 		forProperties nodes: [Property],
 		besideParametersKeepingTheirLabels parametersKeepingTheirLabels: [Property] = [],
-		reservedNames: Set<String> = [],
+		reservedNames: NamesBoundInMockTree = NamesBoundInMockTree(),
 	) -> [String: [TypeDescription: String]] {
 		let labels = nodes.map(\.label)
 		let parameterLabels = Set(parametersKeepingTheirLabels.map(\.label))
@@ -2212,7 +2217,7 @@ actor ScopeGenerator: Sendable {
 				)
 			},
 			// Labels that don't need disambiguation stay as they are, and so do the parameters' labels.
-			reservedNames: Set(labels).subtracting(collidingLabels).union(parameterLabels).union(reservedNames),
+			reservedNames: reservedNames.union(Set(labels).subtracting(collidingLabels)).union(parameterLabels),
 		)
 		var result = [String: [TypeDescription: String]]()
 		for node in nodes where !collidingLabels.contains(node.label) {
@@ -2255,7 +2260,7 @@ actor ScopeGenerator: Sendable {
 		for receivedProperties: [Property],
 		namedAfter lazilyInstantiatedPropertyByInstance: [Property: Property],
 		namesInMockScope: Set<String>,
-		reservedNames: Set<String>,
+		reservedNames: NamesBoundInMockTree,
 	) -> [OnlyIfAvailableOverride] {
 		let typeDescriptions = receivedProperties.map { property in
 			property.typeDescription.isOptional ? property.typeDescription : .optional(property.typeDescription)
@@ -2287,7 +2292,7 @@ actor ScopeGenerator: Sendable {
 		preferredNames: [String],
 		typeDescriptions: [TypeDescription],
 		namesInScope: Set<String>,
-		reservedNames: Set<String>,
+		reservedNames: NamesBoundInMockTree,
 		hiddenEntries: Set<Int> = [],
 	) -> [String] {
 		let collidingNames = collidingLabels(in: preferredNames).union(namesInScope.intersection(preferredNames))
@@ -2297,7 +2302,7 @@ actor ScopeGenerator: Sendable {
 			for: collidingIndices.map { index in
 				(label: preferredNames[index], suffixTypes: [typeDescriptions[index].simplified, typeDescriptions[index]])
 			},
-			reservedNames: namesInScope.union(reservedNames).union(preferredNames),
+			reservedNames: reservedNames.union(namesInScope).union(preferredNames),
 		)
 		var names = preferredNames
 		for (index, name) in zip(collidingIndices, disambiguatedNames) {
@@ -2342,7 +2347,7 @@ actor ScopeGenerator: Sendable {
 	static func identifierSafeNames(
 		for entries: [(label: String, suffixTypes: [TypeDescription])],
 		besideEntriesKeepingTheirNames entriesKeepingTheirNames: [(label: String, suffixTypes: [TypeDescription])] = [],
-		reservedNames: Set<String>,
+		reservedNames: NamesBoundInMockTree,
 		countingWorkAs step: GenerationWork.Step? = nil,
 	) -> [String] {
 		let suffixesPerEntry = entries.map { $0.suffixTypes.map(\.asIdentifier) }

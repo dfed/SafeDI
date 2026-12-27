@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// Some of a list of things, by their positions in it, a bit for each.
-struct PositionSet: Sendable {
+struct PositionSet: Hashable, Sendable {
 	init(count: Int, containing position: Int? = nil) {
 		words = [UInt64](repeating: 0, count: (count + 63) / 64)
 		if let position {

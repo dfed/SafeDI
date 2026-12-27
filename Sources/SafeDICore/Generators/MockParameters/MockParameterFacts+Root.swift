@@ -53,7 +53,7 @@ extension MockParameterFacts {
 		var filledCalls = [MockParameterFills.FilledCall]()
 		var buildersOfFirstCall: SharedFilledCallBuilders?
 		var fillPlaces = [ScopeGenerator.FillPlace]()
-		var namesDeclaredInFills = Set<String>()
+		var nodesOfCallsFillingBuilders = [Int]()
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		func addBuildersPassedUp(byCallAt node: Int, isInside: Bool) {
 			let scope = graph.nodes[node].scope
@@ -64,9 +64,8 @@ extension MockParameterFacts {
 		for item in reach.items(from: states) {
 			switch item {
 			case let .creation(creation):
-				let dependency = reach.dependencyByProperty[Int(creation.property)]
-				if isListed.insert(dependency.property).inserted {
-					dependencies.append(dependency)
+				if isListed.insert(creation.dependency.property).inserted {
+					dependencies.append(creation.dependency)
 				}
 			case let .unavailable(property):
 				if isListedUnavailable.insert(reach.propertyValues[Int(property)]).inserted {
@@ -83,7 +82,7 @@ extension MockParameterFacts {
 					filledCalls.append(filledCall)
 					filledCalls += contents.filledCalls
 					fillPlaces += contents.places
-					namesDeclaredInFills.formUnion(fills.names(ofCallAt: node))
+					nodesOfCallsFillingBuilders.append(node)
 					for call in contents.callsPassingUpBuilders {
 						addBuildersPassedUp(byCallAt: call.node, isInside: call.isInsideSendableFunction)
 					}
@@ -114,6 +113,7 @@ extension MockParameterFacts {
 		let inside = Set(reach.instantiatedInsideSendableFunctions(from: states).map { reach.propertyValues[Int($0)] })
 		let hidden = reach.hidden(from: states)
 		let hiddenProperties = Set(hidden.instantiated.map { reach.propertyValues[Int($0)] })
+		let unsettledProperties = Set(hidden.unsettled.map { reach.propertyValues[Int($0)] })
 		let reservedNames = reach.reservedNames(from: states)
 		var names = ScopeGenerator.MockTreeNames(
 			rootProperties: rootChildren.built.map(\.property),
@@ -122,6 +122,7 @@ extension MockParameterFacts {
 				ScopeGenerator.MockTreeNames.UncoveredDependency(
 					dependency: dependency,
 					isHiddenWhereReferenced: hiddenProperties.contains(dependency.property),
+					mayBeReadUnderItsLabel: unsettledProperties.contains(dependency.property),
 					isInstantiatedInSendableFunction: inside.contains(dependency.property),
 					creatingTypes: creatingTypes[dependency.property] ?? [],
 				)
@@ -134,7 +135,7 @@ extension MockParameterFacts {
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
-			names.namesDeclaredInFills = namesDeclaredInFills
+			names.namesDeclaredInFills = fills.names(ofCallsAt: nodesOfCallsFillingBuilders)
 			names.fillPlaces = fillPlaces
 			if filledCalls.count == 1, let buildersOfFirstCall {
 				names.filledFamiliesOfWorld = buildersOfFirstCall.families

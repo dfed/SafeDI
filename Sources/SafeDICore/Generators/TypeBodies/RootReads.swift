@@ -692,8 +692,9 @@ struct RootReads {
 		case let .item(item):
 			bodies[functions[caller].body].items[Int(item)].loop >= 0
 		case let .row(row):
-			// The function of a level only writes a construction, which has no statement before it that could make a value.
-			!bodies[functions[caller].body].formsLevel && !rows[index(ofRow: row, in: caller)].isHandedOtherValue
+			// The function of a level only writes a construction, which has no statement before it that could make a value. A
+			// function that mocks share takes its values in one form from each of them, and never what makes one.
+			!bodies[functions[caller].body].formsLevel && !functions[caller].takesRowsAsShared && !rows[index(ofRow: row, in: caller)].isHandedOtherValue
 		case .forwarded, .field, .handed, .level, .notBoundYet:
 			false
 		}
@@ -710,7 +711,7 @@ struct RootReads {
 	/// function makes either, since the function's own type holds that too.
 	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
 		var toVisit = [(function: Int, row: Int32)]()
-		for index in constructingActors {
+		for index in constructingActors where !functions[index].takesRowsAsShared {
 			let body = bodies[functions[index].body]
 			let isActor = body.scope.instantiable.declarationType == .actorType
 			for (row, held) in body.rows.enumerated() {

@@ -25,12 +25,6 @@
 /// work and the memory here grow with the module's declarations times the labels a declaration's subtree receives, and
 /// with no number of public mocks.
 struct PublicMockParameterFacts {
-	/// A label, and a module that declares a type that receives it: `nil` for a type no module's info names.
-	private struct Receiver {
-		let label: String
-		let moduleName: String?
-	}
-
 	/// What the plan of a public mock reads of the calls of other modules' public mocks its tree makes.
 	private enum CallItem: Hashable, Sendable {
 		/// A property the called mock receives that the call omits.
@@ -44,7 +38,7 @@ struct PublicMockParameterFacts {
 		var receiverKeys = TypeFactsInterner<Int64>()
 		var labelIDs = TypeFactsInterner<String>()
 		var moduleIDs = TypeFactsInterner<String>()
-		var receivers = [Receiver]()
+		var columnsByLabel = [String: [(column: Int32, moduleName: String?)]]()
 		let ownReceivers = facts.graph.nodes.map { node -> [Int32] in
 			// A mock root's own type is of the module that generates the mock, which every tier admits.
 			guard node.property != nil, node.key.leaf == .none else { return [] }
@@ -64,14 +58,13 @@ struct PublicMockParameterFacts {
 			return labels.map { label in
 				let (id, isNew) = receiverKeys.insertingID(of: moduleID << 32 | Int64(labelIDs.id(of: label)))
 				if isNew {
-					receivers.append(Receiver(label: label, moduleName: moduleName))
+					columnsByLabel[label, default: []].append((id, moduleName))
 				}
 				return id
 			}
 		}
 		let states = MockParameterStates(targets: facts.children.map { children in children.built.map { Int32($0.node) } })
-		receiverRows = states.folded(columnCount: receivers.count, ownReceivers)
-		self.receivers = receivers
+		receivers = ScopeGenerator.ReceiverModules.Table(columnsByLabel: columnsByLabel, rows: states.folded(columnCount: receiverKeys.values.count, ownReceivers))
 
 		// A call's fills are built right after it, before its children.
 		let nodes = facts.graph.nodes
@@ -115,13 +108,8 @@ struct PublicMockParameterFacts {
 	}
 
 	/// The modules of the types that receive each label in the tree of the root at `index` of the facts' roots.
-	func receiverModulesByLabel(ofRoot index: Int) -> [String: Set<String?>] {
-		var receiverModulesByLabel = [String: Set<String?>]()
-		for column in receiverRows.columns(of: Int32(facts.roots[index])) {
-			let receiver = receivers[Int(column)]
-			receiverModulesByLabel[receiver.label, default: []].insert(receiver.moduleName)
-		}
-		return receiverModulesByLabel
+	func receiverModulesByLabel(ofRoot index: Int) -> ScopeGenerator.ReceiverModules {
+		ScopeGenerator.ReceiverModules(beneath: Int32(facts.roots[index]), in: receivers)
 	}
 
 	/// The plan of the public mock of `instantiable`, the root at `index` of the facts' roots, whose tree has the names `names`
@@ -175,8 +163,7 @@ struct PublicMockParameterFacts {
 
 	let facts: MockParameterFacts
 	let context: PublicMockContext
-	private let receivers: [Receiver]
-	private let receiverRows: MockParameterStates.Rows
+	private let receivers: ScopeGenerator.ReceiverModules.Table
 	private let callItems: MockParameterLists<CallItem>
 }
 

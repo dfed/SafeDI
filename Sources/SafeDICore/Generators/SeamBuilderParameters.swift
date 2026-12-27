@@ -191,13 +191,12 @@ extension DependencyTreeGenerator {
 					case .hidings:
 						folded
 					case .closesCycle:
-						fulfillersHaveLevels ? folded : factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
+						fulfillersHaveLevels ? folded : .hidings(factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys))
 					}
 					hidingsByCall[callInsideFills] = fold
 				}
 				// The fold answers a library's fill whose tree closes a cycle too, where the parameters of every place of a function
-				// count, and a public mock is refused here where its calls forward a value a place doesn't hold. Each fill fills a
-				// hole of its call's.
+				// count. Each fill fills a hole of its call's.
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 				let fill = FillOfCall(call: callInsideFills, key: ScopeGenerator.fillKey(of: fillHole))
 				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule, reenterings: &reenterings)
@@ -390,7 +389,7 @@ extension DependencyTreeGenerator {
 		let keptLabels = Set(candidates.indices.filter { !collidingIndexSet.contains($0) }.map { candidates[$0].label })
 		let collidingNames = ScopeGenerator.identifierSafeNames(
 			for: collidingIndices.map { (label: candidates[$0].label, suffixTypes: candidates[$0].suffixTypes) },
-			reservedNames: parameterLabels.union(keptLabels),
+			reservedNames: NamesBoundInMockTree(parameterLabels.union(keptLabels)),
 			countingWorkAs: .namingEntriesApart,
 		)
 		for (index, name) in zip(collidingIndices, collidingNames) {

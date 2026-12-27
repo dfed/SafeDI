@@ -9,7 +9,8 @@ Says whether HEAD_TOOL generates the mocks of ordinary apps no slower, and in no
 
   ANSWER: YES        every shape is within its limits: exit 0
   ANSWER: NO         something is slower, or needs more memory, or is larger, than its limit: exit 1
-  ANSWER: UNDECIDED  the machine was too noisy to say, or BASE_TOOL did not come out equal to itself: exit 2
+  ANSWER: UNDECIDED  the machine was too noisy to say, BASE_TOOL did not come out equal to itself, or the options left a
+                     measurement out: exit 2
 
 A tool that fails on a shape, or that cannot be run, exits 3.
 
@@ -476,6 +477,12 @@ def judge_lifelike_app(arguments, base, head, directory, environment, findings, 
 # MARK: Main
 
 
+def unmeasured_kinds(labels):
+    """What the findings of `labels` say nothing about: `generate`'s time, its memory, or both."""
+    kinds = {label.split(" ")[1] for label in labels if label.split(" ")[0] in SHAPES}
+    return [kind for kind, findings in (("time", {"cpu", "wall", "instructions"}), ("memory", {"memory", "heap"})) if not kinds & findings]
+
+
 def main():
     parser = argparse.ArgumentParser(usage=__doc__, add_help=True)
     parser.add_argument("paths", nargs="+")
@@ -555,6 +562,10 @@ def main():
         return 1
     elif undecided:
         print(f"ANSWER: UNDECIDED: {', '.join(undecided)}")
+        return 2
+    # A run may leave measurements out (`--shapes none`, `--rounds 0`), and then answers for what it measured alone.
+    elif unmeasured := unmeasured_kinds([label for label, _ in findings]):
+        print(f"ANSWER: UNDECIDED: over no limit, but the run measured no {' and no '.join(unmeasured)}")
         return 2
     else:
         print("ANSWER: YES: no slower, no more memory and no larger, on every shape and module measured")

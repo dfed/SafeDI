@@ -47,7 +47,8 @@ protocol TypeCodeForm {
 	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
-	var namesAroundFunctions: Set<String> { get }
+	/// Each set is asked in turn, never copied for a root.
+	var namesAroundFunctions: [Set<String>] { get }
 	/// Whether the form may give `name`, which begins as each function's name does, to a local that a call of a function may
 	/// follow: a function whose property's label spells it is named apart.
 	func mayNameLocal(_ name: String) -> Bool
@@ -57,7 +58,7 @@ protocol TypeCodeForm {
 }
 
 extension TypeCodeForm {
-	var namesAroundFunctions: Set<String> {
+	var namesAroundFunctions: [Set<String>] {
 		[]
 	}
 

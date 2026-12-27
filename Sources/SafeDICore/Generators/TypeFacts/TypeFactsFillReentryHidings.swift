@@ -870,18 +870,16 @@ extension TypeFactsGraph {
 	/// What `fillReentryHidings(ofFillsOf:enclosingKeys:pathLabels:work:)` answers where the calls make fills of their own, as
 	/// in a mock written from its types' bodies: a call inside the fills that passes one of them on hides only what its own
 	/// copy of the place leaves uncarried, whatever lies on the way to it, so no path matters and a loop beneath the fills
-	/// asks nothing. `closesCycle` where the called type forwards a value one of the places doesn't hold: a call that
-	/// forwards it anew hides the value above it, and which declaration that is follows the path.
+	/// asks nothing. Where the called type forwards a value that a place doesn’t hold, the call’s own copy of the place gets the
+	/// value of that call.
 	///
 	/// Visits each declaration beneath the call's own fills once, so it grows with the types beneath them, never with the
 	/// paths.
-	func hidingsWhereEachCallMakesItsFills(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>) -> ReentryHidingsFold {
+	func hidingsWhereEachCallMakesItsFills(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>) -> [String: DependencyTreeGenerator.FillReentryHidings] {
 		var work = 0
 		defer { GenerationWork.record(work, by: .findingDeclarationsHiddenByReenteringCalls) }
 		let ownFills = reentryFillEdges(of: call).filter { !enclosingKeys.contains($0.key) }
 		let ownKeys = Set(ownFills.map(\.key))
-		let forwardedLabels = Set(scope(of: call).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
-		guard ownFills.allSatisfy({ forwardedLabels.isSubset(of: $0.hole.fields.map(\.property.label)) }) else { return .closesCycle }
 		var hidings = [String: DependencyTreeGenerator.FillReentryHidings]()
 		var seen = Set(ownFills.map(\.target))
 		var pending = ownFills.map(\.target)
@@ -898,6 +896,6 @@ extension TypeFactsGraph {
 				pending.append(child)
 			}
 		}
-		return .hidings(hidings)
+		return hidings
 	}
 }

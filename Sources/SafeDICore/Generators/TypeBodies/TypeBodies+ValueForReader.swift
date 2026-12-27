@@ -323,7 +323,9 @@ extension TypeBodies {
 		let overridesHandedLikeTypesBuiltAlike = overridesHandedLikeTypesBuiltAlike(overridesOfOwnBuilder, handingsByRow: handingsByRow)
 		for (position, handed) in overridesOfOwnBuilder.enumerated() {
 			let called = bodies[handed.body].calls[handed.call]
-			if !valuesCaptured[handed.body, default: []].contains(called.answers[handed.row]), !overridesHandedLikeTypesBuiltAlike.contains(position) {
+			// 2.4.6 writes a reader that two types build alike once for both, except in a public mock.
+			let isHandedLikeTypesBuiltAlike = overridesHandedLikeTypesBuiltAlike.contains(position) && !bodies[handed.body].isPublicMock
+			if !valuesCaptured[handed.body, default: []].contains(called.answers[handed.row]), !isHandedLikeTypesBuiltAlike {
 				answers.append((handed.body, handed.call, handed.row, true))
 			} else if handed.isHiddenFromCalledType {
 				answers.append((handed.body, handed.call, handed.row, false))
@@ -374,7 +376,7 @@ extension TypeBodies {
 	///
 	/// Each row leads to the rows of the callers that hand it on, so no other row leads to one. The work grows with what the
 	/// bodies read and their calls hand.
-	private func valuesCaptured(by handingsByRow: [RowOfBody: [HandingOfRow]]) -> [Int: [TypeBody.Answer]] {
+	private func valuesCaptured(by handingsByRow: [RowOfBody: [HandingOfRow]]) -> [Int: Set<TypeBody.Answer>] {
 		// A row is taken up a first time for what its type reads and once more for what a type beneath it reads.
 		var rowsRead = Set<ReadRow>()
 		var steps = 0
@@ -387,7 +389,7 @@ extension TypeBodies {
 			}
 		}
 		var rowsCaptured = Set<RowOfBody>()
-		var valuesCaptured = [Int: [TypeBody.Answer]]()
+		var valuesCaptured = [Int: Set<TypeBody.Answer>]()
 		var pending = rowsRead.map { (read: $0, isCaptured: false) }
 		while let (read, isCaptured) = pending.popLast() {
 			steps += 1
@@ -400,7 +402,7 @@ extension TypeBodies {
 						pending.append((above, isCapturedAbove))
 					}
 				} else if isCapturedAbove {
-					valuesCaptured[handing.caller, default: []].append(handing.answer)
+					valuesCaptured[handing.caller, default: []].insert(handing.answer)
 				}
 			}
 		}
@@ -413,23 +415,36 @@ extension TypeBodies {
 	/// both, where no `@Sendable` function of the mock holds a second one. Whatever builds the reader in such a function has to
 	/// be the type that the function makes, and a type beneath the mocked one has to hide the label from it.
 	///
-	/// The work grows with the bodies’ calls and what they hand, with two more steps for each caller of a body per 64 mocks that
-	/// hand such an override.
+	/// The types that mocks share are gone through once for all of them. The work grows with the bodies’ calls and what they
+	/// hand, with a few more steps for each call per 64 mocks that hand such an override.
 	private func overridesHandedLikeTypesBuiltAlike(_ overrides: [OverrideOfOwnBuilder], handingsByRow: [RowOfBody: [HandingOfRow]]) -> PositionSet {
 		let empty = PositionSet(count: overrides.count)
 		var everyPosition = empty
-		var positionsByReader = [BuiltType: PositionSet]()
+		var positionsByRow = [RowOfBody: PositionSet]()
 		var positionsByMadeType = [ObjectIdentifier: PositionSet]()
 		var ownOverrides = [PositionSet](repeating: empty, count: bodies.count)
 		for (position, override) in overrides.enumerated() {
 			everyPosition.insert(position)
 			ownOverrides[override.body].insert(position)
-			let made = bodies[Int(bodies[override.body].calls[override.call].body)]
-			positionsByMadeType[ObjectIdentifier(made.scope.identity), default: empty].insert(position)
-			for call in made.calls where call.answers.contains(.row(Int32(override.row))) {
-				positionsByReader[builtType(by: call, of: made), default: empty].insert(position)
+			let made = Int(bodies[override.body].calls[override.call].body)
+			positionsByMadeType[ObjectIdentifier(bodies[made].scope.identity), default: empty].insert(position)
+			positionsByRow[RowOfBody(body: made, row: override.row), default: empty].insert(position)
+		}
+		let madeBodies = Set(positionsByRow.keys.lazy.map(\.body))
+		var positionsByReader = [BuiltType: PositionSet]()
+		var steps = overrides.count
+		for (index, made) in bodies.enumerated() where madeBodies.contains(index) {
+			for call in made.calls {
+				steps += call.answers.count
+				for case let .row(row) in call.answers {
+					if let positions = positionsByRow[RowOfBody(body: index, row: Int(row))] {
+						steps += empty.words.count
+						positionsByReader[builtType(by: call, of: made), default: empty].formUnion(positions)
+					}
+				}
 			}
 		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		guard !positionsByReader.isEmpty else { return empty }
 
 		var callers = [Set<Int>](repeating: [], count: bodies.count)
@@ -452,7 +467,7 @@ extension TypeBodies {
 				notHanded.formUnion(overridesAbove[index].intersection(isMadeBySendableBuilder ? everyPosition : readersBuilt[Int(call.body)]))
 			}
 		}
-		GenerationWork.record(2 * bodies.reduce(0) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
+		GenerationWork.record(2 * empty.words.count * bodies.reduce(bodies.count) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
 		return handed.subtracting(notHanded)
 	}
 
@@ -462,12 +477,16 @@ extension TypeBodies {
 	private func overridesHandedToReaders(_ overrides: [OverrideOfOwnBuilder], building readers: Set<BuiltType>, handingsByRow: [RowOfBody: [HandingOfRow]]) -> PositionSet {
 		var steps = 0
 		var positionsByRow = [RowOfBody: [Int]]()
-		for (position, override) in overrides.enumerated() {
-			let calls = bodies[override.body].calls
-			for (index, call) in calls.enumerated() where index != override.call {
+		let positionsByBody = [Int: [Int]](grouping: overrides.indices) { overrides[$0].body }
+		for (index, positions) in positionsByBody {
+			let calls = bodies[index].calls
+			let positionsByAnswer = [TypeBody.Answer: [Int]](grouping: positions) { calls[overrides[$0].call].answers[overrides[$0].row] }
+			for (callIndex, call) in calls.enumerated() {
 				steps += call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer == calls[override.call].answers[override.row] {
-					positionsByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(position)
+				for (row, answer) in call.answers.enumerated() {
+					for position in positionsByAnswer[answer, default: []] where overrides[position].call != callIndex {
+						positionsByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(position)
+					}
 				}
 			}
 		}

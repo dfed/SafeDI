@@ -254,6 +254,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingFunctionsOfCarriedLevels,
 			.findingLazyWrapperPassed,
 			.findingLoopsEnteredWithSendableWay,
+			.findingFunctionsWithoutOverrides,
 			.findingLoopsOfMock,
 			.findingBuildsOnEveryWayToPlaces,
 			.findingPlacesSendableBuildersFill,
@@ -417,6 +418,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.workingOutMockParameters,
 			.writingLoopsOfRoot,
 			.writingMockWorldsRowColumns,
+			.walkingBackFromPlacesBeneath,
 		])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {

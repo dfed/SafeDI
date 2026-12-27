@@ -64,6 +64,14 @@ struct MockParameterStates {
 			rows.columnCount(inRow: Int(nodeByState[Int(state)]))
 		}
 
+		func contains(_ column: Int32, of state: Int32) -> Bool {
+			rows.contains(column, inRow: Int(nodeByState[Int(state)]))
+		}
+
+		func isEmpty(of state: Int32) -> Bool {
+			rows.wordCount(ofRow: Int(nodeByState[Int(state)])) == 0
+		}
+
 		/// What the rows of `states` hold together.
 		func union(of states: [Int32]) -> Set<Int32> {
 			var union = Set<Int32>()
@@ -136,6 +144,8 @@ struct MockParameterLists<Item: Sendable> {
 	/// times its size. Each such mock writes the loop's functions itself, so the steps grow no faster than the lines written.
 	/// Once mocks share those functions, this walk has to shrink with them.
 	private func walk(from states: [Int32], needsStates: Bool) -> [(item: Item, state: Int32)] {
+		// Most mocks take nothing of their trees, and make no list of the module's items to say so.
+		guard states.contains(where: { !rows.isEmpty(of: $0) }) else { return [] }
 		// A bit per item, and per loop how many words of its row are listed already, since all its types share that row.
 		var listed = [UInt64](repeating: 0, count: (items.count + 63) / 64)
 		var listedWordCountByComponent = [Int32: Int]()

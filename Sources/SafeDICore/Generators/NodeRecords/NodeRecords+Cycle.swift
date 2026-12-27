@@ -488,7 +488,7 @@ extension NodeRecords {
 						let typeDescription = candidate.property.typeDescription
 						return (label: candidate.name, suffixTypes: [typeDescription.asInstantiatedType.simplified, typeDescription.asInstantiatedType, typeDescription])
 					},
-					reservedNames: referencedNames.union(candidates.map(\.name)),
+					reservedNames: NamesBoundInMockTree(referencedNames.union(candidates.map(\.name))),
 				)
 				// safedi-source-rule: allow uniqueKeysWithValues — the keys are distinct indices of `body`.
 				let renamedNameByIndex = Dictionary(uniqueKeysWithValues: zip(renamed.map(\.index), renamedNames))

@@ -40,10 +40,10 @@ extension PublicMockParameterFacts {
 			check(dependency.property, kind: .forwarded, admitting: [])
 		}
 		for property in parameters.flatReceivedProperties where parameters.flatReceivedParameterMockDefaults[property] == nil {
-			check(property, kind: .received, admitting: receiverModulesByLabel[property.label, default: []])
+			check(property, kind: .received, admitting: receiverModulesByLabel[property.label])
 		}
 		for uncovered in parameters.flatUncoveredParameters {
-			check(uncovered.property, kind: .instantiated, admitting: receiverModulesByLabel[uncovered.property.label, default: []])
+			check(uncovered.property, kind: .instantiated, admitting: receiverModulesByLabel[uncovered.property.label])
 		}
 		return omittedParameters + ScopeGenerator.omittedBuilders(of: parameters.mockBuilders)
 	}

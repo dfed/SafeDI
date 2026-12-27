@@ -69,11 +69,13 @@ extension MockLowering {
 		return [
 			"",
 			"\(indent)/// These overrides without those of what a test passes to `mock()` itself, which comes first.",
-			"\(indent)fileprivate func \(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutMembers.map { "\($0): Bool" }.joined(separator: ", "))) -> Self {",
+			"\(indent)fileprivate func \(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutMembers.map { "\($0.spelledAsAssigningParameter(labeled: $0)): Bool" }.joined(separator: ", "))) -> Self {",
 			"\(memberIndent)Self(",
 			members.map { member in
-				let value = isLeftOut.contains(member.name) ? "\(member.name) ? \(member.omittedValue) : self.\(member.name)" : member.name
-				return "\(memberIndent)\(ScopeGenerator.standardIndent)\(member.name): \(value)"
+				// A member’s bare name is hidden by a parameter of it, and `self` is the overrides themselves.
+				let read = "self.\(member.name.spelledAsMemberReference)"
+				let value = isLeftOut.contains(member.name) ? "\(member.name.spelledAsAssigningParameterName) ? \(member.omittedValue) : \(read)" : member.name.spelledWithoutBackticks == "self" ? read : member.name
+				return "\(memberIndent)\(ScopeGenerator.standardIndent)\(member.name.spelledAsArgumentLabel): \(value)"
 			}.joined(separator: ",\n"),
 			"\(memberIndent))",
 			"\(indent)}",

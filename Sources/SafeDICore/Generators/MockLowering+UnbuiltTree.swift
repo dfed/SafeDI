@@ -68,7 +68,7 @@ struct UnbuiltMockRoot: Sendable {
 	var omittingPublicMockCalls = [PublicMockCall]()
 	/// The modules of the types that receive each label in a public mock's tree, where the root is named from the facts of
 	/// the module's mock roots (`MockParameterFacts`); `nil` for any other, whose world lists them.
-	var receiverModulesByLabel: [String: Set<String?>]?
+	var receiverModulesByLabel: ScopeGenerator.ReceiverModules?
 	/// Whether the root's tree's names were read (`named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`).
 	/// `false` for a root that may be one call of its own type's home, made before any name is read
 	/// (`beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`): its
@@ -379,7 +379,7 @@ struct UnbuiltMockRoot: Sendable {
 	static func beforeNames(_ instantiable: Instantiable, worldRoot: MockWorldRoot, rows: TypeFactsGraph, declaration: DeclarationID, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], foreignPublicMockTypesBuiltInline: Set<TypeDescription>) -> UnbuiltMockRoot {
 		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: rows, spelledAs: [], at: declaration, declaring: worldRoot.scope.propertiesToDeclare)
 		let noTreeNames = ScopeGenerator.TreeNames(
-			names: ScopeGenerator.MockTreeNames(rootProperties: [], mockedTypeUncoveredDependencies: [], uncoveredDependencies: [], namesDeclaredInBuilderFunctions: [], builderFunctionNames: []),
+			names: ScopeGenerator.MockTreeNames(rootProperties: [], mockedTypeUncoveredDependencies: [], uncoveredDependencies: [], namesDeclaredInBuilderFunctions: NamesBoundInMockTree(), builderFunctionNames: NamesBoundInMockTree()),
 			mockedTypeUncoveredProperties: [],
 		)
 		return UnbuiltMockRoot(

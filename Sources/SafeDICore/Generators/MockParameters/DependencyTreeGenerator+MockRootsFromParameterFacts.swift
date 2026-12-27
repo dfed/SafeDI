@@ -107,6 +107,8 @@ extension DependencyTreeGenerator {
 
 		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable), foreignPublicMockPlans: &foreignPublicMockPlans)
 
+		// Made once, where a plan first differs from its callers' view, for the parameters of every public mock.
+		var receiversOfParameters: PublicMockReceivers?
 		let foreignPublicMocks = seams.foreignPublicMocks
 		var roots = MockRootsFromParameterFacts(
 			foreignPublicMockTypesBuiltInline: foreignPublicMocks.isEmpty ? [] : Set(facts.graph.nodes.lazy.map(\.scope.instantiable.concreteInstantiable).filter { foreignPublicMocks[$0] != nil }),
@@ -123,7 +125,8 @@ extension DependencyTreeGenerator {
 						ownPlan: publicMock.plan,
 						callersPlans: callersPlans,
 						typesReceiving: { labels in
-							let receivers = publicFacts.receivers(ofLabels: labels)
+							let receivers = receiversOfParameters ?? publicFacts.receivers(ofLabels: Set(namedRoots.lazy.compactMap { try? $0?.get().publicMock }.flatMap(\.plan.parameters).map(\.name)))
+							receiversOfParameters = receivers
 							return labels.sorted().flatMap { label in
 								receivers.receivers(ofRoot: position, instantiable: instantiable, label: label).filter { $0.dependency.property.label == label }.map(\.declaringType)
 							}
@@ -292,7 +295,7 @@ extension UnbuiltMockRoot {
 		names: MockParameterFacts.RootNames,
 		rootLevelNodes: [MockLowering.LevelNode],
 		children: [MockParameterFacts.RootChild],
-		receiverModulesByLabel: [String: Set<String?>]?,
+		receiverModulesByLabel: ScopeGenerator.ReceiverModules?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 	) {
 		self = Self(

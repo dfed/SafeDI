@@ -2871,37 +2871,37 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 	    /// Overrides for the mock dependency tree.
 	    nonisolated public struct SafeDIOverrides {
 	        public init(
-	            session_Mark: (() -> Mark)? = nil,
 	            cache: Cache.SafeDIOverrides = .init(),
-	            session_Session: (() -> Session)? = nil
+	            session_Session: (() -> Session)? = nil,
+	            session_Mark: (() -> Mark)? = nil
 	        ) {
 	            __safeDI_storage = __safeDI_Storage(
-	                session_Mark: session_Mark,
 	                cache: cache,
-	                session_Session: session_Session
+	                session_Session: session_Session,
+	                session_Mark: session_Mark
 	            )
 	        }
 
-	        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
 	        public var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 	        public var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
+	        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
 
 	        private let __safeDI_storage: __safeDI_Storage
 
 	        private final class __safeDI_Storage {
 	            init(
-	                session_Mark: (() -> Mark)?,
 	                cache: Cache.SafeDIOverrides,
-	                session_Session: (() -> Session)?
+	                session_Session: (() -> Session)?,
+	                session_Mark: (() -> Mark)?
 	            ) {
-	                self.session_Mark = session_Mark
 	                self.cache = cache
 	                self.session_Session = session_Session
+	                self.session_Mark = session_Mark
 	            }
 
-	            let session_Mark: (() -> Mark)?
 	            let cache: Cache.SafeDIOverrides
 	            let session_Session: (() -> Session)?
+	            let session_Mark: (() -> Mark)?
 	        }
 	    }
 
@@ -2919,18 +2919,13 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 	        session_Mark: Mark? = nil,
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> Screen {
-	        let session_Mark: Mark? = if let session_Mark { session_Mark } else { if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() } }
-	        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
-	            _ = Cache.__safeDI_Cache_mock_D1CA4FC7F5515D8E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-	            return Cache.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides)
+	        _ = Cache.__safeDI_Cache_mock_D1CA4FC7F5515D8E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	        let cache = Cache.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides.cache)
+	        func __safeDI_session_Session() -> Session {
+	            if let safeDIBuilder = safeDIOverrides.session_Session { safeDIBuilder() } else { Session() }
 	        }
-	        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
-	        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
-	            if let safeDIBuilder { safeDIBuilder() } else { Session() }
-	        }
-	        let session_Session = if let session { session } else { LazilyInstantiated<Session> {
-	            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Session)
-	        } }
+	        let session_Session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session_Session) }
+	        let session_Mark = if let session_Mark { session_Mark } else if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() }
 	        return Screen(session: session_Session, cache: cache)
 	    }
 	}
