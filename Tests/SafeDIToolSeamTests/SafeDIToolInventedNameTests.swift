@@ -122,7 +122,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
 				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
 				let labels = switch kind {
-				case .function, .giver, .maker, .run, .takers:
+				case .function, .giver, .maker, .run, .sharer, .takers:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
 				case .fromAbove, .handed, .level:
@@ -138,7 +138,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		/// The labels whose parameter of a library’s generated initializer, `__safeDI_` and the label, is spelled like a name
 		/// the code invents or the one it takes instead, and the label the name is invented for.
 		static let ofParameters: [InventedLabel] = {
-			let kinds: [InventedName.Kind] = [.function, .maker, .run, .giver, .takers]
+			let kinds: [InventedName.Kind] = [.function, .maker, .run, .giver, .sharer, .takers]
 			var labels = [InventedLabel]()
 			for kind in kinds {
 				labels += all.filter { $0.kind == kind }
@@ -161,6 +161,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .level: ["up_tileBuilder"]
 		case .run: ["__safeDI__values10"]
 		case .giver: ["serviceBuilder"]
+		case .sharer: ["ledger"]
 		case .takers: ["serviceBuilder", "`service builder`"]
 		}
 	}
@@ -327,6 +328,26 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		let place = "@Instantiated public let place: any Place"
 		let reader = "@Instantiated public let reader: Reader"
 		let holders = ["@Instantiated public let holder: Holder", "@Instantiated public let cover: Cover"]
+		guard kind != .sharer else {
+			// `Shelf`’s own tree fills the place of the actor beneath `Pages`.
+			return App(
+				modules: [
+					("Base", moduleOfActorWithPlace(reversed: reversed)),
+					("Feature", [
+						type("Token", []),
+						type("Ledger", isSendable: true, []),
+						type("Reader", ["@Received(onlyIfAvailable: true) public let \(label): Token?"]),
+						type("Pin", fulfilling: "Place", ["@Received public let \(named): Ledger"]),
+						type("Shelf", isSeam: true, [reader, "@Instantiated public let \(named): Ledger", "@Instantiated public let pages: Pages"]),
+					]),
+					("App", [
+						type("Root", isRoot: true, ["@Instantiated public let \(label): Token", "@Instantiated public let shelf: Shelf"]),
+					]),
+				],
+				setUp: ["let root = Root()"],
+				checks: ["root.shelf.reader.\(label) === root.\(label)", "(root.shelf.pages.clerk.place as! Pin).\(named) === root.shelf.\(named)"],
+			)
+		}
 		let libraries: [String]
 		let typesBeside: [String]
 		if kind == .run {
@@ -383,6 +404,17 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		}
 	}
 
+	/// The types of a module whose library type `Pages` holds an actor with an open place.
+	private static func moduleOfActorWithPlace(reversed: Bool) -> [String] {
+		[
+			"public protocol Place: AnyObject {}",
+			type("Clerk", isSeam: false, isRoot: false, fulfilling: nil, declaring: ["@Instantiated public let place: any Place"], reversed: reversed)
+				.replacingOccurrences(of: "public final class", with: "public actor")
+				.replacingOccurrences(of: "public let place", with: "public nonisolated(unsafe) let place"),
+			type("Pages", isSeam: true, isRoot: false, fulfilling: nil, declaring: ["@Instantiated public let clerk: Clerk"], reversed: reversed),
+		]
+	}
+
 	private static func type(_ name: String, isSeam: Bool, isRoot: Bool, fulfilling fulfilled: String?, isSendable: Bool = false, declaring declarations: [String], reversed: Bool) -> String {
 		seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
 			.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
@@ -436,6 +468,22 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let root = Root()"],
 				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).screenBuilder.instantiate().first.\(named).instantiate().screenBuilder.instantiate().second !== \($0).screenBuilder.instantiate().second"] },
+			)
+		case .sharer:
+			// `Pages` holds an actor, whose `Pin` reads `ledger` from the app, and a function makes `label`’s `Bud`.
+			App(
+				modules: [
+					("Feature", moduleOfActorWithPlace(reversed: reversed)),
+					("App", [
+						type("User"),
+						type("Ledger", isSendable: true),
+						type("Bud", "@Received public let user: User"),
+						type("Pin", fulfilling: "Place", "@Received public let \(named): Ledger"),
+						type("Root", isRoot: true, "@Instantiated public let user: User", "@Instantiated public let \(named): Ledger", "@Instantiated public let \(label): Instantiator<Bud>", "@Instantiated public let pages: Pages"),
+					]),
+				],
+				setUp: ["let root = Root()", "let pin = root.pages.clerk.place as! Pin"],
+				checks: ["pin.\(named) === root.\(named)", "root.\(label).instantiate().user === root.user"],
 			)
 		case .fromAbove:
 			// The function of `Leaf` takes `theme` as `Leaf` reads it and as `Sub` does, and `Leaf` declares `label` itself.
