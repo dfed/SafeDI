@@ -51,6 +51,8 @@ import Foundation
 ///   the child is: Swift accepts each.
 /// - Whether `Screen` also makes an actor of its own, `Clock`, that takes the plain builder itself: drawn beside erased children
 ///   of an actor in loops of two types.
+/// - Whether `Screen` hands `Clock` a child too, `Pair`, that is `Sendable` and takes both builders of the loop: drawn in loops
+///   of two types where `Screen` holds the actor `Cache`, itself or deeper.
 /// - What the actor and that child share (nothing, an instance that is `Sendable` by its declaration, by an extension, on the
 ///   main actor or as a protocol says): drawn.
 /// - How many types declare the loop (`Root` alone, or a `Home` that `Root` holds too, so that one function is handed builders of
@@ -189,6 +191,8 @@ enum GraphFuzzerBuilderForActorDraw {
 		let sendableHalf: SendableHalf
 		/// Whether `Screen` also makes an actor that takes the builder itself.
 		let screenMakesActorThatTakesBuilder: Bool
+		/// Whether that actor also takes a child of `Screen` that holds both builders of the loop.
+		let childTakesBothBuilders: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -248,6 +252,9 @@ enum GraphFuzzerBuilderForActorDraw {
 		}
 		let asksAboutErasedChildren = erasedChildCount > 0 && form == .instantiator && outside != .forwardedBuilder && random.percentChance(70)
 		let screenMakesActorThatTakesBuilder = asksAboutErasedChildren && outside == .nothing && place == .heldByScreen && maker == .initializer && random.percentChance(50)
+		let finalLoopOwners: LoopOwners = asksAboutErasedChildren ? .two : loopOwners
+		let screenHoldsActor = place == .heldByScreen && maker == .initializer || place == .heldDeeper
+		let childTakesBothBuilders = screenHoldsActor && form == .instantiator && outside == .nothing && finalLoopOwners == .two && random.percentChance(50)
 		return Draw(
 			seed: seed,
 			place: place,
@@ -260,13 +267,14 @@ enum GraphFuzzerBuilderForActorDraw {
 			childBuildsActor: childBuildsActor,
 			outside: outside,
 			shared: shared,
-			loopOwners: asksAboutErasedChildren ? .two : loopOwners,
+			loopOwners: finalLoopOwners,
 			reading: .required,
 			typesAreInLibrary: typesAreInLibrary,
 			propertiesAreReversed: propertiesAreReversed,
 			erasedChildCount: erasedChildCount,
 			sendableHalf: sendableHalf,
-			screenMakesActorThatTakesBuilder: screenMakesActorThatTakesBuilder,
+			screenMakesActorThatTakesBuilder: screenMakesActorThatTakesBuilder || childTakesBothBuilders,
+			childTakesBothBuilders: childTakesBothBuilders,
 		)
 	}
 
@@ -292,6 +300,7 @@ enum GraphFuzzerBuilderForActorDraw {
 			erasedChildCount: 0,
 			sendableHalf: .child,
 			screenMakesActorThatTakesBuilder: false,
+			childTakesBothBuilders: false,
 		)
 	}
 
@@ -426,6 +435,14 @@ enum GraphFuzzerBuilderForActorDraw {
 		if draw.childBuildsActor {
 			types.append(declaration(of: "Ticker", []))
 		}
+		let actorBeside = (draw.screenMakesActorThatTakesBuilder ? [Member(attribute: "@Instantiated", label: "clock", type: "\(prefix)Clock")] : [])
+			+ (draw.childTakesBothBuilders ? [Member(attribute: "@Instantiated", label: "pair", type: "\(prefix)Pair")] : [])
+		if draw.screenMakesActorThatTakesBuilder {
+			types.append(declaration(of: "Clock", (draw.childTakesBothBuilders ? [Member(attribute: "@Received", label: "pair", type: "\(prefix)Pair")] : []) + [receivedService]))
+		}
+		if draw.childTakesBothBuilders {
+			types.append(declaration(of: "Pair", [receivedService, Member(attribute: "@Received", label: "screenBuilder", type: screenBuilderType)]))
+		}
 		switch draw.place {
 		case .screenItself:
 			types.append(declaration(of: "Screen", actorsMembers))
@@ -438,14 +455,11 @@ enum GraphFuzzerBuilderForActorDraw {
 			case .lazilyInstantiated:
 				Member(attribute: "@Instantiated", label: "cache", type: "LazilyInstantiated<\(prefix)Cache>")
 			}
-			types.append(declaration(of: "Screen", [cache] + (draw.screenMakesActorThatTakesBuilder ? [Member(attribute: "@Instantiated", label: "clock", type: "\(prefix)Clock")] : [])))
-			if draw.screenMakesActorThatTakesBuilder {
-				types.append(declaration(of: "Clock", [receivedService]))
-			}
+			types.append(declaration(of: "Screen", [cache] + actorBeside))
 		case .heldByActor:
 			types.append(declaration(of: "Screen", [Member(attribute: "@Instantiated", label: "cache", type: "\(prefix)Cache")]))
 		case .heldDeeper:
-			types.append(declaration(of: "Screen", [Member(attribute: "@Instantiated", label: "holder", type: "\(prefix)Holder")]))
+			types.append(declaration(of: "Screen", [Member(attribute: "@Instantiated", label: "holder", type: "\(prefix)Holder")] + actorBeside))
 			types.append(declaration(of: "Holder", [Member(attribute: "@Instantiated", label: "cache", type: "\(prefix)Cache")]))
 		}
 		if draw.place != .screenItself {
@@ -481,6 +495,7 @@ enum GraphFuzzerBuilderForActorDraw {
 		}
 		let takers = children(of: draw).map { child in (name: child.label, path: "screen\(cache).\(child.label)\(draw.erasedChildCount == 0 ? "" : ".erased")") }
 			+ (draw.screenMakesActorThatTakesBuilder ? [(name: "clock", path: "screen.clock")] : [])
+			+ (draw.childTakesBothBuilders ? [(name: "pair", path: "screen.pair")] : [])
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [(name: "actor", path: "screen\(cache)")] : [])
 		let build = "holder.\(draw.takenBuilderLabel)\(draw.reading == .required ? "" : "!").instantiate()"
 		// What holds the loop's builders.
