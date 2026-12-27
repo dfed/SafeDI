@@ -315,6 +315,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.layingOutTypeKeyViews,
 			.listingFilledFamiliesOfCalls,
 			.keepingHiddenValuesOfPlaces,
+			.listingPlacesInTrees,
 			.listingPlacesLeftNil,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,

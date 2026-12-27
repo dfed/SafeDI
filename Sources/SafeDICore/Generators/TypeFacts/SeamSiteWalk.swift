@@ -1022,19 +1022,46 @@ struct SeamSiteWalk {
 			}
 		}
 		givenWalk.closingsByKey = walk.closingsByKey
+		// A library type opened again beneath each of its openings has as many trees as pairs of them, most with the same
+		// places. So each place is hashed once, then found by its number, and trees with the same places share one list, which
+		// the ways to a place are compared by (`Hole.joining(telling:)`) without a look at its places.
+		var placesByNumber = [SeamSignature.Hole.Site]()
+		var numberByPlace = [SeamSignature.Hole.Site: Int]()
+		let placeNumbersByNode = placeNodes.map { node in
+			node.own.map { place in
+				if let number = numberByPlace[place] {
+					return number
+				} else {
+					numberByPlace[place] = placesByNumber.count
+					placesByNumber.append(place)
+					return placesByNumber.count - 1
+				}
+			}
+		}
+		var placesByNumbers = [[Int]: [SeamSignature.Hole.Site]]()
 		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
 			if let known = placesInTreeByChild[child] {
 				return known
 			}
-			var found = [SeamSignature.Hole.Site]()
-			var foundSites = Set<SeamSignature.Hole.Site>()
+			var foundNumbers = [Int]()
+			var isFound = [Bool](repeating: false, count: placesByNumber.count)
 			var visitedNodes = Set<Int>()
 			var nodesToVisit = nodeByChild[child].map { [$0] } ?? []
 			while let visited = nodesToVisit.popLast() {
 				guard visitedNodes.insert(visited).inserted else { continue }
-				found += placeNodes[visited].own.filter { foundSites.insert($0).inserted }
+				for number in placeNumbersByNode[visited] where !isFound[number] {
+					isFound[number] = true
+					foundNumbers.append(number)
+				}
 				nodesToVisit += placeNodes[visited].children.sorted { $0.edge < $1.edge }.map(\.node)
+			}
+			let found: [SeamSignature.Hole.Site]
+			if let shared = placesByNumbers[foundNumbers] {
+				found = shared
+			} else {
+				found = GenerationWork.taking(foundNumbers, by: .listingPlacesInTrees).map { placesByNumber[$0] }
+				placesByNumbers[foundNumbers] = found
 			}
 			placesInTreeByChild.setValue(found, for: child)
 			return found
