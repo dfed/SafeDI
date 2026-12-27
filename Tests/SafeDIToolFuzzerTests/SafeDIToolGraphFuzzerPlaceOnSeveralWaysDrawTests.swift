@@ -72,6 +72,40 @@ struct SafeDIToolGraphFuzzerPlaceOnSeveralWaysDrawTests {
 		#expect(zip(seeds, outcomes).filter { $0.1 != .accepted }.map(\.0) == [])
 	}
 
+	/// The oracle tells generated code that Swift warns about, or doesn’t compile, from generated code that is fine.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"), arguments: [
+		("func generated(_: any Service) {}\n", GraphFuzzerPlaceOnSeveralWaysOracle.Outcome.accepted),
+		("func generated(_: Service) {}\n", .generatedCodeDrawsWarnings(moduleName: "App")),
+		("func generated(_: any Missing) {}\n", .generatedCodeDoesNotCompile(moduleName: "App")),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcome_tellsGeneratedCodeThatDrawsAWarning_fromCodeThatIsAcceptedOrDoesNotCompile(generatedCode: String, expected: GraphFuzzerPlaceOnSeveralWaysOracle.Outcome) async throws {
+		let directory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		var filesToDelete = [directory]
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let fixture = directory.appendingPathComponent("App.swift")
+		try "public protocol Service {}\n".write(to: fixture, atomically: true, encoding: .utf8)
+		let compilation = try #require(try await verifyModulesCompile(
+			[ModuleCompileSources(
+				moduleName: "App",
+				packageName: nil,
+				dependencyModuleNames: [],
+				inputSwiftFiles: [fixture],
+				generatedFiles: ["App+SafeDI.swift": generatedCode],
+				activeCompilationConditions: [],
+				mockConditionalCompilation: nil,
+			)],
+			recordsIssues: false,
+			filesToDelete: &filesToDelete,
+		))
+		#expect(GraphFuzzerPlaceOnSeveralWaysOracle.outcome(of: compilation) == expected)
+	}
+
 	// MARK: Private
 
 	private static let seedCount: UInt64 = 200
