@@ -357,6 +357,7 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 				// Every declaration beside one tree lists the same places, as many as the tree's paths.
 				BinaryLayoutField("placesInTree", \.sharedPlacesInTree),
 				BinaryLayoutField("holdsPlaceFilledElsewhere", \.holdsPlaceFilledElsewhere),
+				BinaryLayoutField("isHandedOn", \.isHandedOn),
 			],
 			unwrittenProperties: ["isReadFromRecord"],
 		)
@@ -381,6 +382,7 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 			labelsHeldAboveSeam: reader.read(),
 			placesInTree: (reader.read() as BinarySharedList<SeamSignature.Hole.Site>).value,
 			holdsPlaceFilledElsewhere: reader.read(),
+			isHandedOn: reader.read(),
 		)
 	}
 
@@ -403,6 +405,7 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 		writer.write(labelsHeldAboveSeam)
 		writer.write(sharedPlacesInTree)
 		writer.write(holdsPlaceFilledElsewhere)
+		writer.write(isHandedOn)
 	}
 
 	private var sharedPlacesInTree: BinarySharedList<SeamSignature.Hole.Site> {
@@ -429,6 +432,7 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 			labelsHeldAboveSeam: labelsHeldAboveSeam,
 			placesInTree: placesInTree,
 			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
+			isHandedOn: isHandedOn,
 		)
 	}
 
