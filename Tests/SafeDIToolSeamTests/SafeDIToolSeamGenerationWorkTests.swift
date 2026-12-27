@@ -346,6 +346,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingTreesOfPublicMocks,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,
+			.makingDeclarationsHiddenFromFills,
 			.makingFilledCallPlaceRecord,
 			.makingMockWorldTopGraphBatches,
 			.makingMockWorldTopGraphs,
