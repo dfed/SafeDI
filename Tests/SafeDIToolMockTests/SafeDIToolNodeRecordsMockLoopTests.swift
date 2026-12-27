@@ -6290,7 +6290,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let menuBuilder = SendableInstantiator<Menu> {
 		                __safeDI_menuBuilder(token: token, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_menuBuilder__overrides))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder) } else { Home(menuBuilder: menuBuilder) }
+		            return Home(menuBuilder: menuBuilder)
 		        }
 		        let __safeDI_menuBuilder__overrides = safeDIOverrides.menuBuilder
 		        let menuBuilder = SendableInstantiator<Menu> {

@@ -2714,8 +2714,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			// Each of the 2 × layers types has a label of its own that may close a cycle, and each layer beneath an entry
 			// reaches all of them, so the folds of those labels and the columns of what a subtree reads hold one element for
 			// each layer beneath each other layer.
-			"foldingMockRootCycleErrorReach [45, 65, 89, 117, 369, 1305]",
-			"foldingMockRootCycleSubtrees [70, 106, 150, 202, 682, 2506]",
+			"foldingMockRootCycleSubtrees [59, 75, 95, 117, 240, 488]",
 			"holdingReadColumns [217, 257, 297, 337, 577, 1147]",
 			"holdingWorldFacts [1578, 1970, 2362, 2754, 5106, 9900]",
 		])
@@ -2950,7 +2949,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let stepsCountingTheProduct = steps.filter { step in
 			both[step, default: 0] - moreLinks[step, default: 0] != moreRoots[step, default: 0] - base[step, default: 0]
 		}
-		#expect(stepsCountingTheProduct.map { "\($0)" }.sorted() == ["settlingReadsOfMock", "writingFunctionLines"])
+		#expect(stepsCountingTheProduct.map { "\($0)" }.sorted() == ["findingFunctionsWithoutOverrides", "settlingReadsOfMock", "writingFunctionLines"])
 	}
 
 	@Test(arguments: [false, true])
