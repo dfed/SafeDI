@@ -298,8 +298,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	@Test(arguments: [2, 4], [4, 16, 64])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_foldsCycleSubtreesInWorkNotGrowingWithChain_whenEachMockRootBuildsTwoTypesOverOneChain(rootCount: Int, chainLength: Int) async throws {
-		let (workBefore, _, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, buildsChainAgain: true, themeReceivedInTwoForms: true)
-		let (workAfter, _, _) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, buildsChainAgain: true, themeReceivedInTwoForms: true)
+		let workBefore = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, buildsChainAgain: true, themeReceivedInTwoForms: true)
+		let workAfter = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, buildsChainAgain: true, themeReceivedInTwoForms: true)
 		func workAdded(by step: GenerationWork.Step) -> Int {
 			workAfter[step, default: 0] - workBefore[step, default: 0]
 		}
