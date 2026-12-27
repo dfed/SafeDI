@@ -738,6 +738,11 @@ public struct GenerationWork: Sendable {
 		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
 		/// another one is made (`FillsRefusedInTurn`).
 		case settlingLoopsOfLibraryTypes
+		/// Reading the types that library types which call one another build, to settle their signatures
+		/// (`DependencyTreeGenerator.settleLoop`): each type once for each time that a library type of the loop whose tree holds it
+		/// is read, but none beneath a type whose whole tree is built from nothing (`selfContainedTypes(in:)`), and all of them
+		/// once more where the loop is confirmed.
+		case readingTypesOfLoopsOfLibraryTypes
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.
