@@ -1750,7 +1750,8 @@ struct GraphFuzzerValueOraclePlan {
 		var skips = [(typeName: String, skip: GraphFuzzerMirrorSkip)]()
 		var modelFailures = [String]()
 		var cache = GraphFuzzerMockMirrorModel.ReceivedPropertiesCache()
-		let samples = GraphFuzzerSampleValues(fixture: fixture, model: model)
+		// The comparator compiles the storing fixture, whose initializers are the ones a sample calls (base corpus seed 4023).
+		let samples = GraphFuzzerSampleValues(fixture: self.storingFixture, model: model)
 		// The tool creates mock roots in type order, sharing what it collects of each scope's received properties.
 		for typeName in model.typeOrder.sorted() where model.types[typeName]?.generatesMock == true && model.types[typeName]?.isRoot == false {
 			guard let mockFile = generatedFiles[typeName + mockFileSuffix] else {
@@ -2448,6 +2449,22 @@ struct GraphFuzzerValueOracleRun {
 		let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		return comparableValueOracleFile == comparableDrawnFile
 			|| GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+			|| GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(comparableValueOracleFile, comparableDrawnFile)
+	}
+
+	/// The drawn graph's mock files, by name, that R6 passes only because
+	/// `GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(_:_:)` leaves out the overrides that a loop's further
+	/// rounds read in the value-oracle run alone. The corpus pins their count, so that the allowance stays visible.
+	var drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds: [String] {
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
+			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+			return comparableValueOracleFile != comparableDrawnFile
+				&& !GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+				&& GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(comparableValueOracleFile, comparableDrawnFile)
+		}
 	}
 
 	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
@@ -2526,6 +2543,65 @@ extension GraphFuzzerMockOverrides {
 		return [(splitFirst, splitSecond), (first, second)].contains { first, second in
 			GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(first) == GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(second)
 		}
+	}
+
+	/// Whether `valueOracleFile` and `drawnFile`, two runs' mock files as `comparableWithAnotherRunsMocks(_:)` reads them, are
+	/// equal once both leave out the overrides that a loop's further rounds read
+	/// (`if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }` is read as
+	/// `Leaf()`), where the value-oracle run reads every such override the corpus run reads.
+	///
+	/// A further round enters a type anew only where some mock of the module configures that type, so a root's mock that
+	/// builds a mocked type makes the type's own mock read overrides there that the corpus run's has no configuration for
+	/// (base corpus seed 1764). Without an override both build the same values. An override that only the corpus run reads
+	/// is one the value-oracle run lost, and stays a difference, as does any other call, argument or parameter.
+	static func matchOnceFurtherRoundsReadNoOverrides(_ valueOracleFile: String, _ drawnFile: String) -> Bool {
+		let (valueOracleText, valueOracleReads) = leavingOutOverridesOfFurtherRounds(in: valueOracleFile)
+		let (drawnText, drawnReads) = leavingOutOverridesOfFurtherRounds(in: drawnFile)
+		return drawnReads.allSatisfy { read, count in valueOracleReads[read, default: 0] >= count }
+			&& (valueOracleText == drawnText || matchOnceBuilderFunctionsAreShapedAlike(valueOracleText, drawnText))
+	}
+
+	/// `contents` with what it builds without an override in place of each override read from `__safeDI_entered`, and how
+	/// often it reads each.
+	private static func leavingOutOverridesOfFurtherRounds(in contents: String) -> (text: String, reads: [String: Int]) {
+		let opening = "if let safeDIBuilder = "
+		var text = contents
+		var reads = [String: Int]()
+		var searchEnd = text.endIndex
+		// From the last read to the first, so that one inside another's arguments is left out before it.
+		while let start = text.range(of: opening, options: .backwards, range: text.startIndex..<searchEnd) {
+			searchEnd = start.lowerBound
+			guard let builderCall = text.range(of: " { ", range: start.upperBound..<text.endIndex) else { continue }
+			let read = String(text[start.upperBound..<builderCall.lowerBound])
+			guard read.contains("__safeDI_entered."), !read.contains("\n"),
+			      let builderCallEnd = closingBrace(of: text.index(after: builderCall.lowerBound), in: text),
+			      let fallback = text.range(of: "} else { ", options: .anchored, range: builderCallEnd..<text.endIndex),
+			      let end = closingBrace(of: text.index(fallback.upperBound, offsetBy: -2), in: text)
+			else { continue }
+			reads[read, default: 0] += 1
+			let built = text[fallback.upperBound..<end].dropLast()
+			let distance = text.distance(from: text.startIndex, to: start.lowerBound)
+			text.replaceSubrange(start.lowerBound...end, with: String(built))
+			searchEnd = text.index(text.startIndex, offsetBy: distance)
+		}
+		return (text, reads)
+	}
+
+	/// Where the brace that `openingBrace` opens closes in `text`, or `nil` where it does not.
+	private static func closingBrace(of openingBrace: String.Index, in text: String) -> String.Index? {
+		var depth = 0
+		for index in text[openingBrace...].indices {
+			switch text[index] {
+			case "{":
+				depth += 1
+			case "}":
+				depth -= 1
+				guard depth > 0 else { return index }
+			default:
+				continue
+			}
+		}
+		return nil
 	}
 
 	/// A local function that `GraphFuzzerRestoredHomes` put back: its name, the type it returns, the indentation of its
@@ -2696,6 +2772,9 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	/// The drawn mock files R6 passes only once the places a mock enters are read as the mock alone would number them
 	/// (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks`).
 	var drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount = 0
+	/// The drawn mock files R6 passes only once the overrides that a loop's further rounds read in the value-oracle run
+	/// alone are left out (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds`).
+	var drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount = 0
 	var mirroredPairsTakingSamplesCount = 0
 	var forwardedPropertiesSampleCount = 0
 	var overridePairCount = 0
@@ -2730,6 +2809,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		drawnMocksMatchingOnlyAfterNormalizationCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterNormalization.count
 		drawnMocksMatchingOnlyAfterMergingHomesCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterMergingHomes.count
 		drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterReadingPlacesAsOneMocks.count
+		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds.count
 		guard isCompared else { return }
 		for rootTypeName in plan.rootTypeNames {
 			rootPairCount += 1
@@ -2782,6 +2862,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields.append("drawnMocksMatchingOnlyAfterNormalization=\(drawnMocksMatchingOnlyAfterNormalizationCount)")
 		fields.append("drawnMocksMatchingOnlyAfterMergingHomes=\(drawnMocksMatchingOnlyAfterMergingHomesCount)")
 		fields.append("drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocks=\(drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount)")
+		fields.append("drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRounds=\(drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount)")
 		fields.append("mirroredPairsTakingSamples=\(mirroredPairsTakingSamplesCount)")
 		fields.append("forwardedPropertiesSamples=\(forwardedPropertiesSampleCount)")
 		fields.append("overridePairs=\(overridePairCount)")

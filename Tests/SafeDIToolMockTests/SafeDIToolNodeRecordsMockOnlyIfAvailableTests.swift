@@ -4435,7 +4435,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
+		            return Detail(screen: screen, tag: tag)
 		        }
 		        func __safeDI_tag(safeDIBuilder: (() -> Tag)?) -> Tag {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tag() }

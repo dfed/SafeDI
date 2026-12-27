@@ -7751,7 +7751,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { A(bBuilder: bBuilder, label: A.SafeDIMockConfiguration().label) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.label) } else { A(bBuilder: bBuilder, label: __safeDI_entered.configuration.label) }
+		            return A(bBuilder: bBuilder, label: A.SafeDIMockConfiguration().label)
 		        }
 		        let bBuilder = Instantiator<B> {
 		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder))
@@ -8049,7 +8049,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { A(bBuilder: bBuilder, label: A.SafeDIMockConfiguration().label) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.label) } else { A(bBuilder: bBuilder, label: __safeDI_entered.configuration.label) }
+		            return A(bBuilder: bBuilder, label: A.SafeDIMockConfiguration().label)
 		        }
 		        let bBuilder = Instantiator<B> {
 		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder))
@@ -8345,7 +8345,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { A(bBuilder: bBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, __safeDI_entered.configuration.count) } else { A(bBuilder: bBuilder, count: __safeDI_entered.configuration.count) }
+		            return A(bBuilder: bBuilder)
 		        }
 		        let bBuilder = Instantiator<B> {
 		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder))
@@ -8667,7 +8667,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
+		            Gamma(flag: Gamma.SafeDIMockConfiguration().flag)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {
@@ -8960,7 +8960,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        @Sendable nonisolated func __safeDI_gamma(__safeDI_entered: __safeDI_SendableEntered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag()) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag()) } else { Gamma(flag: __safeDI_entered.configuration.flag()) }
+		            Gamma(flag: Gamma.SafeDIMockConfiguration().flag())
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = SendableInstantiator<Beta> {
@@ -9571,10 +9571,10 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
 		            let delta: Delta = __safeDI_delta(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.delta))
-		            return if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag, delta: delta) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag, delta) } else { Gamma(flag: __safeDI_entered.configuration.flag, delta: delta) }
+		            return Gamma(flag: Gamma.SafeDIMockConfiguration().flag, delta: delta)
 		        }
 		        func __safeDI_delta(__safeDI_entered: __safeDI_Entered<Delta.SafeDIMockConfiguration>) -> Delta {
-		            if __safeDI_entered.isLeftOut { Delta(count: Delta.SafeDIMockConfiguration().count) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.count) } else { Delta(count: __safeDI_entered.configuration.count) }
+		            Delta(count: Delta.SafeDIMockConfiguration().count)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {
@@ -9894,7 +9894,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(alphaBuilder: alphaBuilder, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
+		            Gamma(flag: Gamma.SafeDIMockConfiguration().flag)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let alphaBuilder = Instantiator<Alpha> {
@@ -10146,7 +10146,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
+		            Gamma()
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {
@@ -10436,7 +10436,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		                __safeDI_beta(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.beta))
 		            }
 		            let gamma: Gamma = __safeDI_gamma(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.gamma))
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(beta, gamma) } else { Alpha(beta: beta, gamma: gamma) }
+		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
 		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
@@ -11071,7 +11071,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
+		            Gamma(flag: Gamma.SafeDIMockConfiguration().flag)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {
@@ -11482,7 +11482,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
 		            let delta: Delta = __safeDI_delta(safeDIOverrides: __safeDI_entered.isLeftOut ? Delta.SafeDIMockConfiguration() : __safeDI_entered.configuration.delta)
-		            return if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag, delta: delta) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag, delta) } else { Gamma(flag: __safeDI_entered.configuration.flag, delta: delta) }
+		            return Gamma(flag: Gamma.SafeDIMockConfiguration().flag, delta: delta)
 		        }
 		        func __safeDI_delta(safeDIOverrides: Delta.SafeDIMockConfiguration) -> Delta {
 		            let epsilon: Epsilon = __safeDI_epsilon(safeDIOverrides: safeDIOverrides.epsilon)
@@ -12559,7 +12559,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
+		            Gamma(flag: Gamma.SafeDIMockConfiguration().flag)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {
@@ -12752,7 +12752,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag) } else { Gamma(flag: __safeDI_entered.configuration.flag) }
+		            Gamma(flag: Gamma.SafeDIMockConfiguration().flag)
 		        }
 		        func __safeDI_alpha(safeDIOverrides: Alpha.SafeDIMockConfiguration) -> AlphaProtocol {
 		            let beta = Instantiator<Beta> {

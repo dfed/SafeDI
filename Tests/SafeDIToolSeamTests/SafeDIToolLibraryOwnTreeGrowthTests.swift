@@ -482,6 +482,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryOfScreensInCycles(layers: 3, publicMock: "Screen1x0"), integration: .moduleInfo, compileVerification: .recordingIssues, filesToDelete: &filesToDelete)
 	}
 
+	/// Rooms of a library that open one another each open a library type of another module, and the type that fills the places
+	/// beneath those opens the rooms again. With one more room `generate` once took ten times as long and gigabytes of memory.
+	@Test(arguments: [(gates: GatesOfRooms.builtBesideTheirLatches, mostSteps: [1_500_000, 5_500_000]), (gates: .openingOneAnother, mostSteps: [900_000, 4_000_000])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_takesFewSteps_whenTypeThatFillsPlacesOfLibraryGatesOpensTheRoomsAgain(shape: (gates: GatesOfRooms, mostSteps: [Int])) async throws {
+		var steps = [Int]()
+		for count in [2, 3] {
+			let work = try await countedWork(of: Self.roomsOpeningGates(shape.gates, count: count))
+			steps.append(work.values.reduce(0, +))
+		}
+		#expect(zip(steps, shape.mostSteps).filter { $0 > $1 }.map(\.0) == [])
+	}
+
 	// MARK: Shapes
 
 	/// `count` library types that receive their own lazy value only if available, which an app holds. The fill of each builds
@@ -907,6 +920,104 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app, dependencies: ["Feature"]),
 		]
+	}
+
+	/// How the library types that the rooms open lead on.
+	enum GatesOfRooms {
+		/// A gate builds the next one, some behind a library type of a third module, and one type fills each place.
+		case builtBesideTheirLatches
+		/// Each gate opens the next one, and one type fills all places.
+		case openingOneAnother
+	}
+
+	private static func roomsOpeningGates(_ gates: GatesOfRooms, count: Int) -> [ModuleFixture] {
+		func type(_ name: String, builds built: [String], onlyIfAvailable optional: [String] = [], attribute: String = "", fulfilling fulfilled: [String] = []) -> String {
+			let declarations: [String] = built.map { "@Instantiated public let \($0)" } + optional.map { "@Instantiated(onlyIfAvailable: true) public let \($0)" }
+			let source = seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: fulfilled.map { ", \($0)" }.joined() + ", @unchecked Sendable")
+			let fulfilling: String = fulfilled.isEmpty ? attribute : "fulfillingAdditionalTypes: [\(fulfilled.map { "(any \($0)).self" }.joined(separator: ", "))]"
+			return source.replacingOccurrences(of: "@Instantiable\n", with: fulfilling.isEmpty ? "@Instantiable\n" : "@Instantiable(\(fulfilling))\n")
+		}
+		func libraryType(_ name: String, builds built: [String]) -> String {
+			type(name, builds: built, attribute: "generateDependencyTree: true")
+		}
+		func module(_ name: String, _ types: [String], importing imports: [String] = []) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { imports.map { "import \($0)\n" }.joined() + "\n" + $0 }, dependencies: imports)
+		}
+		let placesOfShed = ["post: any Post", "side1: any Side1", "side2: any Side2", "latch: Latch0"]
+		let builderOfEachRoom = (0..<count).map { "room\($0): Instantiator<Room\($0)>" }
+		var porches = ["Post", "Bolt0", "Side1", "Side2"].map { "public protocol \($0): Sendable {}" }
+		var houses = [String]()
+		var app = [type("Main", builds: ["house: House"], attribute: "isRoot: true")]
+		switch gates {
+		case .builtBesideTheirLatches:
+			porches += [
+				"public protocol Bolt1: Sendable {}",
+				libraryType("Latch0", builds: ["bolt: any Bolt0", "latch: Latch1"]),
+				libraryType("Latch1", builds: ["bolt: any Bolt1"]),
+				libraryType("Nook", builds: placesOfShed),
+				libraryType("Shed", builds: ["nook: Nook"]),
+			]
+			var yards = [String]()
+			for index in 0..<count {
+				let next = index + 1 < count
+				porches.append(libraryType("Gate\(index)", builds: ["shed: Shed"] + (next && index.isMultiple(of: 2) ? ["gate: Gate\(index + 1)"] : [])))
+				if index.isMultiple(of: 2) {
+					yards.append(libraryType("Landing\(index)", builds: ["gate: Gate\(index)"]))
+				}
+				var built = ["way\(index): SendableInstantiator<\(index.isMultiple(of: 2) ? "Landing" : "Gate")\(index)>"]
+				if next {
+					built.append("next: Instantiator<Room\(index + 1)>")
+				}
+				if index == 0 {
+					built.append("inner: SendableInstantiator<Latch0>")
+				}
+				houses.append("public protocol Window\(index): Sendable {}")
+				houses.append(type("Room\(index)", builds: built, onlyIfAvailable: ["window: (any Window\(index))?"]))
+				app.append(type("Pane\(index)", builds: ["again: Instantiator<House>"], fulfilling: ["Window\(index)"]))
+			}
+			houses.append(type("Pole", builds: [builderOfEachRoom[count - 1], "rod: Rod0"], fulfilling: ["Post"]))
+			for (index, place) in ["Bolt0", "Bolt1", "Side1", "Side2"].enumerated() {
+				houses.append(type("Rod\(index)", builds: [builderOfEachRoom[0]], fulfilling: [place]))
+			}
+			houses.append(libraryType("House", builds: builderOfEachRoom + ["shedBuilder: Instantiator<Shed>"]))
+			return [
+				module("Porches", porches),
+				module("Yards", yards, importing: ["Porches"]),
+				module("Houses", houses, importing: ["Porches", "Yards"]),
+				module("App", app, importing: ["Porches", "Yards", "Houses"]),
+			]
+		case .openingOneAnother:
+			porches += [
+				libraryType("Latch0", builds: ["bolt: any Bolt0"]),
+				libraryType("Shed", builds: placesOfShed),
+			]
+			houses += ["public protocol Window: Sendable {}", type("Lamp", builds: [])]
+			for index in 0..<count {
+				let next = index + 1 < count
+				porches.append(libraryType("Gate\(index)", builds: ["shed: Shed"] + (next ? ["gateBuilder: Instantiator<Gate\(index + 1)>"] : [])))
+				var built = ["way\(index): \(index.isMultiple(of: 2) ? "" : "Sendable")Instantiator<Gate\(index)>"]
+				if next {
+					built.append("next: Instantiator<Room\(index + 1)>")
+				}
+				if index == 0 {
+					built.append("inner: Instantiator<Latch0>")
+				}
+				built.append("lamp: Lamp")
+				houses.append(type("Room\(index)", builds: built, onlyIfAvailable: ["window: (any Window)?"]))
+			}
+			houses += [
+				type("Lobby", builds: builderOfEachRoom),
+				type("Pole", builds: builderOfEachRoom, fulfilling: ["Post", "Bolt0", "Side1", "Side2"]),
+				libraryType("House", builds: ["lobby: Instantiator<Lobby>", "gateBuilder: Instantiator<Gate0>"]),
+			]
+			app.append(seamFixtureType(named: "Pane", isFinalClass: true, declarations: ["@Received public let lamp: Lamp"], conformances: ", Window, @unchecked Sendable")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Window).self])\n"))
+			return [
+				module("Porches", porches),
+				module("Houses", houses, importing: ["Porches"]),
+				module("App", app, importing: ["Porches", "Houses"]),
+			]
+		}
 	}
 
 	private static func placeProtocol(_ name: String) -> String {

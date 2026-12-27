@@ -321,6 +321,18 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false]", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
+	/// Making one of the two panes would have the `Town` ask for the lamp that the pane reads. The `Town` takes nothing in SafeDI
+	/// 2.4.6, so code written by hand can call `Town()`, and that has to go on compiling.
+	@Test(arguments: [[1], [2]] as [Set<Int>], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_letsHandWrittenCodeBuildTownWithoutLamps_whenFillsOfItsPlacesNeedOneAnother(panesWithBarn: Set<Int>, reversed: Bool) async throws {
+		let app = Self.appWhosePanesBuildTownAgain(panesWithBarn: panesWithBarn)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probes = [1, 2].map { "((Town().street\($0).block.houseBuilder.instantiate() as! House\($0)).den as! Room\($0)).window != nil" }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false]", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
 	/// The `Shelf` of `Pane1` is a library type with an open place that no loop leads through, reads the lamp under another name,
 	/// or is built with a value forwarded to it. Each still reads the lamp that the other pane’s place isn’t handed.
 	@Test(arguments: FormOfShelf.allCases.filter { $0 != .plain }, [false, true])
@@ -764,7 +776,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			receiversRead.append(work.recorded.reduce(0) { $1.step == .matchingReceiversToParameters ? $0 + $1.elementCount : $0 })
 		}
-		#expect(receiversRead == [423, 1_803, 7_443])
+		#expect(receiversRead == [678, 2_886, 11_910])
 	}
 
 	/// Each library type that the ring’s module calls leads to every town. The types beneath all of them are read once for a label
@@ -800,6 +812,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			findingSteps.append(work.recorded.reduce(0) { $1.step == .findingPlacesLeftNil ? $0 + $1.elementCount : $0 })
 		}
 		#expect(settlingSteps == [7, 7, 7])
+		// These were 697, 1,783 and 4,839 while a place could also be made without that being certain. Settling the loop again for
+		// every second pane, as SafeDI did before, takes 1,359, 6,276 and 32,224.
 		#expect(findingSteps == [753, 1_899, 5_075])
 	}
 
