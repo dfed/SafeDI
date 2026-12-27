@@ -817,7 +817,9 @@ extension SeamAssembledPlaces {
 // environment variable SAFEDI_TRIAL193 names.
 enum Trial193 {
 	static let path: String? = ProcessInfo.processInfo.environment["SAFEDI_TRIAL193"]
-	static var isOn: Bool { path != nil }
+	static var isOn: Bool {
+		path != nil
+	}
 
 	static func quoted(_ text: String) -> String {
 		var result = "\""
