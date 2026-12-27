@@ -765,6 +765,8 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`). Where a mock’s `Sendable` builder makes a type that reads the
 		/// builder’s own label only if available, what every call hands a few times, to find which such types get the mock’s
 		/// override (`TypeBodies.answersWithoutValue()`), with one more step for each 64 mocks that have such a builder.
+		/// And each level whose places an `actor` keeps the objects of, with its calls and those of its callers for the same member
+		/// (`TypeBodies.markLevelsBeneathActors()`).
 		case answeringReadsFromAbove
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
@@ -852,9 +854,13 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
 		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes, each row a call hands on, and each read of a row that may capture the root's value. Where a function
-		/// constructs an `actor`, also each call and row once more, to find the builders such functions make themselves, by a
-		/// function beside them or one they are handed. It grows with what the root writes.
+		/// root writes and each row a call hands on, and each read of a row that may capture the root's value. Where a function
+		/// constructs an `actor`, also each call and row once more, to find the builders such functions make themselves, by a function beside them or one they are handed. And where an
+		/// `actor` keeps what fills a level’s places, the builders those read, each once, with each row on the way to it
+		/// (`RootReads.findBuildersSharedWithActors()`), and each function the `actor` may run, with its calls
+		/// (`RootReads.findFunctionsRunByActors()`). Where there is such a function, also each call of a level and each row a call
+		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). It grows
+		/// with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
@@ -864,7 +870,8 @@ public struct GenerationWork: Sendable {
 		/// binds its loop.
 		case writingLoopsOfRoot
 		/// Writing the functions of one root, and those the module's file scope declares, each line at the depth it stands at
-		/// (`RootCode.functionLines(_:)`): each line, once however many functions stand around it.
+		/// (`RootCode.functionLines(_:)`): each line, once however many functions stand around it, and once more in
+		/// the outermost function that an `actor` may run (`RootCode.linesCheckedOffTheMainActor(_:)`).
 		case writingFunctionLines
 		/// Finding whether a module names both a wrapper that is not `Sendable` and a `Sendable` builder
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
