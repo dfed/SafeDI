@@ -168,7 +168,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 544, 938, 1_444])
 		// What the loop hands each fill on a way grows as its calls do.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [48, 112, 180, 286])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [40, 74, 106, 140])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
 	}
 

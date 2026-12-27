@@ -28,6 +28,8 @@ extension SeamSiteWalk {
 	/// - Parameter fulfillersHaveLevels: Whether a library that fills a place and is filled itself has a level of its own.
 	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
+		// Where no call of the world passes a place up, the walk's calls that enter a fill again aren't worth meeting.
+		guard world.graph.nodes.contains(where: { $0.scope.holeArguments.contains(where: \.passesUp) }) else { return [] }
 		var walk = givenWalk
 		struct MetCall {
 			let call: DeclarationID
