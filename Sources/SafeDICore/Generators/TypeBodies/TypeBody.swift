@@ -102,10 +102,11 @@ struct TypeBody: Sendable {
 		/// since the levels of a long loop would nest as deep as the loop is long.
 		let parts: [Part]
 
-		/// Whether some member takes a value, which the level leaves out: what the member returns was read in the round before.
-		var leavesOutValues: Bool {
-			parts.contains { part in
-				part.scopeEnum.cases.contains { !($0.values?.fields ?? []).isEmpty }
+		/// The parts some member of which takes a value, which the level leaves out: what the member returns was read in the round
+		/// before.
+		var partsLeavingOutValues: [Int] {
+			parts.indices.filter { part in
+				parts[part].scopeEnum.cases.contains { !($0.values?.fields ?? []).isEmpty }
 			}
 		}
 	}
@@ -642,6 +643,46 @@ struct TypeBody: Sendable {
 		fileprivate func levels(returnedByMembersOf key: SeamSignature.ScopeEnum.Key, leadsThroughFills: Bool) -> [(heldKey: SeamSignature.ScopeEnum.Key, step: LevelStep)] {
 			guard let scopeEnum = enumsByKey[key] else { return [] }
 			return levels(returnedAt: scopeEnum.cases.indices, of: scopeEnum, leadsThroughFills: leadsThroughFills)
+		}
+
+		/// By each level of the library, those with a member that returns it and takes no value.
+		func levelsHoldingWithoutValues() -> [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]] {
+			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+			for scopeEnum in scopeEnums {
+				for (heldKey, _) in levels(returnedAt: scopeEnum.cases.indices, of: scopeEnum, leadsThroughFills: false) {
+					holders[heldKey, default: []].append(scopeEnum.key)
+				}
+			}
+			GenerationWork.record(scopeEnums.count + holders.count, by: .answeringReadsFromAbove)
+			return holders
+		}
+
+		/// The levels one of which a type has to have to read the level `key`, or to make it (`level(_:madeFrom:leadingOn:)`) with
+		/// each value its members take, or with all but those of its own members where `losesOwnValues`: each leads, as `holders`
+		/// says, to a level that `key` leads to too. Many types of a loop are asked for one level, and few can give it.
+		func levelsGiving(_ key: SeamSignature.ScopeEnum.Key, losesOwnValues: Bool, holders: [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]) -> Set<SeamSignature.ScopeEnum.Key> {
+			var giving: Set<SeamSignature.ScopeEnum.Key> = [key]
+			var toVisit = [key]
+			if losesOwnValues {
+				for enumCase in enumsByKey[key]?.cases ?? [] {
+					if case let .nested(heldKey, _, _) = enumCase.kind, giving.insert(heldKey).inserted {
+						toVisit.append(heldKey)
+					}
+				}
+			}
+			while let level = toVisit.popLast() {
+				for (heldKey, _) in levels(returnedByMembersOf: level, leadsThroughFills: false) where giving.insert(heldKey).inserted {
+					toVisit.append(heldKey)
+				}
+			}
+			toVisit = Array(giving)
+			while let level = toVisit.popLast() {
+				for holder in holders[level] ?? [] where giving.insert(holder).inserted {
+					toVisit.append(holder)
+				}
+			}
+			GenerationWork.record(giving.count, by: .answeringReadsFromAbove)
+			return giving
 		}
 
 		/// The level `key` as a type makes it that can read the levels `ways` lead to: where each way on from `key` comes to one
