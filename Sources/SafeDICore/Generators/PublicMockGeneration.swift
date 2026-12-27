@@ -1182,7 +1182,7 @@ extension ScopeGenerator {
 			}
 			let leftOutOverrides = plan.parameters.compactMap { parameter in
 				membersByPassedParameter[parameter.name].map { member in
-					"\(member): \(parameter.access >= tier ? "\(parameter.name) != nil" : "false")"
+					"\(member.spelledAsArgumentLabel): \(parameter.access >= tier ? "\(parameter.name) != nil" : "false")"
 				}
 			}
 			let steppingIn = plan.sendableBuildersSteppingIn(among: parameters, indent: bodyIndent)
