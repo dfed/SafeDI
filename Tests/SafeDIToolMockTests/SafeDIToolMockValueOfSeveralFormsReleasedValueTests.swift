@@ -1234,6 +1234,86 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The label also names a `Sendable` builder of `Screen`, which `Shelf` needs. The function that makes each `Panel` is
+	/// `@Sendable` whichever builder opens it, and takes the override for the `Reader` of the first. So a test’s `Lamp` has to
+	/// be `Sendable` anyway, and it reaches the `Reader` in every round, as from published SafeDI 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToEveryRound_whenSendableBuilderOfSameLabelReopensLoopWhoseSendableFunctionTakesIt(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "panelBuilder", "SendableInstantiator<Panel>"),
+				]),
+				FixtureType("Panel", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received", "lamp", "SendableInstantiator<Screen>"),
+					("@Instantiated", "nextBuilder", "Instantiator<Screen>"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(lamp_Lamp: Lamp("set")))] {
+			    let panel = screen.panelBuilder.instantiate()
+			    let shelf = panel.shelfBuilder.instantiate()
+			    let panels = [panel, shelf.lamp.instantiate().panelBuilder.instantiate(), shelf.nextBuilder.instantiate().panelBuilder.instantiate()]
+			    print(panels.map { $0.reader.lamp?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "nil"]
+			["set", "set", "set"]
+			"""#,
+		)
+	}
+
+	/// The label also names a `Sendable` builder of `Owner`, which `Pinned` needs. The `@Sendable` function that makes `Other`
+	/// takes the override for its own `Reader`, so a test’s `Lamp` has to be `Sendable` anyway, and it reaches the `Reader` of
+	/// an `Owner` that the label’s builder makes, as from published SafeDI 2.4.6. That release writes the `Reader` of both types
+	/// once, so the `Owner`’s gets the override also where `Other` needs the builder itself, and so has none for its own.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypeMadeBySendableBuilderOfSameLabel_whenSendableFunctionBuildsSameReader(otherNeedsBuilder: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "owner", "Owner"),
+					("@Instantiated", "otherBuilder", "SendableInstantiator<Other>"),
+				]),
+				FixtureType("Owner", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "pinned", "Pinned"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received", "lamp", "SendableInstantiator<Owner>"),
+				]),
+				FixtureType("Other", properties: [
+					("@Instantiated", "reader", "Reader"),
+				] + (otherNeedsBuilder ? [("@Received", "lamp", "SendableInstantiator<Owner>")] : [])),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(lamp_Lamp: Lamp("set")))] {
+			    let readers = [screen.owner.reader, screen.otherBuilder.instantiate().reader, screen.owner.pinned.lamp.instantiate().reader]
+			    print(readers.map { $0.lamp?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "nil"]
+			["set", "\#(otherNeedsBuilder ? "nil" : "set")", "set"]
+			"""#,
+		)
+	}
+
 	/// `Owner`, `Other` and the `Sendable` builder form a loop, and `Other` needs the label as a builder. A `@Sendable` function
 	/// that captured the override would not compile with a `Mark` that isn’t `Sendable`, which SafeDI can’t see, so later rounds
 	/// get none, as from published SafeDI 2.4.6. That gives the first `Owner` none either. Here it gets the override, as its
