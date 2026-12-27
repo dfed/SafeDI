@@ -49,8 +49,8 @@
 /// Cells not drawn, each with its reason:
 /// - A pane that reads a lamp which a later round of its window would be handed from the round before: SafeDI refuses it, which
 ///   `SafeDIToolLibraryLoopThroughAnotherLibraryTests` tests.
-/// - A window that a `Sendable` door leads to and the app fills: SafeDI refuses it, which
-///   `SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests` tests on each such seed (`fillingWindowBehindSendableDoor`).
+/// - A window that a `Sendable` door leads to and the app fills: `SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests` tests
+///   it on each such seed (`fillingWindowBehindSendableDoor`), refused or with every window (`losesLampBehindSendableDoor`).
 /// - A required window that a `Sendable` door leads to, or one in a `Passage` there: SafeDI refuses it, which
 ///   `SafeDIToolLibraryLoopBehindSendableBuilderTests` tests.
 /// - Spellings of the value’s type: the libraries hand it on under the label and the type that they declare themselves.
@@ -119,12 +119,18 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		}
 
 		/// The draw with a pane that fills the window behind a `Sendable` door, whose function can’t capture the level that leads
-		/// to the next round’s window: SafeDI has to refuse it. `nil` where the door isn’t `Sendable`.
+		/// to the next round’s window and makes it anew. `nil` where the door isn’t `Sendable`.
 		var fillingWindowBehindSendableDoor: Draw? {
 			guard doorIsSendable else { return nil }
 			var draw = self
 			draw.paneFillsWindow = true
 			return draw
+		}
+
+		/// Whether SafeDI has to refuse `fillingWindowBehindSendableDoor`: its pane reads a lamp, and the level made anew for a
+		/// later round holds none, as `House` makes it outside the door’s function or the way round makes it after the level.
+		var losesLampBehindSendableDoor: Bool {
+			doorIsSendable && paneReadsLamp && (makerOfLamp == .nobody && !rootMakesLamp || !GraphFuzzerLoopThroughAnotherLibraryDraw.handsEveryRoundItsLamp(makerOfLamp, beginsAtPassage: beginsAtPassage))
 		}
 	}
 
