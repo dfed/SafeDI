@@ -378,7 +378,7 @@ struct TypeBodies: Sendable {
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
 	/// The levels of a library's own type that no root holds. Of any other the caller holds one that a type of the loop reads, so
-	/// none is made there that leaves out a value its members take, unless `levelsNoPlaceHands` names it.
+	/// none is made there that leaves out a value its members take, unless `levelsLeftEmpty` names it.
 	private let ownLevelsLacking: Set<SeamSignature.ScopeEnum.Key>
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.

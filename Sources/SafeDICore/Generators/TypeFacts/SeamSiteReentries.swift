@@ -186,6 +186,20 @@ struct SeamCycleReentryMemo {
 			labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .plainLevel))[keyPath: labels].contains(label)
 				|| hole.isSendable && labelsOfEarlierRounds(leadingTo: .init(holeType: hole.holeType, handing: .sendableLevel))[keyPath: labels].contains(label)
 		}
+		var typesWithoutLabelByPlace = [SeamLevelsOfSteps.Place: [String: Set<TypeDescription>]]()
+		/// Whether a type of a loop binds the label only after what leads to the place, which then hands on an earlier one.
+		func isBoundTooLate(_ label: String, at hole: SeamSignature.Hole) -> Bool {
+			(hole.isSendable ? [.plainLevel, .sendableLevel] : [SeamLoopsThroughFills.Handing.plainLevel]).contains { handing in
+				let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: handing)
+				if let known = typesWithoutLabelByPlace[place]?[label] {
+					return known.contains(hole.ownerType)
+				} else {
+					let types = loopsHandingSendableLevel.typesHandedLevel(without: label, in: labelsOfEarlierRounds(leadingTo: place))
+					typesWithoutLabelByPlace[place, default: [:]][label] = types
+					return types.contains(hole.ownerType)
+				}
+			}
+		}
 		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 			guard !declarations.isEmpty else { return declarations }
 			let labelsHeld = Set(fields.map(\.property.label))
@@ -199,7 +213,7 @@ struct SeamCycleReentryMemo {
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isHandedByEarlierRound(label, at: hole, among: \.labelsOfLevelsNoRoundOpened)
 				} else {
-					!labelsHeld.contains(label) || isHandedByEarlierRound(label, at: hole, among: \.labels)
+					!labelsHeld.contains(label) || isHandedByEarlierRound(label, at: hole, among: \.labels) || isBoundTooLate(label, at: hole)
 				}
 			}
 		}

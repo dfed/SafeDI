@@ -138,19 +138,12 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	/// Each `Hall` makes a lamp for the `Passage` that it holds, and what fills `Porch`’s place leads to a `Passage` that opens the
-	/// next `Hall`. Only the way that goes round the porch as well tells the window of `Hall`’s lamp, and whether that way is met
-	/// must not follow the order in which `House` and `Passage` declare what they hold.
+	/// next `Hall`. Every way to the window hands on a level of its own, whatever the order in which `House` and `Passage` declare
+	/// what they hold.
 	@Test(arguments: LampOfEachHall.orders(of: 3), LampOfEachHall.orders(of: 3))
-	mutating func generate_throwsUnfulfillable_whenHallsLampReachesTheWindowOnlyRoundTheLoop(orderOfHouse: [Int], orderOfPassage: [Int]) async {
-		let modules = LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage).app.modules(reversed: false)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Hall` declares between where `Pole` instantiates `passage: Passage` and where `Hall` instantiates it again. Inline, the `Passage` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare `@Received let lamp: Lamp` on `Passage`, so each `Passage` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):11:2: note: `Hall` declares `lamp: Lamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenHallsLampReachesTheWindowOnlyRoundTheLoop(orderOfHouse: [Int], orderOfPassage: [Int]) async throws {
+		try await compareWithOneModule(LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage).app, reversed: false)
 	}
 
 	/// The same loop with a `Pane` that receives nothing, so every `Passage` can have its window. `House` tells what fills
