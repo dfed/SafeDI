@@ -260,7 +260,9 @@ struct FilledCallRecords: Sendable {
 		// made once for the call's record where the call hands no enum a level's scope or struct and no enclosing call declares
 		// a function the call names, which the store's leave out alike, so the fills' findings, their re-entry hidings and the
 		// records of every world that reaches the call read one set.
-		let madeDispatchers = innerScopes.enums.isEmpty && enclosing.functionNameByKey.isEmpty ? world.callDispatchers(ofCall: call) : nil
+		// The store's leave out the functions of the levels a way passes through, which a record writes.
+		let storedDispatchers = innerScopes.enums.isEmpty && enclosing.functionNameByKey.isEmpty ? world.callDispatchers(ofCall: call) : nil
+		let madeDispatchers = storedDispatchers.flatMap { ScopeGenerator.FillDispatcher.carriedLevels(among: $0) == nil ? $0 : nil }
 		let unnamedDispatchers = madeDispatchers ?? FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes, enclosing: enclosing)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
