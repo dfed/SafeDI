@@ -60,7 +60,29 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	@Test(arguments: OpensHall.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillInsideFillTheNearestLamp_whenLibrarysTypeReceivesIt(opens: OpensHall, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(text: Self.text(opens: opens, isLampReceivedByRoom: true), opens: opens, reversed: reversed)
+		try await expectSameValuesAsOneModule(text: Self.text(opens: opens, lampOfRoom: "Lamp"), opens: opens, reversed: reversed)
+	}
+
+	/// The builder hands `Room`’s optional lamp on, which gives nothing to a type that requires one: the lamp of `Root` would
+	/// silently take its place.
+	@Test(arguments: OpensHall.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsOnlyOptionalLampHandedOn_whenLibrarysTypeReceivesItOnlyIfAvailable(opens: OpensHall, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which SafeDI hands the builder for `Room`’s `viewBuilder: ErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingBuilder`) only as `lamp: Lamp?`, since `Room`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `Room`, or receive it on `Picture` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 10 : 11):5: note: `Room` receives `lamp: Lamp?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.text(opens: opens, lampOfRoom: "Lamp?")).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The other line that error names: `Picture` receives the lamp only if available, too.
+	@Test(arguments: OpensHall.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillInsideFillTheNearestLamp_whenBothReceiveItOnlyIfAvailable(opens: OpensHall, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: Self.text(opens: opens, lampOfRoom: "Lamp?", lampOfPicture: "Lamp?"), opens: opens, reversed: reversed)
 	}
 
 	/// A lamp of the first fill’s own is nearer than the library’s, so nothing is left out.
@@ -504,8 +526,11 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		LibraryOwnTreeApp(name: "fill-inside-fill", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: openedValues)
 	}
 
-	private static func text(opens: OpensHall, isLampReceivedByRoom: Bool = false, isLampBuiltByView: Bool = false) -> String {
-		"""
+	private static func text(opens: OpensHall, isLampBuiltByView: Bool = false, lampOfRoom: String? = nil, lampOfPicture: String = "Lamp") -> String {
+		func receive(_ type: String) -> String {
+			"@Received\(type == "Lamp" ? "" : "(onlyIfAvailable: true)") public let lamp: \(type)"
+		}
+		return """
 		// module: Plans package: shop
 
 		public protocol Viewing: AnyObject {}
@@ -521,13 +546,13 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true)
 		public final class Room: Instantiable {
-		    public init(\(isLampReceivedByRoom ? "lamp: Lamp, " : "")viewBuilder: ErasedInstantiator<(), any Viewing>) {
-		        \(isLampReceivedByRoom ? "self.lamp = lamp" : "")
+		    public init(\(lampOfRoom.map { "lamp: \($0), " } ?? "")viewBuilder: ErasedInstantiator<(), any Viewing>) {
+		        \(lampOfRoom == nil ? "" : "self.lamp = lamp")
 		        self.viewBuilder = viewBuilder
 		    }
 
 		    @Instantiated(fulfilledByType: "View") public let viewBuilder: ErasedInstantiator<(), any Viewing>
-		    \(isLampReceivedByRoom ? "@Received public let lamp: Lamp" : "")
+		    \(lampOfRoom.map(receive) ?? "")
 		}
 
 		@Instantiable(generateDependencyTree: true)
@@ -577,11 +602,11 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
 		public final class Picture: Instantiable, Hanging {
-		    public init(lamp: Lamp) {
+		    public init(lamp: \(lampOfPicture)) {
 		        self.lamp = lamp
 		    }
 
-		    @Received public let lamp: Lamp
+		    \(receive(lampOfPicture))
 		}
 
 		@Instantiable(fulfillingAdditionalTypes: [Viewing.self])
