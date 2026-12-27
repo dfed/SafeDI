@@ -104,6 +104,7 @@ enum TypeFactsFillSendability {
 			fillNames: fillNames,
 			names: &names,
 			decidesPerRoute: scope.publicMockCall != nil,
+			declaresCarriedLevels: false,
 		)
 	}
 
@@ -112,7 +113,7 @@ enum TypeFactsFillSendability {
 		dispatchers.map { dispatcher in
 			RecordDispatcher(
 				key: dispatcher.key,
-				isSendableFamily: dispatcher.isSendableFamily,
+				isSendableFamily: dispatcher.isSendableFamily || dispatcher.isReachedPastSendableCarriedLevel,
 				targets: dispatcher.cases.compactMap { $0.target?.key },
 			)
 		}
