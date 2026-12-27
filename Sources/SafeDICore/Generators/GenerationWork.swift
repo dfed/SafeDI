@@ -358,6 +358,9 @@ public struct GenerationWork: Sendable {
 		/// (`HiddenFromFill.OfLabel`): one for each declaration of the label on the way to each of those calls. A place whose
 		/// scopes declare every such label makes none, so a chain of types that each open the library again counts nothing.
 		case makingDeclarationsHiddenFromFills
+		/// Listing the fields that a place carries on any way to it (`SeamSignature.Hole.fieldsOfEveryWay`): each field, each time
+		/// a reader asks for the list, which is made anew.
+		case listingFieldsOfEveryWay
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamPlaceTrees.placesByScope()`): each
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
 		/// list of what it builds, and a loop's scopes share one.
