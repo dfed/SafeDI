@@ -167,8 +167,10 @@ private struct LevelsRecordReader {
 					}
 					var enumCase = SeamSignature.ScopeEnum.Case(storing: member.name, kind: kind, values: member.values, memberValuesTypeName: member.memberValuesTypeName, fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore)
 					enumCase.property = member.property
+					enumCase.isLevelSentToActor = member.isLevelSentToActor
 					return enumCase
 				},
+				describesActor: level.describesActor,
 				takesValuesPositionally: level.takesValuesPositionally,
 			)
 			scopeEnum.labelsWithheld = level.labelsWithheld

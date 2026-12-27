@@ -56,6 +56,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 				BinaryLayoutField("typeName", \.typeName),
 				BinaryLayoutField("rootTypeName", \.rootTypeName),
 				BinaryLayoutField("builderLabel", \.builderLabel),
+				BinaryLayoutField("describesActor", \.describesActor),
 				BinaryLayoutField("takesValuesPositionally", \.takesValuesPositionally),
 				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
 				BinaryLayoutField("members", \.members),
@@ -72,6 +73,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 			typeName: reader.read(),
 			rootTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			builderLabel: reader.read(),
+			describesActor: fieldFlags.next(),
 			takesValuesPositionally: fieldFlags.next(),
 			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
 			members: reader.read(),
@@ -87,6 +89,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 		writer.write(typeName)
 		writer.writeOptional(rootTypeName, flaggedIn: &fieldFlags)
 		writer.write(builderLabel)
+		fieldFlags.append(describesActor)
 		fieldFlags.append(takesValuesPositionally)
 		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
 		writer.write(members)
@@ -106,6 +109,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
 				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
+				BinaryLayoutField("isLevelSentToActor", \.isLevelSentToActor),
 			],
 			unwrittenProperties: [],
 		)
@@ -120,6 +124,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 			values: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.ScopeEnum.Values?,
 			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			fillsPlaceNeverAskedForBefore: fieldFlags.next(),
+			isLevelSentToActor: fieldFlags.next(),
 		)
 		try fieldFlags.finish()
 	}
@@ -133,6 +138,7 @@ extension LevelsRecord.Member: BinarySchemaMember {
 		writer.writeOptional(values, flaggedIn: &fieldFlags)
 		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
 		fieldFlags.append(fillsPlaceNeverAskedForBefore)
+		fieldFlags.append(isLevelSentToActor)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
