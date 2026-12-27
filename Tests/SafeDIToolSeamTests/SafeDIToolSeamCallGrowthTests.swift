@@ -192,6 +192,23 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work == [850, 2_978, 11_074])
 	}
 
+	/// `Room` builds N library types, and what fills the place beneath each builds `Room` again, so each call enters the fill of
+	/// every other: about 2N³ ways lead to the calls. Most differ in the fills on them alone, of which a call tells no more than
+	/// the ones it enters again, so what is compared and read for each way doesn't grow with N.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesAsMuchForEachWay_howeverManyLibraryTypesFillsLeadBackToTheirCaller() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for gates in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.libraryTypesWhoseFillLeadsBackToTheirCaller(gates)))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [290, 1_602, 10_370])
+		// 18 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [5_168, 28_712, 183_128])
+		// 12 or 13 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_744, 20_228, 124_684])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -929,6 +946,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		return [
 			module("Doors", [placeProtocol("Hall"), seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: any Hall"])]),
 			module("Houses", [placeProtocol("Window"), fill("Passage", of: "Hall", builtRooms)] + rooms + [seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: builtRooms)], importing: ["Doors"]),
+		]
+	}
+
+	private static func libraryTypesWhoseFillLeadsBackToTheirCaller(_ count: Int) -> [ModuleFixture] {
+		let gates = (0..<count).map { seamFixtureType(named: "Gate\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shed: Shed"]) }
+		return [
+			module("Porches", [placeProtocol("Post"), seamFixtureType(named: "Shed", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"])] + gates),
+			module("Houses", [
+				placeProtocol("Window"),
+				finalClass("Room", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<count).map { "@Instantiated let gate\($0): SendableInstantiator<Gate\($0)>" }),
+				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+			], importing: ["Porches"]),
 		]
 	}
 

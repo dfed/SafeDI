@@ -417,7 +417,15 @@ extension SeamSignature {
 
 		/// Whether the scope of `level` binds the declaration before its next property.
 		func isBoundBeforeNextProperty(level: Int, declaration: Int) -> Bool {
-			declarationLists[levels[level].declarationList][declaration].isBoundBeforeNextProperty(of: levels[level])
+			// As the child places itself (`ChildFacts.placement(before:of:)`), read where it stands: each route asks this of every
+			// declaration on it.
+			let list = levels[level].declarationList
+			guard let next = levels[level].nextPosition, let position = declarationLists[list][declaration].child?.position else {
+				return declarationLists[list][declaration].isBoundBeforeNextProperty
+			}
+			guard position < next else { return false }
+			guard let loop = declarationLists[list][declaration].child?.loop else { return true }
+			return loop != levels[level].nextLoop
 		}
 
 		/// The declarations of `level`, as its scope binds them before its next property.
