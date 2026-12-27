@@ -24,8 +24,10 @@ import Testing
 
 /// The library type `Ship` builds a `Cabin`, which holds the library type `Deck` of another module behind a `Sendable` builder.
 /// A `Sailor` fills the place of that `Deck` and holds the next `Cabin`. The `Flag` of a `Cabin` is built only if available, and
-/// only the app has a type for it. A `@Sendable` function can’t read what the app builds, so SafeDI 2.4.6 gave the first `Cabin`
-/// its `Flag` and every later one `nil`.
+/// only the app has a type for it. SafeDI 2.4.6 gave the first `Cabin` its `Flag` and every later one `nil`. Where a `Cabin` is
+/// built in plain code in each round, `Ship` asks the app for a builder that a `@Sendable` function can read too, so every
+/// `Cabin` gets its `Flag`. Where a `Sailor` makes the next `Cabin` in a `@Sendable` function, that function can’t read what the
+/// app builds, and SafeDI reports the app’s type instead.
 struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 	// MARK: Initialization
 
@@ -41,23 +43,34 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: LoopForm.allCases, [false, true])
+	@Test(arguments: [LoopForm.value, .lazy].flatMap { form in FlagPlace.allCases.map { (form, $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsPlaceInFirstRoundAndEachLaterRound_whenLoopComesBackBehindSendableBuilder(form: LoopForm, reversed: Bool) async throws {
-		try await expectFlagInFirstCabin(form: form, reversed: reversed)
+	mutating func generate_buildsPlaceInEachRound_whenAppFillsPlaceOfLoopThatBuildsCabinInPlainCode(formAndPlace: (form: LoopForm, place: FlagPlace), reversed: Bool) async throws {
+		try await expectFlagInEachRound(of: Self.app(form: formAndPlace.form, flagPlace: formAndPlace.place), form: formAndPlace.form, flagPlace: formAndPlace.place, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenLoopBuildsCabinInSendableFunction(reversed: Bool) async {
+		await expectFlagIsReported(flagPlace: .cabin, reversed: reversed)
 	}
 
 	/// The `Flag` belongs to the `Mast` of a `Cabin`.
 	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenPlaceIsBeneathLoopThatBuildsCabinInSendableFunction(reversed: Bool) async {
+		await expectFlagIsReported(flagPlace: .mast, reversed: reversed)
+	}
+
+	/// What the error asks for: the library’s module declares `Pennant`, so its own code builds each `Cabin`’s `Flag`.
+	@Test(arguments: LoopForm.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsPlaceInFirstRoundAndEachLaterRound_whenTypeBeneathLoopDeclaresThePlace(reversed: Bool) async throws {
-		try await expectFlagInFirstCabin(form: .value, flagIsBeneathMast: true, reversed: reversed)
+	mutating func generate_buildsPlaceInEachRound_whenLibraryDeclaresTypeThatTheErrorAsksFor(form: LoopForm, reversed: Bool) async throws {
+		try await expectFlagInEachRound(of: Self.app(form: form, pennantModule: .library), form: form, flagPlace: .cabin, reversed: reversed)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesPlaceThatIsNil_whenLoopComesBackBehindSendableBuilder() async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(form: .sendableLazy).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(form: .sendableLazy, pennantModule: nil).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Ships"]?.generatedFiles["Ships.swift"] == generatedFileHeader + """
 		#if canImport(Plans)
 		import Plans
@@ -142,8 +155,8 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 
 	/// SafeDI 2.4.6 generated code that doesn’t compile for this app.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenPlaceOfLoopBehindSendableBuilderIsRequired(reversed: Bool) async {
-		let modules = Self.app(form: .value, flagIsRequired: true).modules(reversed: reversed)
+	mutating func generate_throwsUnreachableOpenPlace_whenPlaceOfLoopThatBuildsCabinInSendableFunctionIsRequired(reversed: Bool) async {
+		let modules = Self.app(form: .sendableLazy, flagPlace: .requiredInCabin).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Ships", diagnostics: { fixtures in
 			"""
 			\(fixtures["Ships"]!["Ships.swift"]):\(reversed ? 10 : 11):2: error: SafeDI cannot hand every `Cabin` in `Ship`’s dependency tree what the caller of `Ship` builds for `flag: any Flag`: the tree builds `Cabin` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `Ship`’s tree builds it.
@@ -182,25 +195,47 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		}
 	}
 
-	/// Expects the first `Cabin` to have the app’s `Flag`, and builds three later ones. What those hold as their `Flag` isn’t
-	/// expected here: `nil` is a known gap, since one module gives each `Cabin` a `Flag`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectFlagInFirstCabin(form: LoopForm, flagIsBeneathMast: Bool = false, reversed: Bool) async throws {
-		let app = Self.app(form: form, flagIsBeneathMast: flagIsBeneathMast)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let cabins = (0...3).reduce(into: ["Root().ship.cabin"]) { cabins, _ in
-			cabins.append("(\(cabins[cabins.count - 1]).deckBuilder.instantiate().crew\(form.opening) as! Sailor).cabin\(form.opening)")
-		}.dropLast()
-		let flags = cabins.enumerated().map { round, cabin in
-			let flag = "\(cabin)\(flagIsBeneathMast ? ".mast" : "").flag"
-			return round == 0 ? "\(flag) is Pennant" : "\(flag).map { $0 is Pennant } ?? true"
-		}
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true, true, true, true]", splitProbe: "[\(flags.joined(separator: ", "))]", filesToDelete: &files)
+	/// The type whose `Flag` the app builds.
+	enum FlagPlace: String, CaseIterable {
+		case cabin
+		case requiredInCabin
+		/// The `Flag` belongs to the `Mast` of a `Cabin`.
+		case mast
 	}
 
-	private static func app(form: LoopForm, flagIsRequired: Bool = false, flagIsBeneathMast: Bool = false) -> LibraryOwnTreeApp {
-		let flag = flagIsRequired ? "@Instantiated public let flag: any Flag" : "@Instantiated(onlyIfAvailable: true) public let flag: (any Flag)?"
+	/// The module that declares `Pennant`, which fulfills `Flag`.
+	enum PennantModule {
+		case library
+		case app
+	}
+
+	/// Compiles `app` in its modules and in one, and expects a `Pennant` in every round.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectFlagInEachRound(of app: LibraryOwnTreeApp, form: LoopForm, flagPlace: FlagPlace, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let cabins = (0..<3).reduce(into: ["Root().ship.cabin"]) { cabins, _ in
+			cabins.append("(\(cabins[cabins.count - 1]).deckBuilder.instantiate().crew\(form.opening) as! Sailor).cabin\(form.opening)")
+		}
+		let flag = flagPlace == .mast ? "mast.flag" : "flag"
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[\(cabins.map { "\($0).\(flag) is Pennant" }.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
+	/// Expects an error at `Pennant`, which each later `Cabin` would have been without.
+	private mutating func expectFlagIsReported(flagPlace: FlagPlace, reversed: Bool) async {
+		let modules = Self.app(form: .sendableLazy, flagPlace: flagPlace).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(flagPlace == .mast ? "Mast" : "Cabin")`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	private static func app(form: LoopForm, flagPlace: FlagPlace = .cabin, pennantModule: PennantModule? = .app) -> LibraryOwnTreeApp {
+		let flag = flagPlace == .requiredInCabin ? "@Instantiated public let flag: any Flag" : "@Instantiated(onlyIfAvailable: true) public let flag: (any Flag)?"
+		let pennant = type("Pennant", "(fulfillingAdditionalTypes: [(any Flag).self])", conformances: ", Flag", [])
 		let text = """
 		// module: Plans package: Port
 		public protocol Crew: Sendable {}
@@ -209,13 +244,14 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		// module: Ships package: Port
 		import Plans
 		\(type("Sailor", "(fulfillingAdditionalTypes: [(any Crew).self])", conformances: ", Crew", ["@Instantiated public let cabin: \(form.spelling(of: "Cabin"))"]))
-		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagIsBeneathMast ? "@Instantiated public let mast: Mast" : flag]))
-		\(flagIsBeneathMast ? type("Mast", "", [flag]) : "")
+		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagPlace == .mast ? "@Instantiated public let mast: Mast" : flag]))
+		\(flagPlace == .mast ? type("Mast", "", [flag]) : "")
 		\(type("Ship", "(generateDependencyTree: true)", ["@Instantiated public let cabin: Cabin"]))
+		\(pennantModule == .library ? pennant : "")
 		// module: App package: Port
 		import Plans
 		import Ships
-		\(type("Pennant", "(fulfillingAdditionalTypes: [(any Flag).self])", conformances: ", Flag", []))
+		\(pennantModule == .app ? pennant : "")
 		\(type("Root", "(isRoot: true)", ["@Instantiated public let ship: Ship"]))
 		"""
 		return LibraryOwnTreeApp(name: "loop-behind-sendable-builder-\(form.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)

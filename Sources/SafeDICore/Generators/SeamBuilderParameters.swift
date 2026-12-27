@@ -295,8 +295,11 @@ extension DependencyTreeGenerator {
 					scopeTypeName: scopeTypeName,
 					way: way,
 					additions: additions,
-					reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(additions.reenteringCallDeclarations.adding(way.insideFills.reenteringCallDeclarations), work: &workInOrder),
-					reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(way.insideFills.reenteringPlaceFields), work: &workInOrder),
+					// A call inside the fills hands the place what its own round makes, as every type of the loop hands on its own
+					// level, but for the values that can't be handed on. Where a level can't be handed on, the site's own
+					// reentries list what the way round makes anew (`SeamLoopsThroughFills`).
+					reenteringCallDeclarations: callDeclarationsInOrder.declarations(of: additions.reenteringCallDeclarations.following(way.insideFills.reenteringCallDeclarationsNotHandedOn), work: &workInOrder),
+					reenteringPlaceFields: placeFieldsInOrder.declarations(of: additions.reenteringPlaceFields.following(way.insideFills.reenteringPlaceFields), work: &workInOrder),
 					seamTypeAccess: seamTypeAccess,
 					proof: proof,
 				), labelsTold: way.labelsToldAnew)
@@ -612,8 +615,13 @@ extension DependencyTreeGenerator {
 			let builtType: TypeDescription
 			/// The type that declares the scope's property.
 			let declaringType: TypeDescription
-			/// The index in `pathDeclarations` of the first level inside the scope's function.
-			let firstLevelInside: Int
+			/// The index in `pathDeclarations` of the first the scope's function binds.
+			let firstDeclarationInside: Int
+			/// Where the calls that close on it are beneath what fills another library type's place, the place that the
+			/// level leads to which the loop hands on.
+			let handedThroughFill: SeamLevelsOfSteps.Place?
+			/// Where the loop leaves places that the call passes up `nil`, these places.
+			let leavingNil: SeamAssembledPlaces.PlacesLeftNil?
 		}
 	}
 
@@ -776,29 +784,40 @@ extension DependencyTreeGenerator {
 					hidden[keyPath: declarations].flatMap { declaredLabels.contains($0.label) ? [] : $0.declarations }
 				}
 			}
-			let callDeclarations = unhidden(\.reenteringCallDeclarations)
-			let placeFields = unhidden(\.reenteringPlaceFields)
-			reenteringCallDeclarations = reenterings.callDeclarations.list(of: callDeclarations)
-			reenteringPlaceFields = reenterings.placeFields.list(of: placeFields)
+			reenteringCallDeclarations = ReenteringList(unhidden(\.reenteringCallDeclarations))
+			reenteringCallDeclarationsNotHandedOn = ReenteringList(unhidden(\.reenteringCallDeclarationsNotHandedOn))
+			reenteringPlaceFields = ReenteringList(unhidden(\.reenteringPlaceFields))
 			calledCopyDeclarations = unhidden(\.calledCopyDeclarations)
 			readCount = callDeclarations.count + placeFields.count + calledCopyDeclarations.count
 		}
 
-		/// The lists of `ReenteringTables` that hold what calls that build a filled seam again pass on.
-		fileprivate private(set) var reenteringCallDeclarations: Int
-		fileprivate private(set) var reenteringPlaceFields: Int
-		fileprivate private(set) var calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
-		/// How many declarations of the fills this was gathered from: several fills can hold one.
-		fileprivate let readCount: Int
+		private init(reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>, reenteringCallDeclarationsNotHandedOn: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>, reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>, calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]) {
+			self.reenteringCallDeclarations = reenteringCallDeclarations
+			self.reenteringCallDeclarationsNotHandedOn = reenteringCallDeclarationsNotHandedOn
+			self.reenteringPlaceFields = reenteringPlaceFields
+			self.calledCopyDeclarations = calledCopyDeclarations
+		}
+
+		fileprivate let reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>
+		/// Those of `reenteringCallDeclarations` that the call can’t hand on (`DeclarationOnPathToReenteringCall.isHandedOn`).
+		fileprivate let reenteringCallDeclarationsNotHandedOn: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>
+		fileprivate let reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>
+		fileprivate let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+
+		/// How many declarations this holds.
+		fileprivate var count: Int {
+			reenteringCallDeclarations.reenterings.count + reenteringPlaceFields.reenterings.count + calledCopyDeclarations.count
+		}
 
 		/// This without what has one of `labels`, those of the fields of the place, which the visible build's fill of the place
 		/// binds.
-		fileprivate func leavingOut(labels: Set<String>, reenterings: inout ReenteringTables, work: inout Int) -> UnreadableInsideFills {
-			var kept = self
-			kept.reenteringCallDeclarations = reenterings.callDeclarations.list(reenteringCallDeclarations, leavingOut: labels, work: &work)
-			kept.reenteringPlaceFields = reenterings.placeFields.list(reenteringPlaceFields, leavingOut: labels, work: &work)
-			kept.calledCopyDeclarations.removeAll { labels.contains($0.property.label) }
-			return kept
+		fileprivate func leavingOut(labels: Set<String>, work: inout Int) -> UnreadableInsideFills {
+			UnreadableInsideFills(
+				reenteringCallDeclarations: reenteringCallDeclarations.leavingOut(labels: labels, work: &work),
+				reenteringCallDeclarationsNotHandedOn: reenteringCallDeclarationsNotHandedOn,
+				reenteringPlaceFields: reenteringPlaceFields.leavingOut(labels: labels, work: &work),
+				calledCopyDeclarations: calledCopyDeclarations.filter { !labels.contains($0.property.label) },
+			)
 		}
 	}
 
@@ -841,9 +860,9 @@ extension DependencyTreeGenerator {
 		}
 
 		let calledCopyDeclarations: [OfLabel<SeamSignature.Hole.UncarriedDeclaration>]
-		/// By their numbers in `ReenteringTables`, since many fills of one seam's tree are hidden the same declarations.
-		let reenteringCallDeclarations: [OfLabel<Int>]
-		let reenteringPlaceFields: [OfLabel<Int>]
+		let reenteringCallDeclarations: [OfLabel<Reentering<SeamSignature.Hole.ReenteringCallDeclaration>>]
+		let reenteringCallDeclarationsNotHandedOn: [OfLabel<Reentering<SeamSignature.Hole.ReenteringCallDeclaration>>]
+		let reenteringPlaceFields: [OfLabel<Reentering<SeamSignature.Hole.ReenteringPlaceField>>]
 
 		/// The labels of all three.
 		let labels: Set<String>
@@ -1544,7 +1563,8 @@ extension DependencyTreeGenerator {
 	/// EXPERIMENT: the places of each case of one call judged once per distinct answer, each answer by the place whose
 	/// path sorts first in source order, against the tree of the case's emitted fill. With `onlyFirstOfEachCase` a case's
 	/// labels are judged in source order until one has a finding, which says that the case's fill is an error, and why: the
-	/// places of a case are filled by one function, so a finding of any label says it of the whole case.
+	/// places of a case are filled by one function, so a finding of any label says it of the whole case. A finding that stands at
+	/// a library type's declaration (`FillFinding.standsInFill`) is that reason only where the fill has no other.
 	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
@@ -1602,18 +1622,35 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] }).map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: onlyFirstOfEachCase ? FillTreeReads.SourceSpan(of: $0.reads) : nil) }
+			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] })
+			guard onlyFirstOfEachCase else {
+				for (entry, tree, reads) in judgedLabels {
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+				}
+				continue
+			}
 			var firstSpanWithFinding: FillTreeReads.SourceSpan?
-			for (entry, tree, reads, span) in onlyFirstOfEachCase ? judgedLabels.sorted(by: { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }) : judgedLabels {
-				// A finding stands where a type receives its label, so no finding of the labels left stands before the one found.
-				if let firstSpanWithFinding, let span, firstSpanWithFinding.ends(before: span) {
+			// The first finding that stands at a library type's declaration, wherever in the fill its label is received, with what
+			// this case's fill receives. It is the reason only where none stands in the fill.
+			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
+			var receivesOfCase = SeamTreeReceives()
+			let labelsInSourceOrder = judgedLabels.map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: FillTreeReads.SourceSpan(of: $0.reads)) }.sorted { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }
+			for (entry, tree, reads, span) in labelsInSourceOrder {
+				// A finding in the fill stands where a type receives its label, so none of the labels left stands before the one found.
+				if let firstSpanWithFinding, firstSpanWithFinding.ends(before: span) {
 					break
 				}
-				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
-				findings += findingsOfLabel
-				if firstSpanWithFinding == nil, !findingsOfLabel.isEmpty {
-					firstSpanWithFinding = span
+				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
+				let findingsInFill = findingsOfLabel.filter(\.standsInFill)
+				if !findingsInFill.isEmpty {
+					findings += findingsInFill
+					firstSpanWithFinding = firstSpanWithFinding ?? span
+				} else if findingAtLibraryType == nil {
+					findingAtLibraryType = findingsOfLabel.first
 				}
+			}
+			if firstSpanWithFinding == nil, let findingAtLibraryType {
+				findings.append(receivesOfCase.completing(findingAtLibraryType))
 			}
 		}
 		return findings
@@ -2355,6 +2392,31 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
+
+		/// Whether the finding is reported where a type of the fill's tree reads or builds a value, not at the declaration of a
+		/// library type.
+		var standsInFill: Bool {
+			switch kind {
+			case .fieldNotReadable,
+			     .fieldHeldOnlyOptionally,
+			     .declarationHiddenByField,
+			     .sendableWrapperReadBesidePlainMemo,
+			     .declarationBoundOnCycleReentry,
+			     .leftNilOnCycleReentry,
+			     .declarationBoundAfterSite,
+			     .receivesInstantiatorBuildingSite,
+			     .declarationBoundOnPathToReenteringCall,
+			     .fieldOfReenteringPlace,
+			     .closesCycleInSeamTree:
+				true
+			case .fieldFormsDifferBetweenPlaces,
+			     .parameterReceivedInAnotherForm,
+			     .publicMockHandsOptionalWrapperOfRequiredValue,
+			     .placeInsideFillOfCaseOfBothRootEnums:
+				false
+			}
+		}
+
 		/// The places whose fills gave the finding, each as the call that fills it holds it. A message
 		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
 		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
@@ -3436,17 +3498,22 @@ extension DependencyTreeGenerator {
 		struct SourceSpan {
 			init(of reads: [Read]) {
 				var locations = [Dependency.DeclarationLocation?]()
+				var label = ""
 				for case let .receive(receive) in reads {
+					label = receive.property.label
 					locations.append(receive.declarationLocation)
 					// A finding of a receive that a call passes on can stand at the call.
 					locations += receive.passingCall.map { [$0.declarationLocation] } ?? []
 				}
 				first = locations.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
 				last = locations.max(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+				self.label = label
 			}
 
-			static func startsBefore(_ lhs: SourceSpan?, _ rhs: SourceSpan?) -> Bool {
-				Dependency.DeclarationLocation.precedesInSourceOrder(lhs?.first, rhs?.first)
+			/// Orders two labels that one position declares, such as a call’s that passes on both, by name.
+			static func startsBefore(_ lhs: SourceSpan, _ rhs: SourceSpan) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(lhs.first, rhs.first)
+					|| (!Dependency.DeclarationLocation.precedesInSourceOrder(rhs.first, lhs.first) && lhs.label < rhs.label)
 			}
 
 			func ends(before other: SourceSpan) -> Bool {
@@ -3455,6 +3522,7 @@ extension DependencyTreeGenerator {
 
 			private let first: Dependency.DeclarationLocation?
 			private let last: Dependency.DeclarationLocation?
+			private let label: String
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.

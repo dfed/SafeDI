@@ -77,7 +77,7 @@ struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.hasLibraryBetween == isDrawn && $0.integration == integration }, "between \(isDrawn) \(integration)")
 			}
-			#expect(draws.count { $0.libraryBetweenHasThePlace && $0.otherPropertiesAreReversed == isDrawn } >= 5, "place between too, others reversed \(isDrawn)")
+			#expect(draws.contains { $0.hasMock && $0.libraryBetweenHasThePlace && $0.otherPropertiesAreReversed == isDrawn }, "place between too in a mock, others reversed \(isDrawn)")
 		}
 	}
 

@@ -329,53 +329,18 @@ extension SeamSiteWalk {
 				pathByFillPosition[fillPosition] = path
 				sourcesByFill[reusedFill, default: SourcesOfHidden()].add(pathAt: path)
 			}
-		}
-		// Fills with the same sources share what is hidden from them: one fill inside each of the others, and of what the paths
-		// declare, every fill of a call.
-		var hiddenFromFills = [DependencyTreeGenerator.FillReentryHidings()]
-		var hiddenBySources = [[Int]: Int]()
-		var hiddenOnPathsByPaths = [[Int]: DependencyTreeGenerator.FillReentryHidings]()
-		var hiddenByFill = [Int32: Int]()
-		/// The position in `hiddenFromFills` of what is hidden from `fill`: the first, which holds nothing, where no call enters it
-		/// again.
-		func hiddenPosition(ofFill fill: Int32) -> Int {
-			if let known = hiddenByFill[fill] {
-				return known
-			} else {
-				let position: Int
-				if let sources = sourcesByFill[fill] {
-					let key = sources.paths + [-1] + sources.holes.map { Int(bitPattern: $0.identity) }
-					if let known = hiddenBySources[key] {
-						position = known
-					} else {
-						position = hiddenFromFills.count
-						hiddenBySources[key] = position
-						var hidden = hiddenOnPathsByPaths[sources.paths] ?? hiddenOnPaths(sources.paths.map { paths[$0] })
-						hiddenOnPathsByPaths[sources.paths] = hidden
-						for hole in sources.holes {
-							GenerationWork.record(hole.uncarriedDeclarations.count, by: .gatheringHiddenValuesOfFills)
-							for declaration in hole.uncarriedDeclarations {
-								hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
-							}
-						}
-						hiddenFromFills.append(hidden)
-					}
-				} else {
-					position = 0
-				}
-				hiddenByFill[fill] = position
-				return position
-			}
-		}
-		/// What the calls at the ends of `paths` hide from the fills they enter again, but for what the holes they pass them for
-		/// leave uncarried.
-		func hiddenOnPaths(_ paths: [PathToReenteringCall]) -> DependencyTreeGenerator.FillReentryHidings {
-			var hidden = DependencyTreeGenerator.FillReentryHidings()
-			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
-			for path in paths {
-				if let callingType = path.callingType {
-					for declaration in path.declarations {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam))
+			let callNode = world.graph.nodes[Int(reentry.call)]
+			if let callProperty = callNode.property {
+				let calledSeam = callNode.scope.instantiable.concreteInstantiable
+				// The fill's root declares what is on every path, so a call that is the root itself has no scope above it.
+				let callStep = reentry.route.count - 1
+				if callStep > fillPosition + 1 {
+					let callingType = instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable
+					let pathRoute = reentry.route[(fillPosition + 2)...]
+					guard let pathDeclarations = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute) else { return nil }
+					var labelsOfThisPath = Set<String>()
+					for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
 					}
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
@@ -466,7 +431,9 @@ extension SeamSiteWalk {
 					},
 					builtType: scope.builtType,
 					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
-					firstLevelInside: declaredAbove.count,
+					firstDeclarationInside: declaredAbove.count,
+					handedThroughFill: scope.handedThroughFill,
+					leavingNil: scope.leavingNil,
 				))
 			}
 
