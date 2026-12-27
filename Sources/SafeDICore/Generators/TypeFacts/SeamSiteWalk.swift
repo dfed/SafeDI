@@ -733,17 +733,6 @@ struct SeamSiteWalk {
 			let scope: Int
 			let edge: Int32
 		}
-		/// A place, by the type that declares it and its label there, whichever scopes build that type.
-		struct PlaceOfType: Hashable {
-			init(_ placed: PlacedSite, contents: HoleContents) {
-				ownerType = contents.typesToOwner.last?.type
-				label = placed.path.last?.label
-			}
-
-			/// `nil` for the seam itself.
-			let ownerType: TypeDescription?
-			let label: String?
-		}
 		var siteByPlace = [PlaceInScope: Int]()
 		/// The visit of each of `sites`.
 		var visitBySite = [Int]()
@@ -1058,27 +1047,12 @@ struct SeamSiteWalk {
 		for (fill, label, child) in buildableTreesOutsideReenteredFills {
 			outsideReenteredFills[fill]?[label]?.placesInTree = placesInTree(of: child)
 		}
-		// The labels that a loop gives a type's place another value of in each round. That refuses what fills the place, so a
-		// round that declares the label outside a `@Sendable` function needs no second error.
-		var labelsOfRoundsByPlace = [PlaceOfType: Set<String>]()
-		for (placed, contents, _) in sites {
-			guard let contents, !contents.cycleReentryDeclarations.isEmpty else { continue }
-			let site = SeamSignature.Hole.Site(seamType: seamType, path: namingPathByFirstPath[placed.path] ?? placed.path)
-			guard givenWalk.sitesAskedFor?.contains(site) != false else { continue }
-			labelsOfRoundsByPlace[PlaceOfType(placed, contents: contents), default: []].formUnion(GenerationWork.taking(contents.cycleReentryDeclarations, by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
-		}
 		let placedSites = sites.enumerated().map { index, entry in
 			let (placed, contents, fillContexts) = entry
 			let path = namingPathByFirstPath[placed.path] ?? placed.path
 			guard var contents else { return placed }
 			for (declaration, child) in buildableTreesBySite[index] ?? [] {
 				contents.uncarriedDeclarations[declaration].placesInTree = placesInTree(of: child)
-			}
-			if let labelsOfRounds = labelsOfRoundsByPlace[PlaceOfType(placed, contents: contents)] {
-				contents.uncarriedDeclarations = GenerationWork.taking(contents.uncarriedDeclarations, by: .findingValuesOfLaterRounds).filter { declaration in
-					guard case .boundOutsideSendableFunction = declaration.reason else { return true }
-					return !labelsOfRounds.contains(declaration.property.label)
-				}
 			}
 			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
 			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownLabels.contains($0.property.label) }

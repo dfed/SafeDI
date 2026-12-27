@@ -46,7 +46,7 @@ extension SeamSignature.Hole {
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]
-		public fileprivate(set) var cycleReentryDeclarations: [CycleReentryDeclaration]
+		public internal(set) var cycleReentryDeclarations: [CycleReentryDeclaration]
 		public fileprivate(set) var reenteringCallDeclarations: [ReenteringCallDeclaration]
 		public fileprivate(set) var reenteringPlaceFields: [ReenteringPlaceField]
 		public fileprivate(set) var declarationsHiddenByFields: [DeclarationHiddenByField]

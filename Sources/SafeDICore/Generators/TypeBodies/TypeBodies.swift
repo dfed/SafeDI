@@ -54,7 +54,7 @@ struct TypeBodies: Sendable {
 		self.instantiables = instantiables
 		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.map { $0.keys[$0.keys.count - 1].seamType })
-		librariesLackingOwnLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
+		ownLevelsLacking = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0]))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
 		for var library in boundByRoots.compactMap(\.library) {
 			let moduleName = instantiables[library.type]?.moduleName
@@ -240,13 +240,31 @@ struct TypeBodies: Sendable {
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
 			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level), reasons[holeType] == nil {
-				reasons[holeType] = .insideSendableFunction
+				reasons[holeType] = holdsSendableFunction(beneath: roots[position]) ? .insideSendableFunction : .notHandedOnTheWay
 			}
 		}
 		for holeType in root.library.flatMap({ holeTypesReadWithoutValues[$0] }) ?? [] where reasons[holeType] == nil {
 			reasons[holeType] = .insideSendableFunction
 		}
 		return reasons
+	}
+
+	/// Whether a `@Sendable` function builds anything beneath the body at the index `root`. It is asked only for an error's
+	/// sentence, and visits each body beneath the root once.
+	private func holdsSendableFunction(beneath root: Int) -> Bool {
+		var visited = Set([root])
+		var toVisit = [root]
+		while let index = toVisit.popLast() {
+			for call in bodies[index].calls {
+				if call.isInSendableFunction || call.handsSendableClosure || bodies[Int(call.body)].isSendable {
+					return true
+				}
+				if visited.insert(Int(call.body)).inserted {
+					toVisit.append(Int(call.body))
+				}
+			}
+		}
+		return false
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
@@ -359,9 +377,9 @@ struct TypeBodies: Sendable {
 
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
-	/// Those of `librariesMakingLevels` whose own levels no root holds. In the others the caller holds a level of a type that a
-	/// type of the loop reads, so none is made there that leaves out a value its members take, unless `levelsLeftEmpty` names it.
-	private let librariesLackingOwnLevels: Set<TypeDescription>
+	/// The levels of a library's own type that no root holds. Of any other the caller holds one that a type of the loop reads, so
+	/// none is made there that leaves out a value its members take, unless `levelsNoPlaceHands` names it.
+	private let ownLevelsLacking: Set<SeamSignature.ScopeEnum.Key>
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
@@ -1613,7 +1631,7 @@ struct TypeBodies: Sendable {
 							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).flatMap { madeLevel in
 								// Where a way into the loop hands on a level that holds the value, that one is read, since a level made here
 								// would give what fills its places the value of a round before.
-								guard librariesLackingOwnLevels.contains(library.type) || levelsLeftEmpty.contains(level.keys[0]) || !madeLevel.leavesOutValues else {
+								guard ownLevelsLacking.contains(level.keys[0]) || levelsLeftEmpty.contains(level.keys[0]) || !madeLevel.leavesOutValues else {
 									levelsNotMade.insert(level.keys[0])
 									return nil
 								}

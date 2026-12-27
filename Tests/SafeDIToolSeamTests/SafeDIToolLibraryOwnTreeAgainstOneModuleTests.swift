@@ -136,11 +136,38 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
-	@Test(arguments: loopsReopenedAbovePlace, [false, true])
+	/// A builder must never hold the level that holds the builder: whatever it keeps goes once the last builder is dropped,
+	/// with a builder kept from each of two rounds and dropped one after the other.
+	@Test(arguments: loopsWhoseFillAloneReadsTheirValue, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueDeclaredInsideLoop_whenFillReadsLabelTheLoopDeclaresAgain(app: LibraryOwnTreeApp, reversed: Bool) async throws {
-		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
-		#expect(error.first == app.rejection(reversed: reversed))
+	mutating func generate_letsGoOfEachRoundsValue_whenLastBuilderThatHoldsItIsDropped(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var app = app
+		app.openedValues = """
+		{ () -> [String] in
+			final class Weak {
+				weak var tag: Tag?
+				init(_ tag: Tag) { self.tag = tag }
+			}
+			var tags = [Weak]()
+			var firstBuilder: Instantiator<B>?
+			var secondBuilder: Instantiator<B>?
+			do {
+				let hub = Root().hub
+				tags.append(Weak(hub.tag))
+				firstBuilder = hub.a.bBuilder
+				let first = hub.a.bBuilder.instantiate()
+				tags.append(Weak(first.tag))
+				secondBuilder = first.aBuilder.instantiate().bBuilder
+				let second = secondBuilder!.instantiate()
+				tags.append(Weak(second.tag))
+			}
+			firstBuilder = nil
+			let hubsTag = tags[0].tag == nil ? "gone" : "kept"
+			secondBuilder = nil
+			return [hubsTag] + tags.map { $0.tag == nil ? "gone" : "kept" }
+		}()
+		"""
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges only what compiles"), arguments: sendableFamilyWithValueNotSendable, [false, true])
@@ -290,20 +317,24 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// A loop `A` -> `B` -> `A` through builders inside the library `Hub`, which builds `A` itself and through `C`'s builder,
 	/// so `A`'s loop function takes `tag`, which `B` declares, at the place inside the loop and nothing at the places outside
 	/// it, since `Reader`, a library type beneath `A`, reads `tag`. The app fills `A`'s `api`; its fill reads `token` and `mark`
-	/// from outside the loop, and in `fillReadsTag` `tag` too. In `twoEntries` `Hub` builds `B` as well.
+	/// from outside the loop, and in `fillReadsTag` `tag` too. In `twoEntries` `Hub` builds `B` as well. In `noReader` no library type
+	/// reads `tag`, only the fill.
 	private static let loopsAbovePlace = [
 		app("loop-innerReader"),
 		app("loop-innerReader-twoEntries"),
 		app("loop-fillReadsTag"),
 		app("loop-fillReadsTag-twoEntries"),
-	]
+	] + loopsWhoseFillAloneReadsTheirValue.map { app in
+		var app = app
+		app.keepsMoreAliveReversedUntil = "Item 182 of the 2.4.8 list: a builder that a library declares before its place reads the next round’s level in its closure, and so holds the whole level of its own round, `tag` with it"
+		return app
+	}
 
-	/// The loop of `loopsAbovePlace` with no library type that reads `tag`: the fill reads a label the loop declares again,
-	/// which today's documented error refuses.
-	private static let loopsReopenedAbovePlace = [
-		app("loop-noReader-plain", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
-		app("loop-noReader-markInLoop", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies.", reversedRejection: "error: `LiveApi` receives `mark: Mark?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `mark`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let mark: Mark?` on `A`, so each `A` receives the `mark` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
-		app("loop-noReader-deep", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `Part`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
+	/// Those of `loopsAbovePlace` whose `tag` no library type reads.
+	private static let loopsWhoseFillAloneReadsTheirValue = [
+		app("loop-noReader-plain"),
+		app("loop-noReader-markInLoop"),
+		app("loop-noReader-deep"),
 	]
 
 	/// The `sendable` shape with a `Token` that is not `Sendable`, read as required and only if available.
@@ -352,7 +383,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool, filesToDelete: inout [URL]) async throws {
-		try await compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
+		try await compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, keepsMoreAliveUntil: reversed ? app.keepsMoreAliveReversedUntil : nil, filesToDelete: &filesToDelete)
 	}
 
 	/// The limits of an app whose many loops of builders each lead into the others: a probe that tells five calls apart, as
@@ -360,9 +391,10 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	static let limitsOfManyLoops = DifferentialValueLimits.loopsOfBuildersFuzzerGraph.tellingContextsApart(byCalls: 2)
 
 	/// Expects `probe`, or `splitProbe` in `modules`, to build the same values in `modules` as in `oneModule`, and to keep no
-	/// more of them alive. An app whose loops of builders branch passes `limits` that end its probe.
+	/// more of them alive. An app whose loops of builders branch passes `limits` that end its probe. One that is known to keep
+	/// more alive passes what repairs it as `keepsMoreAliveUntil`, and fails once it no longer does.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), filesToDelete: inout [URL]) async throws {
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, keepsMoreAliveUntil: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
 		guard compileVerificationIsEnabled else { return }
@@ -376,7 +408,13 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])
-		#expect(comparison.retentionDifferences == [])
+		if let keepsMoreAliveUntil {
+			withKnownIssue(Comment(rawValue: keepsMoreAliveUntil)) {
+				#expect(comparison.retentionDifferences == [])
+			}
+		} else {
+			#expect(comparison.retentionDifferences == [])
+		}
 	}
 
 	/// The messages `generate` fails with for `modules`, each without the place it points at, or `nil` where it succeeds.
@@ -416,6 +454,9 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// What the app builds, compared with what one module builds, or `nil` for the root alone. An app whose builders
 	/// forward values opens them here, each time with values of its own.
 	var openedValues: String?
+
+	/// Why the app keeps more alive than one module with every type’s properties in reverse, and what makes it keep no more.
+	var keepsMoreAliveReversedUntil: String?
 
 	/// What the split app evaluates in place of `probe`, where its library type’s initializer takes values that the same type
 	/// in one module takes from nowhere.

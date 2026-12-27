@@ -108,7 +108,8 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNames(of: factsView.tree)
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
-		let holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: &siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) })
+		var holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: &siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) })
+		SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes.holes)
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(
