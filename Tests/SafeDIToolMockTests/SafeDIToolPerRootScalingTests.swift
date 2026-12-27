@@ -336,6 +336,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.comparingReadableForms: Unit(of: .world, asserting: .noInteraction),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingDeclarationsOnTheWayToCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.placingHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.placingRoutesToHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),

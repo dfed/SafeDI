@@ -87,14 +87,14 @@ extension SeamSiteWalk {
 				return firstKey < secondKey
 			}.map(\.element)
 		}
-		// By list of declarations, what the last level with it declares: each call beneath one type leaves it by a level of its
-		// own with the type's one list. The type builds the same declarations wherever the tree builds it, so the calls beneath
-		// it share them.
-		var declaredByList = [Int: (type: TypeDescription?, isRoot: Bool, declarations: [SeamSignature.Hole.UncarriedDeclaration])]()
+		// By list of declarations, what the levels with it declare, once for each type they are of: each call beneath one type
+		// leaves it by a level of its own with the type's one list. The type builds the same declarations wherever the tree
+		// builds it, so the calls beneath it share them.
+		var declaredByList = [Int: [(type: TypeDescription?, isRoot: Bool, declarations: [SeamSignature.Hole.UncarriedDeclaration])]]()
 		func declarations(boundByLevel level: Int, of variant: VariantID?, isRoot: Bool) -> [SeamSignature.Hole.UncarriedDeclaration] {
 			let list = places.places.levels[level].declarationList
 			let type = variant.map { instantiable(of: $0).concreteInstantiable }
-			if let declared = declaredByList[list], declared.type == type, declared.isRoot == isRoot {
+			if let declared = declaredByList[list]?.first(where: { $0.type == type && $0.isRoot == isRoot }) {
 				return declared.declarations
 			} else {
 				let levelDeclarations = places.places.declarationLists[list]
@@ -120,7 +120,8 @@ extension SeamSiteWalk {
 						reason: .other,
 					))
 				}
-				declaredByList[list] = (type, isRoot, declarations)
+				GenerationWork.record(declarations.count, by: .listingDeclarationsOnTheWayToCalls)
+				declaredByList[list, default: []].append((type, isRoot, declarations))
 				return declarations
 			}
 		}
@@ -453,13 +454,22 @@ extension SeamSiteWalk {
 
 			// The scopes on the path that a cycle closes on, each with the path's declarations bound above its function.
 			var closedOnScopes = [DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope]()
+			// How many levels the steps before each step leave, then how many all do (`declarations(boundAlong:startsAtRoot:)`).
+			var levelCountsBeforeSteps = [0]
+			for step in met.route {
+				let levelCount = switch step.kind {
+				case .property: 1
+				case .fill: 2
+				case .filled: 0
+				}
+				levelCountsBeforeSteps.append(levelCountsBeforeSteps[levelCountsBeforeSteps.count - 1] + levelCount)
+			}
 			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, handingOn: node.scope.holeArguments.compactMap { $0.passedUpHole.map(SeamLevelsOfSteps.DeclaredPlace.init) }, memo: &reentryMemo) {
-				guard let declaredAbove = declarations(boundAlong: met.route[..<scope.frame], startsAtRoot: true) else { return nil }
 				closedOnScopes.append(DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope(
 					declarationsBetween: scope.declarationsBetween,
 					builtType: scope.builtType,
 					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
-					firstLevelInside: declaredAbove.count,
+					firstLevelInside: levelCountsBeforeSteps[scope.frame],
 					handedThroughFill: scope.handedThroughFill,
 					leavingNil: scope.leavingNil,
 				))
