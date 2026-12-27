@@ -640,7 +640,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [30, 58, 114])
 	}
 
-	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place.
+	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place. The fills are judged once with
+	/// what a fill made again inside them reads, and once without it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPlacesLeftNilInProportionToLibraries_whenFillOfEachPlaceClosesACycle() async throws {
@@ -649,7 +650,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let app = Self.app(streetsOfRoots: [(0..<streets).map { "Street\($0)" }], shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(streets)-libraries")
 			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
 		}
-		#expect(steps == [23, 43, 83])
+		#expect(steps == [27, 51, 99])
 	}
 
 	/// The walk up from the innermost place climbs every fill around it.
@@ -820,7 +821,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(placesNamed == [16, 32, 64])
 	}
 
-	/// Each value a builder can't be handed is printed once to put it in source order, however many it is compared with.
+	/// Each value a builder can't be handed is printed once to put it in source order, however many it is compared with, in each
+	/// of the two looks at the fills: with what a fill made again inside them reads, and without it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_printsWhyPlacesAreNilInProportionToPlaces_whenEveryWindowIsLeftNil() async throws {
@@ -835,11 +837,12 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .printingFillFindingsToOrder ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [8, 16, 32])
+		#expect(steps == [16, 32, 64])
 	}
 
 	/// The first look at the fills stops at the first value a window can't be handed, since the window is `nil` for one as for
-	/// all. A run that found each value of each window found 64, 256 and 1,024 of them.
+	/// all. A run that found each value of each window found 64, 256 and 1,024 of them. A second look leaves out what a fill made
+	/// again inside another reads, and stops as early.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWhyPlacesAreNilInProportionToPlaces_whenEveryWindowReadsAsManyHiddenValues() async throws {
@@ -854,7 +857,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .printingFillFindingsToOrder ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [8, 16, 32])
+		#expect(steps == [16, 32, 64])
 	}
 
 	/// `Aide`, declared above `Pane`, reads one hidden value and `Pane` another. `Pane` is built first, yet the reason named is
