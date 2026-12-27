@@ -1675,6 +1675,26 @@ def shape_layers_building_both_of_the_next(layers):
     return [("Library", [], library), ("App", ["Library"], "import SafeDI\nimport Library\n\n" + app)]
 
 
+def shape_layers_beside_a_way_back(layers):
+    """Module `Rooms`: `House`, a seam that opens a `Room`, whose `any Light` only `Shop`'s module fulfills. Module `Shops`:
+    `Shop`, a seam that opens the `House` and fills that place with a `Lamp`, which opens a `Room` again through a
+    `SendableInstantiator`, holds a place of its own that only `App` fulfills, and opens `layers` layers of two types. Each
+    of them opens both types of the next layer, and the last both of the first again. No place lies beneath the layers."""
+    sendable = "Instantiable, @unchecked Sendable"
+    both = lambda layer: [("@Instantiated", f"screen{layer % layers}x{position}Builder", f"Instantiator<Screen{layer % layers}x{position}>") for position in range(2)]
+    rooms = "import SafeDI\n\npublic protocol Light: Sendable {}\n\n"
+    rooms += declaration("@Instantiable", "Room", [('@Instantiated(fulfilledByType: "Lamp")', "light", "LazilyInstantiated<any Light>")], conformances=sendable)
+    rooms += declaration("@Instantiable(generateDependencyTree: true)", "House", [("@Instantiated", "roomBuilder", "Instantiator<Room>")], conformances=sendable)
+    shops = "import SafeDI\nimport Rooms\n\npublic protocol Shading: Sendable {}\n\n"
+    shops += declaration("@Instantiable", "Lamp", both(0) + [("@Instantiated", "roomBuilder", "SendableInstantiator<Room>"), ("@Instantiated", "shade", "any Shading")], conformances=f"{sendable}, Light")
+    for layer in range(layers):
+        shops += "".join(declaration("@Instantiable", f"Screen{layer}x{position}", both(layer + 1), conformances=sendable) for position in range(2))
+    shops += declaration("@Instantiable(generateDependencyTree: true)", "Shop", [("@Instantiated", "houseBuilder", "Instantiator<House>")], conformances=sendable)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])", "Shade", [], conformances=f"{sendable}, Shading")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "shop", "Shop")], conformances=sendable)
+    return [("Rooms", [], rooms), ("Shops", ["Rooms"], shops), ("App", ["Rooms", "Shops"], "import SafeDI\nimport Rooms\nimport Shops\n\n" + app)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -2225,6 +2245,10 @@ GROWTH_ROWS = {
     # shape the library's builders followed every way to a type, so their time doubled with each layer.
     "LBB-library-layers-building-both-of-the-next": (lambda layers: shape_layers_building_both_of_the_next(layers), (8, 16), {}),
     "LBD-library-layers-building-both-of-the-next-deeper": (lambda layers: shape_layers_building_both_of_the_next(layers), (12, 20), {}),
+    # LWB: what fills a library's place opens that library's type again from a `@Sendable` function, beside 8 and 16 layers
+    # that lead to no place. The search for the loops closed beneath the fill went through them once for each set of their
+    # types above, 2.3 times as long with each layer; 17 layers took 84 s with a debug tool, and 0.3 s without that.
+    "LWB-layers-beside-a-way-back-into-a-library": (lambda layers: shape_layers_beside_a_way_back(layers), (8, 16), {}),
     # LPN and LPO: one library type with 16, 32 and 64 places that the app leaves `nil`, each with a comment that says why. A
     # comment that named every place left `nil` made the code 168,482, 455,970 and 1,408,802 bytes (2.71 and 3.09); naming
     # its own place alone, it is 109,984, 213,072 and 419,248 (1.94 and 1.97). The size isn't judged: each place a library

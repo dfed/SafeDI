@@ -33,11 +33,28 @@ extension ScopeGenerator {
 	/// Holds the enums it was made from, by key, and the forms of their levels, for as long as the code that builds the
 	/// levels is generated.
 	struct LevelsWithoutScope {
+		/// The types that the module whose code is generated knows, by name, and that module's name.
+		struct KnownTypes {
+			let instantiables: [TypeDescription: Instantiable]
+			let moduleName: String?
+
+			/// Whether `declaration` is an actor, or `nil` where the module can't tell. A module doesn't know a type of a module that it
+			/// depends on only through another, nor always an internal one, and the type that it knows by that name, its own or a
+			/// third module's, says nothing of it. So a type counts only where the library's module declares it, or where the library is this module's own and
+			/// names it as this module does.
+			func isActor(_ declaration: SeamSignature.ScopeEnum.LevelDeclaration) -> Bool? {
+				guard let library = instantiables[declaration.libraryType], library.generatesDependencyTree else { return nil }
+				guard let describedType = declaration.describedType else { return library.declarationType == .actorType }
+				guard let described = instantiables[describedType], library.moduleName == moduleName || library.moduleName == described.moduleName else { return nil }
+				return described.declarationType == .actorType
+			}
+		}
+
 		/// The levels of `scopeEnums`: every enum a seam's builders reach, its own and those of the seams it calls.
-		/// `instantiables` says which of the types they are of are actors, a type it lacks counting as one that may be, and is
-		/// `nil` where no level is wrapped for an actor of another module.
-		init(scopeEnums: [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]?) {
-			self.instantiables = instantiables
+		/// `knownTypes` says which of the types they are of are actors, one that it can't tell of counting as one that may be, and
+		/// is `nil` where no level is wrapped for an actor of another module.
+		init(scopeEnums: [SeamSignature.ScopeEnum], knownTypes: KnownTypes?) {
+			self.knownTypes = knownTypes
 			enumsByHoleType = Dictionary(grouping: scopeEnums, by: \.key.holeType)
 			enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 			calledRootsTakingValue = Self.calledRootsTakingValue(amongEnumsOf: scopeEnums, filledBy: scopeEnums)
@@ -85,7 +102,7 @@ extension ScopeGenerator {
 		static func passingNil(toLevelOf key: SeamSignature.ScopeEnum.Key, scopeEnums: [SeamSignature.ScopeEnum]) -> (value: String, functionNames: [String]) {
 			let closureIndent = ScopeGenerator.standardIndent
 			let bodyIndent = closureIndent + ScopeGenerator.standardIndent
-			var levelsWithoutScope = LevelsWithoutScope(scopeEnums: scopeEnums, instantiables: nil)
+			var levelsWithoutScope = LevelsWithoutScope(scopeEnums: scopeEnums, knownTypes: nil)
 			let functions = levelsWithoutScope.functions(reachedFrom: [key], indent: bodyIndent)
 			let value = """
 			{
@@ -146,7 +163,7 @@ extension ScopeGenerator {
 			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.type ?? key.seamType)
 		}
 
-		var instantiables: [TypeDescription: Instantiable]?
+		var knownTypes: KnownTypes?
 		private let enumsByHoleType: [SeamSignature.HoleType: [SeamSignature.ScopeEnum]]
 		private let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		private let calledRootsTakingValue: Set<SeamSignature.ScopeEnum.Key>
@@ -265,18 +282,18 @@ extension ScopeGenerator {
 
 		/// Whether the member of `enumCase` may return its level as `sending`. A module doesn’t know which members of another
 		/// module’s levels do (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`), so each one that returns the level of an actor
-		/// counts, but for those of a `Sendable` level, whose builder is `Sendable` too. Nor does a module know a type of a
-		/// module it depends on only through another, so the level of such a type counts as an actor’s: Swift 6.2.3 refuses the
+		/// counts, but for those of a `Sendable` level, whose builder is `Sendable` too. Nor can a module always tell whether the
+		/// type is an actor (`KnownTypes.isActor(_:)`), and where it can't, the level counts as an actor’s: Swift 6.2.3 refuses the
 		/// module where it is one and isn’t wrapped (“task or actor isolated value cannot be sent”).
 		private func maySendLevel(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
-			let typeOfLevel: TypeDescription? = switch enumCase.kind {
+			let declarationOfLevel: SeamSignature.ScopeEnum.LevelDeclaration? = switch enumCase.kind {
 			case .place: nil
-			case let .nested(levelKey, _, _): levelKey.describedType ?? levelKey.seamType
-			case let .inner(calledKey, _, _), let .fill(calledKey, _, _, _, _): calledKey.seamType
+			case let .nested(levelKey, _, _): levelKey.declaration
+			case let .inner(calledKey, _, _), let .fill(calledKey, _, _, _, _): SeamSignature.ScopeEnum.LevelDeclaration(libraryType: calledKey.seamType, describedType: nil)
 			}
 			guard !enumCase.isLevelSentToActor else { return true }
-			guard !scopeEnum.key.isSendable, let typeOfLevel, let instantiables else { return false }
-			return instantiables[typeOfLevel].map { $0.declarationType == .actorType } ?? true
+			guard !scopeEnum.key.isSendable, let declarationOfLevel, let knownTypes else { return false }
+			return knownTypes.isActor(declarationOfLevel) ?? true
 		}
 
 		/// The called seams' root enums, among `reachedEnums`, whose level takes a builder that takes a value, of those a case of
