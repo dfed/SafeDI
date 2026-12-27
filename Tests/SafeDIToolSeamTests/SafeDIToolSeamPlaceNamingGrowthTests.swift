@@ -43,6 +43,7 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_namesPlaceInProportionToTheChain_whenLibrarysTreeIsChainWhoseLastTypeHoldsPlace() async throws {
 		var work = [Int]()
+		var listedPlaceCounts = [Int]()
 		for length in [8, 16, 32] {
 			var feature = ["public protocol Api {}"]
 			for index in 0..<length {
@@ -50,10 +51,13 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 				feature.append(seamFixtureType(named: "C\(index)", declarations: [next]))
 			}
 			feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let first: C0"]))
-			try await work.append(namingWork(of: feature))
+			let naming = try await namingWork(of: feature)
+			work.append(naming.work)
+			listedPlaceCounts.append(naming.listedPlaceCount)
 		}
 		// 32 steps for each type, and 8.
 		#expect(work == [264, 520, 1_032])
+		#expect(listedPlaceCounts == [1, 1, 1])
 	}
 
 	/// The lattice has `side` times `side` types, each with a place.
@@ -61,10 +65,15 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_namesPlacesInProportionToTheTypes_whenEachTypeOfLatticeHoldsPlace() async throws {
 		var work = [Int]()
+		var listedPlaceCounts = [Int]()
 		for side in [3, 4, 5, 6] {
-			try await work.append(namingWork(of: Self.lattice(side: side, holdsPlace: { _, _ in true })))
+			let naming = try await namingWork(of: Self.lattice(side: side, holdsPlace: { _, _ in true }))
+			work.append(naming.work)
+			listedPlaceCounts.append(naming.listedPlaceCount)
 		}
 		#expect(work == [588, 1_268, 2_220, 3_444])
+		// One for each type, and one more for each type that two others build.
+		#expect(listedPlaceCounts == [13, 25, 41, 61])
 	}
 
 	/// The lattice has `side` times `side` types, and the number of ways to its far corner grows by about four with each side.
@@ -72,11 +81,16 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_namesPlaceInProportionToTheTypes_whenFarCornerOfLatticeAloneHoldsPlace() async throws {
 		var work = [Int]()
+		var listedPlaceCounts = [Int]()
 		for side in [3, 4, 5, 6] {
-			try await work.append(namingWork(of: Self.lattice(side: side, holdsPlace: { $0 + 1 == side && $1 + 1 == side })))
+			let naming = try await namingWork(of: Self.lattice(side: side, holdsPlace: { $0 + 1 == side && $1 + 1 == side }))
+			work.append(naming.work)
+			listedPlaceCounts.append(naming.listedPlaceCount)
 		}
 		// 136 times the types, less 272 times the side, and 180: as many as where each type holds a place.
 		#expect(work == [588, 1_268, 2_220, 3_444])
+		// One for each of the two types that build the corner.
+		#expect(listedPlaceCounts == [2, 2, 2, 2])
 	}
 
 	// MARK: Private
@@ -102,13 +116,15 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 		return feature
 	}
 
-	/// The work of naming places by their routes in a run over `feature`.
+	/// The work of naming places by their routes in a run over `feature`, and how many places `Hub` lists.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func namingWork(of feature: [String]) async throws -> Int {
+	private mutating func namingWork(of feature: [String]) async throws -> (work: Int, listedPlaceCount: Int) {
 		let work = GenerationWorkTotals()
-		_ = try await GenerationWork.$observer.withValue(work.observer) {
+		let output = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		return work.recorded.filter { $0.step == .namingPlacesByTheirRoutes }.reduce(0) { $0 + $1.elementCount }
+		let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+		let namingWork = work.recorded.filter { $0.step == .namingPlacesByTheirRoutes }.reduce(0) { $0 + $1.elementCount }
+		return (namingWork, signature.holes.count)
 	}
 }
