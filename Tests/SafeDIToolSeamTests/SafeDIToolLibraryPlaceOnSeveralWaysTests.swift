@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -93,6 +94,23 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// Which plain levels lead to a place past every type that makes a title is looked up for each title and kind of place that
+	/// the level in hand lacks. Each look-up reads the levels of that kind alone, so twice the further
+	/// kinds, or types on the way, add twice as much to what each further title adds.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsPlainLevelsOfOneKindForEachTitle_whenTheLevelInHandTakesFewerValuesThanTheLoopMakes() async {
+		var stepsAddedByTitles = [[Int]]()
+		for (typeCount, kindCount) in [(4, 4), (4, 8), (4, 16), (8, 4), (16, 4)] {
+			var steps = [Int]()
+			for titleCount in [2, 4, 8] {
+				await steps.append(stepsOfReadsFromAbove(inRefusedApp: Self.ringApp(typeCount: typeCount, kindCount: kindCount, titleCount: titleCount)))
+			}
+			stepsAddedByTitles.append(zip(steps.dropFirst(), steps).map(-))
+		}
+		#expect(stepsAddedByTitles == [[246, 492], [414, 828], [750, 1_500], [366, 732], [606, 1_212]])
 	}
 
 	/// `Passage` reads the level that `Attic`’s `@Sendable` function made, which can’t take the `sign` of `Room`. No type of the
@@ -642,6 +660,29 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "title-made-twice", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
+	/// The loop of `ringApp` below with `typeCount` further types on its way, `kindCount` kinds of place and `titleCount` titles.
+	private static func ringApp(typeCount: Int, kindCount: Int, titleCount: Int) -> LibraryOwnTreeApp {
+		let titlesReceived = (0..<titleCount).map { "@Received public let title\($0): Title\($0)" }
+		let titlesMade = (0..<titleCount).map { "@Instantiated public let title\($0): Title\($0)" }
+		let marks = (0..<kindCount).map { "@Instantiated public let mark\($0): any Mark\($0)" }
+		let steps = (0..<typeCount).map { type("Step\($0)", "", ["@Instantiated public let next: LazilyInstantiated<\($0 + 1 < typeCount ? "Step\($0 + 1)" : "Ring1")>"]) }
+		return LibraryOwnTreeApp(name: "ring-\(typeCount)-\(kindCount)-\(titleCount)", text: """
+		// module: Core package: Port
+		\((0..<kindCount).map { "public protocol Mark\($0): Sendable {}" }.joined(separator: "\n"))
+		public protocol Row: Sendable {}
+		\((0..<titleCount).map { type("Title\($0)", "", []) }.joined(separator: "\n"))
+		\(type("Board", "generateDependencyTree: true", ["@Instantiated public let row: any Row"]))
+		// module: Home package: Port
+		import Core
+		\(type("Ring0", "", titlesReceived + ["@Instantiated public let next: LazilyInstantiated<Step0>", "@Instantiated public let open: LazilyInstantiated<Ring2>"]))
+		\(steps.joined(separator: "\n"))
+		\(type("Ring1", "", marks + titlesReceived + ["@Instantiated public let next: LazilyInstantiated<Ring2>", "@Instantiated public let board: Instantiator<Board>"]))
+		\(type("Ring2", "", titlesMade + ["@Instantiated public let round: SendableInstantiator<Ring0>"]))
+		\(type("Page", "fulfillingAdditionalTypes: [(any Row).self]", conformance: "Row", titlesReceived + ["@Instantiated public let back: LazilyInstantiated<Ring0>"]))
+		\(type("Home", "generateDependencyTree: true", ["@Instantiated public let ring: SendableInstantiator<Ring2>"] + titlesMade))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	private static func ringApp(titleIsRequired: Bool) -> LibraryOwnTreeApp {
 		let title = "@Received public let title: Title"
 		let text = """
@@ -990,6 +1031,19 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsOfReadsFromAbove(inRefusedApp app: LibraryOwnTreeApp) async -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		await #expect(throws: (any Error).self) {
+			try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+		}
+		return work.recorded.reduce(0) { $1.step == .answeringReadsFromAbove ? $0 + $1.elementCount : $0 }
+	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {

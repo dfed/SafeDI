@@ -522,23 +522,44 @@ struct TypeBody: Sendable {
 			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
 		}
 
-		/// The plain levels that lead to a place of `holeType` on some way whose types declare no value `label`, so that what
-		/// fills the place reads the one that stands above the level. The work is the library’s cases for `holeType`.
-		func plainLevels(readingFromAbove label: String, forPlacesOf holeType: SeamSignature.HoleType) -> Set<SeamSignature.ScopeEnum.Key> {
-			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
-			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
+		/// What each case of the library’s plain levels binds, by the hole type of the places that the levels lead to, for
+		/// `plainLevels(readingFromAbove:among:)` to ask of each label. The work is the cases and the values they take.
+		func casesOfPlainLevels() -> [SeamSignature.HoleType: [PlainCase]] {
+			var cases = [SeamSignature.HoleType: [PlainCase]]()
 			var steps = 0
-			for scopeEnum in scopeEnums where scopeEnum.key.holeType == holeType && !scopeEnum.key.isSendable {
-				steps += scopeEnum.cases.count
-				for enumCase in scopeEnum.cases where enumCase.values.map({ values in values.labelsBoundLater.contains(label) || values.fields.contains { $0.property.label == label } }) != true {
-					if let levelHeld = enumCase.levelsHeld.last {
-						holders[levelHeld, default: []].append(scopeEnum.key)
-					} else {
-						levelsLeft.append(scopeEnum.key)
-					}
+			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable {
+				for enumCase in scopeEnum.cases {
+					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
+					steps += 1 + labels.count
+					cases[scopeEnum.key.holeType, default: []].append(PlainCase(level: scopeEnum.key, levelHeld: enumCase.levelsHeld.last, labels: labels))
 				}
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			return cases
+		}
+
+		/// A case of a plain level, by what `plainLevels(readingFromAbove:among:)` asks of it.
+		struct PlainCase {
+			let level: SeamSignature.ScopeEnum.Key
+			/// The level that the case leads to, or `nil` for a place.
+			let levelHeld: SeamSignature.ScopeEnum.Key?
+			/// The labels whose values the case takes or its type binds later.
+			let labels: Set<String>
+		}
+
+		/// The plain levels that lead to a place on some way whose types declare no value `label`, so that what fills the place
+		/// reads the one that stands above the level. The work is the `cases` of the place’s hole type.
+		static func plainLevels(readingFromAbove label: String, among cases: [PlainCase]) -> Set<SeamSignature.ScopeEnum.Key> {
+			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
+			for enumCase in cases where !enumCase.labels.contains(label) {
+				if let levelHeld = enumCase.levelHeld {
+					holders[levelHeld, default: []].append(enumCase.level)
+				} else {
+					levelsLeft.append(enumCase.level)
+				}
+			}
+			GenerationWork.record(cases.count, by: .answeringReadsFromAbove)
 			var levels = Set<SeamSignature.ScopeEnum.Key>()
 			while let level = levelsLeft.popLast() {
 				guard levels.insert(level).inserted else { continue }
