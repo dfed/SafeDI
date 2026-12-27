@@ -423,7 +423,8 @@ struct TypeBodies: Sendable {
 		let label: String
 	}
 
-	/// The closures through which a level of a called library's `Sendable` family makes the plain level of a fill that it holds.
+	/// The closures through which a level of a called library's `Sendable` family, or a `@Sendable` function of a loop that forms
+	/// such a level itself, makes the plain level of a fill that it holds.
 	/// Where nothing can hand a library's own root such a closure, SafeDI 2.4.6 generated code that doesn't compile, so a place
 	/// that the fill declares is reported even if it is built only if available: no app loses its `nil`. A place that a library's
 	/// own initializer takes gets `nil` there, as in every other later round.
@@ -1704,8 +1705,10 @@ struct TypeBodies: Sendable {
 				          let library = bodies[index].library, let heldLevel = libraries[library]?.levelOfTree(heldAtPlacesOf: level, isReadByRoot: false), !heldLevel.keys[0].isSendable
 				{
 					// The same where a `@Sendable` function makes the level, which can't capture the plain level that its places hold: the
-					// function calls a closure that returns that one.
-					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: heldLevel.keys, isReturnedByClosure: true), of: library), levelMadeAround: TypeBody.Level(keys: level.keys), spot: made.spot, isMadeInClosure: level.isReturnedByClosure, callsClosure: true)
+					// function calls a closure that returns that one. No place it leads to is `nil` in silence where no root has that level.
+					let returned = TypeBody.Level(keys: heldLevel.keys, isReturnedByClosure: true)
+					levelsHeldBySendableLevels.insert(returned)
+					use = TypeBody.LevelUse(level: self.index(ofLevel: returned, of: library), levelMadeAround: TypeBody.Level(keys: level.keys), spot: made.spot, isMadeInClosure: level.isReturnedByClosure, callsClosure: true)
 				} else if bodies[index].isRoot, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let typeOfLibrary = bodies[index].library, let library = libraries[typeOfLibrary] {
 					// The first round of a loop reads a place of a library that the loop begins with, and the later ones the level that
 					// this library's own hold.
