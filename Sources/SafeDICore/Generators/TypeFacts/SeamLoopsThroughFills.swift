@@ -362,7 +362,8 @@ struct SeamLoopsThroughFills {
 	/// on what an earlier round or the root bound. Such a type can be on a loop or beneath one, as a loop’s type can hold a type
 	/// that never leads back to it. A type on the way that binds the label anew hands on its own.
 	///
-	/// Each step of the tree is taken once at most for the label.
+	/// Each step of the tree is taken once at most for the label, so for a whole library this grows with its types times the
+	/// labels that its types bind too late.
 	mutating func typesHandedLevel(without label: String, in labels: LabelsOfEarlierRounds) -> Set<TypeDescription> {
 		guard let firstParts = labels.partsWithoutLabelBoundLater[label] else { return [] }
 		var steps = 0

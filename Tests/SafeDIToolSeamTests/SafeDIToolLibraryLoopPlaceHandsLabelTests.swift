@@ -149,7 +149,8 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 	}
 
 	/// Each type of the loop hands on a level without the values that it makes later. Only for a value that `House` makes too
-	/// is it looked up how far the older one gets round the loop, once per type.
+	/// is it looked up how far the older one gets round the loop and beneath it, once per type. That look is repeated for each
+	/// such value, and here the number of those values stays the same.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesMadeLateInProportionToTypes_whenEachTypeMakesItsValuesAfterTheNextType() async {
