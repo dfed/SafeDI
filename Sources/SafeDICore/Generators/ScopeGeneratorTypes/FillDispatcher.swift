@@ -740,12 +740,13 @@ struct FillDispatcher: Sendable {
 			var carriedDispatchers = [FillDispatcher]()
 			var declaredLevels = Set<CarriedLevel>()
 			// The function each carried level's key names, and the first dispatcher over each enum that returns its level's struct,
-			// each looked up once per level: a call has as many levels as places.
+			// each looked up once per level: a call has as many levels as places. The table is made at the first look-up, and what
+			// it is made of is counted there, so making it again for each level would show.
 			var functionNameByCarriedDispatcherKey = [String: String]()
-			let levelDispatcherIndexByKey = Dictionary(
-				dispatchers.indices.compactMap { index in
+			lazy var levelDispatcherIndexByKey = Dictionary(
+				GenerationWork.taking(dispatchers.indices.compactMap { index in
 					returnsLevelStruct(dispatchers[index]) ? dispatcherKeys[dispatchers[index].key].map { ($0, index) } : nil
-				},
+				}, by: .findingFunctionsOfCarriedLevels),
 				uniquingKeysWith: { first, _ in first },
 			)
 			var lookUps = 0
@@ -882,7 +883,7 @@ struct FillDispatcher: Sendable {
 			}
 			dispatchers += carriedDispatchers
 			if lookUps > 0 {
-				GenerationWork.record(levelDispatcherIndexByKey.count + lookUps, by: .findingFunctionsOfCarriedLevels)
+				GenerationWork.record(lookUps, by: .findingFunctionsOfCarriedLevels)
 			}
 		}
 		// The level functions on the route from the called seam's root to a place inside a fill take the struct of their level.
