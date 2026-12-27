@@ -41,10 +41,16 @@ struct SeamRoot: Sendable {
 	/// builders only the levels of library types that fill places lead to
 	/// (`SeamSignature.Builder.leadsOnlyThroughFulfillersLevels`), or `nil` where the seam takes none of those.
 	var buildersBesideFulfillersLevels: [BuilderBesideFulfillersLevels]?
+	/// The builders of the initializer that each tier keeps for code people wrote that gives a `@Sendable` builder and no plain
+	/// one of the same places (`DependencyTreeGenerator.ShapedBuilders.buildersBesidePlainTwins`), or `nil` where it has none.
+	var buildersBesidePlainTwins: [BuilderBesideFulfillersLevels]?
+	/// The plain families whose places the `@Sendable` builder of their hole type builds too
+	/// (`DependencyTreeGenerator.ShapedBuilders.plainKeysServedBySendableBuilder`).
+	var plainKeysServedBySendableBuilder = Set<SeamSignature.ScopeEnum.Key>()
 	/// The places the tree gives `nil` because the seam's widest initializer can't take a builder for them.
 	var placesLeftNil = [DependencyTreeGenerator.PlaceLeftNil]()
 
-	/// A builder of the initializer that asks for nothing beneath the level of a library type that fills a place.
+	/// A builder of an initializer that is kept beside the one that takes them all.
 	struct BuilderBesideFulfillersLevels: Sendable {
 		let key: SeamSignature.ScopeEnum.Key
 		/// The label each tier takes it under.
@@ -69,6 +75,8 @@ struct SeamRoot: Sendable {
 	func with(signature: SeamSignature) -> SeamRoot {
 		var seamRoot = SeamRoot(signature: signature, unreadTypeComment: unreadTypeComment, generatesPlainInitializers: generatesPlainInitializers)
 		seamRoot.buildersBesideFulfillersLevels = buildersBesideFulfillersLevels
+		seamRoot.buildersBesidePlainTwins = buildersBesidePlainTwins
+		seamRoot.plainKeysServedBySendableBuilder = plainKeysServedBySendableBuilder
 		seamRoot.placesLeftNil = placesLeftNil
 		return seamRoot
 	}
