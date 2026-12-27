@@ -71,7 +71,7 @@ struct TypeBodies: Sendable {
 		if !libraries.isEmpty {
 			let waysToPlaces = WaysToPlaces(in: declarations)
 			for root in declarations.roots {
-				libraries[declarations.graph.nodes[root].scope.instantiable.concreteInstantiable]?.propertiesStartingLast = waysToPlaces.propertiesStartingLast(beneath: root)
+				libraries[declarations.graph.nodes[root].scope.instantiable.concreteInstantiable]?.start(waysToPlaces.propertiesStartingLast(beneath: root))
 			}
 			self.waysToPlaces = waysToPlaces
 		}
@@ -845,7 +845,8 @@ struct TypeBodies: Sendable {
 
 	/// The children of `declaration` in the tree of `library`, in the order it builds them. What a property hands the places
 	/// it leads to is bound before it: where a way back into a loop makes a property seem to lead to a place, and another
-	/// property hands it on, it starts with its siblings.
+	/// property hands it on, it starts with its siblings. A property through which a public mock builds its mocked type again
+	/// starts after a sibling whose label the mocked type hands its places: the next round reads it there.
 	private static func children(of declaration: Int, inTreeOf library: TypeBody.Library, isRoot: Bool, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
@@ -864,6 +865,24 @@ struct TypeBodies: Sendable {
 			return handedTooEarly
 		}
 		var children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		if let propertiesLeadingBack = library.propertiesLeadingBackToMockedType[type] {
+			var bindsHandedLabelLater = false
+			var startingLater = Set<Property>()
+			for child in children.reversed() {
+				guard let property = declarations.graph.nodes[child.declaration].property, child.filledHole == nil else { continue }
+				if propertiesLeadingBack.contains(property), startingLast[property] == nil, bindsHandedLabelLater {
+					startingLater.insert(property)
+				}
+				bindsHandedLabelLater = bindsHandedLabelLater || library.labelsHandedByMockedType.contains(property.label)
+			}
+			if !startingLater.isEmpty {
+				for property in startingLater {
+					startingLast[property] = .afterSiblings
+				}
+				GenerationWork.record(children.count, by: .bindingTypeBodies)
+				children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+			}
+		}
 		var handedTooEarly = propertiesHandedTooEarly(among: children)
 		// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
 		// many as `startingLast` holds.
@@ -1857,6 +1876,8 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var lookUps = 0
+		/// Whether the rows being handed are ones that only places of another module take, all others being answered.
+		var answersPlacesAlone = false
 		func noteChange(ofRow row: Int32, in index: Int) {
 			if values[Int(bodies[index].rows[Int(row)].value)].property.propertyType.isLazilyInstantiated {
 				changedWrapperRows.append((index, row))
@@ -1924,7 +1945,7 @@ struct TypeBodies: Sendable {
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall, .placeBuilder:
 				// What a level's function takes for what its places hold (`placeBuilder`) makes no call and no read.
-				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings)
+				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings, readsPastUnbound: forMockGeneration && (isRequired || answersPlacesAlone))
 			case .level:
 				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
 					(TypeBody.Answer.nothing, ReadForm())
@@ -2396,6 +2417,21 @@ struct TypeBodies: Sendable {
 			}
 		}
 		handChangedRows()
+		if forMockGeneration, readsOnlyIfAvailable {
+			// A type that reads a value only if available gets `nil` while the nearest declaration is still to be bound, as in an
+			// app. What a mock hands a place for the next round is the value further out, as for a value the place requires.
+			let answeredByNothing = answersOfPlacesByNothing()
+			lookUps += answeredByNothing.steps
+			answersPlacesAlone = true
+			for (index, read) in answeredByNothing.reads {
+				answer(read: read, in: index)
+			}
+			for (index, call, row) in answeredByNothing.rows {
+				hand(row: Int32(row), ofBody: Int(bodies[index].calls[call].body), atCall: call, of: index)
+			}
+			handChangedRows()
+			answersPlacesAlone = false
+		}
 		if forMockGeneration, readsOnlyIfAvailable || roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
@@ -2945,9 +2981,71 @@ struct TypeBodies: Sendable {
 		return Set([property, property.asUnwrappedProperty] + (property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []))
 	}
 
+	/// The reads and the rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a
+	/// place of another module takes, and how many answers finding them looked at. A row that a type reads too, at any depth
+	/// beneath the call, isn't one of them.
+	private func answersOfPlacesByNothing() -> (reads: [(body: Int, read: Int)], rows: [(body: Int, call: Int, row: Int)], steps: Int) {
+		func isNothing(_ answer: TypeBody.Answer) -> Bool {
+			if case .nothing = answer {
+				true
+			} else {
+				false
+			}
+		}
+		var steps = 0
+		var reads = [(body: Int, read: Int)]()
+		var rowsOfTypes = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		func note(_ answer: TypeBody.Answer, in body: Int) {
+			steps += 1
+			if case let .row(row) = answer {
+				let read = RowOfBody(body: body, row: Int(row))
+				if rowsOfTypes.insert(read).inserted {
+					toVisit.append(read)
+				}
+			}
+		}
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for (index, body) in bodies.enumerated() {
+			let fields = Set(body.levelUses.lazy.flatMap(\.fields))
+			for (position, read) in body.reads.enumerated() {
+				if !fields.contains(Int32(position)) {
+					note(read.answer, in: index)
+				} else if isNothing(read.answer), !read.isRequired, !body.isRoot {
+					reads.append((index, position))
+				}
+			}
+			for (call, called) in body.calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		while let row = toVisit.popLast() {
+			for (caller, call) in callers[row.body] {
+				note(bodies[caller].calls[call].answers[row.row], in: caller)
+			}
+		}
+		var rows = [(body: Int, call: Int, row: Int)]()
+		for (index, body) in bodies.enumerated() where !body.isRoot {
+			guard case .type = body.kind else { continue }
+			for (call, called) in body.calls.enumerated() {
+				for (row, answer) in called.answers.enumerated() where isNothing(answer) {
+					let read = RowOfBody(body: Int(called.body), row: row)
+					if !bodies[read.body].rows[row].isRequired, !rowsOfTypes.contains(read) {
+						rows.append((index, call, row))
+					}
+				}
+			}
+		}
+		return (reads, rows, steps)
+	}
+
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
-	/// - Parameter bindings: The bindings of the value's label that may give it, in the order `body` declares them.
-	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding]) -> (TypeBody.Answer?, ReadForm) {
+	/// - Parameters:
+	///   - bindings: The bindings of the value's label that may give it, in the order `body` declares them.
+	///   - readsPastUnbound: Whether a declaration that is still to be bound leaves the read to a value further out, as in a
+	///     mock. What a test builds may need the builder through which a mock builds its mocked type again, and the next round
+	///     needs what holds it, which only a value further out can stand for.
+	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding], readsPastUnbound: Bool) -> (TypeBody.Answer?, ReadForm) {
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in valuesInOrder(bindings, for: value, at: spot, in: body) {
@@ -2968,6 +3066,8 @@ struct TypeBodies: Sendable {
 					return (.made(index), form)
 				} else if index < spot {
 					return (.item(index), form)
+				} else if readsPastUnbound, !body.isRoot {
+					continue
 				} else {
 					// The nearest declaration hides every one further out, also while it is still to be bound.
 					return (isRequired ? .notBoundYet : .nothing, [])
