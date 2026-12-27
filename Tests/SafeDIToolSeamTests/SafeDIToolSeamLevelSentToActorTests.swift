@@ -2543,8 +2543,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
 		public final class Tab: Instantiable, Item {
 			\(place == .tabThatBuildsTheActorAgain
-				? "public init(badge: \(badge), sheetBuilder: Instantiator<Sheet>) { self.badge = badge; self.sheetBuilder = sheetBuilder }\n\t@Instantiated public let sheetBuilder: Instantiator<Sheet>"
-				: "public init(badge: \(badge)) { self.badge = badge }")
+			? "public init(badge: \(badge), sheetBuilder: Instantiator<Sheet>) { self.badge = badge; self.sheetBuilder = sheetBuilder }\n\t@Instantiated public let sheetBuilder: Instantiator<Sheet>"
+			: "public init(badge: \(badge)) { self.badge = badge }")
 			\(placeOfBadge)
 		}
 
@@ -2553,8 +2553,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
 		public actor Sheet: Instantiable, Content {
 			\(isBadgeInTab
-				? "public init(item: any Item) { self.item = item }\n\t@Instantiated(fulfilledByType: \"Tab\") public let item: any Item"
-				: "public init(badge: \(badge)) { self.badge = badge }\n\t\(placeOfBadge)")
+			? "public init(item: any Item) { self.item = item }\n\t@Instantiated(fulfilledByType: \"Tab\") public let item: any Item"
+			: "public init(badge: \(badge)) { self.badge = badge }\n\t\(placeOfBadge)")
 		}
 
 		"""
