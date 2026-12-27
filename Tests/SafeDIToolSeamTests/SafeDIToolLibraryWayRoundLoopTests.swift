@@ -1,0 +1,108 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import SafeDIToolLibrary
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// Tests that a library's file lists the way to a place no longer than the way is, however often SafeDI reads the loop
+/// that the place stands in.
+struct SafeDIToolLibraryWayRoundLoopTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: [false, true])
+	mutating func generate_listsEachWayToPlaceOnceRoundTheLoop_whenLibraryTypesOpenOneAnotherInALoop(propertiesReversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(propertiesReversed: propertiesReversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		let moduleInfoFile = output.modules["Home"]?.moduleInfoFile
+		let signatures = try #require(moduleInfoFile).seamSignaturesReadBack
+		var ways = [String]()
+		var typesOnWays = [String]()
+		for stored in signatures {
+			let holes = try #require(stored.signature).holes
+			ways += holes.map { hole in
+				([stored.seamType.asSource] + hole.passedUpRoute.map(\.property.label) + hole.declaredSitePath.map(\.property.label)).joined(separator: ".")
+			}
+			typesOnWays += holes.map { hole in
+				([stored.seamType] + hole.typesToOwner.map(\.type)).map(\.asSource).joined(separator: ".")
+			}
+		}
+		// Reversed, `Gamma` opens `Theta`, which leads back to it, before it opens `Beta`.
+		let wayOfGamma = propertiesReversed ? "thetaBuilder.gammaBuilder.betaBuilder.window" : "betaBuilder.window"
+		#expect(ways.sorted() == [
+			"Alpha.deltaBuilder.thetaBuilder.gammaBuilder.\(wayOfGamma)",
+			"Beta.window",
+			"Delta.thetaBuilder.gammaBuilder.\(wayOfGamma)",
+			"Gamma.\(wayOfGamma)",
+			"House.alphaBuilder.deltaBuilder.thetaBuilder.gammaBuilder.\(wayOfGamma)",
+		])
+		let typesAfterGamma = propertiesReversed ? "Theta.Gamma.Beta" : "Beta"
+		#expect(typesOnWays.sorted() == [
+			"Alpha.Delta.Theta.Gamma.\(typesAfterGamma)",
+			"Beta",
+			"Delta.Theta.Gamma.\(typesAfterGamma)",
+			"Gamma.\(typesAfterGamma)",
+			"House.Alpha.Delta.Theta.Gamma.\(typesAfterGamma)",
+		])
+	}
+
+	// MARK: Shapes
+
+	/// A library whose `Alpha`, `Delta`, `Gamma` and `Beta` open one another in a loop, `Beta` with an open place, which the
+	/// app fills with a `Pane`.
+	private static func modules(propertiesReversed: Bool) -> [ModuleFixture] {
+		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, _ declarations: [String], conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: propertiesReversed ? declarations.reversed() : declarations, conformances: conformances)
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [
+				type("Note", []).replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Sendable"),
+			]),
+			ModuleFixture(name: "Home", packageName: "Shop", swiftFileContent: ["public protocol Window {}"] + [
+				type("Alpha", isSeam: true, ["@Instantiated let note: Note", "@Instantiated let deltaBuilder: Instantiator<Delta>"]),
+				type("Delta", isSeam: true, ["@Instantiated let note: Note", "@Instantiated let thetaBuilder: Instantiator<Theta>"]),
+				type("Theta", ["@Instantiated let gammaBuilder: SendableInstantiator<Gamma>"]),
+				type("Gamma", isSeam: true, ["@Received let note: Note", "@Instantiated let betaBuilder: SendableInstantiator<Beta>", "@Instantiated let thetaBuilder: Instantiator<Theta>"]),
+				type("Beta", isSeam: true, ["@Instantiated let alphaBuilder: Instantiator<Alpha>", #"@Instantiated(fulfilledByType: "Pane", onlyIfAvailable: true) let window: (any Window)?"#]),
+				type("House", isSeam: true, ["@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
+			].map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"import Core\nimport Home\n\n" + type("Pane", [], conformances: ", Window"),
+				"import Core\nimport Home\n\n" + type("Main", isRoot: true, ["@Instantiated let note: Note", "@Instantiated let house: House"]),
+			], dependencies: ["Core", "Home"]),
+		]
+	}
+
+	private var filesToDelete: [URL]
+}
