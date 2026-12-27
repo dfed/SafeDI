@@ -292,7 +292,7 @@ extension UnbuiltMockRoot {
 		names: MockParameterFacts.RootNames,
 		rootLevelNodes: [MockLowering.LevelNode],
 		children: [MockParameterFacts.RootChild],
-		receiverModulesByLabel: [String: Set<String?>]?,
+		receiverModulesByLabel: ScopeGenerator.ReceiverModules?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 	) {
 		self = Self(

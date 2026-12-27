@@ -799,7 +799,7 @@ extension ScopeGenerator {
 		builders shapedBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		hasOverrides: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		receiverModulesByLabel: [String: Set<String?>],
+		receiverModulesByLabel: ReceiverModules,
 		// D1 lane hook (lane C): and the families its calls fill, with the names the narrowest tier's body declares.
 		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)? = nil,
 		context: PublicMockContext,
@@ -1080,17 +1080,17 @@ extension ScopeGenerator {
 		ofType type: TypeDescription,
 		receivedAs label: String?,
 		mockedType: Instantiable,
-		receiverModulesByLabel: [String: Set<String?>],
+		receiverModulesByLabel: ReceiverModules,
 		context: PublicMockContext,
 	) -> TypeAccessProof.ParameterAccess {
 		let ownModules: Set<String?> = [context.moduleName, mockedType.moduleName]
-		let admittedModules = ownModules.union(label.map { receiverModulesByLabel[$0, default: []] } ?? [])
+		let admittedModules = ownModules.union(label.map { receiverModulesByLabel[$0] } ?? [])
 		return context.access(ofTypes: [type], admittedModules: admittedModules)
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
 	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
-	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> [String: Set<String?>] {
+	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> ReceiverModules {
 		var modulesByLabel = [String: Set<String?>]()
 		for instantiable in instantiables {
 			let moduleName = context.moduleNameByType[instantiable.concreteInstantiable]
@@ -1105,7 +1105,7 @@ extension ScopeGenerator {
 				}
 			}
 		}
-		return modulesByLabel
+		return ReceiverModules(modulesByLabel)
 	}
 
 	/// The tiers of a public mock: the `mock()` of each tier of `plan`, widest first, all carrying `attributesPrefix`, each
@@ -1471,7 +1471,7 @@ extension ScopeGenerator {
 			} else {
 				false
 			}
-			let admittedModules = isForwarded ? ownModules : ownModules.union(receiverModulesByLabel[property.label, default: []])
+			let admittedModules = isForwarded ? ownModules : ownModules.union(receiverModulesByLabel[property.label])
 			let access = context.access(ofTypes: [property.typeDescription], admittedModules: admittedModules)
 			guard access.level < .public, let cause = access.cause else { return }
 			omittedParameters.append(PublicMockFinding.OmittedRequiredParameter(
