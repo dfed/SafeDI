@@ -524,6 +524,11 @@ public struct GenerationWork: Sendable {
 		/// a level that leads on, with the labels handed there, each time what reaches the level changes, and each place, with
 		/// the labels handed there and the properties on the way to it.
 		case readingLevelsRecords
+		/// Finding whether a fill that a call inside another fill makes again receives a value that the other fill's place leaves
+		/// out (`FillFindingsFromFacts.DeclaredByFillsMemo.reads(_:beneath:in:)`): each declaration and dependency of the module
+		/// listed once, each such value of a place, and, for each property such a value may give, each edge above the types
+		/// that receive it, once for the module.
+		case findingReadsOfValuesPlacesLeaveOut
 		/// Merging the findings of fills that differ only in the places they name
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.

@@ -454,8 +454,14 @@ extension DependencyTreeGenerator {
 		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		var judgements = [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
-		if let refusedFills = refusedFills(in: world) {
-			let placesLeftNil = placesLeftNil(for: refusedFills, in: world.scopes, of: seamRoots)
+		if refusedFills(in: world, readsFillsMadeAgain: true) != nil {
+			// A fill that is an error only for what a fill made again inside it reads leaves no place `nil`: the app would lose the
+			// place without a word, or an error that another fill has.
+			let placesLeftNil = if let refusedFills = refusedFills(in: world, readsFillsMadeAgain: false) {
+				placesLeftNil(for: refusedFills, in: world.scopes, of: seamRoots)
+			} else {
+				PlacesLeftNilByType()
+			}
 			if !placesLeftNil.isEmpty {
 				// Judged again with those places left out, a run reports only what stays an error. No further place can come to
 				// be refused, since each fill left is judged as it was.
@@ -654,9 +660,10 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// The fills of `world` that are errors, each with one reason, or `nil` where none is.
-	private func refusedFills(in world: SeamWorld) -> FillFindingsFromFacts.Recorded? {
-		let refusedFills = FillFindingsFromFacts.refusedFills(ofRoots: world.declarations.roots.map(DeclarationID.init), in: world.declarations.fillJudgeWorld, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+	/// The fills of `world` that are errors, each with one reason, or `nil` where none is, with or without those that are errors
+	/// only for what a fill made again inside them reads.
+	private func refusedFills(in world: SeamWorld, readsFillsMadeAgain: Bool) -> FillFindingsFromFacts.Recorded? {
+		let refusedFills = FillFindingsFromFacts.refusedFills(ofRoots: world.declarations.roots.map(DeclarationID.init), in: world.declarations.fillJudgeWorld, readsFillsMadeAgain: readsFillsMadeAgain, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 		return FillFindingsFromFacts.Recorded.namingShortestWays(in: [refusedFills], readFrom: world.placeWays).compactMap(\.self).first
 	}
 
