@@ -299,7 +299,10 @@ struct TypeBodies: Sendable {
 			leaveOutUnusedRows(rowsNotHandedOn)
 			leaveOutOverridesOfUnprovidedValues()
 			joinRowsAnsweredAlike()
+			markLoopMembersMadeInSendableFunctions()
 		} else {
+			markLoopMembersMadeInSendableFunctions()
+			handNothingToPlacesFilledInSendableFunctions()
 			handNothingToNextRoundBeneathActors()
 		}
 		listUsesOfHandedValues()
@@ -311,7 +314,6 @@ struct TypeBodies: Sendable {
 		findFunctionsConstructingActors()
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()
-		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
@@ -3745,6 +3747,89 @@ struct TypeBodies: Sendable {
 		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
 		}
+	}
+
+	/// Hands `nil` where only a place’s level takes a builder that isn’t `Sendable`, which it may be handed as `nil`, from outside
+	/// the `@Sendable` function that reads the level.
+	///
+	/// A type that fills places on several ways hands them one level, whose member takes what any of the ways gives. Where one
+	/// way leads through a `@Sendable` function past the declaration of such a builder, the function can’t capture it. The way
+	/// gives `nil`, as it does where the builder is declared after what leads to the place. The member’s value is optional, so an
+	/// app whose type at the place requires the builder is refused. What a type of the module reads there itself keeps its
+	/// answer, and with it the error (`RootCaptures`).
+	///
+	/// It visits each answer of the module’s calls at most twice, each row at most once for what types read and once for what
+	/// levels take, and nothing in a module without a level that may be handed such a builder as `nil`.
+	private mutating func handNothingToPlacesFilledInSendableFunctions() {
+		func isPlainBuilder(_ value: Int32) -> Bool {
+			values[Int(value)].property.propertyType.isNonSendableWrapper
+		}
+		func isOptionalBuilder(_ read: TypeBody.Read) -> Bool {
+			!read.isRequired && isPlainBuilder(read.value)
+		}
+		guard bodies.contains(where: { body in
+			body.levelUses.contains { $0.fields.contains { isOptionalBuilder(body.reads[Int($0)]) } }
+		}) else { return }
+		var steps = 0
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			steps += 1 + bodies[index].calls.count
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		/// Whether a `@Sendable` function captures what `call` of the body `index` hands on as `answer`. The function that fills a
+		/// place takes what the library hands it as parameters.
+		func captures(_ answer: TypeBody.Answer, for call: TypeBody.Call, in index: Int) -> Bool {
+			if case .field = answer {
+				call.within.contains { bodies[index].calls[Int($0)].handsSendableClosure }
+			} else {
+				bodies[index].captures(answer, for: call)
+			}
+		}
+		var rowsRead = Set<RowOfBody>()
+		var rowsTakenByLevels = Set<RowOfBody>()
+		for index in bodies.indices {
+			let fields = Set(bodies[index].levelUses.flatMap(\.fields))
+			steps += bodies[index].reads.count
+			for (position, read) in bodies[index].reads.enumerated() {
+				guard isPlainBuilder(read.value), let row = row(answering: read.answer, in: index) else { continue }
+				if fields.contains(Int32(position)), isOptionalBuilder(read) {
+					rowsTakenByLevels.insert(row)
+				} else {
+					rowsRead.insert(row)
+				}
+			}
+		}
+		/// Adds to `rows` each row above that a call hands on to one of them.
+		func addRowsAbove(_ rows: inout Set<RowOfBody>, pastSendableFunctions: Bool) {
+			var toVisit = Array(rows)
+			while let taken = toVisit.popLast() {
+				steps += 1 + callers[taken.body].count
+				for (caller, call) in callers[taken.body] {
+					let made = bodies[caller].calls[call]
+					let answer = made.answers[taken.row]
+					guard let row = row(answering: answer, in: caller), pastSendableFunctions || !captures(answer, for: made, in: caller), rows.insert(row).inserted else { continue }
+					toVisit.append(row)
+				}
+			}
+		}
+		addRowsAbove(&rowsRead, pastSendableFunctions: true)
+		addRowsAbove(&rowsTakenByLevels, pastSendableFunctions: false)
+		for index in bodies.indices {
+			for (call, made) in bodies[index].calls.enumerated() {
+				steps += made.answers.count
+				for (row, answer) in made.answers.enumerated() {
+					let taken = RowOfBody(body: Int(made.body), row: row)
+					guard isPlainBuilder(bodies[taken.body].rows[row].value), !rowsRead.contains(taken) else { continue }
+					if !rowsTakenByLevels.contains(taken) || captures(answer, for: made, in: index) {
+						bodies[index].calls[call].answers[row] = .nothing
+						bodies[index].calls[call].forms[row] = []
+					}
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Hands `nil` where a library type is built again beneath an `actor` of its own tree, for what the library’s caller hands

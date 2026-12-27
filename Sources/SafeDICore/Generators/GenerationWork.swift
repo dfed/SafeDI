@@ -778,6 +778,9 @@ public struct GenerationWork: Sendable {
 		/// override (`TypeBodies.answersWithoutValue()`), with one more step for each 64 mocks that have such a builder.
 		/// And each level whose places an `actor` keeps the objects of, with its calls and those of its callers for the same member
 		/// (`TypeBodies.markLevelsBeneathActors()`).
+		/// And in a library’s module each read, each value a level carries and each call that hands a row
+		/// on, looked at for a builder that only levels read across a `@Sendable` function
+		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
 		case answeringReadsFromAbove
 		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
