@@ -638,7 +638,7 @@ public struct GenerationWork: Sendable {
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
 		/// Finding where a route enters a group of cycles again that twins join from several components
-		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per component above it.
+		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per call to a component above it.
 		/// Nothing where twins join no group.
 		case findingEntriesOfGroupsJoinedByTwins
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or

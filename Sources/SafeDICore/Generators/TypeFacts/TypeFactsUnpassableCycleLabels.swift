@@ -362,7 +362,6 @@ extension TypeFactsGraph {
 			}
 		}
 		GenerationWork.record(visits.count, by: .walkingCycleFunctionBodies)
-		GenerationWork.record(entriesOfJoinedGroups.lazy.flatMap(\.values).map(\.count).reduce(0, +), by: .findingEntriesOfGroupsJoinedByTwins)
 
 		var parameters = [CyclePlace: [String: (property: Property, passedForms: Set<Property>, requiredForms: Set<Property>)]]()
 		// The labels declared between each place's function and a call that closes a cycle on it, with those of every
@@ -647,24 +646,19 @@ extension TypeFactsGraph {
 		}
 		guard !joinedGroups.isEmpty else { return [] }
 		// A component is numbered after every one it leads to, along every edge but a re-entered fill.
-		var entriesByComponent = [[Int32: [Int32]]](repeating: [:], count: Int(graph.componentByNode.max() ?? -1) + 1)
+		var entriesByComponent = [[Int32: Set<Int32>]](repeating: [:], count: Int(graph.componentByNode.max() ?? -1) + 1)
 		for node in graph.nodes.indices.sorted(by: { (graph.componentByNode[$0], $0) < (graph.componentByNode[$1], $1) }) {
 			let component = Int(graph.componentByNode[node])
 			for target in edges(from: Int32(node)) where Int(graph.componentByNode[Int(target)]) < component {
 				let group = cycleGroups[Int(target)]
 				var entries = entriesByComponent[Int(graph.componentByNode[Int(target)])]
 				if joinedGroups.contains(group), group != cycleGroups[node] {
-					entries[group, default: []].append(target)
+					entries[group, default: []].insert(target)
 				}
-				if entriesByComponent[component].isEmpty {
-					entriesByComponent[component] = entries
-				} else {
-					entriesByComponent[component].merge(entries) { known, others in
-						known + others.filter { !known.contains($0) }
-					}
-				}
+				GenerationWork.record(entries.values.reduce(0) { $0 + $1.count }, by: .findingEntriesOfGroupsJoinedByTwins)
+				entriesByComponent[component].merge(entries) { $0.union($1) }
 			}
 		}
-		return entriesByComponent
+		return entriesByComponent.map { $0.mapValues { $0.sorted() } }
 	}
 }
