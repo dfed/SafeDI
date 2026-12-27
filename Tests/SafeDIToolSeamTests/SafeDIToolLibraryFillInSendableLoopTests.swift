@@ -214,6 +214,28 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 	}
 
+	/// The shop holds a lamp of its own beside its `Sendable` builder of rooms. That lamp’s function is plain, and the lamps
+	/// that fill the rooms of its plain way back are built in it too. It has no room, so its shade reads no lock.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsPlaceOfFillItsOwnRoomsValue_whenShopHoldsTypeThatFillsRoomsToo(reversed: Bool) async throws {
+		let printed = try await printedLocks(
+			ofRoomDeclaring: "@Instantiated public let lock: Lock",
+			lamp: ["@Instantiated public let houseBuilder: Instantiator<House>", "@Instantiated public let roomBuilder: SendableInstantiator<Room>"],
+			receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+			lampReceivesLock: true,
+			shopsRoomBuilder: "SendableInstantiator<Room>",
+			shopHoldsLamp: true,
+			opening: ["lamp.roomBuilder.instantiate()", "lamp.houseBuilder.instantiate().roomBuilder.instantiate()"],
+			lock: "",
+			reversed: reversed,
+		)
+
+		if let printed {
+			#expect(printed == "none, " + Array(repeating: "its own room’s lock", count: 16).joined(separator: ", ") + "\n")
+		}
+	}
+
 	/// Each room of the second library binds a lock, so the lamp built again reads its own though a `@Sendable` function builds it.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -532,8 +554,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	/// Whose lock the shades of four rooms read, each room opened from the lamp before by each of `opening` in turn, where a
 	/// room declares `room`, a lamp `lamp`, and the shade `receive`, as the lamp does where `lampReceivesLock`; `lock` is what a room
 	/// is forwarded. Where the shop holds a `shopsRoomBuilder`, the first four rooms follow one that the shop opens itself, and four more one that
-	/// the house opens.
-	private mutating func printedLocks(ofRoomDeclaring room: String, lamp: [String], receive: String, lampReceivesLock: Bool, shopsRoomBuilder: String? = nil, opening: [String], lock: String, reversed: Bool) async throws -> String? {
+	/// the house opens. Where the shop holds a lamp, the lock of its shade comes first, and four rooms more follow each room that
+	/// this lamp opens.
+	private mutating func printedLocks(ofRoomDeclaring room: String, lamp: [String], receive: String, lampReceivesLock: Bool, shopsRoomBuilder: String? = nil, shopHoldsLamp: Bool = false, opening: [String], lock: String, reversed: Bool) async throws -> String? {
 		func ordered(_ declarations: [String]) -> [String] {
 			reversed ? declarations.reversed() : declarations
 		}
@@ -553,7 +576,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 				"public protocol Shading: Sendable {}",
 				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ordered((lampReceivesLock ? [receive] : []) + lamp + ["@Instantiated public let shade: any Shading"]), conformances: ", Light, @unchecked Sendable"),
 				seamFixtureType(named: "Hall", isFinalClass: true, declarations: [wayBack], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ordered([wayBack] + (shopsRoomBuilder.map { ["@Instantiated public let roomBuilder: \($0)"] } ?? [])), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ordered([wayBack] + (shopsRoomBuilder.map { ["@Instantiated public let roomBuilder: \($0)"] } ?? []) + (shopHoldsLamp ? ["@Instantiated public let lamp: Lamp"] : [])), conformances: ", @unchecked Sendable"),
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
 				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])"),
@@ -565,7 +588,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		func walk() {
 		    let shop = Root().shop
 		    var rounds = [String]()
-		    for firstRoom in [\(shopsRoomBuilder == nil ? "" : "shop.roomBuilder.instantiate(\(lock)), ")shop.houseBuilder.instantiate().roomBuilder.instantiate(\(lock))] {
+		    \(shopHoldsLamp ? "rounds.append((shop.lamp.shade as? Shade)?.lock == nil ? \"none\" : \"a lock\")" : "")
+		    for firstRoom in [\(shopHoldsLamp ? "shop.lamp.houseBuilder.instantiate().roomBuilder.instantiate(), shop.lamp.roomBuilder.instantiate(), " : "")\(shopsRoomBuilder == nil ? "" : "shop.roomBuilder.instantiate(\(lock)), ")shop.houseBuilder.instantiate().roomBuilder.instantiate(\(lock))] {
 		        var room = firstRoom
 		        for round in 0..<4 {
 		            guard let lamp = room.light as? Lamp, let shade = lamp.shade as? Shade else { return }

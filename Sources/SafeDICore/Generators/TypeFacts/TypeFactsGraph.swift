@@ -3781,9 +3781,10 @@ struct TypeFactsGraph: Sendable {
 	/// found in the walk's preorder interval of the shared variant, so a meeting again costs the stack's depth times a
 	/// binary search, a known cost beyond linear in a deep tangle, which the growth row counts.
 	///
-	/// In a library's own tree (`isLibrarysOwnTree`) a call beneath a fill closes only on a declaration beneath that
+	/// In a library's own tree (`isLibrarysOwnTree`) a call beneath a fill closes here only on a declaration beneath that
 	/// fill or on a fill: a library filled here is called again beneath its own fill, not handed the function above it
-	/// (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
+	/// (`SeamSiteWalk`), and no call from inside a `@Sendable` function reaches the plain function above it. A second call of
+	/// a library whose tree is being walked hands on that tree's fills and closes nothing.
 	///
 	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, but in a library's own tree the
 	/// fills of a group and its other variants don't share theirs. The walk runs again while a walk or a group adds a mark, since a newly marked body is a `@Sendable` function for the closings beneath it.
@@ -3831,7 +3832,10 @@ struct TypeFactsGraph: Sendable {
 			let depth: Int
 			let escapes: [Escape]
 		}
-		// A call beneath a fill never closes on the function outside it, so a fill's mark says nothing of that function.
+		// A fill's mark says nothing of the function outside the fill that builds the same type. A call beneath the fill reaches
+		// that function too where the library type holds the filling type itself, but never from inside a `@Sendable` function,
+		// which is all that a mark records: each type has a body for `@Sendable` functions beside its plain one, and a call
+		// from inside such a function builds that body (`TypeBodies.Key.type`).
 		let groupsSharingMark = isLibrarysOwnTree
 			? oneFunctionGroups.flatMap { members in
 				let isFill = members.map { graph.nodes[Int(variants.node(of: $0))].key.isFill }
