@@ -201,8 +201,10 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_stock(up: SafeDIMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>, up_above: SafeDISendableMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>) -> Depot {
 		            let lamp: Lamp = up.lamp(SafeDIMockScope_Lamp.Depot_Scope.lamp_Values())
+		            let up_above_boothBuilder_menuBuilder_Sendable = up_above.boothBuilder_menuBuilder_Sendable
+		            let up_above_boothBuilder_menuBuilder = up_above.boothBuilder_menuBuilder
 		            let boothBuilder = SendableInstantiator<Booth> {
-		                __safeDI_boothBuilder(up: up_above.boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above.boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
+		                __safeDI_boothBuilder(up: up_above_boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above_boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
 		            }
 		            return Depot(lamp: lamp, boothBuilder: boothBuilder)
 		        }
@@ -226,8 +228,10 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		            _ = Kiosk.__safeDI_Kiosk_mock_FC4B0361BC7C0907.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Kiosk.__safeDI_mock(stockBuilder: __safeDI_stockSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_stockBuilder(up: up, up_above: up_above))
 		        }
+		        let __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder_Sendable = __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder_Sendable
+		        let __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder = __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder
 		        let kioskBuilder = SendableInstantiator<Kiosk> {
-		            __safeDI_kioskBuilder(up: __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Values()), up_above: __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder_Sendable(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Sendable_Values()))
+		            __safeDI_kioskBuilder(up: __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Values()), up_above: __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder_Sendable(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Sendable_Values()))
 		        }
 		        func __safeDI_menuBuilder_3(up: Booth.SafeDIMockScope_Menu.__safeDI_Builder<SafeDIMockScope_Lamp.Pantry_Scope.__safeDI_Builder<Lamp>>, up_above: SafeDISendableMockScope_Lamp.Pantry_Scope.__safeDI_Builder<Lamp>) -> Booth.SafeDIMockScope_Menu.__safeDI_Builder<any Menu> {
 		            .init(menu: { values in __safeDI_menu_(up: up.menu(values), up_above: up_above) })
@@ -246,8 +250,10 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		        }
 		        func __safeDI_stock_(up: SafeDIMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>, up_above: SafeDISendableMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>) -> Depot {
 		            let lamp: Lamp = up.lamp(SafeDIMockScope_Lamp.Depot_Scope.lamp_Values())
+		            let up_above_boothBuilder_menuBuilder_Sendable = up_above.boothBuilder_menuBuilder_Sendable
+		            let up_above_boothBuilder_menuBuilder = up_above.boothBuilder_menuBuilder
 		            let boothBuilder = SendableInstantiator<Booth> {
-		                __safeDI_boothBuilder(up: up_above.boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above.boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
+		                __safeDI_boothBuilder(up: up_above_boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above_boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
 		            }
 		            return Depot(lamp: lamp, boothBuilder: boothBuilder)
 		        }
@@ -436,8 +442,10 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		            .init(stock: { values in __safeDI_stock(up: up.stock(values), up_above: up_above) })
 		        }
 		        func __safeDI_stock(up: SafeDIMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>, up_above: SafeDISendableMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>) -> Depot {
+		            let up_above_boothBuilder_menuBuilder = up_above.boothBuilder_menuBuilder
+		            let up_above_boothBuilder_menuBuilder_Sendable = up_above.boothBuilder_menuBuilder_Sendable
 		            let boothBuilder = SendableInstantiator<Booth> {
-		                __safeDI_boothBuilder(up: up_above.boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above.boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
+		                __safeDI_boothBuilder(up: up_above_boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above_boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
 		            }
 		            let lamp: Lamp = up.lamp(SafeDIMockScope_Lamp.Depot_Scope.lamp_Values(boothBuilder: boothBuilder))
 		            return Depot(lamp: lamp, boothBuilder: boothBuilder)
@@ -462,8 +470,10 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		            .init(stock: { values in __safeDI_stock_(up: up.stock(values), up_above: up_above) })
 		        }
 		        @Sendable nonisolated func __safeDI_stock_(up: SafeDIMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>, up_above: SafeDISendableMockScope_Lamp.Depot_Scope.__safeDI_Builder<Lamp>) -> Depot {
+		            let up_above_boothBuilder_menuBuilder = up_above.boothBuilder_menuBuilder
+		            let up_above_boothBuilder_menuBuilder_Sendable = up_above.boothBuilder_menuBuilder_Sendable
 		            let boothBuilder = SendableInstantiator<Booth> {
-		                __safeDI_boothBuilder(up: up_above.boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above.boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
+		                __safeDI_boothBuilder(up: up_above_boothBuilder_menuBuilder(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Values()), up_above: up_above_boothBuilder_menuBuilder_Sendable(SafeDISendableMockScope_Lamp.Depot_Scope.boothBuilder_menuBuilder_Sendable_Values()))
 		            }
 		            let lamp: Lamp = up.lamp(SafeDIMockScope_Lamp.Depot_Scope.lamp_Values(boothBuilder: boothBuilder))
 		            return Depot(lamp: lamp, boothBuilder: boothBuilder)
@@ -477,8 +487,10 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		            _ = Kiosk.__safeDI_Kiosk_mock_FC4B0361BC7C0907.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Kiosk.__safeDI_mock(stockBuilder: __safeDI_stockSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_stockBuilder_(up: up, up_above: up_above))
 		        }
+		        let __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder_Sendable = __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder_Sendable
+		        let __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder = __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder
 		        let kioskBuilder = SendableInstantiator<Kiosk> {
-		            __safeDI_kioskBuilder(up: __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Values()), up_above: __safeDI_lampSendableBuilder.kioskBuilder_stockBuilder_Sendable(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Sendable_Values()))
+		            __safeDI_kioskBuilder(up: __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Values()), up_above: __safeDI_lampSendableBuilder_kioskBuilder_stockBuilder_Sendable(SafeDISendableMockScope_Lamp.kioskBuilder_stockBuilder_Sendable_Values()))
 		        }
 		        return Fair(kioskBuilder: kioskBuilder, booth: booth)
 		    }

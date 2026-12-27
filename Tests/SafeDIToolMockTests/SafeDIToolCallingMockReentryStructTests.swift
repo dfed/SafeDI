@@ -3887,8 +3887,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            .init(service: { values in __safeDI_service(up: up.service(values), up_above: up_above) })
 			        }
 			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let up_above_pageBuilder_serviceBuilder = up_above.pageBuilder_serviceBuilder
+			            let up_above_pageBuilder_serviceBuilder_Sendable = up_above.pageBuilder_serviceBuilder_Sendable
 			            let pageBuilder = SendableInstantiator<Page> {
-			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			                __safeDI_pageBuilder(up: up_above_pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above_pageBuilder_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
 			            }
 			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
 			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
@@ -3901,8 +3903,10 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            .init(service: { values in __safeDI_service_(up: up.service(values), up_above: up_above) })
 			        }
 			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let up_above_pageBuilder_serviceBuilder = up_above.pageBuilder_serviceBuilder
+			            let up_above_pageBuilder_serviceBuilder_Sendable = up_above.pageBuilder_serviceBuilder_Sendable
 			            let pageBuilder = SendableInstantiator<Page> {
-			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			                __safeDI_pageBuilder(up: up_above_pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above_pageBuilder_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
 			            }
 			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
 			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
