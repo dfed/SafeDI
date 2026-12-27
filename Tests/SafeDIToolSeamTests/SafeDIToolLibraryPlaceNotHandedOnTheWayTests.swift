@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -66,7 +67,45 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		try await compareWithOneModule(Self.app(declaringPaneIn: .homes), reversed: reversed)
 	}
 
+	/// Whether a `@Sendable` function builds something beneath `House` is asked once, however many windows the error is about: what
+	/// further types beneath `House` add doesn’t grow with the windows.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForSendableFunctionOnce_whenManyPlacesAreNotHandedOnTheWay() async {
+		var stepsAddedByFurtherTypes = [[Int]]()
+		for windowCount in [2, 8, 32] {
+			var steps = [Int]()
+			for sideCount in [0, 8, 16] {
+				await steps.append(stepsOfReadsFromAbove(inRefusedApp: Self.app(windowCount: windowCount, sideCount: sideCount)))
+			}
+			stepsAddedByFurtherTypes.append(zip(steps.dropFirst(), steps).map(-))
+		}
+		#expect(stepsAddedByFurtherTypes == [[24, 24], [24, 24], [24, 24]])
+	}
+
 	// MARK: Apps
+
+	/// The app of the error above with `windowCount` windows on `Passage` and `sideCount` types that a type beside `House`’s
+	/// loop builds.
+	private static func app(windowCount: Int, sideCount: Int) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let windows = (0..<windowCount).map { "@Instantiated let window\($0): any Window\($0)" }
+		let sides = (0..<sideCount).map { "@Instantiated let side\($0): Side\($0)" }
+		return LibraryOwnTreeApp(name: "foyer-built-twice-with-many-windows", text: """
+		// module: Doors package: shop
+		public protocol Hall: Sendable {}
+		\(type.type("Door", isLibraryType: true, ["@Instantiated let hall: any Hall"]))
+		// module: Homes package: shop
+		import Doors
+		\((0..<windowCount).map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
+		\(type.type("Passage", windows + ["@Instantiated let door: Instantiator<Door>"]))
+		\(type.type("Foyer", conformance: "Hall", fulfilling: "Hall", ["@Instantiated let yard: Yard"]))
+		\(type.type("Yard", ["@Instantiated let passage: Instantiator<Passage>"]))
+		\(type.type("Cellar", sides))
+		\((0..<sideCount).map { type.type("Side\($0)", []) }.joined(separator: "\n"))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let yard: Yard", "@Instantiated let foyer: Foyer", "@Instantiated let cellar: Cellar"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	private enum ModuleOfPane {
 		case homes
@@ -132,6 +171,19 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsOfReadsFromAbove(inRefusedApp app: LibraryOwnTreeApp) async -> Int {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		await #expect(throws: (any Error).self) {
+			try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+		}
+		return work.recorded.reduce(0) { $1.step == .answeringReadsFromAbove ? $0 + $1.elementCount : $0 }
+	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
