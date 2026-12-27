@@ -293,7 +293,8 @@ public struct GenerationWork: Sendable {
 		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
 		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value. Where a loop makes a
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
-		/// place, and the steps of the loops once for each such label and kind of place
+		/// place, and the steps of the loops once for each such label and kind of place, and for each type whose level some step
+		/// passes along without a case for it
 		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
