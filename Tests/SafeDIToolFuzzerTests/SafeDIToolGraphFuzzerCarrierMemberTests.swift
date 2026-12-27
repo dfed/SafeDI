@@ -62,6 +62,24 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 		])
 	}
 
+	@Test(arguments: [
+		"self.screenMember = screenMember",
+		"let kept = screenMember",
+		"let kept = { screenMember }",
+		"return screenMember",
+	])
+	func membersReadApart_reportsRead_whenMemberBoundWithLetIsStoredOrReturned(statement: String) {
+		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
+		        let screenMember = __safeDI_apiBuilder.screen
+		        \(statement)
+		"""), "Feed/Home+SafeDICarrier.swift": Self.carriers]
+
+		let reported = statement.contains("{") ? "screenMember" : statement
+		#expect(GraphFuzzerCarrierMembers.membersReadApart(in: files) == [
+			"`Feed/Home+SafeDI.swift` line 4: `screenMember` is read apart from its carrier: \(reported)",
+		])
+	}
+
 	@Test
 	func membersReadApart_reportsRead_whenMemberIsAssignedToProperty() {
 		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
