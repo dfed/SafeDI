@@ -138,19 +138,12 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	/// Each `Hall` makes a lamp for the `Passage` that it holds, and what fills `Porch`’s place leads to a `Passage` that opens the
-	/// next `Hall`. Only the way that goes round the porch as well tells the window of `Hall`’s lamp, and whether that way is met
-	/// must not follow the order in which `House` and `Passage` declare what they hold.
+	/// next `Hall`. Every way to the window hands on a level of its own, whatever the order in which `House` and `Passage` declare
+	/// what they hold.
 	@Test(arguments: LampOfEachHall.orders(of: 3), LampOfEachHall.orders(of: 3))
-	mutating func generate_throwsUnfulfillable_whenHallsLampReachesTheWindowOnlyRoundTheLoop(orderOfHouse: [Int], orderOfPassage: [Int]) async {
-		let modules = LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage).app.modules(reversed: false)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Hall` declares between where `Pole` instantiates `passage: Passage` and where `Hall` instantiates it again. Inline, the `Passage` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare `@Received let lamp: Lamp` on `Passage`, so each `Passage` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):11:2: note: `Hall` declares `lamp: Lamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenHallsLampReachesTheWindowOnlyRoundTheLoop(orderOfHouse: [Int], orderOfPassage: [Int]) async throws {
+		try await compareWithOneModule(LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage).app, reversed: false)
 	}
 
 	/// The same loop with a `Pane` that receives nothing, so every `Passage` can have its window. `House` tells what fills
@@ -166,6 +159,24 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsPlace_whenOnlyHouseOpensThePorchThatItTellsNothingOfHall(orderOfHouse: [Int], orderOfPassage: [Int]) async throws {
 		try await compareWithOneModule(LampOfEachHall(orderOfHouse: orderOfHouse, orderOfPassage: orderOfPassage, passageOpensPorch: false, paneReadsLamp: false).app, reversed: false)
+	}
+
+	/// Loops in which some way round hands a type the level that holds the lamp of its own round, and another place of the loop is
+	/// handed none by its caller. A level that the type made from its own would leave the lamp out, so that each later `Pane`
+	/// would silently hold the lamp of a round before.
+	@Test(arguments: LampHandedOn.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenOnlySomeWaysRoundHandALevelThatHoldsIt(loop: LampHandedOn, reversed: Bool) async throws {
+		try await compareWithOneModule(loop.app, reversed: reversed)
+	}
+
+	/// `Cabin` is opened by `Deck`, and again inside what fills the place of `Bridge`, where `Helm` makes a mark before it. The
+	/// app’s `Radio` reads the mark only if available: the second one gets `Helm`’s, and the first gets `House`’s or none.
+	/// `Helm` has to declare the mark first: nothing in its own module reads it, so its code builds the two in the order declared.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachWayItsMark_whenOnlyTheWayThroughAFillMakesOneAndTheAppsFillReadsIt(houseMakesMark: Bool) async throws {
+		try await compareWithOneModule(Self.markOfOneWay(houseMakesMark: houseMakesMark), reversed: false)
 	}
 
 	/// `House` builds a `Room` itself and through a builder. The loop that comes back to `Attic` makes the lamp anew in both, and
@@ -380,6 +391,29 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
+	private static func markOfOneWay(houseMakesMark: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "mark-of-one-way", text: """
+		// module: Ships package: Port
+		public protocol Wheel: AnyObject, Sendable {}
+		public protocol Desk: AnyObject, Sendable {}
+		\(type("Mark", "", []))
+		\(type("Bridge", "generateDependencyTree: true", ["@Instantiated public let wheel: any Wheel"]))
+		\(type("Cabin", "generateDependencyTree: true", ["@Instantiated public let desk: any Desk"]))
+		\(type("Deck", "generateDependencyTree: true", ["@Instantiated public let bridge: Bridge", "@Instantiated public let cabin: Cabin"]))
+		// module: Houses package: Port
+		import Ships
+		public protocol Radio: AnyObject, Sendable {}
+		\(type("Helm", "fulfillingAdditionalTypes: [Wheel.self]", conformance: "Wheel", ["@Instantiated public let mark: Mark", "@Instantiated public let cabin: Cabin"]))
+		\(type("Table", "fulfillingAdditionalTypes: [Desk.self]", conformance: "Desk", ["@Instantiated public let radio: any Radio"]))
+		\(type("House", "generateDependencyTree: true", (houseMakesMark ? ["@Instantiated public let mark: Mark"] : []) + ["@Instantiated public let deck: Deck"]))
+		// module: App package: Port
+		import Houses
+		import Ships
+		\(type("ShipRadio", "fulfillingAdditionalTypes: [Radio.self]", conformance: "Radio", ["@Received(onlyIfAvailable: true) public let mark: Mark?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	/// The app of a `House` and a `Passage` that each declare what they hold in the order given.
 	struct LampOfEachHall {
 		let orderOfHouse: [Int]
@@ -417,6 +451,43 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			import Doors
 			import Houses
 			\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", paneReadsLamp ? ["@Received public let lamp: Lamp"] : []))
+			\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+	}
+
+	/// What makes the lamp, and what opens the next round, in a loop of `Passage`, `Hall` and `Room` that a `Porch` leads back to.
+	enum LampHandedOn: String, CaseIterable {
+		case roomMakesLampAndHouseHoldsOne
+		case onlyRoomMakesLamp
+		case hallMakesLampAndPoleMakesOne
+
+		var app: LibraryOwnTreeApp {
+			let lamp = "@Instantiated public let lamp: Lamp"
+			let opensHall = "@Instantiated public let hall: Instantiator<Hall>"
+			let holdsHall = "@Instantiated public let hall: Hall"
+			let declarations: (passagesHall: String, hall: [String], room: [String], pole: [String], house: [String]) = switch self {
+			case .roomMakesLampAndHouseHoldsOne: (holdsHall, [], [lamp], [], [opensHall, lamp])
+			case .onlyRoomMakesLamp: (holdsHall, [], [lamp], [], [holdsHall])
+			case .hallMakesLampAndPoleMakesOne: (opensHall, [lamp], [], [lamp], [opensHall])
+			}
+			return LibraryOwnTreeApp(name: "lamp-handed-on-\(rawValue)", text: """
+			// module: Doors package: Port
+			public protocol Post: AnyObject, Sendable {}
+			\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let post: any Post"]))
+			// module: Houses package: Port
+			import Doors
+			public protocol Window: AnyObject, Sendable {}
+			\(type("Lamp", "", []))
+			\(type("Passage", "", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?", declarations.passagesHall, "@Instantiated public let porch: Instantiator<Porch>"]))
+			\(type("Hall", "", declarations.hall + ["@Instantiated public let room: Instantiator<Room>"]))
+			\(type("Room", "", declarations.room + ["@Instantiated public let passage: Instantiator<Passage>"]))
+			\(type("Pole", "fulfillingAdditionalTypes: [Post.self]", conformance: "Post", declarations.pole + ["@Instantiated public let passage: Passage"]))
+			\(type("House", "generateDependencyTree: true", declarations.house))
+			// module: App package: Port
+			import Doors
+			import Houses
+			\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let lamp: Lamp"]))
 			\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}

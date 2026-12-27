@@ -50,7 +50,8 @@ import Foundation
 ///   `SafeDIToolSeamLevelSentToActorTests` holds it, in a loop from the actor back through another library type too.
 /// - A `Sheet` that `Page` holds lazily: its closure is the one of a builder that forwards nothing, and
 ///   `SafeDIToolSeamLevelSentToActorTests` holds it.
-/// - A place filled only if available: it is read off the same level.
+/// - A place filled only if available, and one that a type in the sheet's own place leaves open: `GraphFuzzerPlaceBeneathActorDraw`
+///   draws both.
 /// - A `Sheet` in a loop of several types: `GraphFuzzerBuilderForActorDraw` draws the builders, and
 ///   `SafeDIToolSeamLevelSentToActorTests` holds the levels.
 /// - An actor that stands only in a place of `Frame` that holds an instance or a lazy value: `Frame`'s carrier can't say that it

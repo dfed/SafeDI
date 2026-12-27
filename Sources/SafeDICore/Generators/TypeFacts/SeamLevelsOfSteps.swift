@@ -75,6 +75,7 @@ struct SeamLevelsOfSteps {
 	/// Each case is read twice at most.
 	init(scopeEnums: [SeamSignature.ScopeEnum], of seamType: TypeDescription) {
 		var steps = [Place: Set<Step>]()
+		var labelsBoundLater = [Place: [Step: Set<String>]]()
 		var typesWithSendableLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var typesWithPlainLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var holeTypesByType = [TypeDescription: [SeamSignature.HoleType]]()
@@ -98,7 +99,13 @@ struct SeamLevelsOfSteps {
 			for enumCase in scopeEnum.cases {
 				work += 1
 				if let held = Self.heldLevel(of: enumCase), let property = enumCase.property, !held.key.isSendable || answersForSendableLevel {
-					steps[Place(holeType: key.holeType, handing: held.key.isSendable ? .sendableLevel : .plainLevel), default: []].insert(Step(type: type, property: property, fill: held.fill))
+					let place = Place(holeType: key.holeType, handing: held.key.isSendable ? .sendableLevel : .plainLevel)
+					let step = Step(type: type, property: property, fill: held.fill)
+					steps[place, default: []].insert(step)
+					if let boundLater = enumCase.values?.labelsBoundLater.subtracting([property.label]), !boundLater.isEmpty {
+						work += boundLater.count
+						labelsBoundLater[place, default: [:]][step, default: []].formUnion(boundLater)
+					}
 				}
 			}
 		}
@@ -139,6 +146,7 @@ struct SeamLevelsOfSteps {
 		self.levelsByCase = levelsByCase
 		stepsToPlainLevelsInSendableFunctions = stepsToPlainLevels
 		self.steps = steps
+		self.labelsBoundLater = labelsBoundLater
 		self.holeTypesByType = holeTypesByType
 		self.typesWithSendableLevel = typesWithSendableLevel
 		self.typesWithPlainLevel = typesWithPlainLevel
@@ -185,6 +193,12 @@ struct SeamLevelsOfSteps {
 		return steps[Place(holeType: place.holeType, handing: handing), default: []]
 	}
 
+	/// The labels that the type taking each step binds only after what the step builds, so that the level it hands on for `place`
+	/// lacks them: none for a step whose level holds all that the type binds.
+	func labelsBoundLater(leadingTo place: Place) -> [Step: Set<String>] {
+		labelsBoundLater[place, default: [:]]
+	}
+
 	/// The steps for which the type that takes them has a level, inside a `@Sendable` function, that leads to one of `type` that
 	/// isn’t `Sendable`, or `nil` where a `Sendable` level of `type` leads on through `property` too. Where only the others do,
 	/// a `Sendable` level of an earlier round says nothing about what `property` builds.
@@ -227,6 +241,7 @@ struct SeamLevelsOfSteps {
 	}
 
 	private let steps: [Place: Set<Step>]
+	private let labelsBoundLater: [Place: [Step: Set<String>]]
 	/// The levels that a `@Sendable` function can be handed, the `Sendable` ones and those that these lead to, by the type whose
 	/// they are.
 	private let levelsReadInSendableFunctions: [LeveledType: [SeamSignature.ScopeEnum.Key]]

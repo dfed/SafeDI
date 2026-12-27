@@ -701,7 +701,9 @@ public struct GenerationWork: Sendable {
 		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
 		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
-		/// layers; visiting each build along every route to it, it grew with the routes.
+		/// layers; visiting each build along every route to it, it grew with the routes. In a loop that no single type leads
+		/// into, also for each hole type the declarations of a type, when the first of them is reached: read for every one that
+		/// is reached, they grew with the square of the declarations.
 		case readingPlacesOfEveryHoleType
 		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
 		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
@@ -762,7 +764,9 @@ public struct GenerationWork: Sendable {
 		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there. And finding
 		/// the places that such a loop leaves `nil` (`SeamCycleReentryMemo.loopsLeavingNil(along:frames:places:in:)`): the steps
 		/// of the loops once, and for each optional place on a loop with a `@Sendable` function the steps of each route to it.
-		/// No step where a library fills no other's place.
+		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
+		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`). No step where a
+		/// library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
@@ -779,7 +783,9 @@ public struct GenerationWork: Sendable {
 		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
 		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
-		/// loop, once each time that it is read. The number of times doesn't grow with the loop.
+		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
+		/// other's places. It grows with a chain of places built only if available, each of whose fills is an error only while
+		/// the next one is made: `settleLoop` settles two of them each time round.
 		case settlingLoopsOfLibraryTypes
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it

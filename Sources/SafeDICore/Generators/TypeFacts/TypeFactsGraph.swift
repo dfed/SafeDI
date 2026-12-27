@@ -3872,8 +3872,10 @@ struct TypeFactsGraph: Sendable {
 	/// found in the walk's preorder interval of the shared variant, so a meeting again costs the stack's depth times a
 	/// binary search, a known cost beyond linear in a deep tangle, which the growth row counts.
 	///
-	/// A call beneath a fill (`ClosingCalls.isFill`) closes only on a declaration beneath that fill or on a fill: a library
-	/// or a public mock filled here is called again beneath its own fill, not handed the function above it (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
+	/// A call beneath a fill (`ClosingCalls.isFill`) closes here only on a declaration beneath that fill or on a fill: a library
+	/// or a public mock filled here is called again beneath its own fill, not handed the function above it (`SeamSiteWalk`), and
+	/// no call from inside a `@Sendable` function reaches the plain function above it. A second call of a library whose tree is
+	/// being walked hands on that tree's fills and closes nothing.
 	///
 	/// The entries of loops with a `@Sendable` function on some way around are marked before the walk
 	/// (`callsEnteringLoops(of:)`), which can miss them.
@@ -3928,7 +3930,10 @@ struct TypeFactsGraph: Sendable {
 			let depth: Int
 			let escapes: [Escape]
 		}
-		// A call beneath a fill never closes on the function outside it, so a fill's mark says nothing of that function.
+		// A fill's mark says nothing of the function outside the fill that builds the same type. A call beneath the fill reaches
+		// that function too where the library type holds the filling type itself, but never from inside a `@Sendable` function,
+		// which is all that a mark records: each type has a body for `@Sendable` functions beside its plain one, and a call
+		// from inside such a function builds that body (`TypeBodies.Key.type`).
 		let groupsSharingMark = calls.oneFunctionGroups.flatMap { members in
 			[true, false].map { isFill in members.filter { calls.isFill[$0] == isFill } }
 		}

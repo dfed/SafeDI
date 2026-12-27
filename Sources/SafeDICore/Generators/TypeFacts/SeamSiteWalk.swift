@@ -225,7 +225,8 @@ struct SeamSiteWalk {
 		self.buildsInLine = buildsInLine
 		var fillByEdge = [Int32: Int32]()
 		var firstFillBuildingTheSame = TypeFactsTreeColumn<Int32>(repeating: -1, for: view.tree.fills)
-		// The world holds the fills of one call beside each other, in the order of its edges.
+		// The world holds the fills of one call beside each other, in the order of its edges. The table has a row for each fill of
+		// the tree, and the one by target an entry for each fill of the call at hand.
 		var call = -1
 		var firstFillByTarget = [DeclarationID: Int32]()
 		for index in view.tree.fills {
@@ -234,7 +235,7 @@ struct SeamSiteWalk {
 			let callOfFill = world.graph.source(ofEdge: Int(edge))
 			if callOfFill != call {
 				call = callOfFill
-				firstFillByTarget.removeAll(keepingCapacity: true)
+				firstFillByTarget = [:]
 			}
 			let targets = world.edges(from: DeclarationID(call))
 			let target = targets[targets.startIndex + Int(edge) - world.graph.edgeOffset(of: call)]
@@ -733,17 +734,6 @@ struct SeamSiteWalk {
 			let scope: Int
 			let edge: Int32
 		}
-		/// A place, by the type that declares it and its label there, whichever scopes build that type.
-		struct PlaceOfType: Hashable {
-			init(_ placed: PlacedSite, contents: HoleContents) {
-				ownerType = contents.typesToOwner.last?.type
-				label = placed.path.last?.label
-			}
-
-			/// `nil` for the seam itself.
-			let ownerType: TypeDescription?
-			let label: String?
-		}
 		var siteByPlace = [PlaceInScope: Int]()
 		/// The visit of each of `sites`.
 		var visitBySite = [Int]()
@@ -1056,27 +1046,12 @@ struct SeamSiteWalk {
 		for (fill, label, child) in buildableTreesOutsideReenteredFills {
 			outsideReenteredFills[fill]?[label]?.placesInTree = placesInTree(of: child)
 		}
-		// The labels that a loop gives a type's place another value of in each round. That refuses what fills the place, so a
-		// round that declares the label outside a `@Sendable` function needs no second error.
-		var labelsOfRoundsByPlace = [PlaceOfType: Set<String>]()
-		for (placed, contents, _) in sites {
-			guard let contents, !contents.cycleReentryDeclarations.isEmpty else { continue }
-			let site = SeamSignature.Hole.Site(seamType: seamType, path: namingPathByFirstPath[placed.path] ?? placed.path)
-			guard givenWalk.sitesAskedFor?.contains(site) != false else { continue }
-			labelsOfRoundsByPlace[PlaceOfType(placed, contents: contents), default: []].formUnion(GenerationWork.taking(contents.cycleReentryDeclarations, by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
-		}
 		let placedSites = sites.enumerated().map { index, entry in
 			let (placed, contents, fillContexts) = entry
 			let path = namingPathByFirstPath[placed.path] ?? placed.path
 			guard var contents else { return placed }
 			for (declaration, child) in buildableTreesBySite[index] ?? [] {
 				contents.uncarriedDeclarations[declaration].placesInTree = placesInTree(of: child)
-			}
-			if let labelsOfRounds = labelsOfRoundsByPlace[PlaceOfType(placed, contents: contents)] {
-				contents.uncarriedDeclarations = GenerationWork.taking(contents.uncarriedDeclarations, by: .findingValuesOfLaterRounds).filter { declaration in
-					guard case .boundOutsideSendableFunction = declaration.reason else { return true }
-					return !labelsOfRounds.contains(declaration.property.label)
-				}
 			}
 			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
 			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownLabels.contains($0.property.label) }
@@ -1167,7 +1142,8 @@ struct SeamSiteWalk {
 		let wordsOutsideFills: [UInt64]
 		let variants: TypeFactsTreeIDs
 		/// By the cycle identity of what a fill builds, the first fill some route builds in line: a call beneath it that fills
-		/// another place with the same type leads back into it.
+		/// another place with the same type leads back into it. It may stand for the fill on the route, since every fill of one
+		/// identity builds the same type with the same places beneath it. It has at most one entry for each fill of the tree.
 		let firstFillBuiltInLineByCycle: [CycleID: Int32]
 
 		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {

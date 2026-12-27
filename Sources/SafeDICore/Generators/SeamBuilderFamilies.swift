@@ -90,7 +90,7 @@ extension DependencyTreeGenerator {
 	/// order the builders reach the places and carrying the names the builders settle; the builders; the enums they are
 	/// handed; and the first builder, in builder order, that reaches each place, which a diagnostic about the place names.
 	struct ShapedBuilders: Sendable {
-		let holes: [SeamSignature.Hole]
+		var holes: [SeamSignature.Hole]
 		let builders: [SeamSignature.Builder]
 		let scopeEnums: [SeamSignature.ScopeEnum]
 		let builderBySite: [SeamSignature.Hole.Site: SeamSignature.Builder]
