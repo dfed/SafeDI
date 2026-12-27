@@ -640,7 +640,8 @@ public struct GenerationWork: Sendable {
 		case walkingCycleFunctionBodies
 		/// Finding where a route enters a group of cycles again that twins, or two groups' shared
 		/// identities, join from several components (`TypeFactsGraph.entriesOfGroupsJoinedFromSeveralComponents(cycleGroups:)`):
-		/// each such declaration, once per call to a component above it. Nothing where no group is joined.
+		/// each such declaration, once per call that enters its group and once per component above that leads to one that holds it.
+		/// Nothing where no group is joined.
 		case findingEntriesOfJoinedGroups
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),

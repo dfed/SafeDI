@@ -705,18 +705,28 @@ extension TypeFactsGraph {
 		guard !joinedGroups.isEmpty else { return [] }
 		// A component is numbered after every one it leads to, along every edge but a re-entered fill.
 		var entriesByComponent = [[Int32: Set<Int32>]](repeating: [:], count: Int(graph.componentByNode.max() ?? -1) + 1)
+		// The component that last took over what each one holds, which it does once however many calls lead there.
+		var lastTakenOverBy = [Int](repeating: -1, count: entriesByComponent.count)
+		var work = 0
 		for node in graph.nodes.indices.sorted(by: { (graph.componentByNode[$0], $0) < (graph.componentByNode[$1], $1) }) {
 			let component = Int(graph.componentByNode[node])
-			for target in edges(from: Int32(node)) where Int(graph.componentByNode[Int(target)]) < component {
+			for target in edges(from: Int32(node)) {
+				let targetComponent = Int(graph.componentByNode[Int(target)])
+				guard targetComponent < component else { continue }
 				let group = cycleGroups[Int(target)]
-				var entries = entriesByComponent[Int(graph.componentByNode[Int(target)])]
 				if joinedGroups.contains(group), group != cycleGroups[node] {
-					entries[group, default: []].insert(target)
+					work += 1
+					entriesByComponent[component][group, default: []].insert(target)
 				}
-				GenerationWork.record(entries.values.reduce(0) { $0 + $1.count }, by: .findingEntriesOfJoinedGroups)
-				entriesByComponent[component].merge(entries) { $0.union($1) }
+				guard lastTakenOverBy[targetComponent] != component else { continue }
+				lastTakenOverBy[targetComponent] = component
+				for (group, entries) in entriesByComponent[targetComponent] {
+					work += entries.count
+					entriesByComponent[component][group, default: []].formUnion(entries)
+				}
 			}
 		}
+		GenerationWork.record(work, by: .findingEntriesOfJoinedGroups)
 		return entriesByComponent.map { $0.mapValues { $0.sorted() } }
 	}
 }

@@ -293,6 +293,17 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		#expect(workByLength == [276, 372, 564])
 	}
 
+	/// Every room stands in one loop, so what lies beneath the loop is read once for the house, not once for each room it opens.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWaysBackIntoLoopOnce_whenHouseOpensEveryRoomOfTheLoop() async throws {
+		var workByRoomCount = [Int]()
+		for roomCount in [2, 4, 8] {
+			try await workByRoomCount.append(work(of: .findingEntriesOfJoinedGroups, in: Self.roomsOfTheLoopOpenedByHouse(roomCount: roomCount)))
+		}
+		#expect(workByRoomCount == [156, 312, 624])
+	}
+
 	/// The hall’s own later rounds, through the vault, and those that the basket opens build it in a `@Sendable` function that the
 	/// vault’s lock stays outside of. The hall receives that lock and hands it to its shade in each of them.
 	@Test(arguments: ["@Received public let lock: Lock", "@Received(onlyIfAvailable: true) public let lock: Lock?"], [false, true])
@@ -948,6 +959,27 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 		"""
 		return LibraryOwnTreeApp(name: "room-beside-the-hall-\(opened)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// The loop of `loopBeneathAndBesideItself(window:)`, with `roomCount` rooms in it in the closet’s place, each of which the
+	/// house opens itself too.
+	private static func roomsOfTheLoopOpenedByHouse(roomCount: Int) -> LibraryOwnTreeApp {
+		let roomBuilders = (0..<roomCount).map { "@Instantiated public let room\($0)Builder: SendableInstantiator<Room\($0)>" }
+		let text = """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		\(type("Door", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Mark", "", []))
+		\(type("Shelf", "", ["@Instantiated public let window: any Window", "@Received public let mark: Mark", "@Instantiated public let passageBuilder: SendableInstantiator<Passage>"]))
+		\((0..<roomCount).map { type("Room\($0)", "", ["@Instantiated public let shelf: Shelf"]) }.joined(separator: "\n"))
+		\(type("Passage", "", ["@Instantiated public let mark: Mark"] + roomBuilders + ["@Instantiated public let doorBuilder: Instantiator<Door>"]))
+		\(type("Foyer", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let wayBackBuilder: SendableInstantiator<Passage>"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let entrance: Passage", "@Instantiated public let mark: Mark"] + roomBuilders))
+		"""
+		return LibraryOwnTreeApp(name: "rooms-of-the-loop-opened-by-house", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// The loop of `loopBeneathAndBesideItself(window:)`, with a chain of closets that each build the next.
