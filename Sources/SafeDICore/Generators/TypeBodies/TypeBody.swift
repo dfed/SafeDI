@@ -214,10 +214,7 @@ struct TypeBody: Sendable {
 		/// The members that the use reads, of the level the body is handed and of what it makes of that.
 		var membersRead: [LevelStep] {
 			let membersOfMadeLevel = (made?.parts ?? []).flatMap(\.members).flatMap { member in
-				switch member {
-				case let .read(way): way
-				case .made: [LevelStep]()
-				}
+				if case let .read(way) = member { way } else { [LevelStep]() }
 			}
 			return way + membersOfMadeLevel + [member, memberOfFillersLevel].compactMap(\.self)
 		}

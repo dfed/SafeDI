@@ -782,6 +782,18 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The page’s library also has a loop that it enters at two of its types, so that one makes the level of the other: every
+	/// round’s `Motor` gets the app’s `Turbine`, though the actor beside them is handed nothing.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundOfLoopTheTurbine_whenPlaceBeneathActorOfSameLibraryStaysEmpty(swiftLanguageMode: String, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(
+			Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: "any Content", isBadgeOnlyIfAvailable: true, placeOfBadge: .tabOfActor, pin: .readsLedger, opensLoopAtTwoTypes: true, swiftLanguageMode: swiftLanguageMode),
+			oneModuleOf: Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: "any Content", isBadgeOnlyIfAvailable: true, placeOfBadge: .tabOfActor, pin: .isMissing, opensLoopAtTwoTypes: true, swiftLanguageMode: swiftLanguageMode),
+			reversed: reversed,
+		)
+	}
+
 	/// The actor’s own initializer asks for the `Badge`, so the actor gets the app’s `Pin` wherever Swift takes the library: in
 	/// Swift 5, and in Swift 6 behind a builder, which makes the actor’s level anew for each actor.
 	@Test(arguments: [("any Content", "5"), ("LazilyInstantiated<any Content>", "5"), ("ErasedInstantiator<(), any Content>", "5"), ("ErasedInstantiator<(), any Content>", "6")], [false, true])
@@ -2535,8 +2547,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// A library whose `Frame` leaves a place open, another whose actor `Sheet` fills it, and an app whose `Pin` goes into each
-	/// sheet, or into the `Tab` that fills a place of each sheet, from a further library.
-	private static func appWhoseActorFillsPlaceOfAnotherLibrary(content: String, isBadgeOnlyIfAvailable: Bool = false, placeOfBadge place: PlaceOfBadge = .actor, pin: PinOfApp = .readsLedger, swiftLanguageMode: String = "6") -> LibraryOwnTreeApp {
+	/// sheet, or into the `Tab` that fills a place of each sheet, from a further library. With `opensLoopAtTwoTypes`, `Page` opens
+	/// a `Library` too, which enters a loop at its `Album` and at its `Photo`, so that the `Photo` makes the level of the `Album`.
+	private static func appWhoseActorFillsPlaceOfAnotherLibrary(content: String, isBadgeOnlyIfAvailable: Bool = false, placeOfBadge place: PlaceOfBadge = .actor, pin: PinOfApp = .readsLedger, opensLoopAtTwoTypes: Bool = false, swiftLanguageMode: String = "6") -> LibraryOwnTreeApp {
 		let badge = isBadgeOnlyIfAvailable ? "(any Badge)?" : "any Badge"
 		let placeOfBadge = "@Instantiated\(isBadgeOnlyIfAvailable ? "(onlyIfAvailable: true)" : "") public let badge: \(badge)"
 		let isBadgeInTab = place != .actor
@@ -2572,6 +2585,39 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 
 		"""
+		let library = """
+		public protocol Engine {}
+		@Instantiable
+		public final class Motor: Instantiable {
+			public init(engine: any Engine) { self.engine = engine }
+			@Instantiated public let engine: any Engine
+		}
+		@Instantiable
+		public final class Album: Instantiable {
+			public init(photo: Photo, motor: Motor) { self.photo = photo; self.motor = motor }
+			@Instantiated public let photo: Photo
+			@Instantiated public let motor: Motor
+		}
+		@Instantiable
+		public final class Photo: Instantiable {
+			public init(albumBuilder: Instantiator<Album>) { self.albumBuilder = albumBuilder }
+			@Instantiated public let albumBuilder: Instantiator<Album>
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Library: Instantiable {
+			public init(albumBuilder: Instantiator<Album>, photoBuilder: Instantiator<Photo>) { self.albumBuilder = albumBuilder; self.photoBuilder = photoBuilder }
+			@Instantiated public let albumBuilder: Instantiator<Album>
+			@Instantiated public let photoBuilder: Instantiator<Photo>
+		}
+
+		"""
+		let typeTurbine = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+		public final class Turbine: Instantiable, Engine {
+			public init() {}
+		}
+
+		"""
 		return LibraryOwnTreeApp(
 			name: "actor-in-place-of-another-library",
 			text: """
@@ -2588,10 +2634,12 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			public protocol Badge {}
 			@Instantiable(generateDependencyTree: true)
 			public final class Page: Instantiable {
-				public init(frame: Frame) { self.frame = frame }
+				\(opensLoopAtTwoTypes
+				? "public init(frame: Frame, library: Library) { self.frame = frame; self.library = library }\n\t@Instantiated public let library: Library"
+				: "public init(frame: Frame) { self.frame = frame }")
 				@Instantiated public let frame: Frame
 			}
-			\(isBadgeInTab ? tab : sheet)// module: App package: Shop
+			\(opensLoopAtTwoTypes ? library : "")\(isBadgeInTab ? tab : sheet)// module: App package: Shop
 			import Frames
 			import Social
 			@Instantiable
@@ -2599,7 +2647,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				public init() {}
 				public var entries = 0
 			}
-			\(typePin)@Instantiable(isRoot: true)
+			\(typePin)\(opensLoopAtTwoTypes ? typeTurbine : "")@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
 				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
 				@Instantiated public let ledger: Ledger
