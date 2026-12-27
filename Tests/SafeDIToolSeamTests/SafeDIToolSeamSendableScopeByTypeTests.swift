@@ -680,8 +680,9 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
 			            let screen: Screen = __safeDI_screen(up: up.screen_Sendable_)
+			            let up_screen_Sendable = up.screen_Sendable
 			            let screen_Sendable = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0, up: up.screen_Sendable())
+			                __safeDI_panelBuilder(name: $0, up: up_screen_Sendable())
 			            }
 			            return Shell(screen: screen, screen_Sendable: screen_Sendable)
 			        }
