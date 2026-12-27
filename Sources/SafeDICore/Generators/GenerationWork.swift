@@ -811,7 +811,7 @@ public struct GenerationWork: Sendable {
 		/// again only where a further way hands on fewer labels, once for a library type with a `Sendable` level and once for each
 		/// library type that another one calls. No other step where a library fills no other's place.
 		case findingValuesMadeAnew
-		/// Finding the types that each round of a loop builds in line in a library's own tree
+		/// Finding the types that each round of a loop builds in line, or with a plain builder, in a library's own tree
 		/// (`TypeFactsGraph.variantsBuiltInEachRound(among:of:graph:edgeOpens:oneFunctionGroups:)`): each call of the tree once. No
 		/// step where the tree fills no library's place or no closing call makes a type `@Sendable`.
 		case findingVariantsBuiltInEachRound
