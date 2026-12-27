@@ -19,7 +19,9 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
+@testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
 /// The library type `House` builds a `Foyer` itself, and the `Foyer` that fills the place of the library type `Door` on the
@@ -54,19 +56,48 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		try await compareWithOneModule(Self.app(declaringPaneIn: .homes), reversed: reversed)
 	}
 
-	/// Each `Foyer` makes a `Mat`, which the `Pane` of the next `Passage` reads. With the properties of every type in reverse,
-	/// SafeDI builds the app and hands it on.
+	/// Each `Foyer` makes a `Mat`, which the `Pane` of the next `Passage` reads. The `Foyer` that `House` builds itself is handed
+	/// none of the ways to a `window` where `House` declares it last, so no code of the library could hand the `Mat` on. With the
+	/// properties of every type in reverse, SafeDI builds the app and hands it on.
 	@Test
 	mutating func generate_throwsUnreachableOpenPlace_whenPlacesTypeReadsWhatEachRoundMakes() async {
-		await withKnownIssue("SafeDI builds the app, and from the second round on `Pane` gets `nil` for the `Mat` that `Foyer` makes.") {
-			await assertThrowsMultiModuleError(inModule: "Homes", diagnostics: { fixtures in
-				"""
-				\(fixtures["Homes"]!["Homes.swift"]):12:5: error: SafeDI cannot hand every `Passage` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Passage` again where the types on the way to it are not handed it
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(modules: Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):7:5: error: `Pane` receives `mat: Mat?`, which `Foyer` declares between where `House` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):18:5: note: `Foyer` declares `mat: Mat` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// What the error above advises.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundItsOwnValue_whenTheLibrarysModuleDeclaresTypeThatReadsWhatEachRoundMakes(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(declaringPaneIn: .homes, foyerMakesMatThatPaneReads: true), reversed: reversed)
+	}
+
+	/// Neither a longer way round nor more values made on it makes any type be looked at again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForTypesWithLevelInProportionToTypes_whenWayRoundIsLong() async throws {
+		var steps = [[Int]]()
+		for mats in [1, 4, 16] {
+			var stepsOfMats = [Int]()
+			for corridors in [4, 8, 16] {
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				let modules = Self.app(declaringPaneIn: .app, matsOfFoyer: mats, corridors: corridors).modules(reversed: false)
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+				stepsOfMats.append(work.recorded.reduce(0) { $1.step == .findingTypesWithLevel ? $0 + $1.elementCount : $0 })
+			}
+			steps.append(stepsOfMats)
+		}
+		#expect(steps == Array(repeating: [140, 220, 380], count: 3))
 	}
 
 	// MARK: Apps
@@ -76,7 +107,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		case app
 	}
 
-	private static func app(declaringPaneIn pane: ModuleOfPane, foyerMakesMatThatPaneReads readsMat: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(declaringPaneIn pane: ModuleOfPane, foyerMakesMatThatPaneReads readsMat: Bool = false, matsOfFoyer mats: Int = 0, corridors: Int = 0) -> LibraryOwnTreeApp {
 		let paneDeclaration = """
 		@Instantiable(fulfillingAdditionalTypes: [Window.self])
 		public final class Pane: Instantiable, Window {
@@ -89,6 +120,26 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		    public init() {}
 		}
 		"""
+		// Types that each only open the next one, between `Yard` and `Passage`, and values that `Foyer` makes and nothing reads.
+		let opened = (0..<corridors).map { "Corridor\($0)" } + ["Passage"]
+		let corridorDeclarations = zip(opened, opened.dropFirst()).map { corridor, next in
+			"""
+			@Instantiable
+			public final class \(corridor): Instantiable {
+			    public init(next: Instantiator<\(next)>) { self.next = next }
+			    @Instantiated public let next: Instantiator<\(next)>
+			}
+			"""
+		}
+		let matDeclarations = (0..<mats).map { mat in
+			"""
+			@Instantiable
+			public final class Mat\(mat): Instantiable {
+			    public init() {}
+			}
+			"""
+		}
+		let labelsOfFoyer = (readsMat ? [("mat", "Mat")] : []) + (0..<mats).map { ("mat\($0)", "Mat\($0)") } + [("yard", "Yard")]
 		return LibraryOwnTreeApp(name: "foyer-built-twice", text: """
 		// module: Doors package: shop
 		import SafeDI
@@ -103,7 +154,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		import SafeDI
 		public protocol Window: AnyObject {}
 		\(pane == .homes ? paneDeclaration : "")
-		\(readsMat ? matDeclaration : "")
+		\(((readsMat ? [matDeclaration] : []) + matDeclarations + corridorDeclarations).joined(separator: "\n"))
 		@Instantiable
 		public final class Passage: Instantiable {
 		    public init(window: any Window, door: Instantiator<Door>) { self.window = window; self.door = door }
@@ -112,13 +163,13 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		}
 		@Instantiable(fulfillingAdditionalTypes: [Hall.self])
 		public final class Foyer: Instantiable, Hall {
-		    \(readsMat ? "public init(mat: Mat, yard: Yard) { self.mat = mat; self.yard = yard }\n    @Instantiated public let mat: Mat" : "public init(yard: Yard) { self.yard = yard }")
-		    @Instantiated public let yard: Yard
+		    public init(\(labelsOfFoyer.map { "\($0): \($1)" }.joined(separator: ", "))) { \(labelsOfFoyer.map { "self.\($0.0) = \($0.0)" }.joined(separator: "; ")) }
+		    \(labelsOfFoyer.map { "@Instantiated public let \($0): \($1)" }.joined(separator: "\n    "))
 		}
 		@Instantiable
 		public final class Yard: Instantiable {
-		    public init(passage: Instantiator<Passage>) { self.passage = passage }
-		    @Instantiated public let passage: Instantiator<Passage>
+		    public init(passage: Instantiator<\(opened[0])>) { self.passage = passage }
+		    @Instantiated public let passage: Instantiator<\(opened[0])>
 		}
 		@Instantiable(generateDependencyTree: true)
 		public final class House: Instantiable {
