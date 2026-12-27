@@ -189,7 +189,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for rooms in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
-		#expect(work == [1_012, 3_556, 13_252])
+		#expect(work == [850, 2_978, 11_074])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
