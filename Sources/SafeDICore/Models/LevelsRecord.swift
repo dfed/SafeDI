@@ -38,12 +38,13 @@ public struct LevelsRecord: Codable, Sendable {
 	public let levels: [Level]
 	/// A level: the type a builder is handed, or a type nested in one, with one member for each property that leads to a place.
 	public struct Level: Codable, Sendable {
-		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, typeName: String, rootTypeName: String?, builderLabel: String, takesValuesPositionally: Bool, labelsWithheld: [String], members: [Member]) {
+		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, typeName: String, rootTypeName: String?, builderLabel: String, describesActor: Bool, takesValuesPositionally: Bool, labelsWithheld: [String], members: [Member]) {
 			self.key = key
 			self.moduleName = moduleName
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
+			self.describesActor = describesActor
 			self.takesValuesPositionally = takesValuesPositionally
 			self.labelsWithheld = labelsWithheld
 			self.members = members
@@ -57,6 +58,8 @@ public struct LevelsRecord: Codable, Sendable {
 		public let rootTypeName: String?
 		/// The label of the builder the level is handed to.
 		public let builderLabel: String
+		/// See `SeamSignature.ScopeEnum.describesActor`.
+		public let describesActor: Bool
 		/// See `SeamSignature.ScopeEnum.takesValuesPositionally`.
 		public let takesValuesPositionally: Bool
 		/// The labels the type the level describes declares that a member neither hands on nor says the type binds later
@@ -71,13 +74,14 @@ public struct LevelsRecord: Codable, Sendable {
 
 	/// A member of a level: a property that is a place, or that leads to one.
 	public struct Member: Codable, Sendable {
-		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool) {
+		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?, fillsPlaceNeverAskedForBefore: Bool, isLevelSentToActor: Bool) {
 			self.name = name
 			self.property = property
 			self.kind = kind
 			self.values = values
 			self.memberValuesTypeName = memberValuesTypeName
 			self.fillsPlaceNeverAskedForBefore = fillsPlaceNeverAskedForBefore
+			self.isLevelSentToActor = isLevelSentToActor
 		}
 
 		/// The member's name, spelled as Swift requires.
@@ -91,6 +95,8 @@ public struct LevelsRecord: Codable, Sendable {
 		public let memberValuesTypeName: String?
 		/// See `SeamSignature.ScopeEnum.Case.fillsPlaceNeverAskedForBefore`.
 		public let fillsPlaceNeverAskedForBefore: Bool
+		/// See `SeamSignature.ScopeEnum.Case.isLevelSentToActor`.
+		public let isLevelSentToActor: Bool
 	}
 
 	/// What a member leads to. Each level is named by its key, never copied into the member.
