@@ -79,18 +79,11 @@ extension FillFindingsFromFacts {
 	/// parent of. A site is a child of the type that declares its property; a call passes a place up where it passes a
 	/// hole of its seam on. A call that passes a fill of a call around it on re-enters that fill by name, which builds none
 	/// of its tree (`edgesBuilt(from:reenteringKeys:in:)`), so the walk skips such a fill, whose keys are those of
-	/// `enclosingKeys` and of every call the walk entered. A scope that builds a declaration the fill is built beneath closes
-	/// a cycle there and builds nothing, and one the walk met before found nothing then.
+	/// `enclosingKeys` and of every call the walk entered. A type that the fill is also built beneath, around a loop, is one
+	/// that the fill builds all the same. A scope the walk met before found nothing then.
 	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: EnclosingFillKeys, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
-		var builtAbove = Set<DeclarationID>()
-		var pendingAbove = [fillNode]
-		while let declaration = pendingAbove.popLast() {
-			for parent in world.parentDeclarations(of: declaration) where builtAbove.insert(parent).inserted {
-				pendingAbove.append(parent)
-			}
-		}
 		var steps = [PlaceStep.fill(fillNode, enclosingKeys: enclosingKeys)]
-		var visited = builtAbove
+		var visited = Set<DeclarationID>()
 		while let step = steps.popLast() {
 			switch step {
 			case let .fill(node, keys):
