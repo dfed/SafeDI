@@ -929,6 +929,21 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Each round’s place is filled by its own round’s level. The drawer’s function, which is `@Sendable`, once went around the loop to
+	/// the next round’s level, so that every place was told a round too many.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlaceByItsOwnRoundsLevel_whenLoopWithSendableWayIsEnteredAtTwoTypes(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInLoopOfBoothsEnteredAtTwoTypes,
+			order: order,
+			printed: """
+			booths: round 1, round 2, round 3, round 4
+			desks: round 1, round 2, round 3, round 4
+			""",
+		)
+	}
+
 	/// The mocked type stands in its loop itself, which a plain way and a thread-safe one lead around. The plain builder fills
 	/// the mocked type’s own place alone, and the thread-safe one every other, as with SafeDI 2.4.6. A running app of these
 	/// types reads the plain one for the first child too; making a mock do so is item 132 of the list of work after SafeDI
