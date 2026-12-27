@@ -2211,6 +2211,14 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// Whether the case holds the level of a call of another library type.
+			var holdsLevelOfAnotherLibraryType: Bool {
+				switch kind {
+				case .inner: true
+				case .place, .nested, .fill: false
+				}
+			}
+
 			/// The sites of the place the case is, or none where it holds a level.
 			var placeSites: [Hole.Site] {
 				switch kind {
@@ -2253,21 +2261,23 @@ public struct SeamSignature: Sendable {
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property?
 			/// Whether the level the case holds goes to an actor, so that the member returns it as `sending`
-			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). Only the seam’s own module, which declares the member, reads it:
-			/// `false` in an enum read from a file.
-			var isLevelSentToActor = false
+			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). An app that makes the level reads it too, from the
+			/// library’s file: its member has to give the level away (`RootCode`).
+			public var isLevelSentToActor = false
 			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
 			/// the case is in a loop that leads from the actor back through another library type
-			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Read where `isLevelSentToActor` is.
+			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Only the seam’s own module, which
+			/// declares the member, reads it: `false` in an enum read from a file.
 			var isLevelOfLoopTakenByActor = false
 		}
 
-		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {
+		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {
 			self.key = key
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
 			self.cases = cases
+			self.describesActor = describesActor
 			self.takesValuesPositionally = takesValuesPositionally
 		}
 
@@ -2278,6 +2288,9 @@ public struct SeamSignature: Sendable {
 		/// The label of the builder this enum is handed to, which names its dispatcher.
 		public let builderLabel: String
 		public internal(set) var cases: [Case]
+		/// Whether the type whose level this enum is, the seam or a type of its tree, is an `actor`, as the seam’s own module
+		/// says. A module that calls the seam may not know the type, or know another by its name.
+		public let describesActor: Bool
 		/// Whether this carrier enum's level hands its members their values positionally rather than in run structs: decided
 		/// once, by the seam's own module (`SeamCarrierValues.positionalLevels(of:memberAccess:)`), and recorded here, so a
 		/// caller reads the decision and never computes it again. `false` for every other enum.
