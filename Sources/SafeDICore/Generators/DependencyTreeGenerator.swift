@@ -999,7 +999,8 @@ public actor DependencyTreeGenerator {
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch
 		} else {
-			let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
+			var rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
+			try rootCode.declareLevelsOfActorsOnce()
 			let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {

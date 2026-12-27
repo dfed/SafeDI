@@ -97,6 +97,13 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				#expect(actors.contains { $0.buildsDiary == buildsDiary && $0.isRootOnMainActor == isRootOnMainActor }, "diary \(buildsDiary), root on the main actor \(isRootOnMainActor)")
 			}
 		}
+		for shelf in GraphFuzzerLibraryActorDraw.Shelf.allCases {
+			for shelfHoldsRack in [false, true] {
+				for isRootOnMainActor in [false, true] {
+					#expect(actors.contains { $0.shelf == shelf && $0.shelfHoldsRack == shelfHoldsRack && $0.isRootOnMainActor == isRootOnMainActor }, "shelf \(shelf), rack \(shelfHoldsRack), root on the main actor \(isRootOnMainActor)")
+				}
+			}
+		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
 				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")

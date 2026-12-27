@@ -3490,13 +3490,19 @@ struct TypeBodies: Sendable {
 	/// Whether the type of `body` builds itself again, directly or through others. A loop with a `Sendable` builder calls back
 	/// only `@Sendable` functions, so the type’s `@Sendable` body is in it and its plain one is not.
 	func isInLoop(typeOf body: TypeBody) -> Bool {
+		body.isInLoopOfCalls || sendableCopy(of: body).map { bodies[$0].isInLoopOfCalls } ?? false
+	}
+
+	/// The index of the body whose function `@Sendable` functions call for what `body` builds, if the module has one: that of
+	/// `body` itself where it is `@Sendable`.
+	func sendableCopy(of body: TypeBody) -> Int? {
 		let sendableKey: Key = switch body.kind {
 		case .type, .libraryCall, .placeBuilder:
 			.type(ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, form: MockForm(body.mockConstruction, isBuiltInFill: body.isBuiltInFill), library: body.library)
 		case let .level(key):
 			.level(LibraryLevel(key: key, takesPlaceBuilder: body.placeBuilder >= 0, levelsHeldAtPlaces: body.levelsHeldAtPlaces), group: body.levelGroup, isSendable: true, library: body.library)
 		}
-		return body.isInLoopOfCalls || indexByKey[sendableKey].map { bodies[Int($0)].isInLoopOfCalls } ?? false
+		return indexByKey[sendableKey].map(Int.init)
 	}
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself
