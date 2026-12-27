@@ -54,13 +54,13 @@ struct SeamCycleReentryMemo {
 	/// no site is told of a loop through a fill.
 	var levelsOfSteps: SeamLevelsOfSteps? {
 		didSet {
-			typesLosingLabels = [:]
+			labelsLostByPlace = [:]
 			findsLevelsMadeAnew = [:]
 		}
 	}
 
-	/// The types that `levelsMadeAnewLose(_:before:leadingTo:)` found for a label, by the places that `levelsOfSteps` lead to.
-	private var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
+	/// What `levelsMadeAnewLose(_:before:leadingTo:)` found, by the places that `levelsOfSteps` lead to.
+	private var labelsLostByPlace = [SeamSignature.HoleType: SeamLoopsThroughFills.LabelsLackingByType]()
 	/// The answers of `canMakeLevelsAnew(before:leadingTo:levels:)`.
 	private var findsLevelsMadeAnew = [SeamSignature.HoleType: [TypeDescription: Bool]]()
 
@@ -70,22 +70,12 @@ struct SeamCycleReentryMemo {
 	}
 
 	/// Whether some later round of `type` gets a plain level for places of `holeType` that was made anew and knows no value of
-	/// `label` (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
+	/// `label` (`SeamLoopsThroughFills.labelsLost(leadingTo:levels:)`).
 	mutating func levelsMadeAnewLose(_ label: String, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
 		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType) else { return false }
-		var known = typesLosingLabels
-		defer { typesLosingLabels = known }
-		return typesLosing(label, leadingTo: holeType, levels: levelsOfSteps, knownFrom: &known).contains(type)
-	}
-
-	private mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [String: Set<TypeDescription>]]) -> Set<TypeDescription> {
-		if let known = typesLosingLabels[holeType]?[label] {
-			return known
-		} else {
-			let types = loopsHandingSendableLevel.typesLosing(label, leadingTo: holeType, levels: levels)
-			typesLosingLabels[holeType, default: [:]][label] = types
-			return types
-		}
+		let labelsLost = labelsLostByPlace[holeType] ?? loopsHandingSendableLevel.labelsLost(leadingTo: holeType, levels: levelsOfSteps)
+		labelsLostByPlace[holeType] = labelsLost
+		return labelsLost.isLacking(label, in: type)
 	}
 
 	/// Whether every round of `type` finds the levels made anew that lead to it (`SeamLoopsThroughFills.canMakeLevelsAnew(before:leadingTo:levels:)`).
@@ -272,13 +262,15 @@ struct SeamCycleReentryMemo {
 				return labelsLacking.isLacking(label, in: hole.ownerType)
 			}
 		}
-		var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
+		var labelsLostByPlace = [SeamSignature.HoleType: SeamLoopsThroughFills.LabelsLackingByType]()
 		/// Whether some round of the place's owner gets a plain level made anew, which knows nothing of what the loop binds before it.
 		func isLostByLevelMadeAnew(_ label: String, at hole: SeamSignature.Hole) -> Bool {
 			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
 			levels = levelsOfSteps
-			return levelsOfSteps.hasPlainLevel(hole.ownerType, leadingTo: hole.holeType)
-				&& typesLosing(label, leadingTo: hole.holeType, levels: levelsOfSteps, knownFrom: &typesLosingLabels).contains(hole.ownerType)
+			guard levelsOfSteps.hasPlainLevel(hole.ownerType, leadingTo: hole.holeType) else { return false }
+			let labelsLost = labelsLostByPlace[hole.holeType] ?? loopsHandingSendableLevel.labelsLost(leadingTo: hole.holeType, levels: levelsOfSteps)
+			labelsLostByPlace[hole.holeType] = labelsLost
+			return labelsLost.isLacking(label, in: hole.ownerType)
 		}
 		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 			guard !declarations.isEmpty else { return declarations }

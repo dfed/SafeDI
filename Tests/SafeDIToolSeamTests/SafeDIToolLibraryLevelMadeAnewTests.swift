@@ -88,39 +88,43 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 
 	// MARK: Growth
 
-	/// The types that lose a label where a level is made anew are found once for each label, over the steps of the loop, not once
-	/// for each place and label.
+	/// The labels that a level made anew loses are found for all labels at once: each adds only its bindings, and the steps that
+	/// take it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForLabelsLostInProportionToTypesTimesLabels_whenManyLabelsAreBoundOnLongLoop() async throws {
+	mutating func generate_looksForLabelsLostInOneWalkForAllLabels_whenManyLabelsAreBoundOnLongLoop() async throws {
 		var steps = [[Int]]()
 		for lampCount in [4, 8, 16] {
 			var stepsOfLamps = [Int]()
 			for cellarCount in [4, 8, 16] {
-				let work = GenerationWorkTotals()
-				var files = [URL]()
-				defer { filesToDelete += files }
-				let modules = Loop.withManyLamps(lampCount: lampCount, cellarCount: cellarCount).app.modules(reversed: false)
-				_ = try await GenerationWork.$observer.withValue(work.observer) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-				}
-				stepsOfLamps.append(work.recorded.reduce(0) { $1.step == .findingValuesOfLaterRounds ? $0 + $1.elementCount : $0 })
+				try await stepsOfLamps.append(stepsFindingLabelsLost(in: .withManyLamps(lampCount: lampCount, cellarCount: cellarCount)))
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[820, 1_364, 2_452], [1_140, 1_844, 3_252], [1_972, 2_996, 5_044]])
+		#expect(steps == [[302, 430, 686], [374, 502, 758], [518, 646, 902]])
 	}
 
-	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
-	/// other places’ checks read the route to each `Shelf`, whose length grows by one where the shelves double.
+	/// The loop is walked once for each kind of place that it leads to, never once more for each label.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLabelsLostOncePerKindOfPlace_whenLabelsAndTypesAndKindsOfPlaceDoubleTogether() async throws {
+		var steps = [Int]()
+		for count in [2, 4, 8, 16] {
+			try await steps.append(stepsFindingLabelsLost(in: .withManyLamps(lampCount: count, cellarCount: count, kindsOfWindow: count)))
+		}
+		// Kinds of place times types, so four times at most where all three double, and not eight.
+		#expect(steps == [282, 674, 1_986, 6_722])
+	}
+
+	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLabelsLostInProportionToTypes_whenManyTypesHangBeneathTheLoop() async throws {
 		var steps = [Int]()
 		for shelfCount in [7, 15, 31] {
-			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
+			try await steps.append(stepsFindingLabelsLost(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_410, 3_162, 7_130])
+		#expect(steps == [410, 738, 1_394])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and each is followed through the loop on its own.
@@ -131,11 +135,11 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for hallCount in [1, 2, 4] {
 			var stepsOfHalls = [Int]()
 			for cellarCount in [4, 8, 16] {
-				try await stepsOfHalls.append(stepsOfLaterRounds(in: .passingLevelAlong(cellarCount: cellarCount, hallCount: hallCount)))
+				try await stepsOfHalls.append(stepsFindingLabelsLost(in: .passingLevelAlong(cellarCount: cellarCount, hallCount: hallCount)))
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[686, 1_142, 2_054], [1_546, 2_530, 4_498], [4_730, 7_234, 12_242]])
+		#expect(steps == [[270, 422, 726], [298, 426, 682], [416, 544, 800]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
@@ -175,14 +179,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsOfLaterRounds(in loop: Loop) async throws -> Int {
+	private mutating func stepsFindingLabelsLost(in loop: Loop) async throws -> Int {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: loop.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
-		return work.recorded.reduce(0) { $1.step == .findingValuesOfLaterRounds ? $0 + $1.elementCount : $0 }
+		return work.recorded.reduce(0) { $1.step == .findingLabelsLostByLevelsMadeAnew ? $0 + $1.elementCount : $0 }
 	}
 
 	// MARK: Loop
@@ -191,6 +195,8 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	/// the window.
 	struct Loop: CustomTestStringConvertible, Sendable {
 		let testDescription: String
+		/// How many protocols for windows there are. `Pane` fulfills the first.
+		var kindsOfWindow = 1
 		var gate = "@Instantiated let latch: any Latch"
 		/// The declarations of each type of `House`’s module, in the order in which the module declares the types.
 		let types: [(name: String, declarations: [String])]
@@ -420,12 +426,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		)
 
 		/// `Pole` makes the lamps, and each `Cellar` between it and `Passage` has a window.
-		static func withManyLamps(lampCount: Int, cellarCount: Int) -> Loop {
+		static func withManyLamps(lampCount: Int, cellarCount: Int, kindsOfWindow: Int = 1) -> Loop {
+			let windows = [Self.window] + (1..<kindsOfWindow).map { "@Instantiated(onlyIfAvailable: true) let window\($0): (any Window\($0))?" }
 			let cellars = (0..<cellarCount).map { index in
-				("Cellar\(index)", [Self.window, index + 1 < cellarCount ? "@Instantiated let next: Instantiator<Cellar\(index + 1)>" : "@Instantiated let next: Instantiator<Passage>"])
+				("Cellar\(index)", [windows[index % kindsOfWindow], index + 1 < cellarCount ? "@Instantiated let next: Instantiator<Cellar\(index + 1)>" : "@Instantiated let next: Instantiator<Passage>"])
 			}
 			return Loop(
-				testDescription: "\(lampCount) lamps and \(cellarCount) cellars",
+				testDescription: "\(lampCount) lamps, \(cellarCount) cellars and \(kindsOfWindow) kinds of window",
+				kindsOfWindow: kindsOfWindow,
 				types: [
 					("Lamp", []),
 					("Passage", [Self.window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
@@ -668,6 +676,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			// module: Houses package: shop
 			import Porches
 			public protocol Window: Sendable {}
+			\((1..<kindsOfWindow).map { "public protocol Window\($0): Sendable {}\n" }.joined())\
 			\(declaredTypes.joined(separator: "\n"))
 			// module: App package: shop
 			import Houses

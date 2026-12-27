@@ -37,6 +37,13 @@ struct PositionSet: Hashable, Sendable {
 		words[position / 64] |= 1 << UInt64(position % 64)
 	}
 
+	/// The same positions in a list of `count` things, which begins with this one’s.
+	func widened(toCount count: Int) -> PositionSet {
+		var widened = PositionSet(count: count)
+		widened.words.replaceSubrange(words.indices, with: words)
+		return widened
+	}
+
 	mutating func formUnion(_ other: PositionSet) {
 		for index in words.indices {
 			words[index] |= other.words[index]
@@ -64,8 +71,8 @@ struct PositionSet: Hashable, Sendable {
 	}
 
 	/// By node: the union of its own set in `sets` and those of every node that `arrows` lead to from it.
-	static func unions(of sets: [PositionSet], reachedBy arrows: [Set<Int>], startingWith empty: PositionSet) -> [PositionSet] {
-		GenerationWork.record(arrows.reduce(arrows.count) { $0 + $1.count } * empty.words.count, by: .findingMockValuesAnsweredApart)
+	static func unions(of sets: [PositionSet], reachedBy arrows: [Set<Int>], startingWith empty: PositionSet, countedAs step: GenerationWork.Step = .findingMockValuesAnsweredApart) -> [PositionSet] {
+		GenerationWork.record(arrows.reduce(arrows.count) { $0 + $1.count } * empty.words.count, by: step)
 		let componentByNode = ScopeGenerator.stronglyConnectedComponents(of: arrows)
 		// Tarjan’s algorithm finishes a component after every component it reaches.
 		var sets = sets

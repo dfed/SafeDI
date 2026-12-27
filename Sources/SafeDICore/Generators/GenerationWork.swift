@@ -299,10 +299,14 @@ public struct GenerationWork: Sendable {
 		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
 		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value. Where a loop makes a
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
-		/// place, and the steps of the loops once for each such label and kind of place, and for each type whose level some step
-		/// passes along without a case for it, and the steps beneath the loops once
-		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
+		/// place.
 		case findingValuesOfLaterRounds
+		/// Finding which labels the levels lack that a `@Sendable` function makes anew on a library’s loop
+		/// (`SeamLoopsThroughFills.labelsLost(leadingTo:levels:)`): for each kind of place the steps of the loops that lead to one,
+		/// and those beneath them, once, and once more for each type whose level some step passes along without a case for it; each
+		/// label that a level takes for a step or a type binds, once; and joining two sets, one for each 64 labels. All labels are
+		/// followed together, so no walk is repeated for a label.
+		case findingLabelsLostByLevelsMadeAnew
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.

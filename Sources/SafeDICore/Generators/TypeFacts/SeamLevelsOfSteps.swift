@@ -321,21 +321,32 @@ struct SeamLevelsOfSteps {
 		stepsOfPlainLevels[holeType]?.contains(step) == true
 	}
 
-	/// Whether the plain level that the type taking `step` hands on for it holds the value that the type’s function has of `label`:
-	/// one that the type binds itself, which its own plain level hands on, any that the level takes for the step, or what the
-	/// library type that the step calls hands its place.
-	func holdsLabel(_ label: String, handedOnAt step: Step, isBoundByType: Bool, leadingTo holeType: SeamSignature.HoleType) -> Bool {
-		isBoundByType && hasPlainLevel(for: step, leadingTo: holeType)
-			|| labelsHandedToPlainLevels[holeType]?[step]?.contains(label) == true
-			|| labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label)
+	/// The types that have a level that isn’t `Sendable`.
+	func typesWithPlainLevel(leadingTo holeType: SeamSignature.HoleType) -> Set<TypeDescription> {
+		typesWithPlainLevel[holeType] ?? []
 	}
 
-	/// Whether the plain level that a `@Sendable` function makes anew for `step` holds a value of `label`: one that each level of
-	/// the type taking the step takes for it, or that the library type which the step calls hands its place. What the type binds
+	/// The labels of the values that the plain level which the type taking `step` hands on for it holds, beside those that the type
+	/// binds itself, which its own plain level hands on: any that the level takes for the step, and what the library type that the
+	/// step calls hands its place.
+	func labelsHeld(handedOnAt step: Step, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
+		labelsHandedToPlainLevels[holeType]?[step, default: []].union(labelsHandedByCalledType(at: step, leadingTo: holeType)) ?? labelsHandedByCalledType(at: step, leadingTo: holeType)
+	}
+
+	/// The labels of the values that the plain level which a `@Sendable` function makes anew for `step` holds: those that each level
+	/// of the type taking the step takes for it, and what the library type that the step calls hands its place. What the type binds
 	/// itself is outside that function.
-	func holdsLabel(_ label: String, madeAnewAt step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
-		labelsTakenByEveryLevel[holeType]?[step]?.contains(label) == true
-			|| labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label)
+	func labelsHeld(madeAnewAt step: Step, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
+		labelsTakenByEveryLevel[holeType]?[step, default: []].union(labelsHandedByCalledType(at: step, leadingTo: holeType)) ?? labelsHandedByCalledType(at: step, leadingTo: holeType)
+	}
+
+	/// The labels of all values that a level takes for some step, or that a called library type hands its place.
+	func labelsHanded(leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
+		var labels = Set<String>()
+		for labelsOfStep in [labelsHandedToPlainLevels, labelsHandedByCalledTypes].compactMap({ $0[holeType] }).flatMap(\.values) {
+			labels.formUnion(labelsOfStep)
+		}
+		return labels
 	}
 
 	/// The labels of the values that the library type which `step` calls hands what fills its place there.
