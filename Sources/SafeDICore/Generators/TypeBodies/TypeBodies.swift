@@ -2251,8 +2251,8 @@ struct TypeBodies: Sendable {
 		for (name, modules) in modulesOfName {
 			guard modules.count == 1, let moduleName = modules.first.flatMap(\.self), !declaredTypeNames.isDeclared(name, inModuleNamed: callingModuleName) else { continue }
 			typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
-					FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
-				}
+				FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
+			}
 		}
 		for index in bodies.indices {
 			for row in bodies[index].rows.indices {
