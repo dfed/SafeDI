@@ -2428,7 +2428,6 @@ struct TypeBodies: Sendable {
 		if forMockGeneration, readsOnlyIfAvailable || roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
-			let hasPublicMock = roots.contains { bodies[$0].isPublicMock }
 			var rowsCapturedByBuilders = rowsCapturedByBuilders()
 			func noteSecondRows(_ secondRows: [RowOfBody: Int32]) {
 				for (row, secondRow) in secondRows where rowsCapturedByBuilders.contains(row) {
@@ -2436,9 +2435,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 			noteSecondRows(splitRowsLeftToOverrides())
-			if hasPublicMock {
-				noteSecondRows(splitRowsPassedOnInLoops(loops))
-			}
+			noteSecondRows(splitRowsPassedOnInLoops(loops))
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
 			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
@@ -2454,7 +2451,7 @@ struct TypeBodies: Sendable {
 					var value = values[Int(bodies[index].rows[Int(above)].value)]
 					value.isGivenOnlyByOverride = true
 					value.isHandedOnInLoop = true
-					value.isHiddenFromReader = hasPublicMock && isHiddenFromReader
+					value.isHiddenFromReader = isHiddenFromReader
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
@@ -2870,7 +2867,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Splits each row of a type in a loop of `loops` that both a reader outside the loop, or the type itself, reads and the
-	/// type passes on in the loop, where a type of the loop needs the label in another form: a public mock may hand the one a
+	/// type passes on in the loop, where a type of the loop needs the label in another form: a mock may hand the one a
 	/// value and the other `nil` (`rowsLeftToOverrides(ofBody:…)`). The work grows with the bodies' reads, what their calls hand
 	/// and the types' dependencies.
 	/// - Returns: The second row of each row split, which the loop passes on.
