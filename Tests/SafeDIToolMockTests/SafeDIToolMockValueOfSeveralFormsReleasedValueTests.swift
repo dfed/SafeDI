@@ -1314,6 +1314,47 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// As above, but in a public mock, where published SafeDI 2.4.6 writes the `Reader` of `Owner` and of `Other` apart. The
+	/// `@Sendable` function that makes the label’s `Owner` builds its `Reader` without the value, since `Other`, which needs the
+	/// builder itself, has none for its own either. So the mock also compiles with a value that isn’t `Sendable`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoValuePublicMockTakesToTypeMadeBySendableBuilderOfSameLabel_whenSendableFunctionBuildsSameReader(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: [
+					("@Instantiated", "owner", "Owner"),
+					("@Instantiated", "otherBuilder", "SendableInstantiator<Other>"),
+				]),
+				FixtureType("Owner", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "pinned", "Pinned"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received", "lamp", "SendableInstantiator<Owner>"),
+				]),
+				FixtureType("Other", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Received", "lamp", "SendableInstantiator<Owner>"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(lamp_Lamp: Lamp("set"))] {
+			    let readers = [screen.owner.reader, screen.otherBuilder.instantiate().reader, screen.owner.pinned.lamp.instantiate().reader]
+			    print(readers.map { $0.lamp?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["nil", "nil", "nil"]
+			["set", "nil", "nil"]
+			""",
+		)
+	}
+
 	/// `Other` builds its `Reader` under another label than `Owner` does, so published SafeDI 2.4.6 writes the two apart and
 	/// gives the `Reader` of an `Owner` that the label’s builder makes `nil`, though a test set the value. The function that
 	/// makes `Other` takes the override there too, so a mock that hands it on asks nothing more of `Lamp`, and does.
