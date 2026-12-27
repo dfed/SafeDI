@@ -303,61 +303,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// A `Profile`’s builder outlives it here, and holds nothing of its round: the level it hands the next `Profile` takes no
-	/// user, since that one is forwarded its own.
+	/// user, since that one is forwarded its own. Whether SafeDI may instantiate the `User` changes nothing.
 	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_releasesTheUser_whenBuilderOfLibraryThatIsActorOutlivesIt(builder: String, reversed: Bool) async throws {
-		let app = LibraryOwnTreeApp(
-			name: "actor-whose-builder-outlives-it",
-			text: """
-			// module: Social package: Shop
-			public protocol Badge: Sendable {}
-			public final class User: Sendable {
-				public init() {}
-			}
-			@Instantiable(generateDependencyTree: true)
-			public actor Profile: Instantiable {
-				public init(user: User, badge: any Badge, friendBuilder: \(builder)<Profile>) { self.user = user; self.badge = badge; self.friendBuilder = friendBuilder }
-				@Forwarded nonisolated public let user: User
-				@Instantiated nonisolated public let badge: any Badge
-				@Instantiated public let friendBuilder: \(builder)<Profile>
-			}
-			// module: App package: Shop
-			import Social
-			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
-			public final class Pin: Instantiable, Badge, @unchecked Sendable {
-				public init(user: User, friendBuilder: \(builder)<Profile>) { self.user = user; self.friendBuilder = friendBuilder }
-				@Received public let user: User
-				@Received public let friendBuilder: \(builder)<Profile>
-			}
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(profileBuilder: Instantiator<Profile>) { self.profileBuilder = profileBuilder }
-				@Instantiated public let profileBuilder: Instantiator<Profile>
-			}
-			""",
-			openAsWrittenUntil: nil,
-			openReversedUntil: nil,
-			rejection: nil,
-			reversedRejection: nil,
-			openedValues: """
-			{
-				let root = Root()
-				weak var userOfFirst: User?
-				let friendBuilder = {
-					let user = User()
-					userOfFirst = user
-					return (root.profileBuilder.instantiate(user).badge as! Pin).friendBuilder
-				}()
-				let isReleased = userOfFirst == nil
-				let next = User()
-				return [isReleased, (friendBuilder.instantiate(next).badge as! Pin).user === next]
-			}()
-			""",
-		)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		for user in ["public final class User: Sendable", "@Instantiable public final class User: Instantiable, Sendable"] {
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let app = Self.appWhoseActorsBuilderOutlivesIt(builder: builder, user: user)
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		}
 	}
 
 	/// `Sheet` fills the place of `Frame`, which holds a builder of it that forwards a note, and `Page` hands it the user. `Page`
@@ -2147,6 +2102,58 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				let page = root.pageBuilder.instantiate(ledger)
 				let sheets = [page.sheet\(ledger.instance), page.sheet\(ledger.instance)]
 				return [page.ledger === ledger, sheets[0].badge as! Pin === sheets[1].badge as! Pin]
+			}()
+			""",
+		)
+	}
+
+	/// An actor `Profile` that is a library type and builds itself again, and a `Pin` of the app that keeps its builder.
+	private static func appWhoseActorsBuilderOutlivesIt(builder: String, user: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-whose-builder-outlives-it",
+			text: """
+			// module: Social package: Shop
+			public protocol Badge: Sendable {}
+			\(user) {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Profile: Instantiable {
+				public init(user: User, badge: any Badge, friendBuilder: \(builder)<Profile>) { self.user = user; self.badge = badge; self.friendBuilder = friendBuilder }
+				@Forwarded nonisolated public let user: User
+				@Instantiated nonisolated public let badge: any Badge
+				@Instantiated public let friendBuilder: \(builder)<Profile>
+			}
+			// module: App package: Shop
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+				public init(user: User, friendBuilder: \(builder)<Profile>) { self.user = user; self.friendBuilder = friendBuilder }
+				@Received public let user: User
+				@Received public let friendBuilder: \(builder)<Profile>
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(profileBuilder: Instantiator<Profile>) { self.profileBuilder = profileBuilder }
+				@Instantiated public let profileBuilder: Instantiator<Profile>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				weak var userOfFirst: User?
+				let friendBuilder = {
+					let user = User()
+					userOfFirst = user
+					return (root.profileBuilder.instantiate(user).badge as! Pin).friendBuilder
+				}()
+				let isReleased = userOfFirst == nil
+				let next = User()
+				return [isReleased, (friendBuilder.instantiate(next).badge as! Pin).user === next]
 			}()
 			""",
 		)
