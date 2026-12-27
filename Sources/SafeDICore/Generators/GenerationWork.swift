@@ -287,6 +287,12 @@ public struct GenerationWork: Sendable {
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
 		/// visit, a scope's edges counted once per walk that passes it.
 		case findingSeamReentrySteps
+		/// Finding which values the places beneath a fill read in a round that enters the fill again, and which of them stand
+		/// outside the `@Sendable` function of that round (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`): the levels above each call that enters
+		/// a fill again, with each step of the route back to that fill, once per call; the values each place tells of, once per
+		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
+		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value.
+		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
@@ -305,8 +311,8 @@ public struct GenerationWork: Sendable {
 		case namingPlacesByTheirRoutes
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
-		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
-		/// each way.
+		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters and the types on it that
+		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
 		case comparingFormsOfSeamWays
 		/// Making a hole of a place for each way that leads to it, where a reader judges the ways one by one
 		/// (`SeamSignature.Hole.ways`): each value that the library hands the place on each way after the first. A place is
@@ -470,6 +476,10 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.
 		case mergingFillFindings
+		/// Finding the function that a level carrying a fill's level leads to (`ScopeGenerator.FillDispatcher`): each function
+		/// of the call that returns a level, once for the call, and each look-up of a level or of a function by its key.
+		/// Counted only by a call that hands on such levels.
+		case findingFunctionsOfCarriedLevels
 		/// Printing the findings of fills to put them in source order (`FillFinding.inSourceOrder(_:)`): one element for each
 		/// finding ordered among others, never one for each comparison. Counted only by a run that reports such findings or
 		/// leaves places `nil`.
@@ -624,10 +634,15 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
+		/// Finding where a route enters a group of cycles again that twins join from several components
+		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per component above it.
+		/// Nothing where twins join no group.
+		case findingEntriesOfGroupsJoinedByTwins
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are
-		/// shaped from (`SeamFactsNode.root(of:walk:cycleParameters:)`) ask once for each route key, which keeps the cycle
+		/// shaped from (`SeamFactsNode.root(of:walk:cycleParameters:)`) ask once for each route key, and once more, for
+		/// both of them, for the loops closed beneath a type that fills a place, with an element for each loop handed up. A key keeps the cycle
 		/// identities on the route above that recur beneath along calls some route builds in line; the walk enters a route
 		/// only where it meets a place or a call beneath. So inside a cycle whose layers of builders each build both builders
 		/// of the next, which lead on only to the call that closes the cycle, both grow with the layers; keyed by every
@@ -636,7 +651,9 @@ public struct GenerationWork: Sendable {
 		/// Reading the graph of every hole type's places in a seam's tree (`SeamDeclarationGraph.PlacesOfEveryHoleType`): each
 		/// build of a scope the walk visits, each node with the same hole types once. A tree read from facts shares a node per
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
-		/// layers; visiting each build along every route to it, it grew with the routes.
+		/// layers; visiting each build along every route to it, it grew with the routes. In a loop that no single type leads
+		/// into, also for each hole type the declarations of a type, when the first of them is reached: read for every one that
+		/// is reached, they grew with the square of the declarations.
 		case readingPlacesOfEveryHoleType
 		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
 		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
@@ -686,12 +703,12 @@ public struct GenerationWork: Sendable {
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
-		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there.
-		///
-		/// And finding whether a level that a type hands on to its own next round there holds such a value
-		/// (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's levels for each label its level holds, and
-		/// each body on such a way with its calls, once, and each read there for each label. No step where a library fills no
-		/// other's place.
+		/// place that the type's levels lead to the steps of the ways round to the type, with what is bound there. And finding
+		/// the places that such a loop leaves `nil` (`SeamCycleReentryMemo.loopsLeavingNil(along:frames:places:in:)`): the steps
+		/// of the loops once, and for each optional place on a loop with a `@Sendable` function the steps of each route to it.
+		/// Where a place carries a label that a loop binds anew, also each edge of the library's loops, with what the loops
+		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:root:levels:in:)`). No step where a
+		/// library fills no other's place.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
@@ -707,6 +724,11 @@ public struct GenerationWork: Sendable {
 		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
 		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
+		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
+		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
+		/// other's places. It grows with a chain of places built only if available, each of whose fills is an error only while
+		/// the next one is made: `settleLoop` settles two of them each time round.
+		case settlingLoopsOfLibraryTypes
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.

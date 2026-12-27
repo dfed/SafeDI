@@ -258,7 +258,7 @@ extension SeamSiteWalk {
 					guard let pathDeclarations = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute) else { return nil }
 					var labelsOfThisPath = Set<String>()
 					for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
 					}
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
@@ -333,7 +333,7 @@ extension SeamSiteWalk {
 
 			// The scopes on the path that a cycle closes on, each with the path's declarations bound above its function.
 			var closedOnScopes = [DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope]()
-			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, handingOnPlacesOf: .of(node.scope.holeArguments.compactMap { $0.passedUpHole?.holeType }), memo: &reentryMemo) {
+			for scope in places.scopesClosedOn(along: met.route, endingAt: met.route.last?.callee ?? view.rootVariant, handingOnPlacesOf: .of(node.scope.holeArguments.compactMap { $0.passedUpHole.map(SeamLevelsOfSteps.DeclaredPlace.init) }), memo: &reentryMemo) {
 				guard let declaredAbove = declarations(boundAlong: met.route[..<scope.frame], startsAtRoot: true) else { return nil }
 				closedOnScopes.append(DependencyTreeGenerator.CallPassingUpPlaces.ClosedOnScope(
 					declarationsBetween: scope.declarationsBetween.map { between in
@@ -350,6 +350,7 @@ extension SeamSiteWalk {
 					declaringType: scope.declaringDeclaration >= 0 ? world.graph.nodes[Int(scope.declaringDeclaration)].scope.instantiable.concreteInstantiable : seamType,
 					firstDeclarationInside: declaredAbove.count,
 					handedThroughFill: scope.handedThroughFill,
+					leavingNil: scope.leavingNil,
 				))
 			}
 

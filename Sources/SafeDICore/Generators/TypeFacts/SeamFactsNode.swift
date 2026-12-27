@@ -28,16 +28,19 @@
 /// composed gate of the tests counts as their own classes (`SeamComposedBuildersComparison`).
 final class SeamFactsNode: SeamShapingNode {
 	/// The node of the seam's root, its children found once per route key.
-	/// - Parameter walk: The seam's walk, not yet stepped, where the caller made it for the seam's own sites too
-	///   (`SeamSiteWalk.ownSites`): a copy shares its tables, so the seam makes them once.
+	/// - Parameter walk: The seam's walk, not yet stepped, which the caller made for the seam's own sites too
+	///   (`SeamSiteWalk.ownSites`): a copy shares its tables, and the walk takes on the closings found here, so the seam finds
+	///   each once.
 	/// - Parameter cycleParameters: The cycle parameters of the seam's world, where the caller solved them already
 	///   (`SeamAssembledPlaces.variantCycleParameters`).
 	/// - Parameter placesLeftNil: The places the nodes hold as if nothing were asked for them.
-	static func root(of view: SeamFactsView, walk: SeamSiteWalk? = nil, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil, leavingOut placesLeftNil: Set<LeftOutPlace> = []) -> SeamFactsNode {
+	static func root(of view: SeamFactsView, walk: inout SeamSiteWalk, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters?, leavingOut placesLeftNil: Set<LeftOutPlace> = []) -> SeamFactsNode {
 		// One cycle fold per world gives each place's function its parameters.
 		let cycleParameters = solvedCycleParameters ?? SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
-		var nodes = KeyedNodes(walk: walk ?? SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, placesLeftNil: placesLeftNil)
-		return nodes.node(of: nodes.walk.rootKey, step: nil)
+		var nodes = KeyedNodes(walk: walk, world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters, placesLeftNil: placesLeftNil)
+		let root = nodes.node(of: nodes.walk.rootKey, step: nil)
+		walk.closingsByKey = nodes.walk.closingsByKey
+		return root
 	}
 
 	/// A place of `ownerType`, or one that the call of the library type `ownerType` hands up from `site` in its tree.
@@ -205,12 +208,12 @@ final class SeamFactsNode: SeamShapingNode {
 				loopByChild: edgeFacts.map(\.loop),
 				property: stepInRoute.flatMap { walk.sitePathSegment(of: $0).last },
 				builtInstantiable: scope.instantiable,
-				opensSendableFunction: stepInRoute.map(opensSendableFunction(of:)) ?? false,
+				opensSendableFunction: stepInRoute.map { opensSendableFunction(of: $0, building: key) } ?? false,
 				passedUpHoles: passedUpHoles,
 				calledBuilders: scope.calledBuilders,
 				// The enclosing fill's own key, which names another seam's place where the enclosing call calls another seam.
 				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
-					reentered.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
+					reentered.place.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
 				},
 				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
 			)
@@ -296,15 +299,16 @@ final class SeamFactsNode: SeamShapingNode {
 			return ChildrenFrame(key: key, routeChildren: routeChildren)
 		}
 
-		/// Whether the scope's own builder function is `@Sendable`, as the tree's generator says: what a fill builds is built in a
-		/// function of its own only where the filled property is a `Sendable` wrapper, since the fill's function is the call's
-		/// to say.
-		private func opensSendableFunction(of step: SeamSiteWalkStep) -> Bool {
+		/// Whether the own builder function of the scope `key`, which `step` builds, is `@Sendable`. The fill's function is the
+		/// call's to say, so what a fill builds has a `@Sendable` function of its own only where the filled property is a
+		/// `Sendable` wrapper, or where a call inside a `@Sendable` function closes a loop on it: each later round then runs in
+		/// that function, and reads the places beneath the fill there.
+		private mutating func opensSendableFunction(of step: SeamSiteWalkStep, building key: SeamRouteKey) -> Bool {
 			switch step.kind {
 			case .property, .fill:
 				step.opensSendableFunction
 			case .filled:
-				walk.sitePathSegment(of: step).last?.propertyType.isSendable ?? false
+				walk.sitePathSegment(of: step).last?.propertyType.isSendable == true || walk.isMadeSendableByClosingCall(step.callee, building: key)
 			}
 		}
 	}

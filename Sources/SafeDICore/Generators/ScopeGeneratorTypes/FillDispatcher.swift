@@ -748,6 +748,7 @@ struct FillDispatcher: Sendable {
 				},
 				uniquingKeysWith: { first, _ in first },
 			)
+			var lookUps = 0
 			/// What a level's struct whose places lead to `fillLevelKeys` is generic over: the struct of the nearest fill's level,
 			/// over what the levels after it make of the built type.
 			func carriedReturnType(of fillLevelKeys: ArraySlice<SeamSignature.ScopeEnum.Key>, builtType: TypeDescription) -> TypeDescription? {
@@ -757,6 +758,7 @@ struct FillDispatcher: Sendable {
 			}
 			/// What declaring `level`'s function needs, or `nil` where it declares none.
 			func parts(of level: CarriedLevel) -> (nearestFillLevelKey: SeamSignature.ScopeEnum.Key, ownFillLevelKey: SeamSignature.ScopeEnum.Key, fillLevelDispatcher: FillDispatcher, fillLevelEnum: SeamSignature.ScopeEnum, scopeEnum: SeamSignature.ScopeEnum, returnType: TypeDescription)? {
+				lookUps += 1
 				guard let nearestFillLevelKey = level.fillLevelKeys.first,
 				      let ownFillLevelKey = level.fillLevelKeys.last,
 				      let fillLevelDispatcher = levelDispatcherIndexByKey[ownFillLevelKey].map({ dispatchers[$0] }),
@@ -861,6 +863,7 @@ struct FillDispatcher: Sendable {
 					carriedDispatchers[index].returnsBuilderStruct = true
 					fillLevelKeyByCarriedDispatcherKey[key] = ownFillLevelKey
 				}
+				lookUps += 1
 				return Case.Target(name: functionNameByCarriedDispatcherKey[key] ?? "", key: key, takesPassUp: false)
 			}
 			for (index, caseIndex, level) in carriedFillCases {
@@ -878,6 +881,9 @@ struct FillDispatcher: Sendable {
 				dispatchers[index].cases[caseIndex] = carriedCase
 			}
 			dispatchers += carriedDispatchers
+			if lookUps > 0 {
+				GenerationWork.record(levelDispatcherIndexByKey.count + lookUps, by: .findingFunctionsOfCarriedLevels)
+			}
 		}
 		// The level functions on the route from the called seam's root to a place inside a fill take the struct of their level.
 		// A fill that holds places of several hole types or families of the calling seam is handed a struct for each, so its

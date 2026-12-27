@@ -151,6 +151,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// further screen. That is a defect, which the look at a screen by what its place reads ends. These counts are twice the
 		// tool's, since a test's run looks at each library a second time to confirm what the tool skips.
 		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [170, 812, 4_694])
+		// What the loop hands each fill on a way grows with the fills and their labels.
+		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [20, 38, 62])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}
@@ -340,7 +342,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 

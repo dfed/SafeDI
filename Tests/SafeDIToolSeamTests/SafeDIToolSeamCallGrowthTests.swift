@@ -791,8 +791,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let declaringTypes = (0..<types).map { index in
 			seamFixtureType(
 				named: "Declaring\(index)",
-				declarations: ["@Instantiated let value: Value"]
-					+ (0..<calls).map { "@Instantiated let innerBuilder\($0): Instantiator<Inner>" }
+				declarations: (0..<calls).map { "@Instantiated let innerBuilder\($0): Instantiator<Inner>" }
+					+ ["@Instantiated let value: Value"]
 					+ (index + 1 < types ? ["@Instantiated let declaring\(index + 1): Declaring\(index + 1)"] : []),
 			)
 		}

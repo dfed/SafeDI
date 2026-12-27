@@ -80,6 +80,12 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				#expect(actors.contains { $0.loopThroughPage == loopThroughPage && $0.again == again }, "\(loopThroughPage), \(String(describing: again))")
 			}
 		}
+		#expect(actors.count(where: \.isHeldByPage) >= 10)
+		for declaresPlainInitializers in [false, true] {
+			for isBuiltByPage in [false, true] {
+				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")
+			}
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}

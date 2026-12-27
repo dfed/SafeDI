@@ -626,6 +626,22 @@ public struct SeamSignature: Sendable {
 				self.placeIsInFurtherSendableFunction = placeIsInFurtherSendableFunction
 			}
 
+			/// Where a loop leaves the place that `ownerType` declares for `property` `nil` (`declarationLeavingNil`).
+			/// - Parameter closedOnDeclaringType: The type that declares `closedOnProperty`, or `nil` for a scope beneath a fill.
+			static func leavingNil(_ property: Property, of ownerType: TypeDescription, declaredAt declarationLocation: Dependency.DeclarationLocation?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription?, reenteringType: TypeDescription) -> Self {
+				Self(
+					property: property,
+					declaringType: ownerType,
+					declarationLocation: declarationLocation,
+					parameterTakingType: nil,
+					closedOnProperty: closedOnProperty,
+					closedOnBuiltType: closedOnBuiltType,
+					closedOnDeclaringType: closedOnDeclaringType ?? reenteringType,
+					reenteringType: reenteringType,
+					placeIsInFurtherSendableFunction: true,
+				)
+			}
+
 			/// The declaration between the function and the cycle-closing scope, or, where a scope between takes the label as
 			/// a parameter of a builder function a cycle nested inside closes on, the declaration that cycle passes it.
 			public let property: Property
@@ -1798,7 +1814,8 @@ public struct SeamSignature: Sendable {
 	/// Whether the seam passes up a required place that its tree reaches through the own level of a library type that fills a
 	/// place and is filled itself (`SitesBefore.beneathFulfillersLevels`).
 	var hasRequiredPlaceBeneathFulfillersLevel: Bool {
-		// Read of every seam a run computes, so the places asked for are found only for one that has such a place at all.
+		// Read of every seam a run computes, so the places are found only for one that has such a level at all, which few do.
+		guard scopeEnums.contains(where: { !$0.keysOfFulfillersOwnLevels.isEmpty }) else { return false }
 		let requiredSites = Set(holes.lazy.filter { !$0.builtType.isOptional }.map(\.site))
 		return !requiredSites.isEmpty && !sitesBefore().beneathFulfillersLevels.isDisjoint(with: requiredSites)
 	}
@@ -1849,17 +1866,9 @@ public struct SeamSignature: Sendable {
 			GenerationWork.record(visitedKeys.count + visitedCases, by: .findingPlacesAskedForBefore)
 			return sites
 		}
-		let ownLevelKeys = enumsByKey.flatMap { key, scopeEnum in
-			scopeEnum.cases.compactMap { enumCase in
-				switch enumCase.kind {
-				case let .fill(filledKey, _, innerKey, _, _): filledKey.seamType == key.describedType ? innerKey : nil
-				case .place, .nested, .inner: nil
-				}
-			}
-		}
 		return SitesBefore(
 			askedFor: sitesReached(from: builders.map(\.enumKey)),
-			beneathFulfillersLevels: sitesReached(from: ownLevelKeys),
+			beneathFulfillersLevels: sitesReached(from: enumsByKey.values.flatMap(\.keysOfFulfillersOwnLevels)),
 		)
 	}
 
@@ -2982,6 +2991,9 @@ public struct SeamCall: Sendable {
 	/// calls is of a module with a required place beneath a fulfiller’s own level
 	/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`).
 	var leavesNoPlaceNil = false
+	/// Whether the callers of the tree are asked for what the fills read whose place stays `nil`, too
+	/// (`DependencyTreeGenerator.settleLoop(_:context:baseFrozenScopeMap:)`).
+	var makesRefusedFills = false
 
 	/// The `SeamSignature.guardTypeName` of the signature the call was generated from.
 	public let guardTypeName: String
@@ -3597,5 +3609,19 @@ extension SeamSignature.Hole.Field: CustomReflectable {
 extension SeamSignature.Hole: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.fields).children, displayStyle: .struct)
+	}
+}
+
+extension SeamSignature.ScopeEnum {
+	/// The keys of the levels that the enum holds as the own level of the library type it describes, one that fills a place and
+	/// is filled itself (`SeamSignature.SitesBefore`): none in a builder's own enum, which describes no type.
+	var keysOfFulfillersOwnLevels: [Key] {
+		guard let describedType = key.describedType else { return [] }
+		return cases.compactMap { enumCase in
+			switch enumCase.kind {
+			case let .fill(filledKey, _, innerKey, _, _): filledKey.seamType == describedType ? innerKey : nil
+			case .place, .nested, .inner: nil
+			}
+		}
 	}
 }
