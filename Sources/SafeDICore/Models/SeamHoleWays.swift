@@ -592,6 +592,7 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 			labelsHeldAboveSeam: labelsHeldAboveSeam,
 			placesInTree: placesInTree,
 			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
+			isHandedOn: isHandedOn,
 		)
 	}
 }
