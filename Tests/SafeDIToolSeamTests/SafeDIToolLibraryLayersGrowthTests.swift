@@ -172,7 +172,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 
 	/// Each screen opens every screen, so the calls grow with the square of the screens and the ways around the loop with their
 	/// factorial. Twelve screens take more calls than the first limit allows for finding the first declaration of each label, and
-	/// reading them by their scopes instead would take minutes. The work grows with about the eighth power of the screens. The tests' own walk of every way is left out, which would too.
+	/// reading them by their scopes instead would take minutes. The work grows with about the eighth power of the screens. The
+	/// tests' own walk of every way is left out, since it would take minutes too.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLoopsCallsInWorkOfAPowerOfTheScreens_whenEveryScreenOpensEveryScreen() async throws {
