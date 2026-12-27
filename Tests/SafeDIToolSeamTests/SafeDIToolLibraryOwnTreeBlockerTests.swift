@@ -187,6 +187,28 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheValue_whenLibraryReceivesItBesideItsOwnLazyValue(reversed: Bool) async throws {
+		// As above, where `S` also receives a `clock` only if available, which `Top` makes. Both reach `Fill` through what `S`
+		// hands its places: no call has `x`, and every call has the `clock`.
+		try await expectSameValuesAsOneModule(
+			Self.app(
+				"library-receives-its-own-lazy-value-beside-a-value",
+				root: "TopApp",
+				opening: """
+				{
+					let top = TopApp().topTop
+					let library = top.x.instance
+					let next = [(library.hole.instance as! Fill).sBuilder.instantiate(), (library.other.instantiate() as! Fill2).sBuilder.instantiate()]
+					return ([library] + next).map { ($0.x == nil, $0.clock === top.clock, $0.gone) }
+				}()
+				""",
+			),
+			reversed: reversed,
+		)
+	}
+
 	@Test
 	mutating func generate_throwsNonSendableCapture_whenOneCallOfTheLibraryHandsItsOwnLazyValue() async {
 		// `Keeper` hands `Room` the lazy `room` it holds. The fill behind `nextBuilder` reads what each call hands, so its
