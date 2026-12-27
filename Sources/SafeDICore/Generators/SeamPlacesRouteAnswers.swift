@@ -47,15 +47,13 @@ extension SeamSignature.Places {
 		/// - Parameter fillEntriesOpenedByClosingCalls: The positions of the fills' entry levels whose fill builds its type in a
 		///   `@Sendable` function on this route alone, which the level itself doesn't say, each with the labels that
 		///   the calls of its loop hand that function, which the builders of its places are handed on.
-		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
+		/// - Parameter labels: The numbers of the labels of `places`, kept from one route to the next.
+		init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, labels: inout LabelNumbers, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
-			// Each declaration in the order the levels bind them, a label once for each time one does.
-			var binds = [Bind]()
-			/// Where in `binds` each label is bound last, by the label's number.
-			var lastBindByNumber = [Int]()
-			numberByLabel.reserveCapacity(route.levels.reduce(0) { max($0, places.declarationLists[places.levels[$1].declarationList].count) })
+			binds.reserveCapacity(route.levels.reduce(0) { $0 + places.declarationLists[places.levels[$1].declarationList].count })
 			for (position, level) in route.levels.enumerated() {
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
+				let numbers = labels.numbers(ofList: places.levels[level].declarationList, in: places)
 				var indices = Array(declarations.indices)
 				if let labelsTaken = cycleParameterLabelsAtPosition?[position], !places.levels[level].isMadeSendableByClosingCall, let firstParameter = indices.first(where: { declarations[$0].isCycleParameter }) {
 					// The parameters the place takes stand where the level lists its first, in the order the place takes them.
@@ -63,21 +61,10 @@ extension SeamSignature.Places {
 					indices = indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
 				}
 				for index in indices {
-					let label = declarations[index].field.property.label
-					let isOfLaterRound = declarations[index].isCycleParameter && positionsOfLaterRounds.contains(position)
-					let number = numberByLabel[label] ?? positionsBoundAt.count
-					if number == positionsBoundAt.count {
-						numberByLabel[label] = number
-						positionsBoundAt.append(isOfLaterRound ? nil : position)
-						lastBindByNumber.append(binds.count)
-					} else {
-						if !isOfLaterRound {
-							positionsBoundAt[number] = position
-						}
-						// A label bound again moves to its later place, without a look at the labels between.
-						lastBindByNumber[number] = binds.count
-					}
-					binds.append(Bind(label: number, position: position, declaration: index))
+					let label = numbers[index]
+					// A label bound again moves to its later place, without a look at the labels between.
+					labels.lastBindByNumber[label] = binds.count
+					binds.append(Bind(label: label, position: position, declaration: index, isOfLaterRound: declarations[index].isCycleParameter && positionsOfLaterRounds.contains(position)))
 				}
 			}
 			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
@@ -91,7 +78,7 @@ extension SeamSignature.Places {
 			// level of what the fill builds, next on the route. The bound keeps a route that ends at the entry from trapping; no
 			// route of a test does.
 			let functionLevelOfLastOpening = lastOpening.map { route.levels[lastOpeningIsOfFill && $0 + 1 < route.levels.count ? $0 + 1 : $0] }
-			for (place, bind) in binds.enumerated() where lastBindByNumber[bind.label] == place {
+			for (place, bind) in binds.enumerated() where labels.lastBindByNumber[bind.label] == place {
 				let (position, index) = (bind.position, bind.declaration)
 				let level = route.levels[position]
 				guard places.isBoundBeforeNextProperty(level: level, declaration: index) else {
@@ -141,11 +128,12 @@ extension SeamSignature.Places {
 			}
 		}
 
-		/// The position on the route of the nearest declaration of `label` that is no cycle parameter of a later round's
-		/// function, or `nil` where there is none. The call that builds the later round hands such a parameter what is bound
-		/// above it.
-		func positionBoundAt(_ label: String) -> Int? {
-			numberByLabel[label].flatMap { positionsBoundAt[$0] }
+		/// The position on the route of the nearest declaration of each label that is no cycle parameter of a later round's
+		/// function. The call that builds the later round hands such a parameter what is bound above it.
+		func positionsBoundAt(in places: SeamSignature.Places) -> [String: Int] {
+			Dictionary(binds.lazy.filter { !$0.isOfLaterRound }.map { bind in
+				(places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[bind.position])[bind.declaration].field.property.label, bind.position)
+			}, uniquingKeysWith: { _, last in last })
 		}
 
 		/// A declaration that a level of the route binds.
@@ -155,12 +143,42 @@ extension SeamSignature.Places {
 			let position: Int
 			/// The declaration's index among its level's.
 			let declaration: Int
+			/// Whether it is a cycle parameter of a later round's function.
+			let isOfLaterRound: Bool
 		}
 
-		/// The labels the route's levels declare, each numbered by the order it is first bound in.
-		private var numberByLabel = [String: Int]()
-		/// What `positionBoundAt(_:)` answers, by the label's number.
-		private var positionsBoundAt = [Int?]()
+		/// Each declaration in the order the levels bind them, a label once for each time one does.
+		private var binds = [Bind]()
+
+		/// The labels that the levels of a graph of places declare, each by a number, so that no route looks a label up by its
+		/// spelling. A list of declarations is numbered when the first route reads it.
+		struct LabelNumbers {
+			/// Where a route binds each label last, by the label's number. A route reads only what it wrote itself.
+			fileprivate var lastBindByNumber = [Int]()
+
+			fileprivate mutating func numbers(ofList list: Int, in places: SeamSignature.Places) -> [Int] {
+				if let known = numbersByList[list] {
+					return known
+				} else {
+					let numbers = places.declarationLists[list].map { declaration in
+						let label = declaration.field.property.label
+						if let known = numberByLabel[label] {
+							return known
+						} else {
+							let number = numberByLabel.count
+							numberByLabel[label] = number
+							lastBindByNumber.append(0)
+							return number
+						}
+					}
+					numbersByList[list] = numbers
+					return numbers
+				}
+			}
+
+			private var numberByLabel = [String: Int]()
+			private var numbersByList = [Int: [Int]]()
+		}
 
 		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
 		private static func declaration(before index: Int, at position: Int, ofLabel label: String, along route: Route, places: SeamSignature.Places) -> Declaration? {

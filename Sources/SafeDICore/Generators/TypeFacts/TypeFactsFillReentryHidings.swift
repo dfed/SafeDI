@@ -118,6 +118,8 @@ extension TypeFactsGraph {
 			let target: Int
 			let entersFill: Bool
 			let addedDeclarations: [Int]
+			/// The number of `addedDeclarations` among the lists that steps add, which the steps from a state to its children share.
+			let addedList: Int
 		}
 		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
 		/// innermost of those fills, each by its number among the sets and keys the fold meets (`keySets`, `fillKeys`): a
@@ -239,9 +241,23 @@ extension TypeFactsGraph {
 				return declarations.count - 1
 			}
 		}
+		var addedListCount = 0
+		/// The first declaration of each label in a list that a step adds, by the list's number, read once for all the labels
+		/// that are looked for in it.
+		var firstAddedByList = [Int: [String: Int]]()
+		func firstAdded(of label: String, by step: Step) -> Int? {
+			if let known = firstAddedByList[step.addedList] {
+				return known[label]
+			} else {
+				work += step.addedDeclarations.count
+				let firstAdded = Dictionary(step.addedDeclarations.map { (declarations[$0].property.label, $0) }, uniquingKeysWith: { first, _ in first })
+				firstAddedByList[step.addedList] = firstAdded
+				return firstAdded[label]
+			}
+		}
 		/// The first declaration of `label` that `step`, one of the steps of `state`, adds to the path.
 		func addedDeclaration(of label: String, by step: Step, from state: Int) -> Int? {
-			guard let index = step.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { return nil }
+			guard let index = firstAdded(of: label, by: step) else { return nil }
 			let scope = stateKeys[state].declaration
 			guard !step.entersFill, let child = property(of: stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) > buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
@@ -263,9 +279,11 @@ extension TypeFactsGraph {
 				let scopeDeclarations = indices(of: reentryScopeDeclarations(of: key.declaration))
 				work += 1 + scopeDeclarations.count
 				var steps = [Step]()
+				let scopeList = addedListCount
+				addedListCount += 1
 				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
-					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
+					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations, addedList: scopeList))
 				}
 				let enclosingKeys = keySets[key.keySet]
 				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) }
@@ -281,7 +299,8 @@ extension TypeFactsGraph {
 					for position in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
 						let nestedFill = nestedFills[position]
 						recordPath(of: nestedFill)
-						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
+						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? []), addedList: addedListCount))
+						addedListCount += 1
 					}
 				}
 				stepsByState[state] = steps
@@ -665,7 +684,7 @@ extension TypeFactsGraph {
 				for member in membersByComponent[component] {
 					work += 1
 					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
-					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { continue }
+					guard let step = stepsIntoSet.first, let index = firstAdded(of: label, by: step) else { continue }
 					let scope = stateKeys[member].declaration
 					// A forwarded property or an alias, which is no child, is declared before every child.
 					let labelPosition = buildPosition(ofPropertyLabeled: label, in: scope)

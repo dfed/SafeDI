@@ -719,6 +719,7 @@ struct SeamSiteWalk {
 			}
 		}
 		var labelsToTellByLevel = [Int: [String]]()
+		var labelNumbers = SeamSignature.Places.RouteAnswers.LabelNumbers()
 		/// The labels of the fields of each hole that a call enters a fill again for.
 		var labelsPassedByHole = [ObjectIdentifier: Set<String>]()
 		func labelsPassed(for hole: SeamSignature.Hole) -> Set<String> {
@@ -980,6 +981,7 @@ struct SeamSiteWalk {
 					route: route,
 					siteOpensSendableFunction: reenteredHole.isSendable || levelOfCall == nil && walk.route.last?.opensSendableFunction == true,
 					places: places.places,
+					labels: &labelNumbers,
 					cycleParameterLabelsAtPosition: places.cycleParametersAtPosition(along: walk.route, to: reentered.level)?.map(\.labels),
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
 				)
@@ -1009,7 +1011,7 @@ struct SeamSiteWalk {
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				let contents = route.map { route in
-					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
+					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, labels: &labelNumbers, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
 					let answersTold = answers.uncarried.filter { labelsTold?.contains(places.places.label(of: $0)) != false }
 					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 					uncarriedDeclarations.reserveCapacity(answersTold.count)
@@ -1042,7 +1044,7 @@ struct SeamSiteWalk {
 					let labelsBoundInLoop = Set(GenerationWork.taking(route.levels.dropFirst(loop.frame), by: .findingValuesOfLaterRounds).flatMap { level in
 						places.places.declarationsBeforeAnyNextProperty(ofLevel: level).lazy.map(\.field.property.label)
 					})
-					let answers = SeamSignature.Places.RouteAnswers(route: routeToLoop, siteOpensSendableFunction: true, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition.map { Array($0.prefix(loop.frame)) })
+					let answers = SeamSignature.Places.RouteAnswers(route: routeToLoop, siteOpensSendableFunction: true, places: places.places, labels: &labelNumbers, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition.map { Array($0.prefix(loop.frame)) })
 					for answer in GenerationWork.taking(answers.uncarried, by: .findingValuesOfLaterRounds) {
 						let label = places.places.label(of: answer)
 						guard answers.labelsBoundOutsideSendableFunction.contains(label), !labelsBoundInLoop.contains(label), reentryMemo.levelsMadeAnewLose(label, before: loop.type, leadingTo: loop.holeType) else { continue }

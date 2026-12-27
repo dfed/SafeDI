@@ -159,8 +159,27 @@ extension DependencyTreeGenerator {
 		// told of the same fills and labels share what they cannot read, since a list for each site grew with the sites times
 		// what the fills hide.
 		struct FillsAroundSite: Hashable {
-			let fills: [FillOfCall]
-			let declaredLabels: [Set<String>]
+			init(fills: [FillOfCall], declaredLabels: [Set<String>]) {
+				self.fills = fills
+				self.declaredLabels = declaredLabels
+				// The table hashes a key several times, and the sets grow with the values that the fills hide.
+				var hasher = Hasher()
+				hasher.combine(fills)
+				hasher.combine(declaredLabels)
+				hashOfContents = hasher.finalize()
+			}
+
+			static func == (left: Self, right: Self) -> Bool {
+				left.hashOfContents == right.hashOfContents && left.fills == right.fills && left.declaredLabels == right.declaredLabels
+			}
+
+			func hash(into hasher: inout Hasher) {
+				hasher.combine(hashOfContents)
+			}
+
+			private let fills: [FillOfCall]
+			private let declaredLabels: [Set<String>]
+			private let hashOfContents: Int
 		}
 		var unreadableByFills = TableByKey<FillsAroundSite, UnreadableInsideFills>()
 		var reenterings = ReenteringTables()
