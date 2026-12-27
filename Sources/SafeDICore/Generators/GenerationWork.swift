@@ -803,6 +803,10 @@ public struct GenerationWork: Sendable {
 		/// other's places. It grows with a chain of places built only if available, each of whose fills is an error only while
 		/// the next one is made: `settleLoop` settles two of them each time round.
 		case settlingLoopsOfLibraryTypes
+		/// Finding which scopes build their children by what the calls beneath them are forwarded
+		/// (`TypeFactsGraph.buildersOfCallsWhoseFillsReadForwardedValues(of:fillHoles:sendableFunctions:)`): each edge and each
+		/// fill once, in a world where a call that fills a place is forwarded a value its caller may declare too.
+		case findingFillsThatReadForwardedValues
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.
