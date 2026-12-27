@@ -902,6 +902,8 @@ The call’s first line names the enum generated beside the initializers, whose 
 
 Because no parameter has a default, a hand-written call of the initializer with readable labels fails to compile when that initializer gains or loses a parameter, or when a parameter’s type changes to one the argument does not convert to. Access levels can keep an added parameter off the initializer a hand-written call names, as described below.
 
+A seam can also have a second initializer with readable labels that takes fewer builders, so that calls written for it keep compiling. A place whose builder it leaves out is filled by the `@Sendable` builder of the same type, such as `userServiceSendableBuilder`, where the initializer takes that one, and is `nil` where it doesn’t. The initializer’s comment names each builder that it leaves out and says which of the two happens.
+
 The seam’s generated initializers have the seam’s access, limited by any type that encloses the seam. Each of their parameters is as visible as the types it names ([Access of generated parameters](#access-of-generated-parameters)). When some parameters are narrower than the seam, SafeDI generates a tier of initializers for each access level. For a `public` seam whose tree receives a `package` type from outside only if available:
 
 - the `public` tier takes the `public` parameters, and passes `nil` for the `package` ones;
