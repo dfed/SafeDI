@@ -54,7 +54,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerPlaceBeneathActorDraw {
 	/// "Bnth" in ASCII.
-	static let randomSeedMask: UInt64 = 0x426E_7468
+	static let randomSeedMask: UInt64 = 0x426E7468
 
 	/// How `Page`, or the place of `Frame`, holds a `Sheet`.
 	enum Holding: CaseIterable, Equatable {
