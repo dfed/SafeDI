@@ -37,6 +37,7 @@ import SafeDICore
 func normalizingInstantiableTypes(of unnormalizedInstantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], reach: TypeAccessProof.ModuleReach) -> [Instantiable] {
 	let instantiableTypes = Set(unnormalizedInstantiables.flatMap(\.instantiableTypes))
 	let nestedTypeQualifier = TypeAccessProof.NestedTypeQualifier(instantiables: unnormalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, reach: reach)
+	let typesRefusingAliases = TypesRefusingAliases(instantiables: unnormalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations)
 	return unnormalizedInstantiables.map { unnormalizedInstantiable in
 		let mentioningModule = TypeAccessProof.MentioningModule.declaration(unnormalizedInstantiable)
 		// An extension-based declaration's members are written in an extension at file scope.
@@ -165,7 +166,7 @@ func normalizingInstantiableTypes(of unnormalizedInstantiables: [Instantiable], 
 		normalizedInstantiable.conformanceListNamesSendable = unnormalizedInstantiable.conformanceListNamesSendable
 		normalizedInstantiable.conformanceListNamesUncheckedSendable = unnormalizedInstantiable.conformanceListNamesUncheckedSendable
 		normalizedInstantiable.attributesNameMainActor = unnormalizedInstantiable.attributesNameMainActor
-		normalizedInstantiable.attributesLimitUse = unnormalizedInstantiable.attributesLimitUse
+		normalizedInstantiable.refusesTypeAlias = typesRefusingAliases.contains(unnormalizedInstantiable)
 		normalizedInstantiable.conformanceListNamesOtherTypes = unnormalizedInstantiable.conformanceListNamesOtherTypes
 		normalizedInstantiable.dependencyLabelsInUnselectedClauses = unnormalizedInstantiable.dependencyLabelsInUnselectedClauses
 		normalizedInstantiable.dependencyLabelsInsideConditionalBlocks = unnormalizedInstantiable.dependencyLabelsInsideConditionalBlocks

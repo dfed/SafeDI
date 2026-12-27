@@ -334,6 +334,9 @@ struct TypeBodies: Sendable {
 		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
 		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
 		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
+		/// The types of the places that the module fills without knowing that the fill means the library's type
+		/// (`SeamSignature.Hole.isFilledUnderUncertainName`).
+		let holeTypesFilledUnderUncertainName: Set<SeamSignature.HoleType>
 		/// The order in which each level with several cases of filled calls calls what its cases hold, by their positions among
 		/// the enum's (`TypeBodies.casesInPlaceOrder(of:)`); a level it doesn’t list calls them in the enum's order.
 		let casesInPlaceOrder: [SeamSignature.ScopeEnum.Key: [Int]]
@@ -1081,7 +1084,7 @@ struct TypeBodies: Sendable {
 			let innermostHoleType = (levelsHeldAtPlaces.last ?? scopeEnum.key).holeType
 			let builtByPlaces = bodies[index].placeBuilder >= 0
 				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-				: (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+				: (places.holeTypesFilledUnderUncertainName.contains(innermostHoleType) ? nil : (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias) ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
 			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
 				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
 			})
@@ -1168,6 +1171,7 @@ struct TypeBodies: Sendable {
 			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)).union(call.holeTypesLeftNil),
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
 			builtTypeByHoleType: builtTypeByHoleType,
+			holeTypesFilledUnderUncertainName: Set(call.holes.lazy.filter(\.isFilledUnderUncertainName).map(\.holeType)),
 			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: call.calledBuilders.scopeEnums),

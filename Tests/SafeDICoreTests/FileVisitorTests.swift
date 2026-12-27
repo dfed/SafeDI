@@ -2978,7 +2978,7 @@ struct FileVisitorTests {
 	}
 
 	@Test
-	func walk_recordsThatAttributesLimitUse_whenAvailableOrSPIStandsOnTypeOrTypeAroundIt() {
+	func walk_recordsThatTypeRefusesTypeAlias_whenAttributeOrGenericParametersStandOnItOrTypeAroundIt() {
 		let syntaxTree = Parser.parse(source: """
 		@Instantiable
 		public final class Plain: Instantiable {
@@ -3016,10 +3016,20 @@ struct FileVisitorTests {
 		        public init() {}
 		    }
 		}
+		public enum Box<Content> {
+		    public enum Lid {
+		        @Instantiable
+		        public final class Hinge: Instantiable {
+		            public init() {}
+		        }
+		    }
+		}
 		""")
 		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
 		fileVisitor.walk(syntaxTree)
-		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "Deprecated", "Internal", "InClause", "OtherAttributeInClause", "Outer.Inner"])
-		#expect(fileVisitor.instantiables.filter(\.attributesLimitUse).map(\.concreteInstantiable.asSource) == ["Deprecated", "Internal", "InClause", "Outer.Inner"])
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "Deprecated", "Internal", "InClause", "OtherAttributeInClause", "Outer.Inner", "Box.Lid.Hinge"])
+		#expect(fileVisitor.instantiables.filter(\.refusesTypeAlias).map(\.concreteInstantiable.asSource) == ["Deprecated", "Internal", "InClause", "Outer.Inner", "Box.Lid.Hinge"])
+		#expect(fileVisitor.plainTypeDeclarations.map(\.typeDescription.asSource) == ["Outer", "Box", "Box.Lid"])
+		#expect(fileVisitor.plainTypeDeclarations.map(\.refusesTypeAlias) == [true, true, true])
 	}
 }

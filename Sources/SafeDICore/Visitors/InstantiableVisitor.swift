@@ -683,7 +683,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					conformanceListNamesSendable: conformanceListNamesSendable,
 					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 					attributesNameMainActor: attributesNameMainActor,
-					attributesLimitUse: attributesLimitUse,
+					refusesTypeAlias: refusesTypeAlias,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 				)]
 			} else {
@@ -766,8 +766,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var conformanceListNamesUncheckedSendable = false
 	/// See `Instantiable.attributesNameMainActor`.
 	private var attributesNameMainActor = false
-	/// See `Instantiable.attributesLimitUse`.
-	private var attributesLimitUse = false
+	/// See `Instantiable.refusesTypeAlias`.
+	private var refusesTypeAlias = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -962,7 +962,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
 		attributesNameMainActor = node.attributes.namesMainActor
-		attributesLimitUse = Self.attributesLimitUse(of: node)
+		refusesTypeAlias = Self.refusesTypeAlias(of: node)
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {
@@ -1122,10 +1122,12 @@ extension InstantiableVisitor {
 }
 
 extension InstantiableVisitor {
-	/// See `Instantiable.attributesLimitUse`.
-	fileprivate static func attributesLimitUse(of declaration: some SyntaxProtocol) -> Bool {
+	/// Whether what `declaration` spells, or what a declaration around it spells, makes a type alias of the type a warning or
+	/// an error (`Instantiable.refusesTypeAlias`).
+	static func refusesTypeAlias(of declaration: some SyntaxProtocol) -> Bool {
 		sequence(first: Syntax(declaration), next: \.parent).contains {
 			$0.asProtocol((any WithAttributesSyntax).self)?.attributes.limitUse == true
+				|| $0.asProtocol((any WithGenericParametersSyntax).self)?.genericParameterClause != nil
 		}
 	}
 

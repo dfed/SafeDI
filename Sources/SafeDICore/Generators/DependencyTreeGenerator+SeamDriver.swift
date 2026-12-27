@@ -231,12 +231,21 @@ extension DependencyTreeGenerator {
 			var isAnyPlaceSpelled = false
 			let holes = seamRoot.signature.holes.map { hole in
 				let libraryModuleName = hole.typesToOwner.last?.moduleName ?? hole.scopeSeamModule.moduleName
-				guard let builtType = typesOfPlaces.spelled(hole.builtType, writtenIn: libraryModuleName),
-				      let instantiatedType = typesOfPlaces.typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName)
-				else { return hole }
-				isAnyPlaceSpelled = true
 				var spelled = hole
-				spelled.typesSpelledWithModule = SeamSignature.Hole.TypesSpelledWithModule(builtType: builtType, instantiatedType: instantiatedType)
+				if let builtType = typesOfPlaces.spelled(hole.builtType, writtenIn: libraryModuleName),
+				   let instantiatedType = typesOfPlaces.typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName)
+				{
+					spelled.typesSpelledWithModule = SeamSignature.Hole.TypesSpelledWithModule(
+						builtType: builtType,
+						instantiatedType: instantiatedType,
+						reasonLeftNil: typesOfPlaces.reasonLeftNil(for: hole.instantiatedType, spelledAs: instantiatedType, builtAs: builtType),
+					)
+				} else if typesOfPlaces.isFilledUnderUncertainName(hole.instantiatedType, writtenIn: libraryModuleName) {
+					spelled.isFilledUnderUncertainName = true
+				} else {
+					return hole
+				}
+				isAnyPlaceSpelled = true
 				return spelled
 			}
 			if isAnyPlaceSpelled {

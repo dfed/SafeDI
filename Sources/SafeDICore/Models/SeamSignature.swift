@@ -1036,6 +1036,9 @@ public struct SeamSignature: Sendable {
 			/// How the module that fills the place or passes it up spells its types, where a name in them means another type there.
 			/// Made for that module, never stored.
 			var typesSpelledWithModule: TypesSpelledWithModule?
+			/// Whether the module that fills the place can't tell that its fill means the library's type by the place's name
+			/// (`TypesOfLibraryPlaces.isFilledUnderUncertainName(_:writtenIn:)`). Made for that module, never stored.
+			var isFilledUnderUncertainName = false
 			/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
 			/// seam's own tree.
 			let innerSeamType: TypeDescription?
@@ -1407,6 +1410,9 @@ public struct SeamSignature: Sendable {
 			let builtType: TypeDescription
 			/// `Hole.instantiatedType`, so spelled.
 			let instantiatedType: TypeDescription
+			/// Why the module's code hands `nil` at the place, where a type fulfills another type of the name and nothing
+			/// fulfills this one, or `nil`.
+			let reasonLeftNil: String?
 		}
 
 		/// How the module that fills the place or passes it up spells its types, or `nil` where it can write them as the library
@@ -1416,6 +1422,17 @@ public struct SeamSignature: Sendable {
 			set {
 				var fields = storage.fields
 				fields.typesSpelledWithModule = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// Whether the code that fills the place names its type as the library writes it, for Swift to judge
+		/// (`TypesOfLibraryPlaces.isFilledUnderUncertainName(_:writtenIn:)`).
+		var isFilledUnderUncertainName: Bool {
+			get { storage.fields.isFilledUnderUncertainName }
+			set {
+				var fields = storage.fields
+				fields.isFilledUnderUncertainName = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
 		}

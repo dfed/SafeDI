@@ -89,6 +89,7 @@ extension DependencyTreeGenerator {
 		passedUpHole.declarationsHiddenByFields = inner.declarationsHiddenByFields
 		passedUpHole.factsOfOtherWays = inner.factsOfOtherWays
 		passedUpHole.typesSpelledWithModule = inner.typesSpelledWithModule
+		passedUpHole.isFilledUnderUncertainName = inner.isFilledUnderUncertainName
 		return passedUpHole
 	}
 

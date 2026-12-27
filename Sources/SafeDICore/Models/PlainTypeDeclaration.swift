@@ -41,6 +41,7 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		sourceFilePath: String? = nil,
 		aliasedType: TypeDescription? = nil,
 		importKind: String? = nil,
+		refusesTypeAlias: Bool = false,
 	) {
 		self.typeDescription = typeDescription
 		self.access = access
@@ -51,6 +52,7 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		self.sourceFilePath = sourceFilePath
 		self.aliasedType = aliasedType
 		self.importKind = importKind
+		self.refusesTypeAlias = refusesTypeAlias
 	}
 
 	/// The type the declaration declares, with the types enclosing it in its file, and, for a declaration inside an
@@ -77,6 +79,9 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 	/// The word that an import of the type by itself is written with (`import class Module.Type`), which for an actor is
 	/// `class`, or `nil` where the declaration was read for its name alone.
 	public let importKind: String?
+	/// Whether a type alias of the type, or of one declared in an extension of it, would be a warning or an error
+	/// (`Instantiable.refusesTypeAlias`).
+	public let refusesTypeAlias: Bool
 
 	/// Whether code in another file than the declaration's can name the type: a `private` or `fileprivate` level
 	/// anywhere in its chain – its own, or that of a type enclosing it in its file – keeps code in any other file from

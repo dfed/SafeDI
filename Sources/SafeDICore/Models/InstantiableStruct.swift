@@ -51,7 +51,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		conformanceListNamesSendable: Bool = false,
 		conformanceListNamesUncheckedSendable: Bool = false,
 		attributesNameMainActor: Bool = false,
-		attributesLimitUse: Bool = false,
+		refusesTypeAlias: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
 	) {
 		storage = Storage(Fields(
@@ -86,7 +86,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 			conformanceListNamesSendable: conformanceListNamesSendable,
 			conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 			attributesNameMainActor: attributesNameMainActor,
-			attributesLimitUse: attributesLimitUse,
+			refusesTypeAlias: refusesTypeAlias,
 			conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 		))
 	}
@@ -509,12 +509,13 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateFields { $0.attributesNameMainActor = newValue } }
 	}
 
-	/// Whether `@available` or `@_spi` stands on the type’s declaration or on one it is nested in. A further declaration
-	/// that names such a type is a warning where the type is deprecated, and an error where it is unavailable or SPI, so
-	/// SafeDI declares no type alias for it (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`).
-	public var attributesLimitUse: Bool {
-		get { storage.fields.attributesLimitUse }
-		set { updateFields { $0.attributesLimitUse = newValue } }
+	/// Whether a type alias of the type would be a warning or an error: `@available` or `@_spi` stands on its declaration, or
+	/// one of the declarations around it does so or is generic. SafeDI declares no type alias for such a type
+	/// (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`). For a declaration in an extension of a type, what the
+	/// type’s own declaration spells counts once the module’s declarations are read together (`TypesRefusingAliases`).
+	public var refusesTypeAlias: Bool {
+		get { storage.fields.refusesTypeAlias }
+		set { updateFields { $0.refusesTypeAlias = newValue } }
 	}
 
 	/// Whether the type’s declaration lists a type besides `Instantiable` and a counted `Sendable`, such as a protocol
@@ -658,7 +659,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var conformanceListNamesSendable: Bool
 		var conformanceListNamesUncheckedSendable: Bool
 		var attributesNameMainActor: Bool
-		var attributesLimitUse: Bool
+		var refusesTypeAlias: Bool
 		var conformanceListNamesOtherTypes: Bool
 		var dependencyLabelsInUnselectedClauses = [DependencyLabelInUnselectedClause]()
 		var dependencyLabelsInsideConditionalBlocks = [String]()
@@ -790,7 +791,7 @@ extension Instantiable {
 		case conformanceListNamesSendable
 		case conformanceListNamesUncheckedSendable
 		case attributesNameMainActor
-		case attributesLimitUse
+		case refusesTypeAlias
 		case conformanceListNamesOtherTypes
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
@@ -835,7 +836,7 @@ extension Instantiable {
 			conformanceListNamesSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesSendable) ?? false,
 			conformanceListNamesUncheckedSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesUncheckedSendable) ?? false,
 			attributesNameMainActor: container.decodeIfPresent(Bool.self, forKey: .attributesNameMainActor) ?? false,
-			attributesLimitUse: container.decodeIfPresent(Bool.self, forKey: .attributesLimitUse) ?? false,
+			refusesTypeAlias: container.decodeIfPresent(Bool.self, forKey: .refusesTypeAlias) ?? false,
 			conformanceListNamesOtherTypes: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesOtherTypes) ?? false,
 			dependencyLabelsInUnselectedClauses: container.decode([DependencyLabelInUnselectedClause].self, forKey: .dependencyLabelsInUnselectedClauses),
 			dependencyLabelsInsideConditionalBlocks: container.decode([String].self, forKey: .dependencyLabelsInsideConditionalBlocks),
@@ -879,8 +880,8 @@ extension Instantiable {
 		if attributesNameMainActor {
 			try container.encode(attributesNameMainActor, forKey: .attributesNameMainActor)
 		}
-		if attributesLimitUse {
-			try container.encode(attributesLimitUse, forKey: .attributesLimitUse)
+		if refusesTypeAlias {
+			try container.encode(refusesTypeAlias, forKey: .refusesTypeAlias)
 		}
 		if conformanceListNamesOtherTypes {
 			try container.encode(conformanceListNamesOtherTypes, forKey: .conformanceListNamesOtherTypes)

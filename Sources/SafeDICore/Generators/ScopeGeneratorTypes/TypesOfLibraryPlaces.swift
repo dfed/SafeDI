@@ -29,8 +29,9 @@
 ///
 /// A type that fulfills the name alone can mean the library's type by it, as its own module writes it: where the calling
 /// module's declaration is a `typealias` of the library's type, or in a third module. It fills the place then, and the name is
-/// kept to look it up by. Where SafeDI can't tell what that module means, the place keeps its name in every respect, so that
-/// the compiler decides.
+/// kept to look it up by. A type of a third module that means another type by the name doesn't fill the place, whether or not
+/// the calling module declares one: the place's type is spelled with its module there too. Where SafeDI can't tell what that
+/// module means, the place keeps its name in every respect, so that the compiler decides (`isFilledUnderUncertainName`).
 struct TypesOfLibraryPlaces {
 	/// - Parameters:
 	///   - moduleName: The module that calls the libraries, or `nil` where SafeDI doesn't know its name, which spells no type.
@@ -51,15 +52,18 @@ struct TypesOfLibraryPlaces {
 	}
 
 	/// `type`, which the module named `libraryModuleName` writes, with the module before each name that means another type in the
-	/// calling module, or `nil` where every name stays as written.
+	/// calling module, or in the module of the type that fulfills the name, or `nil` where every name stays as written.
 	mutating func spelled(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
 		type.nestingOutermostNamesIfAny { module(of: $0, writtenIn: libraryModuleName) }
+			?? spelledBesideTypeOfAnotherMeaning(type, writtenIn: libraryModuleName)
 	}
 
 	/// The type to look up what fills a place by, whose type the module named `libraryModuleName` writes as `type`, or `nil`
 	/// where that is `type` in every respect.
 	mutating func typeToFulfill(for type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard let spelledType = spelled(type, writtenIn: libraryModuleName) else { return nil }
+		guard let spelledType = type.nestingOutermostNamesIfAny(in: { module(of: $0, writtenIn: libraryModuleName) }) else {
+			return spelledBesideTypeOfAnotherMeaning(type, writtenIn: libraryModuleName)
+		}
 		guard instantiables[spelledType] == nil, let fulfillersModuleName = instantiables[type]?.moduleName else { return spelledType }
 		var isMeaningKnown = true
 		let typeFulfilled = type.nestingOutermostNames { name in
@@ -75,11 +79,60 @@ struct TypesOfLibraryPlaces {
 		}
 	}
 
+	/// Why nothing fills a place whose type `type` is spelled `spelledType` here, though a type fulfills another type of the
+	/// name, or `nil` where that isn't so. It reads as the comment of the generated code that hands the place `nil`.
+	func reasonLeftNil(for type: TypeDescription, spelledAs spelledType: TypeDescription, builtAs builtType: TypeDescription) -> String? {
+		guard spelledType != type, instantiables[spelledType] == nil,
+		      let fulfiller = instantiables[type], fulfiller.concreteInstantiable != type
+		else { return nil }
+		let claimedType = builtType.asInstantiatedTypeSpelledAsDeclared.asTypeLiteralSource
+		return "`\(fulfiller.concreteInstantiable.asSource)` fulfills another `\(type.asSource)`. A type that conforms to `\(spelledType.asSource)` fills this place once its `fulfillingAdditionalTypes` lists `\(claimedType)`."
+	}
+
+	/// Whether a type of a third module fills a place whose type the module named `libraryModuleName` writes as `type`, though
+	/// SafeDI can’t tell that both modules mean one type by it. The code that fills the place names the type as written then, so
+	/// that Swift refuses it where the calling module sees two of the name.
+	mutating func isFilledUnderUncertainName(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> Bool {
+		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type) else { return false }
+		var isUncertain = false
+		_ = type.nestingOutermostNames { name in
+			isUncertain = isUncertain
+				|| declaredType(meantBy: name, in: libraryModuleName) == nil
+				|| declaredType(meantBy: name, in: fulfillersModuleName) == nil
+			return nil
+		}
+		return isUncertain
+	}
+
 	private let moduleName: String?
 	private let instantiables: [TypeDescription: Instantiable]
 	private let declaredTypeNames: DeclaredTypeNames
 	private let makeMentionedDeclarations: @Sendable () -> TypeAccessProof.MentionedDeclarations
 	private lazy var mentionedDeclarations = makeMentionedDeclarations()
+
+	/// `type` with the library's module before each name that the module of the type that fulfills it means another type by, or
+	/// `nil` where there is none, or where SafeDI can't tell.
+	private mutating func spelledBesideTypeOfAnotherMeaning(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
+		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType) else { return nil }
+		return type.nestingOutermostNamesIfAny { name in
+			guard let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName),
+			      let typeOfFulfiller = declaredType(meantBy: name, in: fulfillersModuleName),
+			      typeOfLibrary != typeOfFulfiller,
+			      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),
+			      !declaredTypeNames.contains(meantModuleName)
+			else { return nil }
+			return .simple(name: meantModuleName)
+		}
+	}
+
+	/// The library's module and the module of the type that fulfills `type`, where both differ and neither is the calling
+	/// module's own place.
+	private func modulesApart(libraryNamed libraryModuleName: String?, fulfillerOf type: TypeDescription) -> (libraryModuleName: String, fulfillersModuleName: String)? {
+		guard let libraryModuleName, libraryModuleName != moduleName,
+		      let fulfillersModuleName = instantiables[type]?.moduleName, fulfillersModuleName != libraryModuleName
+		else { return nil }
+		return (libraryModuleName, fulfillersModuleName)
+	}
 
 	/// The module to spell before `name`, which the module named `libraryModuleName` writes, or `nil` to keep the name.
 	private mutating func module(of name: String, writtenIn libraryModuleName: String?) -> TypeDescription? {

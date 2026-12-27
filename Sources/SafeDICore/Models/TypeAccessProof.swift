@@ -121,10 +121,7 @@ public struct TypeAccessProof: Sendable {
 					)
 				}
 			} else if let enclosingExtension = entry.enclosingExtensionAccess {
-				var extendedType: TypeDescription? = entry.concreteInstantiable
-				for _ in 0...entry.enclosingTypeAccess.count {
-					extendedType = extendedType?.popNested
-				}
+				let extendedType = entry.typeExtendedAroundIt
 				let ownLevel = AccessLevel.normalized(AccessLevel.effective(ofTypeDeclaredBy: entry))
 				let candidates = extendedType.map { plainTypeDeclarations.candidates(named: $0, mentionedFrom: .declaration(entry)) } ?? []
 				if let extendedType,

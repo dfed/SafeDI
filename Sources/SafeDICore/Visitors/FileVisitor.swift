@@ -51,6 +51,7 @@ public final class FileVisitor: SyntaxVisitor {
 			access: node.modifiers.access(introducedBy: node.protocolKeyword, sourceLocationConverter: sourceLocationConverter),
 			isInstantiable: false,
 			importKind: node.protocolKeyword.text,
+			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
 		)
 		recordReservedTypeName(node.name, isInstantiable: false)
 		if recordsReservedTypeNamesAtPosition {
@@ -95,6 +96,7 @@ public final class FileVisitor: SyntaxVisitor {
 			isInstantiable: false,
 			aliasedType: node.initializer.value.typeDescription.withoutGenericArguments ?? .unknown(text: ""),
 			importKind: node.typealiasKeyword.text,
+			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
 		)
 		recordReservedTypeName(node.name, isInstantiable: false)
 		return .skipChildren
@@ -227,6 +229,7 @@ public final class FileVisitor: SyntaxVisitor {
 			access: node.modifiers.access(introducedBy: node.enumKeyword, sourceLocationConverter: sourceLocationConverter),
 			isInstantiable: node.attributes.instantiableMacro != nil,
 			importKind: node.enumKeyword.text,
+			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
 		)
 		return .visitChildren
 	}
@@ -423,6 +426,7 @@ public final class FileVisitor: SyntaxVisitor {
 			access: node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter),
 			isInstantiable: isInstantiable,
 			importKind: node.keyword.tokenKind == .keyword(.actor) ? TokenSyntax.keyword(.class).text : node.keyword.text,
+			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
 		)
 
 		// Continue to find child types.
@@ -431,8 +435,8 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Makes `type`, which a type definition with `access` defines, the type whose members the walk visits, and
 	/// records it among `plainTypeDeclarations` when it is not `@Instantiable`.
-	private func enterType(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, importKind: String) {
-		recordPlainTypeDeclaration(type, access: access, isInstantiable: isInstantiable, importKind: importKind)
+	private func enterType(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, importKind: String, refusesTypeAlias: Bool) {
+		recordPlainTypeDeclaration(type, access: access, isInstantiable: isInstantiable, importKind: importKind, refusesTypeAlias: refusesTypeAlias)
 		parentType = type
 		enclosingTypeAccess.append(access)
 		outerIsInsideDeclarationTheMacroReads.append(isInsideDeclarationTheMacroReads)
@@ -441,7 +445,7 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Records `type`, which a declaration with `access` declares, among `plainTypeDeclarations` when it is not
 	/// `@Instantiable`.
-	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, aliasedType: TypeDescription? = nil, importKind: String) {
+	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, aliasedType: TypeDescription? = nil, importKind: String, refusesTypeAlias: Bool) {
 		if !isInstantiable {
 			plainTypeDeclarations.append(PlainTypeDeclaration(
 				typeDescription: type,
@@ -450,6 +454,7 @@ public final class FileVisitor: SyntaxVisitor {
 				enclosingExtensionAccess: enclosingExtensionAccess,
 				aliasedType: aliasedType,
 				importKind: importKind,
+				refusesTypeAlias: refusesTypeAlias,
 			))
 		}
 	}

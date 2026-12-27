@@ -32,6 +32,7 @@ filegroup(
             "Models/StoredPublicMockPlan.swift",
             "Models/TypeAccessProof.swift",
             "Models/TypeRequirements.swift",
+            "Models/TypesRefusingAliases.swift",
             "Models/WithoutPositions.swift",
             "Visitors/FileVisitor.swift",
         ],

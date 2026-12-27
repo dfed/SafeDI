@@ -994,7 +994,7 @@ private func isASCIIWordByte(_ byte: UInt8) -> Bool {
 	}
 }
 
-/// Every name of each type the dependencies – an alias's fulfilling property among them –, initializer or
+/// Every name of each type the `fulfillingAdditionalTypes` claims, the dependencies – an alias's fulfilling property among them –, initializer or
 /// `instantiate(…)` method, or hand-written mock method of each of `instantiables` mentions
 /// (`TypeAccessProof.mentionedTypes(in:)`), the outermost and each nested one: the types whose plain declarations can
 /// prove the access of a parameter SafeDI generates. A nested name is what a file declaring the type inside an extension
@@ -1020,6 +1020,10 @@ func insertMentionedTypeNames(of instantiables: [Instantiable], into mentionedTy
 		}
 	}
 	for instantiable in instantiables {
+		// What a claim names decides which library's place its type fills (`TypesOfLibraryPlaces`).
+		for claimedType in instantiable.instantiableTypes.dropFirst() {
+			insertNames(mentionedIn: claimedType)
+		}
 		for dependency in instantiable.dependencies {
 			insertNames(mentionedIn: dependency.property.typeDescription)
 			switch dependency.source {

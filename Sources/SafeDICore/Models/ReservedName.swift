@@ -293,16 +293,16 @@ public enum ReservedName: Hashable, Sendable {
 	/// in it (`SeamSignature.ScopeEnum.type`). A module that calls the seam may see another type of the seam's name – one of
 	/// its own, or one of another module it imports, that SafeDI may know nothing of – and Swift reads the bare name as that
 	/// type or as ambiguous. The module's name in front of the type's is no way out: a module can declare a type of its own
-	/// name, which hides it. An underscore in a name is doubled, so that a nested type `Plans.Block` and a type
-	/// `Plans_Block` have names apart.
+	/// name, which hides it. An underscore in a name is written `_0`, and no name begins with a digit, so no two types share
+	/// an alias: a nested type `Plans.Block` and a type `Plans_Block`, or `A_.B` and `A._B`, have names apart.
 	///
 	/// `nil` where the seam's module is unknown, where no other module's code can name the seam, where the alias itself
-	/// would be a warning or an error (`Instantiable.attributesLimitUse`), and for the scope enums of a public mock, whose
+	/// would be a warning or an error (`Instantiable.refusesTypeAlias`), and for the scope enums of a public mock, whose
 	/// module declares no alias. A project raises SafeDI in all its modules at once, so these names can be removed again.
 	static func seamTypeAliasName(ofSeam seam: Instantiable, rootEnumNamed rootEnumName: String) -> String? {
-		guard let moduleName = seam.moduleName, seam.effectiveTypeAccess >= .package, !seam.attributesLimitUse, stem(ofSeamsRootEnumNamed: rootEnumName) != nil else { return nil }
+		guard let moduleName = seam.moduleName, seam.effectiveTypeAccess >= .package, !seam.refusesTypeAlias, stem(ofSeamsRootEnumNamed: rootEnumName) != nil else { return nil }
 		let names = [moduleName] + seam.concreteInstantiable.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
-		return "\(builderFunctionNamePrefix)\(names.map { $0.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "__") }.joined(separator: "_"))".spelledAsIdentifier
+		return "\(builderFunctionNamePrefix)\(names.map { $0.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "_0") }.joined(separator: "_"))".spelledAsIdentifier
 	}
 
 	/// The name of the type alias, declared in the seam's extension, of what the builders of a hole type build, by which

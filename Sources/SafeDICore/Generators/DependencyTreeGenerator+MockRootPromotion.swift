@@ -963,14 +963,21 @@ extension DependencyTreeGenerator {
 	/// The names `instantiables` and `plainTypeDeclarations` declare types by at file scope. A type of such a name hides the
 	/// standard library's type or the module of that name, so comparing an erased instantiator's first generic argument with
 	/// a built type's forwarded properties does not see through it. An extension declares no type of the name it extends.
-	static func namesOfTypesDeclaredAtFileScope(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration]) -> DeclaredTypeNames {
+	///
+	/// - Parameter importingModule: The module whose files import such a type by itself, or `nil` where none does. It can
+	///   import only what its access reaches: another package's `package` type is no declaration its files see.
+	static func namesOfTypesDeclaredAtFileScope(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], importedByModule importingModule: ModuleIdentity? = nil) -> DeclaredTypeNames {
+		func canImport(typeOfAccess level: AccessLevel, declaredIn module: ModuleIdentity) -> Bool {
+			guard let importingModule else { return false }
+			return level.satisfies(AccessLevel.required(toConstructFrom: importingModule, declaredIn: module, isOwnFile: false))
+		}
 		var moduleNamesByTypeName = [String: Set<String?>]()
 		var importKindsByModuleName = [String: [String: Set<String?>]]()
 		for instantiable in instantiables where !instantiable.declarationType.isExtension {
 			if case let .simple(name, _) = instantiable.concreteInstantiable {
 				moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
 				if let moduleName = instantiable.moduleName {
-					importKindsByModuleName[name, default: [:]][moduleName, default: []].insert(instantiable.declarationType.importKind)
+					importKindsByModuleName[name, default: [:]][moduleName, default: []].insert(canImport(typeOfAccess: .effective(ofTypeDeclaredBy: instantiable), declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName)) ? instantiable.declarationType.importKind : nil)
 				}
 			}
 		}
@@ -978,7 +985,7 @@ extension DependencyTreeGenerator {
 			if case let .simple(name, _) = declaration.typeDescription {
 				moduleNamesByTypeName[name, default: []].insert(declaration.moduleName)
 				if let moduleName = declaration.moduleName {
-					importKindsByModuleName[name, default: [:]][moduleName, default: []].insert(declaration.importKind)
+					importKindsByModuleName[name, default: [:]][moduleName, default: []].insert(canImport(typeOfAccess: declaration.levelBeforeExtendedTypeCap, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: declaration.packageName)) ? declaration.importKind : nil)
 				}
 			}
 		}

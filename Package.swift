@@ -111,6 +111,7 @@ let package = Package(
 				"SafeDICore/Models/StoredPublicMockPlan.swift",
 				"SafeDICore/Models/TypeAccessProof.swift",
 				"SafeDICore/Models/TypeRequirements.swift",
+				"SafeDICore/Models/TypesRefusingAliases.swift",
 				"SafeDICore/Models/WithoutPositions.swift",
 				"SafeDICore/Visitors/FileVisitor.swift",
 			],
