@@ -816,6 +816,11 @@ public struct GenerationWork: Sendable {
 		/// is read, but none beneath a type whose whole tree is built from nothing (`selfContainedTypes(in:)`), and all of them
 		/// once more where the loop is confirmed.
 		case readingTypesOfLoopsOfLibraryTypes
+		/// Finding which receivers each parameter of a library type passes its value to
+		/// (`DependencyTreeGenerator.seamParameters(of:reads:parameterReads:proof:instantiables:)`): each receiver of its tree once
+		/// for each time that the library type is read, and again for each time that its label is asked for, but never for another
+		/// label.
+		case matchingReceiversToParameters
 		/// Finding which scopes build their children by what the calls beneath them are forwarded
 		/// (`TypeFactsGraph.buildersOfCallsWhoseFillsReadForwardedValues(of:fillHoles:sendableFunctions:)`): each edge and each
 		/// fill once, in a world where a call that fills a place is forwarded a value its caller may declare too.
