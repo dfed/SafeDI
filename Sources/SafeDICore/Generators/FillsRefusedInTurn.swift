@@ -227,7 +227,7 @@ struct FillsRefusedInTurn {
 				let signature = (seamRoots[type] ?? nil)?.signature
 				for hole in signature?.holes ?? [] {
 					guard let fulfillingType = fulfillingType(hole) else { continue }
-					let labelsNotGivenOnSomeWay = nodes(ofLabels: hole.labelsNoFillIsHandedOnSomeWay)
+					let labelsNotGivenOnSomeWay = nodes(ofLabels: hole.labelsNoFillIsHandedOnSomeWay.labels)
 					let place = self.node(ofPlaceOf: type, fillCaseKey: hole.fillCaseKey)
 					addBuild(of: fulfillingType, by: node, filling: place, giving: nodes(ofLabels: hole.fields.lazy.map(\.property.label)).subtracting(labelsNotGivenOnSomeWay), butNotOnSomeWay: labelsNotGivenOnSomeWay, to: &self)
 				}
