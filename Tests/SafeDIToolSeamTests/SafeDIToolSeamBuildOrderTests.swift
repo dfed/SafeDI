@@ -72,6 +72,38 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: WaysIntoLoop.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsOpenPlaceAfterSiblingThatClosesLoop_whenTheTypeInThePlaceReadsNothing(ways: WaysIntoLoop, reversesProperties: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		let modules = modulesOfScreen(ways: ways, leafReceives: nil, reversesProperties: reversesProperties, recordsCreations: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let probe = DifferentialValueProbe(
+			name: "what a C of each round builds",
+			expression: """
+			{ () -> [String] in
+			    let screen = Root().screen
+			    func created(beneath a: A) -> (created: String, a: A) {
+			        let b = a.anyBBuilder.instantiate().value
+			        creations = []
+			        let c = b.anyCBuilder.instantiate().value
+			        return (creations.joined(separator: ", "), c.a)
+			    }
+			    let first = created(beneath: screen.\(ways.firstOfLoop))
+			    return [first.created, created(beneath: first.a).created]
+			}()
+			""",
+		)
+		let description = try await DifferentialValueOracle.describe(SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules), probes: [probe], filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe what a C of each round builds
+		Array<String>
+		  0: String "A, LeafFill, C"
+		  1: String "A, LeafFill, C"
+
+		""")
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsOpenPlaceTheSiblingThatClosesLoop_whenLazyValueOfLoopHoldsPlaceOfItsOwn(reversesProperties: Bool) async throws {
@@ -387,7 +419,7 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 
 	/// A module with the seam `Screen`, which builds the first type of the loop as `ways` says, and one that builds `Screen`
 	/// and fills its place, `leaf` on `C`, with a type that declares `leafReceives`.
-	private func modulesOfScreen(ways: WaysIntoLoop, leafReceives: String, reversesProperties: Bool) -> [ModuleFixture] {
+	private func modulesOfScreen(ways: WaysIntoLoop, leafReceives: String?, reversesProperties: Bool, recordsCreations: Bool = false) -> [ModuleFixture] {
 		func type(_ name: String, attribute: String = "", conformances: String = "", _ declarations: [String]) -> String {
 			let declarations = reversesProperties ? declarations.reversed() : declarations
 			let properties = declarations.map { declaration -> (label: Substring, type: Substring) in
@@ -398,7 +430,7 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 			@Instantiable\(attribute)
 			public final class \(name): Instantiable, \(conformances)@unchecked Sendable {
 			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
-			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			\((properties.map { "        self.\($0.label) = \($0.label)" } + (recordsCreations ? ["        creations.append(\"\(name)\")"] : [])).joined(separator: "\n"))
 			    }
 
 			\(declarations.map { "    \($0)" }.joined(separator: "\n"))
@@ -424,7 +456,7 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 				name: "Feature",
 				packageName: "Shop",
 				swiftFileContent: [
-					"public protocol Leaf: AnyObject, Sendable {}\n\n\(erased("B"))\n\n\(erased("C"))",
+					"\(recordsCreations ? "public nonisolated(unsafe) var creations = [String]()\n\n" : "")public protocol Leaf: AnyObject, Sendable {}\n\n\(erased("B"))\n\n\(erased("C"))",
 					type("A", [builder(of: "B")]),
 					type("B", [builder(of: "C"), "@Instantiated public let a: A"]),
 					type("C", ["@Instantiated public let leaf: any Leaf", "@Instantiated public let a: A"]),
@@ -435,7 +467,7 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 				name: "App",
 				packageName: "Shop",
 				swiftFileContent: [
-					"import Feature\n\n" + type("LeafFill", attribute: "(fulfillingAdditionalTypes: [(any Leaf).self])", conformances: "Leaf, ", [leafReceives]),
+					"import Feature\n\n" + type("LeafFill", attribute: "(fulfillingAdditionalTypes: [(any Leaf).self])", conformances: "Leaf, ", leafReceives.map { [$0] } ?? []),
 					"import Feature\n\n" + type("Root", attribute: "(isRoot: true)", ["@Instantiated public let screen: Screen"]),
 				],
 				dependencies: ["Feature"],
