@@ -142,21 +142,30 @@ struct SeamCarrierValues: Sendable {
 		var takesValuesPositionally = false
 		var runs = [Run]()
 
-		/// Whether `fields`, the values of a case of the level, begin the sequence or are begun by it. Two cases can agree on
-		/// how many values they take and on the last of them and still take others: each of two calls takes what the type
-		/// forwards but for what the library type it calls is forwarded again.
+		/// Whether `fields`, the values of a case of the level that begin with the same `Labels` as the sequence, begin it or
+		/// are begun by it. Of the sequences with more values than `Labels` compares, one is what the type binds, in its order,
+		/// and the other the values among them that it is forwarded, so they agree where they agree on the last value of the
+		/// shorter.
 		func isBegun(by fields: [SeamSignature.Hole.Field]) -> Bool {
 			let last = min(fields.count, longest.count) - 1
 			return fields[last].property.label == longest[last].property.label && SeamCarrierValues.takeTheSame(fields[..<last], longest[..<last])
 		}
 	}
 
-	/// Whether values of one level are the same ones, which their labels tell.
-	private static func takeTheSame(_ fields: ArraySlice<SeamSignature.Hole.Field>, _ others: ArraySlice<SeamSignature.Hole.Field>) -> Bool {
-		fields.elementsEqual(others) { $0.property.label == $1.property.label }
+	/// The labels of the first values of a level, at most `maximumPositionalValues`: the only ones by which calls that leave
+	/// out different values can differ, as they do so only where the library type forwards no more.
+	private struct Labels: Hashable {
+		init(of level: Level, fields: some Collection<SeamSignature.Hole.Field>) {
+			self.level = level
+			labels = fields.prefix(maximumPositionalValues).map(\.property.label)
+		}
+
+		let level: Level
+		let labels: [String]
 	}
 
-	/// Where the values of a case end: how many they are, and the last one's label. Few sequences of a level share one.
+	/// Where the values of a case end: how many they are, the first ones' labels, and the last one's, which together tell
+	/// apart the sequences of the level.
 	private struct End: Hashable {
 		init(of level: Level, fields: some BidirectionalCollection<SeamSignature.Hole.Field>) {
 			self.level = level
@@ -170,8 +179,10 @@ struct SeamCarrierValues: Sendable {
 	}
 
 	/// The sequences of the levels of `scopeEnums`' carriers that take values, but for those a `@Sendable` one takes positionally, in the order the enums first meet them,
-	/// never by name: renaming a type reorders nothing. A level of the plain carriers has one for what the type binds and one
-	/// for each choice of the forwarded values that its calls take, and a library type's forwarded values are one.
+	/// never by name: renaming a type reorders nothing. A level of the plain carriers has at most two of more than
+	/// `maximumPositionalValues` values, and a library type's forwarded values are one. Each case looks up its sequence by at
+	/// most that many beginnings of its values, only those as long as a sequence of the level, however many sequences the
+	/// level has, so this grows with the cases.
 	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum]) -> [Sequence] {
 		var sequences = [Sequence]()
 		var indicesByLevel = [Level: [Int]]()

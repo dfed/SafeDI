@@ -190,12 +190,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
 		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
-		// Finding what a type builds on every way to its places runs only where a type leads back to itself, which no seam
-		// shape here does: `SafeDIToolLibraryOwnTreeGrowthTests` counts it.
-		// The forms that ways to one place tell of a label are hashed only where there are more than nine, which no seam shape
-		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
-		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
-		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
+		// Finding where a route enters a group joined by twins runs only where twins of several components close one loop, which
+		// no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
+		// Finding the values that later rounds read runs only where a call enters again a fill that it stands beneath, which no
+		// seam shape here holds: `SafeDIToolLibraryFillInSendableLoopTests` counts it as the layers and as the fills grow, and
+		// `SafeDIToolLibraryLayersGrowthTests` where every screen opens every other.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -262,7 +261,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingMockValuesAnsweredApart,
 			.findingPlacesAskedForBefore,
 			.findingPlacesLeftNil,
-			.findingPlacesOfMockTypes,
 			.findingPlaceWays,
 			.findingPublicMockActorExtractionLocals,
 			.findingPublicMockExtractionLocalsOfAnotherBody,
@@ -387,7 +385,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
-			.settlingReadsOfMock,
+			.settlingLoopsOfLibraryTypes,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,

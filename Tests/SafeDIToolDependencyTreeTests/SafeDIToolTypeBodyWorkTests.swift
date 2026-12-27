@@ -210,6 +210,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheChildren_whenErasedChildrenOfAnActorThatTakeABuilderDouble() async throws {
+		// The generated code names each child and the type that erases it in one line of its own. The builder is given away in as
+		// many places as there are types that declare the loop, four here, and each names all the children by one constant.
+		let work = try await work(ofSizes: [10, 20, 40]) { Self.loopsWithErasedChildrenOfActor(childCount: $0, ownerCount: 4) }
+		#expect([10, 20, 40].map { work[$0][.writingFunctionLines] } == [71, 91, 131])
+		try await expectLinearWork(inSizes: (10, 20, 40)) { Self.loopsWithErasedChildrenOfActor(childCount: $0, ownerCount: 4) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsTheSameLinesForEachOwner_whenLoopsAboveErasedChildrenOfAnActorDouble() async throws {
+		// Each owner of the loop writes the functions of its loop and its own, never a line for one of the actor’s 40 children.
+		let work = try await work(ofSizes: [4, 8, 16]) { Self.loopsWithErasedChildrenOfActor(childCount: 40, ownerCount: $0) }
+		#expect([4, 8, 16].map { work[$0][.writingFunctionLines] } == [131, 175, 263])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
 		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
 		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.

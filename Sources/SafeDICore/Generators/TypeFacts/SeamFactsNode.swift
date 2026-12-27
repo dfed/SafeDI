@@ -307,15 +307,7 @@ final class SeamFactsNode: SeamShapingNode {
 			case .property, .fill:
 				step.opensSendableFunction
 			case .filled:
-				if walk.sitePathSegment(of: step).last?.propertyType.isSendable == true {
-					true
-				} else if walk.tree.isMadeSendableByClosingCall(step.callee, in: world) {
-					// The world says it of the type wherever it is built. On this route the loop may lead through the library whose
-					// place is filled: that calls the library again, and its new levels hold what that round binds.
-					closings(of: key).insideSendableFunction.contains(world.cycle(of: world.declaration(of: step.callee)))
-				} else {
-					false
-				}
+				walk.sitePathSegment(of: step).last?.propertyType.isSendable == true || walk.isMadeSendableByClosingCall(step.callee, building: key)
 			}
 		}
 

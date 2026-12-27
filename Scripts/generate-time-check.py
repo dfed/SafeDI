@@ -2301,6 +2301,10 @@ GROWTH_ROWS = {
     # shape the library's builders followed every way to a type, so their time doubled with each layer.
     "LBB-library-layers-building-both-of-the-next": (lambda layers: shape_layers_building_both_of_the_next(layers), (8, 16), {}),
     "LBD-library-layers-building-both-of-the-next-deeper": (lambda layers: shape_layers_building_both_of_the_next(layers), (12, 20), {}),
+    # LWB: what fills a library's place opens that library's type again from a `@Sendable` function, beside 8 and 16 layers
+    # that lead to no place. The search for the loops closed beneath the fill went through them once for each set of their
+    # types above, 2.3 times as long with each layer; 17 layers took 84 s with a debug tool, and 0.3 s without that.
+    "LWB-layers-beside-a-way-back-into-a-library": (lambda layers: shape_layers_beside_a_way_back(layers), (8, 16), {}),
     # LPN and LPO: one library type with 16, 32 and 64 places that the app leaves `nil`, each with a comment that says why. A
     # comment that named every place left `nil` made the code 168,482, 455,970 and 1,408,802 bytes (2.71 and 3.09); naming
     # its own place alone, it is 109,984, 213,072 and 419,248 (1.94 and 1.97). The size isn't judged: each place a library

@@ -418,7 +418,7 @@ extension TypeFactsGraph {
 			guard visitedPlaces.insert(place).inserted else { return }
 			// A declaration no call beneath it can build again has no function a cycle closes on: its body hands nothing to
 			// one above it that the body of that one's own place does not walk.
-			if cycleGroups[Int(declaration)] >= 0, closableCycles.containsOwnCycle(of: declaration) {
+			if visitedPlaces.insert(place).inserted, cycleGroups[Int(declaration)] >= 0, closableCycles.containsCycle(of: declaration, ofAny: [declaration]) {
 				places.append(place)
 			}
 			visitFrames.append((declaration, edges(from: declaration)))
@@ -688,8 +688,14 @@ extension TypeFactsGraph {
 	func componentMembers(of declaration: Int32, in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
 		let group = cycleGroups[Int(declaration)]
 		guard group >= 0 else { return [] }
-		// The declaration, then each kept member whose own closable identities count too.
-		var closing = TypeFactsCycleFunctionParameters.ClosableCycles.UnionOfOneGroup(of: declaration, in: closableCycles)
+		return componentMembers(ofGroup: group, closedOnBeneath: [declaration], in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
+	}
+
+	/// The members of `group` on `path`, outermost first, that a call beneath one of `declarations`, members of it, can
+	/// close on, with those the places of these keep.
+	private func componentMembers(ofGroup group: Int32, closedOnBeneath declarations: [Int32], in path: some BidirectionalCollection<Int32>, cycleGroups: [Int32], closableCycles: TypeFactsCycleFunctionParameters.ClosableCycles) -> [Int32] {
+		// The declarations, then each kept member whose own closable identities count too.
+		var closing = declarations
 		var kept = [Int32]()
 		for member in path.reversed() where cycleGroups[Int(member)] == group {
 			if closing.containsCycle(of: member) {
