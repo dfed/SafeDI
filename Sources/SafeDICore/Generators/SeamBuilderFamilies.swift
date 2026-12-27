@@ -735,7 +735,12 @@ extension DependencyTreeGenerator {
 			shapedBuilders.placesLeftNil = placesLeftNil.filter { placesListed.insert($0.leftOutPlace).inserted }
 		}
 		let buildersThroughLevels = builders.filter(\.leadsOnlyThroughFulfillersLevels)
-		if !buildersThroughLevels.isEmpty, buildersThroughLevels.allSatisfy(\.enumKey.holeType.builtType.isOptional) {
+		let keysAskedForBefore = Set(builders.lazy.filter { !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey))
+		// Without one of the others, the initializer hands on the `@Sendable` builder of its hole type as the plain one, which
+		// code that isn't `@Sendable` can call too, or gives `nil`. A place that is required has to be given something.
+		if !buildersThroughLevels.isEmpty, buildersThroughLevels.allSatisfy({ builder in
+			builder.enumKey.holeType.builtType.isOptional || keysAskedForBefore.contains(builder.enumKey.ofSendableFamily)
+		}) {
 			// Their labels are those of a tree that names no other hole type, which may have renamed them (`stems(of:)`).
 			let stems = stems(of: namedHoleTypes.filter(holeTypesNamedBesideFulfillersLevels.contains))
 			shapedBuilders.buildersBesideFulfillersLevels = builders.filter { !$0.leadsOnlyThroughFulfillersLevels }.map { builder in

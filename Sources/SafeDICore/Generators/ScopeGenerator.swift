@@ -1051,9 +1051,9 @@ actor ScopeGenerator: Sendable {
 			\(body)
 			\(Self.standardIndent)}
 			"""
-			/// An initializer for people that takes `builderLabels`, each under its builder's key, and gives `nil` for the
-			/// signature's other builders. It hands its values to the tier's other initializer for people, or, `toGeneratedOnly`, to
-			/// the one only generated code calls.
+			/// An initializer for people that takes `builderLabels`, each under its builder's key. For each other builder of the
+			/// signature it gives the `@Sendable` builder of the same places, where it takes that one, or `nil`. It hands its values
+			/// to the tier's other initializer for people, or, `toGeneratedOnly`, to the one only generated code calls.
 			func plainInitializer(documentation: String, builderLabels: [SeamSignature.ScopeEnum.Key: String], toGeneratedOnly: Bool) -> String {
 				let plainParameters = parameters.map { $0.plainSpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) }
 					+ signature.builders.compactMap { builder in
@@ -1074,7 +1074,7 @@ actor ScopeGenerator: Sendable {
 						}
 				} else {
 					forwardedArguments = parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.label)" }
-						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? ReservedName.nilBuilderSource)" }
+						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? builderLabels[$0.enumKey.ofSendableFamily] ?? ReservedName.nilBuilderSource)" }
 				}
 				bodyLines.append("\(bodyIndent)self.init(\(forwardedArguments.joined(separator: ", ")))")
 				return """
@@ -1097,16 +1097,24 @@ actor ScopeGenerator: Sendable {
 			if let buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels,
 			   seamRoot.generatesPlainInitializers || parameters.isEmpty && buildersBesideFulfillersLevels.isEmpty
 			{
-				let labelsLeftNil = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels).map { "`\($0.label(inTierAt: tier))`" }
+				let labelsByKey = Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first })
+				let buildersNotTaken = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels)
+				let labelsNotTaken = buildersNotTaken.map { "`\($0.label(inTierAt: tier))`" }
+				let labelsLeftNil = buildersNotTaken.filter { labelsByKey[$0.enumKey.ofSendableFamily] == nil }.map { "`\($0.label(inTierAt: tier))`" }
+				let sentences = (labelsLeftNil.isEmpty ? [] : ["every place that \(labelsLeftNil == labelsNotTaken ? labelsNotTaken.count == 1 ? "it builds" : "they build" : labelsLeftNil.joined(separator: " or ") + " builds") is `nil`"])
+					+ buildersNotTaken.compactMap { builder in
+						labelsByKey[builder.enumKey.ofSendableFamily].map { "`\($0)` also builds what `\(builder.label(inTierAt: tier))` would" }
+					}
+				let pronoun = labelsNotTaken.count == 1 ? "it" : "them"
 				let howToGiveThem = seamRoot.generatesPlainInitializers
-					? "call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
-					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
+					? "call the initializer that takes \(pronoun)"
+					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(pronoun)"
 				initializers.append(plainInitializer(
 					documentation: """
-					\(Self.standardIndent)/// For code you write that gives no \(labelsLeftNil.joined(separator: " or ")): every place that \(labelsLeftNil.count == 1 ? "it builds" : "they build") is `nil`.
-					\(Self.standardIndent)/// To give \(labelsLeftNil.count == 1 ? "it" : "them"), \(howToGiveThem).
+					\(Self.standardIndent)/// For code you write that gives no \(labelsNotTaken.joined(separator: " or ")): \(sentences.joined(separator: ", and ")).
+					\(Self.standardIndent)/// To give \(pronoun), \(howToGiveThem).
 					""",
-					builderLabels: Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first }),
+					builderLabels: labelsByKey,
 					toGeneratedOnly: !seamRoot.generatesPlainInitializers,
 				))
 			}
