@@ -1103,7 +1103,7 @@ enum FillFindingsFromFacts {
 			propertiesLeftOut.subtract(reads.receivedProperties)
 			guard !propertiesLeftOut.isEmpty else { return reads }
 			let labelsHanded = Self.labelsHandedByLevels(ofCallTaking: calledBuilders, onWayTo: hole, among: Set(propertiesLeftOut.map(\.label)))
-			propertiesLeftOut = propertiesLeftOut.filter { !labelsHanded.contains($0.label) }
+			propertiesLeftOut = propertiesLeftOut.filter { !labelsHanded.contains($0.label) && !Self.levelsHand($0, beneathTypesLeavingItOutOf: hole, ofCallTaking: calledBuilders) }
 			guard !propertiesLeftOut.isEmpty else { return reads }
 			let widenedTree = WidenedTree(number: reads.number, properties: propertiesLeftOut)
 			if let made = readsByWidenedTree[widenedTree] {
@@ -1164,6 +1164,109 @@ enum FillFindingsFromFacts {
 			}
 			let labelsNotHanded = hole.uncarriedDeclarations.lazy.filter { handedByType[$0.declaringType]?.contains($0.property) != true }.map(\.property.label)
 			return labels.subtracting(labelsNotHanded)
+		}
+
+		/// Whether every way from a type that declares a value of `property`’s label, which `hole`'s place leaves out, down to the
+		/// place passes a level that hands `property`. Such a level is of a type nearer to the place, as one that is forwarded a
+		/// value of its own, and the fill's types read what the nearest one hands.
+		private static func levelsHand(_ property: Property, beneathTypesLeavingItOutOf hole: SeamSignature.Hole, ofCallTaking calledBuilders: CalledBuilders?) -> Bool {
+			guard let calledBuilders else { return false }
+			typealias Key = SeamSignature.ScopeEnum.Key
+			func type(of key: Key) -> TypeDescription {
+				key.describedType ?? key.seamType
+			}
+			/// What a case leads to on its way to the place, the outer level first.
+			struct Way {
+				let handsProperty: Bool
+				/// Whether what it hands is a value of the type whose level it holds, such as one the type is forwarded.
+				let handsValueOfHeldType: Bool
+				/// The level of the library type whose place a fill on the way is in.
+				let filled: Key?
+				/// Whether the app makes that level (`SeamSignature.ScopeEnum.carriedInnerKey(of:)`).
+				let makesFilled: Bool
+				/// The level that the case holds; `nil` for a place.
+				let held: Key?
+			}
+			let rootKeys = calledBuilders.builders.map(\.enumKey).filter { $0.holeType == hole.holeType }
+			var waysByKey = [Key: [Way]]()
+			var holdersByKey = [Key: [Key]]()
+			var keysToVisit = rootKeys
+			while let key = keysToVisit.popLast() {
+				guard waysByKey[key] == nil, let level = calledBuilders.enumsByKey[key] else { continue }
+				waysByKey[key] = level.cases.map { enumCase in
+					let fields = enumCase.values?.fields ?? []
+					GenerationWork.record(1 + fields.count, by: .findingReadsOfValuesPlacesLeaveOut)
+					let filled: Key? = if case let .fill(innerKey, _, _, _, _) = enumCase.kind {
+						innerKey
+					} else {
+						nil
+					}
+					let held = SeamSignature.ScopeEnum.heldKey(of: enumCase)
+					for next in [filled, held].compactMap(\.self) {
+						holdersByKey[next, default: []].append(key)
+						keysToVisit.append(next)
+					}
+					let handed = fields.filter { holds([$0.property], property) }
+					return Way(handsProperty: !handed.isEmpty, handsValueOfHeldType: handed.contains { $0.declaringType == held.map(type(of:)) }, filled: filled, makesFilled: SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase) != nil, held: held)
+				}
+			}
+			// The levels with a way to the place on which nothing hands the property, found from the place up.
+			var keysWithoutProperty = Set<Key>()
+			func lacksProperty(_ way: Way) -> Bool {
+				guard !way.handsProperty else { return false }
+				return [way.makesFilled ? way.filled : nil, way.held].compactMap(\.self).allSatisfy(keysWithoutProperty.contains)
+			}
+			var keysToJudge = Array(waysByKey.keys)
+			while let key = keysToJudge.popLast() {
+				GenerationWork.record(1, by: .findingReadsOfValuesPlacesLeaveOut)
+				guard !keysWithoutProperty.contains(key), waysByKey[key, default: []].contains(where: lacksProperty) else { continue }
+				keysWithoutProperty.insert(key)
+				keysToJudge += holdersByKey[key, default: []]
+			}
+			// The types with a level from which such a way leads on. What a fill's own levels hand is nearer than anything that
+			// the library type whose place it is in declares.
+			var typesWithoutProperty = Set<TypeDescription>()
+			var visitedKeys = Set<Key>()
+			var keysToRead = rootKeys
+			var keysNeverMade = [Key]()
+			while let key = keysToRead.popLast() {
+				guard visitedKeys.insert(key).inserted else { continue }
+				if keysWithoutProperty.contains(key) {
+					typesWithoutProperty.insert(type(of: key))
+				}
+				for way in waysByKey[key, default: []] {
+					guard let held = way.held else { continue }
+					keysToRead.append(held)
+					guard let filled = way.filled, !way.handsValueOfHeldType, keysWithoutProperty.contains(held) else { continue }
+					if way.makesFilled {
+						keysToRead.append(filled)
+					} else {
+						keysNeverMade.append(filled)
+					}
+				}
+			}
+			var visitedKeysNeverMade = Set<Key>()
+			while let key = keysNeverMade.popLast() {
+				guard visitedKeysNeverMade.insert(key).inserted else { continue }
+				typesWithoutProperty.insert(type(of: key))
+				for way in waysByKey[key, default: []] {
+					keysNeverMade += [way.filled, way.held].compactMap(\.self)
+				}
+			}
+			// The app doesn't see the levels of a filled library type that it never makes, so a type that it knows no level of
+			// declares the value beneath one of those.
+			let typesKnown = Set(waysByKey.keys.map(type(of:)))
+			let filledKeysUnseen = waysByKey.values.joined().compactMap(\.filled).filter { waysByKey[$0] == nil }
+			let everyUnseenLevelIsHandedMore = !filledKeysUnseen.isEmpty && !filledKeysUnseen.contains { typesWithoutProperty.contains(type(of: $0)) }
+			return hole.uncarriedDeclarations.allSatisfy { declaration in
+				if declaration.property.label != property.label {
+					true
+				} else if typesKnown.contains(declaration.declaringType) {
+					!typesWithoutProperty.contains(declaration.declaringType)
+				} else {
+					everyUnseenLevelIsHandedMore
+				}
+			}
 		}
 
 		/// The trees read so far, which numbers the next.
