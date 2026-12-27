@@ -318,7 +318,10 @@ struct SeamSiteWays {
 		private(set) var visitsByScope: [[Int]]
 		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
 		/// earlier visit again.
-		private var broughtByScope = [Int: Set<Brought>]()
+		private var broughtByScope = [Int: Set<Int>]()
+		/// What visits bring. Routes that each bring every value above a scope bring routes times values, so each thing is
+		/// hashed by its content once and compared by its number from there on.
+		private var thingsBrought = Numbered<Brought>()
 		/// Whether several routes lead to a scope beneath each scope, itself included: only then are the forms its labels take
 		/// on the way to it compared.
 		private let leadsToSharedScope: [Bool]
@@ -455,27 +458,40 @@ struct SeamSiteWays {
 			case routeRoundNoLoop
 		}
 
-		/// What `visit` brings that `first`, the scope's first visit, does not: with other fills around the scope, every label.
-		private func broughtUnlike(_ first: Visit, by visit: Visit) -> Set<Brought> {
-			var brought = Set<Brought>()
+		/// What `visit` brings that neither `first`, the scope's first visit, nor `broughtBefore` does, each once, by number: with
+		/// other fills around the scope, every label.
+		private mutating func broughtUnlike(_ first: Visit, by visit: Visit, notIn broughtBefore: Set<Int>) -> [Int] {
+			var brought = [Int]()
+			func bring(_ something: Brought, _ builder: inout Self) {
+				let number = builder.thingsBrought.number(of: something)
+				if !broughtBefore.contains(number) {
+					brought.append(number)
+				}
+			}
 			let hasOtherFills = visit.fills != first.fills
 			if hasOtherFills {
-				brought.insert(.fills(visit.fills))
+				bring(.fills(visit.fills), &self)
 			}
 			for (label, form) in visit.forms where hasOtherFills || first.forms[label] != form {
-				brought.insert(.label(label, form: form, fills: visit.fills))
+				bring(.label(label, form: form, fills: visit.fills), &self)
 			}
 			for label in first.forms.keys where visit.forms[label] == nil {
-				brought.insert(.label(label, form: nil, fills: visit.fills))
+				bring(.label(label, form: nil, fills: visit.fills), &self)
 			}
 			if visit.goesRoundNoLoop, !first.goesRoundNoLoop {
-				brought.insert(.routeRoundNoLoop)
+				bring(.routeRoundNoLoop, &self)
 			}
 			if visit.key != first.key {
-				brought.formUnion(first.key.cyclesAbove.filter { !visit.key.cyclesAbove.contains($0) }.map(Brought.absent))
-				brought.formUnion(first.key.fillCyclesAbove.filter { !visit.key.fillCyclesAbove.contains($0) }.map(Brought.absentFromFills))
+				for cycle in first.key.cyclesAbove where !visit.key.cyclesAbove.contains(cycle) {
+					bring(.absent(cycle), &self)
+				}
+				for cycle in first.key.fillCyclesAbove where !visit.key.fillCyclesAbove.contains(cycle) {
+					bring(.absentFromFills(cycle), &self)
+				}
 			}
-			brought.formUnion(visit.typesOfLoopsInSendableFunctions.subtracting(first.typesOfLoopsInSendableFunctions).map(Brought.beneathLoopInSendableFunction))
+			for type in visit.typesOfLoopsInSendableFunctions where !first.typesOfLoopsInSendableFunctions.contains(type) {
+				bring(.beneathLoopInSendableFunction(type), &self)
+			}
 			return brought
 		}
 
@@ -532,9 +548,12 @@ struct SeamSiteWays {
 			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
-			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore) }
+			var brought = [[Int]]()
+			for candidate in candidates {
+				brought.append(broughtUnlike(firstVisit, by: candidate.visit, notIn: broughtBefore))
+			}
 			GenerationWork.record(candidates.reduce(firstVisit.forms.count) { $0 + $1.visit.forms.count }, by: .comparingFormsOfSeamWays)
-			var routesByBrought = [Brought: [Int]]()
+			var routesByBrought = [Int: [Int]]()
 			for (route, brought) in brought.enumerated() {
 				for something in brought {
 					routesByBrought[something, default: []].append(route)

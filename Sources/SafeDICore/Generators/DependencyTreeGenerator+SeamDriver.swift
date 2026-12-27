@@ -1191,10 +1191,9 @@ extension DependencyTreeGenerator {
 			SettlingComponent(
 				plan: input.plan,
 				seamRoots: Dictionary(input.plan.seams.map { ($0.concreteInstantiable, input.knownSeamRoots[$0.concreteInstantiable] ?? nil) }, uniquingKeysWith: { first, _ in first }),
-				// A component of one seam that does not reach itself settles after its first pass when the pass that would
-				// confirm it would read nothing the first pass changed (`confirmingPassFindsNothingNew`). In a test, the
-				// confirming pass runs anyway and must find the same signature
-				// (`SeamSignatureObservation.confirmsSkippedPasses`).
+				// A component of one seam that does not reach itself settles after its first pass: the pass that would
+				// confirm it reads nothing the first pass changed. In a test, the confirming pass runs anyway and must find
+				// the same signature (`SeamSignatureObservation.confirmsSkippedPasses`).
 				maySkipConfirmingPass: input.plan.seams.count == 1 && !context.seamsReachingThemselves.contains(input.plan.seams[0].concreteInstantiable),
 			)
 		}
@@ -1242,11 +1241,11 @@ extension DependencyTreeGenerator {
 					if seamRoot?.signature.settledContent != (components[index].seamRoots[seamType] ?? nil)?.signature.settledContent {
 						components[index].changed = true
 					}
-					// The facts read nothing of the seam's own root, which the tree reads its parameters from, so a second
-					// pass finds the same signature wherever it calls no seam (the guard `confirmingPassFindsNothingNew`
-					// keeps). No tree is kept for emission, which builds the seam's tree from its final signature.
+					// The facts read nothing of the seam's own root, and the seams it calls settled before it, so a second pass
+					// finds the same signature. No tree is kept for emission, which builds the seam's tree from its final
+					// signature.
 					if pass == 0, components[index].maySkipConfirmingPass {
-						components[index].skipsConfirmingPass = !reading.callsSeam
+						components[index].skipsConfirmingPass = true
 					}
 					components[index].seamRoots[seamType] = seamRoot
 				} catch let error as DependencyTreeGeneratorError {
@@ -2183,7 +2182,7 @@ extension DependencyTreeGenerator {
 
 	/// A seam's tree whose signature is read from its facts (`treeReadFromFacts(of:declaredTypeNames:)`).
 	private struct TreeReadFromFacts {
-		/// Whether the tree calls a seam, which keeps a component's confirming pass (`confirmingPassFindsNothingNew`'s guard).
+		/// Whether the tree calls a seam, whose passed-up places the signature reads (`ownHolesFromFacts`).
 		let callsSeam: Bool
 		/// Whether the tree holds a hole site, whose holes the facts give (`ownHolesFromFacts`).
 		let holdsOwnSites: Bool
@@ -2770,7 +2769,7 @@ extension DependencyTreeGenerator {
 /// The test hooks of seam signature computation: test only.
 public enum SeamSignatureObservation {
 	/// Called, when set, for each seam whose first signature pass settled it without the pass that confirms it
-	/// (`DependencyTreeGenerator.confirmingPassFindsNothingNew`), after running that pass anyway as every second pass runs:
+	///, after running that pass anyway as every second pass runs:
 	/// the two must find the same signature. The tool generates from the first pass's either way.
 	@TaskLocal public static var confirmsSkippedPasses: TaskLocalFunction<@Sendable (SkippedConfirmingPass) -> Void>?
 	/// When set, how many tasks settle one level of a module's seam components, however few types they reach, or write a

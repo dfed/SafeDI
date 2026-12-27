@@ -1469,9 +1469,9 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The strongly connected component of each of `ownEnums` among them that holds another of them, by key: an index
-	/// shared by the enums of one component. An enum that holds none of them is alone in its component, so it has no entry,
-	/// and no case is marked for it. The components are found in the order of the keys' spellings.
+	/// The strongly connected component of each of `ownEnums` that is on a cycle of them, by key: an index shared by the
+	/// enums of one component. An enum on no cycle has no entry, so no case is marked for it and its signature is kept
+	/// (`markingIndirectCases(in:)`). The components are found in the order of the keys' spellings.
 	static func componentByKey(of ownEnums: [SeamSignature.ScopeEnum]) -> [SeamSignature.ScopeEnum.Key: Int] {
 		var heldKeys = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
 		for scopeEnum in ownEnums {
@@ -1488,7 +1488,7 @@ extension DependencyTreeGenerator {
 		let nodes = edges.keys.map { (key: $0, spelling: $0.spelling) }.sorted { $0.spelling < $1.spelling }.map(\.key)
 		var componentByKey = [SeamSignature.ScopeEnum.Key: Int]()
 		for (index, component) in stronglyConnectedComponents(of: nodes, edges: { edges[$0, default: []].filter { edges[$0] != nil } }).enumerated() {
-			for key in component {
+			for key in component where component.count > 1 || edges[key]?.contains(key) == true {
 				componentByKey[key] = index
 			}
 		}

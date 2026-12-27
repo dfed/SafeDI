@@ -149,6 +149,21 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// Each page of `Garage` builds `Car` of another library, so each way to the place `Car`’s fill leaves open passes
+	/// other pages’ builders.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesEachValueOncePerCallAndPass_whenManyTypesCallOneLibraryTypeWithAnOpenPlace() async throws {
+		var work = [Int]()
+		for calls in [10, 20, 40] {
+			try await work.append(countedWork(of: Self.libraryCallingAnotherFromManyTypes(calls))[.comparingFormsOfSeamWays, default: 0])
+		}
+		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
+		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them. The pass the tool skips counts
+		// here too, since a test runs it to confirm the first.
+		#expect(work == [1974, 7154, 27114])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -835,6 +850,15 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
 		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
 		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryCallingAnotherFromManyTypes(_ calls: Int) -> [ModuleFixture] {
+		let pages = (0..<calls).map { finalClass("Page\($0)", ["@Instantiated let car: Car"]) }
+		let garage = seamFixtureType(named: "Garage", isSeam: true, isFinalClass: true, declarations: (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })
+		return [
+			module("Cars", [placeProtocol("Drive"), seamFixtureType(named: "Car", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let drive: any Drive"])]),
+			module("Garages", [placeProtocol("Spark"), fill("Motor", of: "Drive", ["@Instantiated let spark: any Spark"])] + pages + [garage], importing: ["Cars"]),
+		]
 	}
 
 	private static func libraryOpeningLibraryTypes(_ count: Int, forwarding values: Int) -> [ModuleFixture] {
