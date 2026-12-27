@@ -464,11 +464,7 @@ extension DependencyTreeGenerator {
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
 						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
 						// alone.
-						// What the called library is forwarded too, as one that builds itself again is, each place beneath reads
-						// from that library, so a builder that hands it on would keep a value nothing reads.
-						let forwardedAgain = Set(child.builtInstantiable?.dependencies.filter { $0.source == .forwarded }.map(\.property) ?? [])
-						let fields = forwardedFields.filter { !forwardedAgain.contains($0.property) }
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: fields.isEmpty ? nil : fields))
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: levels.fieldsHandedOn(toCall: child, among: forwardedFields)))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}
@@ -1227,6 +1223,32 @@ extension DependencyTreeGenerator {
 		/// What each library type the tree calls is forwarded, which every hole type's cases for its calls carry, kept from the
 		/// first that asks: worked out for each hole type, it would grow with the values times the hole types.
 		fileprivate var forwardedFieldsByCalledSeam = [TypeDescription: [SeamSignature.Hole.Field]]()
+
+		/// What the root hands on to each library type it calls (`fieldsHandedOn(toCall:among:)`), kept from the first hole type
+		/// that asks, for the same reason.
+		private var fieldsHandedOnByCalledSeam = [TypeDescription: [SeamSignature.Hole.Field]]()
+
+		/// The values among `forwardedFields`, what the root is forwarded, that the case for the library type `call` builds
+		/// takes, or `nil` where it takes none. What the called library is forwarded too, as one that builds itself again is, each
+		/// place beneath reads from that library, so a builder that hands it on would keep a value nothing reads.
+		///
+		/// Where the root is forwarded more than `SeamCarrierValues.maximumPositionalValues` values, a call that is forwarded only
+		/// some of them again takes all: the struct that holds them is one for the level, and calls that leave out different values
+		/// would each spell a struct of nearly all of them.
+		fileprivate mutating func fieldsHandedOn(toCall call: Node, among forwardedFields: [SeamSignature.Hole.Field]) -> [SeamSignature.Hole.Field]? {
+			guard !forwardedFields.isEmpty, let calledSeam = call.builtInstantiable else { return nil }
+			let fields: [SeamSignature.Hole.Field]
+			if let known = fieldsHandedOnByCalledSeam[calledSeam.concreteInstantiable] {
+				fields = known
+			} else {
+				let forwardedAgain = Set(calledSeam.dependencies.filter { $0.source == .forwarded }.map(\.property))
+				let left = forwardedFields.filter { !forwardedAgain.contains($0.property) }
+				GenerationWork.record(calledSeam.dependencies.count + forwardedFields.count, by: .declaringLevelsOfHoleTypes)
+				fields = left.isEmpty || forwardedFields.count <= SeamCarrierValues.maximumPositionalValues ? left : forwardedFields
+				fieldsHandedOnByCalledSeam[calledSeam.concreteInstantiable] = fields
+			}
+			return fields.isEmpty ? nil : fields
+		}
 
 		/// The graph of `holeType`'s places in the tree `generator` roots, read from the graph of every hole type's places,
 		/// which one walk of the tree reads the first time a hole type asks (`SeamDeclarationGraph.PlacesOfEveryHoleType`).
