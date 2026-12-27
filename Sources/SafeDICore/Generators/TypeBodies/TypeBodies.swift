@@ -2732,7 +2732,10 @@ struct TypeBodies: Sendable {
 				for call in bodies[index].calls {
 					steps += 1 + call.answers.count
 					for (row, answer) in call.answers.enumerated() {
-						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor || bodies[Int(call.body)].rows[row].isReadByClosureForActor {
+						// A closure whose result isn’t `sending` may return a level read before: Swift doesn’t check it either way, and
+						// a wrapper that reads the level itself keeps what the member is handed as long as the wrapper lives.
+						let taken = bodies[Int(call.body)].rows[row]
+						if case let .level(use) = answer, taken.isSentToActor || taken.isReadByClosureForActor && !taken.isReadFromLoopOfActor {
 							bodies[index].levelUses[Int(use)].isSentToActor = true
 						}
 					}
