@@ -333,6 +333,8 @@ public struct GenerationWork: Sendable {
 		/// path to each of them, so its calls read N² declarations. For a call beneath a filled library, also the declarations
 		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
 		/// fills around the seam's own places hide from them, gathered once for all places told of the same fills and labels.
+		/// And each value a called mock binds from its caller's argument, looked for by its label on the path to the call
+		/// (`SiteAdditions.presenting(_:work:)`).
 		case presentingPassedUpPlaces
 		/// Gathering what the calls inside fills hide from a fill of a library call around them: for a call that passes places
 		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all

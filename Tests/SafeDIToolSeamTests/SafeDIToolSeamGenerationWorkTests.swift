@@ -676,13 +676,13 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
 		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
-		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label. Reading all N
-		// for each of them made it grow with N².
+		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label: one look-up for
+		// each. Reading all N for each of them made it grow with N².
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [6, 10, 18, 34])
+		#expect(steps == [14, 26, 50, 98])
 	}
 
 	@Test(arguments: [true, false])
