@@ -23,8 +23,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The library type `House` builds a `Foyer` itself, and the `Foyer` that fills the place of the library type `Door` on the
-/// loop through `Passage`. No function of the loop is `@Sendable`, and the one `Foyer` is on the way to the `window` of the
-/// next `Passage`, while the other isn’t.
+/// loop through `Passage`. No function of the loop is `@Sendable`, and none is handed the way from the first round’s `Yard` to
+/// the `window` of the next `Passage`.
 struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 	// MARK: Initialization
 
