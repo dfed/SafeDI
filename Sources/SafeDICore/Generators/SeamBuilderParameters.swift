@@ -508,7 +508,9 @@ extension DependencyTreeGenerator {
 			uncarriedDeclarations: contents.uncarriedDeclarations,
 			cycleReentryDeclarations: contents.cycleReentryDeclarations,
 		)
-		var hole = additions.presenting(siteHole)
+		var valuesFoundOnPaths = 0
+		var hole = additions.presenting(siteHole, work: &valuesFoundOnPaths)
+		GenerationWork.record(valuesFoundOnPaths, by: .presentingPassedUpPlaces)
 		hole = hole.addingUncarriedDeclarations(contents.calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property.label == declaration.property.label } }, isSendable: hole.isSendable)
 		// Each field set copies all of the hole’s, and nearly every place has none of these, as a new hole has none.
 		if !reenteringCallDeclarations.isEmpty {
@@ -772,7 +774,7 @@ extension DependencyTreeGenerator {
 			passedUpHoles.map { innerSeamType, typesToCall, route, hole, declaringSeamLabel in
 				let holeOfEachWay = zip(presentedPlaces[hole.identity]?.ways ?? [], additionsBySite[hole.site] ?? []).map { presentedWay, additions in
 					let way = presentedWay.hole
-					var passedUpHole = additions.presenting(way)
+					var passedUpHole = additions.presenting(way, work: &work)
 					passedUpHole.reenteringCallDeclarations = reenterings.callDeclarations.inSourceOrder(additions.reenteringCallDeclarations, work: &work)
 					passedUpHole.reenteringPlaceFields = reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields, work: &work)
 					// The first of each label: the called seam's own cycles, then this seam's around its calls.
@@ -1144,8 +1146,8 @@ extension DependencyTreeGenerator {
 		/// `hole` as the calls that present its site present it: with the declarations added of labels it holds none of. A
 		/// declaration its mock binds from its caller's argument (`isBoundFromCallersArgument`) whose label a call's path
 		/// binds is the declaration on that path, which the mock is passed, and not the value of the caller of the type that
-		/// passes the place up.
-		func presenting(_ hole: SeamSignature.Hole) -> SeamSignature.Hole {
+		/// passes the place up. `work` counts each value looked for on a call's path.
+		func presenting(_ hole: SeamSignature.Hole, work: inout Int) -> SeamSignature.Hole {
 			let fieldsHandedOn = fieldsHandedOn ?? []
 			let labelsHandedOn = Set(fieldsHandedOn.map(\.property.label))
 			let uncarried = declarations(besides: hole.uncarriedDeclarations).filter { !labelsHandedOn.contains($0.property.label) }
@@ -1154,6 +1156,7 @@ extension DependencyTreeGenerator {
 				presented.fields += fieldsHandedOn
 			}
 			for index in presented.uncarriedDeclarations.indices where presented.uncarriedDeclarations[index].isBoundFromCallersArgument {
+				work += 1
 				if let boundOnPath = declarationBoundOnPathToCall(presented.uncarriedDeclarations[index].property.label) {
 					presented.uncarriedDeclarations[index] = boundOnPath
 				}
