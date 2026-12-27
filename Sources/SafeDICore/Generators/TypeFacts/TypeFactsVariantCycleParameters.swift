@@ -57,15 +57,6 @@ struct TypeFactsVariantCycleParameters {
 		closingCallsByVariant[variant] ?? []
 	}
 
-	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
-	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
-	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them; empty for a
-	/// `nil` entry and at a place whose function takes none. One pass along the route. `world` is the world whose cycle fold
-	/// this is.
-	func parameterLabelsAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[String]] {
-		parametersAtEachPlace(along: route, in: world).map(\.labels)
-	}
-
 	/// The labels a function takes as cycle parameters at a place of a route, in the order it takes them.
 	struct ParametersAtPlace {
 		var labels = [String]()
@@ -73,7 +64,11 @@ struct TypeFactsVariantCycleParameters {
 		var isOfLaterRound = false
 	}
 
-	/// `parameterLabelsAtEachPlace(along:in:)`, with whether each place is a later round's.
+	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
+	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
+	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them, and whether that
+	/// place is a later round's; no labels for a `nil` entry and at a place whose function takes none. One pass along the route.
+	/// `world` is the world whose cycle fold this is.
 	func parametersAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [ParametersAtPlace] {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		return route.map { declaration in
@@ -98,7 +93,7 @@ struct TypeFactsVariantCycleParameters {
 	}
 
 	/// The labels that the function of the last declaration of `route`, a route down the seam's tree from its root, takes as
-	/// parameters at the place the route builds it, in the order it takes them (`parameterLabelsAtEachPlace(along:in:)`).
+	/// parameters at the place the route builds it, in the order it takes them (`parametersAtEachPlace(along:in:)`).
 	func parameterLabels(atEndOf route: [DeclarationID], in world: TypeFactsGraph) -> [String] {
 		guard let declaration = route.last else { return [] }
 		let membersAbove = placeMembers(of: declaration, in: Array(route.dropLast()), in: world)
