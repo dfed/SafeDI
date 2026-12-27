@@ -120,6 +120,19 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		#expect(visits == [109, 273, 793])
 	}
 
+	/// Each of 4, 8 and 16 roots with a mock builds a `Log` and calls a public mock that it forwards one, whose fill is the
+	/// first of eight types that each build the next. Which roots build the call before their `Log` is found with each edge
+	/// and each fill once, so each root adds the same six.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachEdgeOnceForWhatFillsReadOfForwardedValues_whenManyRootsCallPublicMock() async throws {
+		var steps = [Int]()
+		for rootCount in [4, 8, 16] {
+			try await steps.append(elementCount(of: .findingFillsThatReadForwardedValues, generating: Self.rootsForwardingToPublicMock(rootCount: rootCount, chainLength: 8)))
+		}
+		#expect(steps == [54, 78, 126])
+	}
+
 	// MARK: Shapes
 
 	/// How the types that each call a public mock stand to one another.
@@ -241,6 +254,77 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		    \(children.map { "@Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n    "))
 		}
 		"""
+	}
+
+	/// `rootCount` roots of `Feature` with mocks, each of which builds a `Log` and, through a builder, `Homes`’ `House`, which
+	/// is forwarded one. `Feature` fills the place of the house’s `Lamp` with a type that reads the `Log` and builds the first
+	/// of `chainLength` types that each build the next.
+	private static func rootsForwardingToPublicMock(rootCount: Int, chainLength: Int) -> [ModuleFixture] {
+		[
+			ModuleFixture(
+				name: "Kit",
+				packageName: "Shop",
+				swiftFileContent: ["""
+				public protocol Shading {}
+
+				@Instantiable
+				public final class Log: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateDependencyTree: true, generateMock: .public)
+				public final class Lamp: Instantiable {
+				    init(shade: any Shading) { self.shade = shade }
+				    @Instantiated let shade: any Shading
+				}
+				"""],
+			),
+			ModuleFixture(
+				name: "Homes",
+				packageName: "Shop",
+				swiftFileContent: ["""
+				import Kit
+
+				@Instantiable(generateDependencyTree: true, generateMock: .public)
+				public final class House: Instantiable {
+				    init(log: Log, lamp: Lamp) { self.log = log; self.lamp = lamp }
+				    @Forwarded let log: Log
+				    @Instantiated let lamp: Lamp
+				}
+				"""],
+				dependencies: ["Kit"],
+			),
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: (0..<rootCount).map { number in
+					"""
+					import Homes
+					import Kit
+
+					@Instantiable(isRoot: true, generateMock: true)
+					public final class Root\(padded(number)): Instantiable {
+					    public init(houseBuilder: Instantiator<House>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+					    @Instantiated let houseBuilder: Instantiator<House>
+					    @Instantiated let log: Log
+					}
+					"""
+				} + ["""
+				import Kit
+
+				@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+				public final class Shade: Instantiable, Shading {
+				    public init(log: Log, next: Tag\(padded(0))) { self.log = log; self.next = next }
+				    @Received let log: Log
+				    @Instantiated let next: Tag\(padded(0))
+				}
+				"""] + (0..<chainLength).map { number in
+					let isLast = number + 1 == chainLength
+					return type("Tag\(padded(number))", building: isLast ? [] : [(label: "next", type: "Tag\(padded(number + 1))")])
+				},
+				dependencies: ["Kit", "Homes"],
+			),
+		]
 	}
 
 	/// `mockCount` mocks of `Feature`, each of a type that builds `Kit`'s `Shelf`, whose place `Feature` fills with the first
