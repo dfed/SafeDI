@@ -92,8 +92,8 @@ struct TypeBodies: Sendable {
 					let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[level.keys.count - 1].holeType, isSendable: isSendable, describedType: nil)
 					let ways = waysByOwnKey[ownKey] ?? (all: library.waysThroughFills(from: ownKey, includingValuesOfOtherModules: true), callable: library.waysThroughFills(from: ownKey))
 					waysByOwnKey[ownKey] = ways
-					isReachedByAny = isReachedByAny || ways.all.way(to: level, in: library) != nil
-					isReachedByCallable = isReachedByCallable || ways.callable.way(to: level, in: library) != nil
+					isReachedByAny = isReachedByAny || ways.all.reaches(level)
+					isReachedByCallable = isReachedByCallable || ways.callable.reaches(level)
 				}
 				if isReachedByAny, !isReachedByCallable {
 					levelsBehindValuesOfOtherModules.insert(level)
