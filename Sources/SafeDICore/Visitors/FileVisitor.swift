@@ -52,6 +52,7 @@ public final class FileVisitor: SyntaxVisitor {
 			isInstantiable: false,
 			importKind: node.protocolKeyword.text,
 			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
+			inheritedTypes: InstantiableVisitor.typesInherited(by: node.inheritanceClause),
 		)
 		recordReservedTypeName(node.name, isInstantiable: false)
 		if recordsReservedTypeNamesAtPosition {
@@ -230,6 +231,7 @@ public final class FileVisitor: SyntaxVisitor {
 			isInstantiable: node.attributes.instantiableMacro != nil,
 			importKind: node.enumKeyword.text,
 			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
+			inheritedTypes: InstantiableVisitor.typesInherited(by: node.inheritanceClause),
 		)
 		return .visitChildren
 	}
@@ -262,6 +264,11 @@ public final class FileVisitor: SyntaxVisitor {
 			)
 		}
 
+		let inheritedTypes = InstantiableVisitor.typesInherited(by: node.inheritanceClause)
+		if !inheritedTypes.isEmpty {
+			typesInheritedInExtensions[node.extendedType.typeDescription, default: []] += inheritedTypes
+		}
+
 		// Extensions are always top-level.
 		parentType = node.extendedType.typeDescription
 		enclosingExtendedType = node.extendedType.typeDescription
@@ -278,6 +285,18 @@ public final class FileVisitor: SyntaxVisitor {
 		enclosingExtendedType = nil
 		enclosingExtensionAccess = nil
 		isInsideDeclarationTheMacroReads = false
+	}
+
+	public override func visitPost(_: SourceFileSyntax) {
+		// An extension can stand before the declaration of its type, so what each says is put together at the end.
+		for index in instantiables.indices where instantiables[index].instantiableTypes.count > 1 {
+			let type = instantiables[index].concreteInstantiable
+			instantiables[index].inheritedTypes = typesInheritedByInstantiables[type, default: []] + typesInheritedInExtensions[type, default: []]
+		}
+		guard !typesInheritedInExtensions.isEmpty else { return }
+		for index in plainTypeDeclarations.indices {
+			plainTypeDeclarations[index].inheritedTypes += typesInheritedInExtensions[plainTypeDeclarations[index].typeDescription, default: []]
+		}
 	}
 
 	// SwiftSyntax 602 and prior could not recover from certain parse errors, causing the remainder
@@ -379,6 +398,11 @@ public final class FileVisitor: SyntaxVisitor {
 	/// passes the clause (`recordPlainTypeDeclarationsWhereMockConditionIsInactive`).
 	private var recordsOfClausesWhereMockConditionIsInactive = [SyntaxIdentifier: (plainTypeDeclarations: [PlainTypeDeclaration], plainTypeDeclarationDecisions: [GuardedPlainTypeNames])]()
 
+	/// What the declaration of each `@Instantiable` type that is no extension says the type inherits from or conforms to.
+	private var typesInheritedByInstantiables = [TypeDescription: [TypeDescription]]()
+	/// What the file's extensions of each type say the type conforms to.
+	private var typesInheritedInExtensions = [TypeDescription: [TypeDescription]]()
+
 	/// Records the instantiables `instantiableVisitor` found at the walk's position, each marked with whether a block
 	/// whose condition only the compiler decides encloses it.
 	private func appendInstantiables(of instantiableVisitor: InstantiableVisitor) {
@@ -420,6 +444,11 @@ public final class FileVisitor: SyntaxVisitor {
 			)
 		}
 
+		let inheritedTypes = InstantiableVisitor.typesInherited(by: node.inheritanceClause)
+		if isInstantiable, !inheritedTypes.isEmpty {
+			typesInheritedByInstantiables[definedType, default: []] += inheritedTypes
+		}
+
 		// Keep track of how nested we are.
 		enterType(
 			definedType,
@@ -427,6 +456,7 @@ public final class FileVisitor: SyntaxVisitor {
 			isInstantiable: isInstantiable,
 			importKind: node.keyword.tokenKind == .keyword(.actor) ? TokenSyntax.keyword(.class).text : node.keyword.text,
 			refusesTypeAlias: InstantiableVisitor.refusesTypeAlias(of: node),
+			inheritedTypes: inheritedTypes,
 		)
 
 		// Continue to find child types.
@@ -435,8 +465,8 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Makes `type`, which a type definition with `access` defines, the type whose members the walk visits, and
 	/// records it among `plainTypeDeclarations` when it is not `@Instantiable`.
-	private func enterType(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, importKind: String, refusesTypeAlias: Bool) {
-		recordPlainTypeDeclaration(type, access: access, isInstantiable: isInstantiable, importKind: importKind, refusesTypeAlias: refusesTypeAlias)
+	private func enterType(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, importKind: String, refusesTypeAlias: Bool, inheritedTypes: [TypeDescription]) {
+		recordPlainTypeDeclaration(type, access: access, isInstantiable: isInstantiable, importKind: importKind, refusesTypeAlias: refusesTypeAlias, inheritedTypes: inheritedTypes)
 		parentType = type
 		enclosingTypeAccess.append(access)
 		outerIsInsideDeclarationTheMacroReads.append(isInsideDeclarationTheMacroReads)
@@ -445,7 +475,7 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Records `type`, which a declaration with `access` declares, among `plainTypeDeclarations` when it is not
 	/// `@Instantiable`.
-	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, aliasedType: TypeDescription? = nil, importKind: String, refusesTypeAlias: Bool) {
+	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, aliasedType: TypeDescription? = nil, importKind: String, refusesTypeAlias: Bool, inheritedTypes: [TypeDescription] = []) {
 		if !isInstantiable {
 			plainTypeDeclarations.append(PlainTypeDeclaration(
 				typeDescription: type,
@@ -455,6 +485,7 @@ public final class FileVisitor: SyntaxVisitor {
 				aliasedType: aliasedType,
 				importKind: importKind,
 				refusesTypeAlias: refusesTypeAlias,
+				inheritedTypes: inheritedTypes,
 			))
 		}
 	}

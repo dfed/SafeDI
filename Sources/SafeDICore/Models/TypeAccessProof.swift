@@ -1315,6 +1315,7 @@ extension TypeAccessProof {
 						moduleName: $0.moduleName,
 						packageName: $0.packageName,
 						sourceFilePath: $0.sourceFilePath,
+						inheritedTypes: $0.inheritedTypes,
 					)
 				}
 			declarations = PlainTypeDeclarations(
@@ -1350,6 +1351,22 @@ extension TypeAccessProof {
 				type = aliasedType
 				mentioningModule = .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: false)
 			}
+		}
+
+		/// Whether one of `types`, as the module named `moduleName` writes them, is `declaredType` or inherits from it by what the
+		/// declarations on the way say. `false` too where SafeDI knows no single declaration of a type on the way.
+		func isAny(of types: [TypeDescription], writtenIn moduleName: String, inheritingFrom declaredType: DeclaredType) -> Bool {
+			var typesToFollow = types.map { (type: $0, moduleName: moduleName) }
+			var followedTypes = Set<DeclaredType>()
+			while let (type, moduleName) = typesToFollow.popLast() {
+				guard let inheritedType = self.declaredType(meantBy: type, mentionedFrom: .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: false)) else { continue }
+				guard inheritedType != declaredType else { return true }
+				guard followedTypes.insert(inheritedType).inserted else { continue }
+				for declaration in declarations.declarations(of: inheritedType) {
+					typesToFollow += declaration.inheritedTypes.map { ($0, inheritedType.moduleName) }
+				}
+			}
+			return false
 		}
 
 		/// A type by the module that declares it and its name there, with the types enclosing it.
@@ -1469,6 +1486,11 @@ extension TypeAccessProof {
 						&& AccessLevel.normalized(declaration.levelBeforeExtendedTypeCap) >= .package
 				}
 			}
+		}
+
+		/// The declarations of `type` in the module that declares it.
+		func declarations(of type: MentionedDeclarations.DeclaredType) -> [PlainTypeDeclaration] {
+			(declarationsByType[type.name] ?? []).filter { $0.moduleName == type.moduleName }
 		}
 
 		/// The name of each nested declaration a mention can find, without the types enclosing it: what follows the last

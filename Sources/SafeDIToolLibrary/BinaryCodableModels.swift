@@ -501,6 +501,7 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("attributesNameMainActor", \.attributesNameMainActor),
 				BinaryLayoutField("refusesTypeAlias", \.refusesTypeAlias),
 				BinaryLayoutField("conformanceListNamesOtherTypes", \.conformanceListNamesOtherTypes),
+				BinaryLayoutField("inheritedTypes", \.inheritedTypes),
 				BinaryLayoutField("dependencyLabelsInUnselectedClauses", \.dependencyLabelsInUnselectedClauses),
 				BinaryLayoutField("dependencyLabelsInsideConditionalBlocks", \.dependencyLabelsInsideConditionalBlocks),
 			],
@@ -574,6 +575,7 @@ extension Instantiable: BinarySchemaMember {
 		attributesNameMainActor = fieldFlags.next()
 		refusesTypeAlias = fieldFlags.next()
 		conformanceListNamesOtherTypes = fieldFlags.next()
+		inheritedTypes = try reader.read()
 		dependencyLabelsInUnselectedClauses = try reader.read()
 		dependencyLabelsInsideConditionalBlocks = try reader.read()
 		try fieldFlags.finish()
@@ -617,6 +619,7 @@ extension Instantiable: BinarySchemaMember {
 			fieldFlags.append(attributesNameMainActor)
 			fieldFlags.append(refusesTypeAlias)
 			fieldFlags.append(conformanceListNamesOtherTypes)
+			writer.write(inheritedTypes)
 			writer.write(dependencyLabelsInUnselectedClauses)
 			writer.write(dependencyLabelsInsideConditionalBlocks)
 		}
@@ -740,6 +743,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 				BinaryLayoutField("aliasedType", \.aliasedType),
 				BinaryLayoutField("importKind", \.importKind),
 				BinaryLayoutField("refusesTypeAlias", \.refusesTypeAlias),
+				BinaryLayoutField("inheritedTypes", \.inheritedTypes),
 			],
 			unwrittenProperties: [],
 		)
@@ -758,6 +762,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			aliasedType: reader.readOptional(flaggedIn: &fieldFlags) as TypeDescription?,
 			importKind: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			refusesTypeAlias: fieldFlags.next(),
+			inheritedTypes: reader.read(),
 		)
 		try fieldFlags.finish()
 	}
@@ -782,6 +787,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			writer.writeOptional(aliasedType, flaggedIn: &fieldFlags)
 			writer.writeOptional(importKind, flaggedIn: &fieldFlags)
 			fieldFlags.append(refusesTypeAlias)
+			writer.write(inheritedTypes)
 		}
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}

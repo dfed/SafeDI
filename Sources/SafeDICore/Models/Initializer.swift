@@ -349,9 +349,9 @@ public struct Initializer: Codable, Hashable, Sendable {
 	// MARK: - Argument
 
 	/// This initializer with the type of each argument that `respelled` returns a type for spelled as that type.
-	func respellingArgumentTypes(_ respelled: (TypeDescription) -> TypeDescription?) -> Initializer {
+	func respellingArgumentTypes(_ respelled: (Property) -> TypeDescription?) -> Initializer {
 		let respelledArguments = arguments.replacingElementsIfAny { argument in
-			respelled(argument.typeDescription).map { type in
+			respelled(Property(label: argument.innerLabel, typeDescription: argument.typeDescription)).map { type in
 				Argument(
 					outerLabel: argument.outerLabel,
 					innerLabel: argument.innerLabel,

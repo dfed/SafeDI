@@ -483,6 +483,8 @@ Receiving a property [only if available](#conditionally-receiving-dependencies) 
 
 SafeDI ignores `any` when it matches types: `any SessionsApi` and `SessionsApi` are one type, also in [renames](#renaming-and-retyping-dependencies) and `fulfillingAdditionalTypes`.
 
+Two modules can each declare a type of one name, such as a protocol `Hall`. A library’s `Hall` is then fulfilled by a type that lists the library’s, spelled with its module: `(any Doors.Hall).self`. Where none does, a type listed for its own module’s `Hall` fulfills it if its declaration, or an extension in the same file, says that it conforms to the library’s too. If only an extension elsewhere says so, SafeDI reports an error that names the entry to add to `fulfillingAdditionalTypes`.
+
 A `@Received` property can also receive a dependency only when it is available, as [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes, or under another name and type, as [Renaming and retyping dependencies](#renaming-and-retyping-dependencies) describes.
 
 ### #SafeDIConfiguration

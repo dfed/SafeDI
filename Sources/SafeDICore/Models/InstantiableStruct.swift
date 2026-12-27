@@ -53,6 +53,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		attributesNameMainActor: Bool = false,
 		refusesTypeAlias: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
+		inheritedTypes: [TypeDescription] = [],
 	) {
 		storage = Storage(Fields(
 			instantiableTypes: [instantiableType] + (additionalInstantiables ?? []),
@@ -68,6 +69,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 				mockDeclarationAccess: mockDeclarationAccess,
 				mockDeclarationModuleName: mockDeclarationModuleName,
 				mockDeclarationPackageName: mockDeclarationPackageName,
+				inheritedTypes: inheritedTypes,
 			)),
 			isRoot: isRoot,
 			generatesDependencyTree: generatesDependencyTree,
@@ -421,20 +423,34 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		return instantiable
 	}
 
-	/// This declaration with the type of each dependency that `respelled` returns a type for spelled as that type, and with
-	/// what its initializers take spelled the same.
-	func respellingDependencyTypes(_ respelled: (TypeDescription) -> TypeDescription?) -> Instantiable {
-		let respelledDependencies = dependencies.replacingElementsIfAny { dependency in
-			respelled(dependency.property.typeDescription).map { type in
-				Dependency(
-					property: Property(label: dependency.property.label, typeDescription: type),
-					source: dependency.source,
-					declarationLocation: dependency.declarationLocation,
-					identifierRange: dependency.identifierRange,
-					typeAnnotationRange: dependency.typeAnnotationRange,
-					bareAttributeRange: dependency.bareAttributeRange,
+	/// This declaration with the type of each dependency, and of each property that one is received from, that `respelled`
+	/// returns a type for spelled as that type, and with what its initializers take spelled the same.
+	func respellingDependencyTypes(_ respelled: (Property) -> TypeDescription?) -> Instantiable {
+		let respelledDependencies = dependencies.replacingElementsIfAny { dependency -> Dependency? in
+			let type = respelled(dependency.property)
+			var source = dependency.source
+			let isSourceRespelled: Bool
+			switch dependency.source {
+			case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
+				let fulfillingType = respelled(fulfillingProperty)
+				isSourceRespelled = fulfillingType != nil
+				source = .aliased(
+					fulfillingProperty: fulfillingProperty.withUpdatedTypeDescription(fulfillingType ?? fulfillingProperty.typeDescription),
+					erasedToConcreteExistential: erasedToConcreteExistential,
+					onlyIfAvailable: onlyIfAvailable,
 				)
+			case .forwarded, .instantiated, .received:
+				isSourceRespelled = false
 			}
+			guard type != nil || isSourceRespelled else { return nil }
+			return Dependency(
+				property: dependency.property.withUpdatedTypeDescription(type ?? dependency.property.typeDescription),
+				source: source,
+				declarationLocation: dependency.declarationLocation,
+				identifierRange: dependency.identifierRange,
+				typeAnnotationRange: dependency.typeAnnotationRange,
+				bareAttributeRange: dependency.bareAttributeRange,
+			)
 		}
 		guard let respelledDependencies else { return self }
 		var instantiable = self
@@ -601,10 +617,19 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		storage.fields.declarationLocation
 	}
 
+	/// The types that the declaration, or an extension of its type in the same file, says the type inherits from or conforms to,
+	/// as written, without generic arguments. Recorded only for a declaration with `fulfillingAdditionalTypes`: a claim whose
+	/// name means another type in a library fills the library's place where one of these leads to that library's type
+	/// (`TypesOfLibraryPlaces`).
+	public var inheritedTypes: [TypeDescription] {
+		get { rarelySetFields?.fields.inheritedTypes ?? [] }
+		set { updateRarelySetFields { $0.inheritedTypes = newValue } }
+	}
+
 	// MARK: Rarely set fields
 
 	/// The fields few declarations set – a hand-written mock's, an enclosing extension's access, a `generateMock:`
-	/// argument's range, a name a run distinguishes the type by – behind one reference, `nil` while every one is `nil`:
+	/// argument's range, a name a run distinguishes the type by – behind one reference, `nil` while none is set:
 	/// a module's declarations are held at once, and storing these in every `Instantiable` more than doubled its size.
 	private var rarelySetFields: RarelySetFieldsBox? {
 		storage.fields.rarelySetFields
@@ -694,6 +719,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var mockDeclarationModuleName: String?
 		var mockDeclarationPackageName: String?
 		var declaredName: TypeDescription?
+		var inheritedTypes = [TypeDescription]()
 	}
 
 	/// `RarelySetFields` behind a reference, compared and hashed by its fields, so an `Instantiable` equals another
@@ -796,6 +822,7 @@ extension Instantiable {
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
 		case declaredName
+		case inheritedTypes
 		case sourceFilePath
 		case declarationLocation
 	}
@@ -817,6 +844,7 @@ extension Instantiable {
 				mockDeclarationModuleName: container.decodeIfPresent(String.self, forKey: .mockDeclarationModuleName),
 				mockDeclarationPackageName: container.decodeIfPresent(String.self, forKey: .mockDeclarationPackageName),
 				declaredName: container.decodeIfPresent(TypeDescription.self, forKey: .declaredName),
+				inheritedTypes: container.decodeIfPresent([TypeDescription].self, forKey: .inheritedTypes) ?? [],
 			)),
 			isRoot: container.decode(Bool.self, forKey: .isRoot),
 			generatesDependencyTree: container.decode(Bool.self, forKey: .generatesDependencyTree),
@@ -889,6 +917,9 @@ extension Instantiable {
 		try container.encode(dependencyLabelsInUnselectedClauses, forKey: .dependencyLabelsInUnselectedClauses)
 		try container.encode(dependencyLabelsInsideConditionalBlocks, forKey: .dependencyLabelsInsideConditionalBlocks)
 		try container.encodeIfPresent(declaredName, forKey: .declaredName)
+		if !inheritedTypes.isEmpty {
+			try container.encode(inheritedTypes, forKey: .inheritedTypes)
+		}
 		try container.encodeIfPresent(sourceFilePath, forKey: .sourceFilePath)
 		try container.encodeIfPresent(declarationLocation, forKey: .declarationLocation)
 	}

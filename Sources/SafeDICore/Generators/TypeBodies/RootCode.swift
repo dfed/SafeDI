@@ -972,7 +972,7 @@ struct RootCode {
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier, handing: body.items) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
+			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + commentsOnObjectsShared(by: index) + (givesLevelItself ? [lineGivingLevelsToActors, "return \(level)"] : [level]),
 		)
 	}
 
@@ -998,14 +998,13 @@ struct RootCode {
 	}
 
 	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it, and says why
-	/// (`SeamCall.reasonsLeftNil`), or though one fulfills another type of the name
-	/// (`SeamSignature.Hole.TypesSpelledWithModule.reasonLeftNil`). `items` are what the level's function holds at each case.
-	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?, handing items: [TypeBody.Item]) -> [String] {
-		zip(scopeEnum?.cases ?? [], items).compactMap { enumCase, item in
-			guard case .unavailable = item.kind else { return nil }
-			return enumCase.placeSites.lazy.compactMap { site in
+	/// (`SeamCall.reasonsLeftNil`).
+	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?) -> [String] {
+		guard !call.reasonsLeftNil.isEmpty else { return [] }
+		return (scopeEnum?.cases ?? []).compactMap { enumCase in
+			enumCase.placeSites.lazy.compactMap { site in
 				call.calledBuilders.holeBySite[site].flatMap { hole in
-					(call.reasonsLeftNil[hole.fillCaseKey] ?? hole.typesSpelledWithModule?.reasonLeftNil).map { "// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \($0)" }
+					call.reasonsLeftNil[hole.fillCaseKey].map { "// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \($0)" }
 				}
 			}.first
 		}

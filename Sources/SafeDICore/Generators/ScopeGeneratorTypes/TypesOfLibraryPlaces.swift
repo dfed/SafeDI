@@ -27,11 +27,13 @@
 /// name stays as written where SafeDI doesn’t know the one module that the library means it from, or where a type hides that
 /// module's name.
 ///
-/// A type that fulfills the name alone can mean the library's type by it, as its own module writes it: where the calling
-/// module's declaration is a `typealias` of the library's type, or in a third module. It fills the place then, and the name is
-/// kept to look it up by. A type of a third module that means another type by the name doesn't fill the place, whether or not
-/// the calling module declares one: the place's type is spelled with its module there too. Where SafeDI can't tell what that
-/// module means, the place keeps its name in every respect, so that the compiler decides (`isFilledUnderUncertainName`).
+/// A type that fulfills the name alone can still be meant for the place: by the name, its own module can mean the library's
+/// type, as through a `typealias`, or a type that conforms to the library's, or the type itself can say that it conforms to it.
+/// It fills the place then, and the name is kept to look it up by, unless another type fulfills the library's type under the
+/// name spelled with its module. Where nothing the declarations say makes it the library's type, it fills no place, and SafeDI
+/// reports the place, also one instantiated only if available (`fulfillerOfAnotherType(of:declaredAs:writtenIn:isInMock:)`). Where SafeDI can't
+/// tell what a module means, or can't write the module's name, the place keeps its name in every respect, so that the compiler
+/// decides (`isFilledUnderUncertainName(_:writtenIn:)`).
 struct TypesOfLibraryPlaces {
 	/// - Parameters:
 	///   - moduleName: The module that calls the libraries, or `nil` where SafeDI doesn't know its name, which spells no type.
@@ -61,44 +63,64 @@ struct TypesOfLibraryPlaces {
 	/// The type to look up what fills a place by, whose type the module named `libraryModuleName` writes as `type`, or `nil`
 	/// where that is `type` in every respect.
 	mutating func typeToFulfill(for type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard let spelledType = type.nestingOutermostNamesIfAny(in: { module(of: $0, writtenIn: libraryModuleName) }) else {
-			return spelledBesideTypeOfAnotherMeaning(type, writtenIn: libraryModuleName)
-		}
-		guard instantiables[spelledType] == nil, let fulfillersModuleName = instantiables[type]?.moduleName else { return spelledType }
+		guard let spelledType = spelled(type, writtenIn: libraryModuleName) else { return nil }
+		guard instantiables[spelledType] == nil, let libraryModuleName, let fulfiller = instantiables[type], let fulfillersModuleName = fulfiller.moduleName else { return spelledType }
 		var isMeaningKnown = true
-		let typeFulfilled = type.nestingOutermostNames { name in
-			guard let libraryModuleName, let module = module(of: name, writtenIn: libraryModuleName) else { return nil }
-			let meantType = declaredType(meantBy: name, in: fulfillersModuleName)
-			isMeaningKnown = isMeaningKnown && meantType != nil
-			return meantType == declaredType(meantBy: name, in: libraryModuleName) ? module : nil
-		}
-		if isMeaningKnown {
-			return typeFulfilled == spelledType ? type : spelledType
-		} else {
+		var isLibrarysType = true
+		_ = type.nestingOutermostNames { name in
+			guard let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName) else { return nil }
+			let typeOfFulfiller = declaredType(meantBy: name, in: fulfillersModuleName)
+			isMeaningKnown = isMeaningKnown && typeOfFulfiller != nil
+			isLibrarysType = isLibrarysType && (
+				typeOfFulfiller == typeOfLibrary
+					|| type == .simple(name: name) && fulfiller.concreteInstantiable != type
+					&& mentionedDeclarations.isAny(of: [type] + fulfiller.inheritedTypes, writtenIn: fulfillersModuleName, inheritingFrom: typeOfLibrary)
+			)
 			return nil
 		}
+		return isMeaningKnown ? (isLibrarysType ? type : spelledType) : nil
 	}
 
-	/// Why nothing fills a place whose type `type` is spelled `spelledType` here, though a type fulfills another type of the
-	/// name, or `nil` where that isn't so. It reads as the comment of the generated code that hands the place `nil`.
-	func reasonLeftNil(for type: TypeDescription, spelledAs spelledType: TypeDescription, builtAs builtType: TypeDescription) -> String? {
-		guard spelledType != type, instantiables[spelledType] == nil,
-		      let fulfiller = instantiables[type], fulfiller.concreteInstantiable != type
+	/// The type that fulfills another type of the name of a place's, whose type the module named `libraryModuleName` writes as
+	/// `type` and declares as `declaredType`, where nothing fulfills the library's: the place is reported then, also one
+	/// instantiated only if available, since the type may be meant for it. `nil` where the place has what fills it, or no type
+	/// claims to fulfill its name: a type that is merely named so is meant for no place. A `mockOnly` declaration counts where
+	/// `isInMock`.
+	mutating func fulfillerOfAnotherType(of type: TypeDescription, declaredAs declaredType: TypeDescription, writtenIn libraryModuleName: String?, isInMock: Bool) -> FulfillerOfAnotherType? {
+		guard let typeToFulfill = typeToFulfill(for: type, writtenIn: libraryModuleName), typeToFulfill != type, instantiables[typeToFulfill] == nil,
+		      let fulfiller = instantiables[type], isInMock || !fulfiller.mockOnly, fulfiller.concreteInstantiable != type
 		else { return nil }
-		let claimedType = builtType.asInstantiatedTypeSpelledAsDeclared.asTypeLiteralSource
-		return "`\(fulfiller.concreteInstantiable.asSource)` fulfills another `\(type.asSource)`. A type that conforms to `\(spelledType.asSource)` fills this place once its `fulfillingAdditionalTypes` lists `\(claimedType)`."
+		let spelledType = spelled(declaredType.asInstantiatedTypeSpelledAsDeclared, writtenIn: libraryModuleName) ?? typeToFulfill
+		return FulfillerOfAnotherType(fulfiller: fulfiller.concreteInstantiable, typeFulfilled: type, typeToFulfill: typeToFulfill, claimToAdd: spelledType.asTypeLiteralSource)
 	}
 
-	/// Whether a type of a third module fills a place whose type the module named `libraryModuleName` writes as `type`, though
-	/// SafeDI can’t tell that both modules mean one type by it. The code that fills the place names the type as written then, so
-	/// that Swift refuses it where the calling module sees two of the name.
+	/// A type that fulfills another type of the name of a library's place.
+	struct FulfillerOfAnotherType: Codable, Sendable {
+		let fulfiller: TypeDescription
+		/// The type as the fulfiller's module writes it, which is how the library writes its own.
+		let typeFulfilled: TypeDescription
+		/// The library's type, spelled with its module.
+		let typeToFulfill: TypeDescription
+		/// What the fulfiller lists to fulfill the library's type too.
+		let claimToAdd: String
+
+		/// What an error about the place says of the fulfiller.
+		var remedy: String {
+			"`\(fulfiller.asSource)` fulfills another `\(typeFulfilled.asSource)`. If `\(fulfiller.asSource)` conforms to `\(typeToFulfill.asSource)` too, add `\(claimToAdd)` to its `fulfillingAdditionalTypes`."
+		}
+	}
+
+	/// Whether a type of another module than the library's fills a place whose type the module named `libraryModuleName` writes
+	/// as `type`, though SafeDI can’t tell that both modules mean one type by it, or tells that they don't and can't write the
+	/// library's. The code that fills the place names the type as written then, so that Swift refuses it where the type is
+	/// another or the calling module sees two of the name. Asked where `spelled(_:writtenIn:)` or
+	/// `typeToFulfill(for:writtenIn:)` is `nil`.
 	mutating func isFilledUnderUncertainName(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> Bool {
 		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type) else { return false }
 		var isUncertain = false
 		_ = type.nestingOutermostNames { name in
-			isUncertain = isUncertain
-				|| declaredType(meantBy: name, in: libraryModuleName) == nil
-				|| declaredType(meantBy: name, in: fulfillersModuleName) == nil
+			let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName)
+			isUncertain = isUncertain || typeOfLibrary == nil || typeOfLibrary != declaredType(meantBy: name, in: fulfillersModuleName)
 			return nil
 		}
 		return isUncertain

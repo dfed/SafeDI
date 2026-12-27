@@ -424,6 +424,7 @@ struct FileVisitorTests {
 				),
 				declarationLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 				conformanceListNamesOtherTypes: true,
+				inheritedTypes: [.simple(name: "SomeProtocol")],
 			),
 			Instantiable(
 				instantiableType: .nested(name: "InnerLevel", parentType: .simple(name: "OuterLevel")),
@@ -2178,6 +2179,51 @@ struct FileVisitorTests {
 				importKind: "enum",
 			),
 		])
+	}
+
+	/// What a declaration, or an extension in the file before or after it, says, without what leads to no type of a place.
+	@Test
+	func walk_recordsWhatPlainTypesInheritFrom() {
+		let syntaxTree = Parser.parse(source: """
+		extension Porch: Doors.Hall {}
+		protocol Gate: Doors.Hall & Fence, Sendable {}
+		class Way<Element>: @unchecked Sendable, Path<Element>, Doors.Gate {}
+		struct Porch: Fence {}
+		enum Side: String, ~Copyable {}
+		actor Guard {}
+		extension Porch: Gate {}
+		extension Elsewhere: Gate {}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+
+		#expect(fileVisitor.plainTypeDeclarations.map { "\($0.typeDescription.asSource): \($0.inheritedTypes.map(\.asSource).joined(separator: ", "))" } == [
+			"Gate: Doors.Hall, Fence",
+			"Way: Path, Doors.Gate",
+			"Porch: Fence, Doors.Hall, Gate",
+			"Side: String",
+			"Guard: ",
+		])
+	}
+
+	/// Only a type that claims to fulfill more than itself can fill a library's place by a name of two meanings.
+	@Test
+	func walk_recordsWhatInstantiablesInheritFrom_whenTheyFulfillAdditionalTypes() {
+		let syntaxTree = Parser.parse(source: """
+		extension Passage: Doors.Hall {}
+		@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+		public final class Passage: Way, Hall, Instantiable, Sendable {
+			public init() {}
+		}
+		@Instantiable
+		public final class Shelf: Hall, Instantiable {
+			public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+
+		#expect(fileVisitor.instantiables.map { $0.inheritedTypes.map(\.asSource) } == [["Way", "Hall", "Doors.Hall"], []])
 	}
 
 	@Test

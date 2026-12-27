@@ -142,13 +142,59 @@ extension DependencyTreeGenerator {
 		return typesOfLibraryPlaces.typeToFulfill(for: type, writtenIn: instantiable.moduleName) ?? type
 	}
 
+	/// `instantiable` with the types of its dependencies as this module's code writes them (`TypesOfLibraryPlaces`), but for the
+	/// properties that keep their types (`makePropertiesKeepingTheirTypes(isInMock:)`). `spelledType` is told each type that is spelled with
+	/// its module, and the type to look up what fulfills it by.
+	/// Outside mocks a library type with a tree of its own keeps its types, since its signature hands them on.
+	func spelledForThisModule(_ instantiable: Instantiable, isInMock: Bool, spelledType: (_ spelledType: TypeDescription, _ typeToFulfill: TypeDescription) -> Void) -> Instantiable {
+		guard instantiable.moduleName != callingModuleName, isInMock || !instantiable.generatesDependencyTree else { return instantiable }
+		return instantiable.respellingDependencyTypes { property in
+			guard let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
+			      !(isInMock ? propertiesKeepingTheirTypesInMocks : propertiesKeepingTheirTypesInProduction).contains(property),
+			      let typeToFulfill = typesOfLibraryPlaces.typeToFulfill(for: property.typeDescription.asInstantiatedType, writtenIn: instantiable.moduleName)
+			else { return nil }
+			spelledType(type, typeToFulfill)
+			return type
+		}
+	}
+
+	/// The properties whose types stay as written, since a type that isn't spelled for this module declares them too: one of
+	/// this module's own, or outside mocks a library type with a tree of its own. A value finds its receiver by its label and its
+	/// type, so a library's type keeps what it receives as this module's type makes it, whether this module means the library's
+	/// type by the name or one that conforms to it. Swift tells whether the one is the other.
+	func makePropertiesKeepingTheirTypes(isInMock: Bool) -> Set<Property> {
+		var properties = Set<Property>()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
+			guard instantiable.moduleName == callingModuleName || !isInMock && instantiable.generatesDependencyTree else { continue }
+			for dependency in instantiable.dependencies {
+				properties.insert(dependency.property)
+				switch dependency.source {
+				case let .aliased(fulfillingProperty, _, _):
+					properties.insert(fulfillingProperty)
+				case .forwarded, .instantiated, .received:
+					break
+				}
+			}
+		}
+		return properties
+	}
+
+	/// The type that fulfills another type of the name of what `dependency`, an `@Instantiated` one of `instantiable`,
+	/// instantiates, where nothing fulfills that (`TypesOfLibraryPlaces`).
+	func fulfillerOfAnotherType(of dependency: Dependency, declaredBy instantiable: Instantiable, isInMock: Bool) -> TypesOfLibraryPlaces.FulfillerOfAnotherType? {
+		typesOfLibraryPlaces.fulfillerOfAnotherType(of: dependency.asInstantiatedType, declaredAs: dependency.property.typeDescription, writtenIn: instantiable.moduleName, isInMock: isInMock)
+	}
+
 	/// Whether a production tree instantiates `dependency`, an `@Instantiated` one of `instantiable`: always, unless it is declared with
 	/// `onlyIfAvailable: true` and no production declaration this module reads fulfills its type – none at all, or only a
 	/// `mockOnly` one, which only mocks build. Such a dependency reaches no type, so its type is never reported as one no
-	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it.
+	/// declaration fulfills, no scope builds it, and generated code passes `nil` for it. Where a declaration fulfills another
+	/// type of the name, the dependency counts, and is reported as one without the option is
+	/// (`TypesOfLibraryPlaces.fulfillerOfAnotherType(of:declaredAs:writtenIn:isInMock:)`).
 	func instantiates(_ dependency: Dependency, declaredBy instantiable: Instantiable) -> Bool {
 		!dependency.isInstantiatedOnlyIfAvailable
 			|| Self.productionInstantiable(fulfilling: typeToBuild(for: dependency, declaredBy: instantiable), in: typeDescriptionToFulfillingInstantiableMap) != nil
+			|| fulfillerOfAnotherType(of: dependency, declaredBy: instantiable, isInMock: false) != nil
 	}
 
 	/// What a scope generates for `dependency`, an `@Instantiated(onlyIfAvailable: true)` one no production declaration
@@ -208,28 +254,37 @@ extension DependencyTreeGenerator {
 	}
 
 	func createTypeDescriptionToScopeMapping() throws -> [TypeDescription: Scope] {
-		// Create the mapping.
+		// Create the mapping. A type of another module is built in this module's code, which writes the types of its
+		// dependencies: as `declarationsSpelledForMocks` does, spelled with their module where the name means another type here.
+		var declarationByConcreteType = [TypeDescription: Instantiable]()
+		var hasSpelledTypeWithModule = false
 		let typeDescriptionToScopeMap: [TypeDescription: Scope] = reachableTypeDescriptions
 			.reduce(into: [TypeDescription: Scope]()) { partialResult, typeDescription in
 				if let instantiable = Self.productionInstantiable(fulfilling: typeDescription, in: typeDescriptionToFulfillingInstantiableMap),
 				   partialResult[instantiable.concreteInstantiable] == nil
 				{
-					let scope = Scope(instantiable: instantiable, builtInlineSeamComment: builtInlineSeamComment(for: instantiable))
+					declarationByConcreteType[instantiable.concreteInstantiable] = instantiable
+					let scope = Scope(instantiable: spelledForThisModule(instantiable, isInMock: false) { _, _ in hasSpelledTypeWithModule = true }, builtInlineSeamComment: builtInlineSeamComment(for: instantiable))
 					for instantiableType in instantiable.instantiableTypes {
 						partialResult[instantiableType] = scope
 					}
 				}
 			}
+		if hasSpelledTypeWithModule {
+			// Freezing a scope interns nothing by itself, so the types spelled for this module get their identities here.
+			internerSpace.internDeclarations(of: Self.declarationsInInterningOrder(of: typeDescriptionToScopeMap.mapValues(\.instantiable)))
+		}
 
 		// Populate the propertiesToGenerate on each scope. Scopes hash by identity, so they are
 		// visited in an order that changes from run to run, and every dependency that cannot be
 		// instantiated is reported, in source order.
 		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
 		for scope in Set(typeDescriptionToScopeMap.values) {
-			for dependency in scope.instantiable.dependencies {
+			let declaration = declarationByConcreteType[scope.instantiable.concreteInstantiable] ?? scope.instantiable
+			for (dependency, declaredDependency) in zip(scope.instantiable.dependencies, declaration.dependencies) {
 				switch dependency.source {
 				case let .instantiated(_, erasedToConcreteExistential):
-					let instantiatedType = typeToBuild(for: dependency, declaredBy: scope.instantiable)
+					let instantiatedType = typeToBuild(for: declaredDependency, declaredBy: declaration)
 					if let instantiable = Self.productionInstantiable(fulfilling: instantiatedType, in: typeDescriptionToFulfillingInstantiableMap),
 					   let instantiatedScope = typeDescriptionToScopeMap[instantiatedType]
 					{
@@ -245,7 +300,7 @@ extension DependencyTreeGenerator {
 							instantiatedScope,
 							erasedToConcreteExistential: erasedToConcreteExistential,
 						))
-					} else if !instantiates(dependency, declaredBy: scope.instantiable) {
+					} else if !instantiates(declaredDependency, declaredBy: declaration) {
 						scope.propertiesToGenerate.append(Self.unavailableDependency(dependency))
 					}
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):

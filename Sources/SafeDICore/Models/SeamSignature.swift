@@ -1410,9 +1410,8 @@ public struct SeamSignature: Sendable {
 			let builtType: TypeDescription
 			/// `Hole.instantiatedType`, so spelled.
 			let instantiatedType: TypeDescription
-			/// Why the module's code hands `nil` at the place, where a type fulfills another type of the name and nothing
-			/// fulfills this one, or `nil`.
-			let reasonLeftNil: String?
+			/// The type that fulfills another type of the name, where nothing fulfills this one, or `nil`.
+			let fulfillerOfAnotherType: TypesOfLibraryPlaces.FulfillerOfAnotherType?
 		}
 
 		/// How the module that fills the place or passes it up spells its types, or `nil` where it can write them as the library
