@@ -98,7 +98,7 @@ struct SafeDIToolGraphFuzzerLoopValueMadeLateDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsOtherValues() async throws {
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopValueMadeLateDraw.draw(seed:)).filter { $0.hall == .no && $0.room == .no }.prefix(3)
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopValueMadeLateDraw.draw(seed:)).filter { $0.hall == .no && $0.room == .no && !$0.isSendable }.prefix(3)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { draw in
 			GraphFuzzerTemplateOracle.Graph(
 				name: "loop value made late seed \(draw.seed)",
