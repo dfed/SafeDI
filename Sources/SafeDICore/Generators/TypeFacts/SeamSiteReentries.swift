@@ -240,6 +240,10 @@ struct SeamCycleReentryMemo {
 	///
 	/// Every loop of the tree is asked, wherever the place stands: a hole keeps the types of its first way alone, and another
 	/// way can come to the place through others.
+	///
+	/// The label alone says which value is meant, though two types of a loop can bind it for two types: a place holds one value
+	/// for a label, and the nearest declaration hides all others, as names do in Swift. Only whether that one value can be an
+	/// earlier round’s is decided here. Whether its type fits the reader is asked afterwards, of the place’s field.
 	mutating func leaveOutLabelsHandedInEachRound(ofPlaces holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
 		var levels = levelsOfSteps
 		let ownersByHoleType = Dictionary(grouping: holes.filter { $0.innerSeamType == nil }, by: \.holeType).mapValues { Set($0.map(\.ownerType)) }
