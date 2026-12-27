@@ -62,9 +62,15 @@ struct RootCode {
 			}
 		}
 		giverName = reads.typesHandingValuesToActors.isEmpty ? "" : allocator.claim(InventedName(.giver))
-		takersNames = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
-			names[value] = allocator.claim(InventedName(.takers, of: value.label))
+		let takersNames: [Property: [String]] = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
+			let erasedCount = (reads.typesHandingValuesToActors[value] ?? []).lazy.filter { $0.eraser != nil }.count
+			names[value] = (0..<max(erasedCount, 1)).map { _ in allocator.claim(InventedName(.takers, of: value.label)) }
 		}
+		self.takersNames = takersNames
+		metatypesOfTakers = Dictionary(reads.typesHandingValuesToActors.map { value, takers in
+			let name = takersNames[value]?.last ?? takers.first?.type.asSource ?? ""
+			return (value, takers.contains { $0.eraser != nil } ? name : "\(name).self")
+		}, uniquingKeysWith: { first, _ in first })
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		for (function, place) in reads.places.enumerated() {
 			if let place {
@@ -113,9 +119,12 @@ struct RootCode {
 	/// The name of the functions that give a builder to a child of an actor (`linesGivingValuesToChildrenOfActors()`), or empty
 	/// where the root has none.
 	private let giverName: String
-	/// The name of the types of the children that take a value beside an actor, by the value, where there are several or one is
-	/// erased: a type then, or a constant that holds the metatype.
-	private let takersNames: [Property: String]
+	/// The names of the types of the children that take a value beside an actor, by the value, where there are several or one is
+	/// erased: an alias, or a constant that holds the metatype for each erased one, of which the last names them all.
+	private let takersNames: [Property: [String]]
+	/// The metatype of the types that the actors beneath take with a value, by the value, as the function that gives the value
+	/// away is told them. Each closure that gives one away reads it, so it is spelled once.
+	private let metatypesOfTakers: [Property: String]
 	/// The name the closures of each level's function take their cases' values under, by function
 	/// (`valuesNames(of:in:amongRowsNamed:)`).
 	private let valuesNames: [String]
@@ -562,25 +571,36 @@ struct RootCode {
 	/// more functions of the same name, of which Swift picks one as well, tell which of the two types decides.
 	private func linesGivingValuesToChildrenOfActors() -> [String] {
 		guard !giverName.isEmpty else { return [] }
-		let takersOfErased = Set(reads.typesHandingValuesToActors.lazy.filter { $1.contains { $0.eraser != nil } }.map(\.key))
 		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: true)
-		return [
+		var lines = [
 			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: Taker.Type) -> Value { value }",
 			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: Taker.Type) -> Value { value }",
-		] + (takersOfErased.isEmpty ? [] : [
-			"\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Eraser).Type { (Others, Eraser).self }",
-			"\(prefix)func \(giverName)<Others, Child, Eraser>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Child).Type { (Others, Child).self }",
-		]) + takersNames.sorted { $0.key < $1.key }.map { value, name in
-			let takers = reads.typesHandingValuesToActors[value] ?? []
-			let plainTakers = takers.lazy.filter { $0.eraser == nil }.map(\.type.asSource).joined(separator: ", ")
-			if takersOfErased.contains(value) {
-				let all = takers.reduce(plainTakers.isEmpty ? "Void.self" : "(\(plainTakers)).self") { others, taker in
-					taker.eraser.map { "\(giverName)(to: \(others), and: \(taker.type.asSource).self, in: \($0.asSource).self)" } ?? others
-				}
-				return "let \(name) = \(all)"
-			} else {
-				return "typealias \(name) = (\(plainTakers))"
-			}
+		]
+		if reads.typesHandingValuesToActors.values.contains(where: { $0.contains { $0.eraser != nil } }) {
+			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Eraser).Type { (Others, Eraser).self }")
+			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser>(to _: Others.Type, and _: Child.Type, in _: Eraser.Type) -> (Others, Child).Type { (Others, Child).self }")
+		}
+		for (value, names) in takersNames.sorted(by: { $0.key < $1.key }) {
+			lines += linesNamingTakers(reads.typesHandingValuesToActors[value] ?? [], names: names)
+		}
+		return lines
+	}
+
+	/// What names the types `takers` as one type: an alias, or where some are erased a constant for each of those, which adds the
+	/// type Swift picks to the constant before it. The last of `names` names them all.
+	///
+	/// Each pick is a statement of its own. As one expression, the calls would stand inside one another, and Swift 6.2.3 gives up on
+	/// about 14 of them: “the compiler is unable to type-check this expression in reasonable time”.
+	private func linesNamingTakers(_ takers: [RootReads.TypeHandingValues], names: [String]) -> [String] {
+		let plainTakers = takers.lazy.filter { $0.eraser == nil }.map(\.type.asSource).joined(separator: ", ")
+		let erasedTakers = takers.compactMap { taker in taker.eraser.map { (type: taker.type, eraser: $0) } }
+		guard !erasedTakers.isEmpty else { return names.map { "typealias \($0) = (\(plainTakers))" } }
+		GenerationWork.record(erasedTakers.count, by: .writingFunctionLines)
+		var others = plainTakers.isEmpty ? "Void.self" : "(\(plainTakers)).self"
+		return zip(names, erasedTakers).map { name, taker in
+			let line = "let \(name) = \(giverName)(to: \(others), and: \(taker.type.asSource).self, in: \(taker.eraser.asSource).self)"
+			others = name
+			return line
 		}
 	}
 
@@ -623,13 +643,6 @@ struct RootCode {
 		}
 	}
 
-	/// The metatype of the types that the actors beneath take with `value`, as the function that gives it away is told them.
-	private func typesTaking(_ value: Property) -> String {
-		let takers = reads.typesHandingValuesToActors[value] ?? []
-		let name = takersNames[value] ?? takers.first?.type.asSource ?? ""
-		return takers.contains { $0.eraser != nil } ? name : "\(name).self"
-	}
-
 	/// The function that makes the value of the row `row`, as the row's function calls it or hands it on: the function that
 	/// makes a member of a loop around it, or its parameter.
 	private func maker(ofRow row: Int) -> String {
@@ -645,7 +658,7 @@ struct RootCode {
 			if taken.isGivenToActor {
 				"{ \(maker)() }"
 			} else if taken.isGivenToChildOfActor {
-				"{ \(giverName)(\(maker)(), to: \(typesTaking(value))) }"
+				"{ \(giverName)(\(maker)(), to: \(metatypesOfTakers[value] ?? "")) }"
 			} else {
 				maker
 			}
