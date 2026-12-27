@@ -768,7 +768,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	/// link. `Lounge`, which has no mock, builds an actor with a hand-written mock, so the children built without a mocked type
 	/// are looked for.
 	private static func chainOfTypesNoMocksShare(linkCount: Int, loungeBuildsActor: Bool = true) -> [String] {
-		[
+		var types = [
 			"""
 			@Instantiable(generateMock: true, customMockName: "preview")
 			public actor Session: Instantiable {
@@ -800,12 +800,16 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			type("Footer", ["@Received theme: Theme"]),
 			type("Page", ["@Instantiated theme: Theme", "@Instantiated footer: Footer"], hasMock: true),
 			type("Lounge", loungeBuildsActor ? ["@Instantiated session: Session"] : []),
-		] + (0..<linkCount).flatMap { link in
-			[
-				type("Part\(link)"),
-				type("Link\(link)", ["@Instantiated badge: Badge", "@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
-			]
+		]
+		for link in 0..<linkCount {
+			var properties = ["@Instantiated badge: Badge", "@Instantiated part\(link): Part\(link)"]
+			if link + 1 < linkCount {
+				properties.append("@Instantiated link\(link + 1): Link\(link + 1)")
+			}
+			types.append(type("Part\(link)"))
+			types.append(type("Link\(link)", properties))
 		}
+		return types
 	}
 
 	struct Text: Equatable, Sendable {
