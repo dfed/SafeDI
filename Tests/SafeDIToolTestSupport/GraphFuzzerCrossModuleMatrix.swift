@@ -220,11 +220,8 @@ enum GraphFuzzerCrossModuleMatrix {
 	/// fails, naming the seed.
 	static func seedsTrappingThisTree(of family: GraphFuzzerCrossModuleMatrixFamily) -> Set<UInt64> {
 		switch family {
-		case .filled:
+		case .filled, .fills:
 			[]
-		case .fills:
-			// Index out of range in `TypeKeyLayout.type(of:label:)` while a mock is laid out.
-			[254]
 		}
 	}
 
