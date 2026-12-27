@@ -1053,6 +1053,10 @@ actor ScopeGenerator: Sendable {
 			\(body)
 			\(Self.standardIndent)}
 			"""
+			/// The label of the `@Sendable` builder among `builderLabels` that builds the places of the plain `builder` too.
+			func sendableBuilderLabel(servingPlacesOf builder: SeamSignature.Builder, in builderLabels: [SeamSignature.ScopeEnum.Key: String]) -> String? {
+				seamRoot.plainKeysServedBySendableBuilder.contains(builder.enumKey) ? builderLabels[builder.enumKey.ofSendableFamily] : nil
+			}
 			/// An initializer for people that takes `builderLabels`, each under its builder's key. For each other builder of the
 			/// signature it gives the `@Sendable` builder of the same places, where it takes that one, or `nil`. It hands its values
 			/// to the tier's other initializer for people, or, `toGeneratedOnly`, to the one only generated code calls.
@@ -1076,7 +1080,7 @@ actor ScopeGenerator: Sendable {
 						}
 				} else {
 					forwardedArguments = parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.label)" }
-						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? builderLabels[$0.enumKey.ofSendableFamily] ?? ReservedName.nilBuilderSource)" }
+						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? sendableBuilderLabel(servingPlacesOf: $0, in: builderLabels) ?? ReservedName.nilBuilderSource)" }
 				}
 				bodyLines.append("\(bodyIndent)self.init(\(forwardedArguments.joined(separator: ", ")))")
 				return """
@@ -1093,20 +1097,31 @@ actor ScopeGenerator: Sendable {
 			} else {
 				initializers.append((marker ?? "") + placesLeftNilDocumentation + generatedOnlyInitializer)
 			}
-			// The initializer that SafeDI 2.4.6 gave this tier for code people write, beside the one that also takes what the levels
+			// The initializers that SafeDI 2.4.6 gave this tier for code people write, beside the one that also takes what the levels
 			// of library types that fill places lead to: with the setting off, only where it took no argument, since the other
-			// one was generated code's alone.
-			if let buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels,
-			   seamRoot.generatesPlainInitializers || parameters.isEmpty && buildersBesideFulfillersLevels.isEmpty
+			// one was generated code's alone. One more takes no plain builder whose places a `@Sendable` one builds too.
+			for keptBuilders in [seamRoot.buildersBesideFulfillersLevels, seamRoot.buildersBesidePlainTwins].compactMap(\.self)
+				where seamRoot.generatesPlainInitializers || parameters.isEmpty && keptBuilders.isEmpty
 			{
-				let labelsByKey = Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first })
-				let buildersNotTaken = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels)
+				let labelsByKey = Dictionary(keptBuilders.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first })
+				let buildersNotTaken = signature.builders.filter { labelsByKey[$0.enumKey] == nil }
 				let labelsNotTaken = buildersNotTaken.map { "`\($0.label(inTierAt: tier))`" }
-				let labelsLeftNil = buildersNotTaken.filter { labelsByKey[$0.enumKey.ofSendableFamily] == nil }.map { "`\($0.label(inTierAt: tier))`" }
-				let sentences = (labelsLeftNil.isEmpty ? [] : ["every place that \(labelsLeftNil == labelsNotTaken ? labelsNotTaken.count == 1 ? "it builds" : "they build" : labelsLeftNil.joined(separator: " or ") + " builds") is `nil`"])
-					+ buildersNotTaken.compactMap { builder in
-						labelsByKey[builder.enumKey.ofSendableFamily].map { "`\($0)` also builds what `\(builder.label(inTierAt: tier))` would" }
+				var labelsLeftNil = [String]()
+				var sentencesOfServedPlaces = [String]()
+				for (builder, label) in zip(buildersNotTaken, labelsNotTaken) {
+					if let sendableLabel = sendableBuilderLabel(servingPlacesOf: builder, in: labelsByKey) {
+						sentencesOfServedPlaces.append("`\(sendableLabel)` also builds what \(label) would")
+					} else {
+						labelsLeftNil.append(label)
 					}
+				}
+				var sentences = [String]()
+				if labelsLeftNil == labelsNotTaken {
+					sentences.append("every place that \(labelsNotTaken.count == 1 ? "it builds" : "they build") is `nil`")
+				} else if !labelsLeftNil.isEmpty {
+					sentences.append("every place that \(labelsLeftNil.joined(separator: " or ")) builds is `nil`")
+				}
+				sentences += sentencesOfServedPlaces
 				let pronoun = labelsNotTaken.count == 1 ? "it" : "them"
 				let howToGiveThem = seamRoot.generatesPlainInitializers
 					? "call the initializer that takes \(pronoun)"
