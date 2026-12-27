@@ -416,6 +416,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.settlingLoopsOfLibraryTypes,
 			.readingTypesOfLoopsOfLibraryTypes,
 			.matchingReceiversToParameters,
+			.findingMemosHandedToFills,
+			.listingLabelsOfPresentedWays,
 			.findingLabelsNoParameterCanPass,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
