@@ -72,6 +72,9 @@ struct FillDispatcher: Sendable {
 		/// Whether the case's enum is of a seam the called seam calls, which binds the case's deferred parameters from a
 		/// call of its own: their memo holds what that call passed, which no declaration of the caller's is.
 		var carriesDeferredFields = false
+		/// The levels of other seams a way through the case passes before its target, where they are declared as no
+		/// dispatchers of their own (`dispatchers(of:…)`'s `declaresCarriedLevels`).
+		var carriedRoute: CarriedRoute?
 
 		/// The labels the case hands on from its payload: every field but one bound from a deferred parameter of the
 		/// called seam, whose memo inline never reads where the caller's own declaration is in scope.
@@ -108,6 +111,9 @@ struct FillDispatcher: Sendable {
 	let enumType: TypeDescription
 	let returnType: TypeDescription
 	let isSendableFamily: Bool
+	/// Whether a way to the dispatcher passes a level of the `@Sendable` family of another seam (`Case.carriedRoute`), whose
+	/// function, `@Sendable` itself, calls the dispatcher's.
+	var isReachedPastSendableCarriedLevel = false
 	/// Whether a place the enum reaches is passed up, which the dispatcher hands to `passUp`.
 	let takesPassUp: Bool
 	var cases: [Case]
@@ -287,7 +293,7 @@ struct FillDispatcher: Sendable {
 
 	/// What the routes to a fill or dispatcher hand of one label: the memos of deferred parameters levels on carried routes
 	/// hold, the routes among them that hand a `LazilyInstantiated`, and whether a route hands the value instead.
-	private struct HandedForms: Equatable {
+	struct HandedForms: Equatable {
 		var memos = Set<HandedMemo>()
 		var plainMemoRoutes = Set<PlainMemoRoute>()
 		/// The seams whose deferred parameters the memos are, in the order the routes are first met, which only grows.
@@ -333,13 +339,14 @@ struct FillDispatcher: Sendable {
 				}
 			}
 		}
+		let carriedLevels = carriedLevels(among: dispatchers)
+		labelsHandedAsMemo.formUnion(carriedLevels?.labelsOfDeferredParameters.intersection(labels) ?? [])
 		guard !labelsHandedAsMemo.isEmpty else { return HandedMemos() }
-		// The labels of each case are listed once, not again for each label looked up in it.
-		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case, carriedLabels: Set<String>)]]()
+		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case)]]()
 		for dispatcher in dispatchers {
 			for dispatcherCase in dispatcher.cases {
 				if let target = dispatcherCase.target {
-					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase, dispatcherCase.carriedLabels))
+					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase))
 				}
 			}
 		}
@@ -348,6 +355,8 @@ struct FillDispatcher: Sendable {
 		// A seam has one parameter of a label, so its seam names each memo's parameter.
 		var memoOriginBySeamType = [TypeDescription: SeamSignature.Hole.Field.SeamParameterOrigin]()
 		for label in labelsHandedAsMemo {
+			// What the levels between a case and its target hand on, which the call's dispatchers never change.
+			let handedThroughByKey = carriedLevels?.handedThrough(ofLabel: label, memoOriginBySeamType: &memoOriginBySeamType) ?? [:]
 			// What the routes to each node hand so far, which only grows.
 			var handedByKey = [String: HandedForms]()
 			var changed = true
@@ -356,25 +365,19 @@ struct FillDispatcher: Sendable {
 				for key in keys {
 					// A node no case leads to is handed nothing this call's dispatchers carry.
 					var handed = HandedForms(handsValue: casesByTargetKey[key] == nil)
-					for (dispatcher, dispatcherCase, carriedLabels) in casesByTargetKey[key] ?? [] {
-						if carriedLabels.contains(label) {
-							if dispatcherCase.carriesDeferredFields, let field = dispatcherCase.values?.first(where: { $0.property.label == label && $0.isDeferredParameter }) {
-								handed.memos.insert(HandedMemo(property: field.property, deferral: field.deferral))
-								if let origin = field.seamParameterOrigin, !handed.memoSeamTypes.contains(origin.seamType) {
-									handed.memoSeamTypes.append(origin.seamType)
-									memoOriginBySeamType[origin.seamType] = origin
-								}
-								if field.deferral == .deferred(isSendable: false), let seamType = dispatcher.seamType {
-									handed.plainMemoRoutes.insert(PlainMemoRoute(seamType: seamType, receivingType: field.declaringType, receivedProperty: field.property, receivedAt: field.declarationLocation))
-								}
-							} else {
-								handed.handsValue = true
-							}
+					for (dispatcher, dispatcherCase) in casesByTargetKey[key] ?? [] {
+						let handedByCase: HandedForms = if let carried = HandedForms(ofLabel: label, carriedBy: dispatcherCase.values ?? [], carriesDeferredFields: dispatcherCase.carriesDeferredFields, seamType: dispatcher.seamType, memoOriginBySeamType: &memoOriginBySeamType) {
+							carried
 						} else if dispatcher.takesValuesOfOuterTypes {
-							handed.formUnion(handedByKey[dispatcher.key] ?? HandedForms())
+							handedByKey[dispatcher.key] ?? HandedForms()
 						} else {
 							// The root dispatcher hands the caller's declaration.
-							handed.handsValue = true
+							HandedForms(handsValue: true)
+						}
+						if let carriedRoute = dispatcherCase.carriedRoute {
+							handed.formUnion(handedThroughByKey[carriedRoute.enteredKey]?.handing(handedByCase) ?? HandedForms())
+						} else {
+							handed.formUnion(handedByCase)
 						}
 					}
 					if handedByKey[key] != handed {
@@ -431,7 +434,7 @@ struct FillDispatcher: Sendable {
 	) -> [String: HandedMemos] {
 		guard !isPublicMockCall, dispatchers.contains(where: { dispatcher in
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
-		}) else { return [:] }
+		}) || carriedLevels(among: dispatchers)?.labelsOfDeferredParameters.isEmpty == false else { return [:] }
 		var handedMemosByKey = [String: HandedMemos]()
 		for fill in fills {
 			let payloadLabels = Set(fill.hole.enumPlace?.values.map(\.property.label) ?? [])
@@ -506,6 +509,11 @@ struct FillDispatcher: Sendable {
 	/// - Parameters:
 	///   - enclosingCarriedInnerScopes: The structs each level function of `enclosingDispatchers` takes, by its key.
 	///   - decidesPerRoute: Whether the call is of a public mock (see `FillDispatcher.decidesPerRoute`).
+	///   - declaresCarriedLevels: Whether each way through the levels of the seams the called seam calls is declared as
+	///     dispatchers of its own, as the functions a call writes for them are: their number doubles with every library whose
+	///     type fills two places with types of the next. Without them, the case that leads into those levels holds the levels,
+	///     each once (`Case.carriedRoute`), which decides the same of the call's fills: the memos they take and which of them
+	///     are `@Sendable`.
 	static func dispatchers(
 		of calledBuilders: CalledBuilders,
 		filledSites: Set<SeamSignature.Hole.Site>,
@@ -516,6 +524,7 @@ struct FillDispatcher: Sendable {
 		carriedInnerScopesByKey: [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]] = [:],
 		enclosingCarriedInnerScopes: [String: [CarriedInnerScope]] = [:],
 		decidesPerRoute: Bool = false,
+		declaresCarriedLevels: Bool = true,
 	) -> [FillDispatcher] {
 		let enumsByKey = calledBuilders.enumsByKey
 		let holesBySite = calledBuilders.holeBySite
@@ -726,7 +735,9 @@ struct FillDispatcher: Sendable {
 		func returnsLevelStruct(_ dispatcher: FillDispatcher) -> Bool {
 			dispatcher.returnsBuilderStruct || decidesPerRoute
 		}
-		do {
+		if !declaresCarriedLevels {
+			passCarriedLevels(in: &dispatchers, dispatcherKeys: dispatcherKeys, enumsByKey: enumsByKey, returnsLevelStruct: returnsLevelStruct)
+		} else {
 			/// A level of a seam on a carried route, and the fills' levels its places lead to, nearest first: the last is a level
 			/// of the called seam's own enums, which the call's dispatchers return; each before it is a level of a seam whose
 			/// fill of a deeper seam's place the route passes through, itself carried by the levels after it.
