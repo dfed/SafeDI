@@ -38,20 +38,12 @@ extension TypeFactsGraph {
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
 			holeArguments: scope.holeArguments,
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
 			// Made once for the call's record (`callDispatchers(ofCall:)`).
-			madeDispatchers: callDispatchers(ofCall: call),
+			dispatchers: callDispatchers(ofCall: call) ?? [],
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		// A place's first fill stands for every way to it.
-		for (fill, _, _) in callFills.fills where declarationsByKey[fill.key] == nil {
+		for (fill, _, _) in callFills where declarationsByKey[fill.key] == nil {
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 			var seenLabels = Set<String>()
@@ -136,13 +128,12 @@ extension TypeFactsGraph {
 		var keySets = [Set<String>]()
 		var keySetByKeys = [Set<String>: Int]()
 		func internedKeySet(of keys: Set<String>) -> Int {
-			if let keySet = keySetByKeys[keys] {
-				return keySet
-			} else {
+			let keySet = keySetByKeys[keys] ?? keySets.count
+			if keySet == keySets.count {
 				keySets.append(keys)
-				keySetByKeys[keys] = keySets.count - 1
-				return keySets.count - 1
+				keySetByKeys[keys] = keySet
 			}
+			return keySet
 		}
 		var nestedKeySetByKey = [NestedKeySetKey: Int]()
 		/// The set of keys inside the fills of `call`, a call inside the fills of `keySet`.

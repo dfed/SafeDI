@@ -335,9 +335,8 @@ public struct TypeFactsReport: Sendable {
 			line += " type \(world.builtType(of: declaration).raw) cycle \(world.cycle(of: declaration)) component \(world.component(of: declaration))"
 			line += world.isOnCycle(declaration) ? " on cycle" : ""
 			line += " route \(world.firstRoute(to: declaration)) edges \(Array(world.edges(from: declaration)))"
-			line += " facts \(world.edgeFacts(from: declaration).count) bindings \(world.bindings(of: declaration).count)"
-			line += " parents \(world.parents(of: declaration).count) hole \(world.hole(declaration) != nil) received \(world.received(by: declaration).count)"
-			line += " receives \(world.receives(of: declaration).count)"
+			line += " facts \(world.edgeFacts(from: declaration).count)"
+			line += " parents \(world.parents(of: declaration).count)"
 			line += " reads [\(world.reads(of: declaration).map { "\(world.read($0).channel.name)" }.joined(separator: ", "))]"
 			line += " labels \(Array(world.labels(of: declaration)))"
 			lines.append(line)
@@ -365,7 +364,7 @@ public struct TypeFactsReport: Sendable {
 			}
 			line += " calls \(Array(calls)) sources [\(sources.joined(separator: ", "))]"
 			line += world.isCalledOnce(variant) ? " once" : ""
-			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" }) bound before \(Array(world.boundBefore(of: variant)))"
+			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" })"
 			lines.append(line)
 			if !calls.isEmpty {
 				let answers = calls.indices.map { index in

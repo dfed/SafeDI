@@ -23,23 +23,13 @@ import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// Base corpus seeds whose mock roots the records lay out writing a cycle's functions in the mock root's body where
-/// the walk nests them, the walk threading a parameter that every call hands the same parameter of `mock()`, or `nil`
-/// (approved difference 63). Each seed's mocks are laid out, compiled, and compared with the walk's by value, by
+/// Base corpus seeds whose mocks write a cycle's functions in the mock root's body, where every call hands a parameter the
+/// same parameter of `mock()`, or `nil`. Each seed's mocks are compiled and build the values recorded for them, by value, by
 /// identity and by the order of every creation, which the fixture's creation stamps record.
 struct SafeDIToolGraphFuzzerNestedCycleFunctionTests {
-	@Test(arguments: [
-		(UInt64(1_147), ["S1147_T7"]),
-		(UInt64(2_316), ["S2316_T8"]),
-		(UInt64(3_502), [String]()),
-		(UInt64(3), ["S3_T9"]),
-		(UInt64(16), [String]()),
-		(UInt64(77), [String]()),
-	] as [(UInt64, [String])])
+	@Test(arguments: [UInt64(3), 16, 77, 1_147, 2_316, 3_502])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_laysOutRootsBuildingWalksValues_whenCycleFunctionWalkNestsIsWrittenInMockRootsBody(seed: UInt64, rootsEntry63Approves: [String]) async throws {
-		// The named roots are those whose text only entry 63 makes equal to the walk's; seeds 16 and 77 lay their roots
-		// out with the other entries. A root the records refuse keeps the walk, which the value comparison then reads.
+	func mock_buildsRecordedValues_whenCycleFunctionIsWrittenInMockRootsBody(seed: UInt64) async throws {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
@@ -49,20 +39,17 @@ struct SafeDIToolGraphFuzzerNestedCycleFunctionTests {
 		defer { for file in filesToDelete {
 			try? FileManager.default.removeItem(at: file)
 		} }
-		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let laidOut = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		reportContinuation.finish()
-		var laidOutRoots = Set<String>()
-		for await report in reportStream where report.isMockRoot && report.isLaidOutFromNodeRecords {
-			laidOutRoots.insert(report.root)
-		}
-		#expect(!laidOutRoots.isEmpty)
-		#expect(Set(rootsEntry63Approves).subtracting(laidOutRoots).isEmpty)
-		let probes = laidOut.mockFiles.keys.sorted().flatMap { Self.probes(ofMocksIn: laidOut.mockFiles[$0] ?? "") }
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let probes = output.mockFiles.keys.sorted().flatMap { Self.probes(ofMocksIn: output.mockFiles[$0] ?? "") }
 		#expect(!probes.isEmpty)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: files, probes: probes, filesToDelete: &filesToDelete)
+		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
+			"3": "4b4eac6a40d2db3e",
+			"16": "e1b6bdf8c1cda648",
+			"77": "3a89291268e2b0ee",
+			"1147": "127041ff6a73b7a0",
+			"2316": "77f39eca1e62636",
+			"3502": "ba115623e71d3700",
+		]), ofMocksIn: files, probes: probes, filesToDelete: &filesToDelete)
 	}
 
 	/// A call of each generated `mock()` in the file whose every required parameter is of a graph's unbuildable type,

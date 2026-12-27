@@ -190,20 +190,6 @@ struct TypeFactsVariantsTests {
 	}
 
 	@Test
-	func init_answersRootsReadsFromRootAnswer_whenSeamRootTakesParameter() {
-		let graph = OrderedGraph(root: 0) { node in
-			[0: [1]][node, default: []]
-		}
-		let variants = makeVariants(graph: graph, own: [[1], [0]], bindings: [:], rootAnswer: { read in
-			read == 0 ? VariantBinding(answer: 3, declaration: 0) : nil
-		})
-
-		#expect(variants.rootSources == [.bound(0, answer: 3), .none])
-		#expect(Array(variants.keys(of: 0)) == [3, -1])
-		#expect(Array(variants.sources(ofCall: 0)) == [.passedThrough(0)])
-	}
-
-	@Test
 	func init_keepsVariantsAndWorkInProportionToTheGraph_whenEveryLayerOfHubDoublesItsPaths() {
 		// Each layer builds the next twice and every layer reads what the root binds, so the paths double at each layer
 		// while the graph gains one node and two edges: the variants, their elements and the worklist's work stay linear.
@@ -237,7 +223,6 @@ struct TypeFactsVariantsTests {
 		graph: OrderedGraph<Int>,
 		own: [[Int32]],
 		bindings: [Edge: [Int32: VariantBinding]],
-		rootAnswer: (Int32) -> VariantBinding? = { _ in nil },
 		family: (Int, VariantFamily) -> VariantFamily = { _, family in family },
 		key: (Int32, Int32) -> Int32 = { _, answer in answer },
 		bucket: @escaping (Int32, VariantFamily, [Int32]) -> Int = TypeFactsVariants.hash,
@@ -260,7 +245,6 @@ struct TypeFactsVariantsTests {
 		return TypeFactsVariants(
 			graph: graph,
 			reads: ReadsFromAbove(graph: graph, own: ownRows, hidden: hidden).rows,
-			rootAnswer: rootAnswer,
 			binding: { edge, read in bindingByEdge[edge]?[read] },
 			family: family,
 			key: { read, answer, _ in key(read, answer) },

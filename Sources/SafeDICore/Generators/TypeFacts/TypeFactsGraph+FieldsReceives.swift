@@ -85,12 +85,9 @@ extension TypeFactsGraph {
 		let ownOnlyIfAvailable: [[Int32]]
 		let ownEscapingTypeColumn: [Int32]
 		let ownEscapingTypeOffsets: [Int32]
-		let frontierTypesBeneath: [[Int32]?]
 		let childProperties: [(instance: Int32, aliasFulfilling: Int32)]
 		let comparesForms: Bool
 		let propertyFactsOfNodes: TypeFactsPropertyFacts
-		let onlyIfAvailableRows: BitRows
-		let onlyIfAvailableUnwrappedIncludingRequired: BitRows
 		let handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]
 		let aliasHiddenColumnCount: Int
 		let placesLeftNil: [PlaceOfCallLeftNil]
@@ -124,7 +121,7 @@ extension TypeFactsGraph {
 	static func receiveColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
-		seeds _: [Seed]?,
+		hasRoot _: Bool,
 		mockRootPins: TypeFactsMockRootPins?,
 		makesFillsAtEveryCall: Bool,
 		nodeProperties: [Int32],
@@ -138,7 +135,6 @@ extension TypeFactsGraph {
 		let edgeIsFill = walk.edgeIsFill
 		let fillHoles = walk.fillHoles
 		let fillsOfCalls = walk.fillsOfCalls
-		let frontiers = walk.frontiers
 		// What each record of the world gives its facts, made once per record (`TypeFactsRecordFacts`).
 		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
 			recordFactsByRecord.facts(of: scope)
@@ -153,7 +149,6 @@ extension TypeFactsGraph {
 		var declared = [[Int32]]()
 		var ownEscapingTypeColumn = [Int32]()
 		var ownEscapingTypeOffsets = [Int32]()
-		var frontierTypesBeneath = [[Int32]?](repeating: nil, count: nodes.count)
 		// What each call of another module's public mock receives only if available, and what it passes of those, which
 		// `PublicMockCallReceiveRows` folds; empty in a world that calls no public mock.
 		var ownReceivedOnlyIfAvailableByCall = [[Int32]](repeating: [], count: nodes.count)
@@ -161,16 +156,6 @@ extension TypeFactsGraph {
 		var holdsPublicMockCall = false
 		ownRequired.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
-			if let frontier = frontiers[index] {
-				ownRequired.append(frontier.required.map { ids.id(of: $0) })
-				ownOnlyIfAvailable.append(frontier.onlyIfAvailable.map { ids.id(of: $0) })
-				ownOnlyIfAvailableUnwrapped.append(frontier.onlyIfAvailableUnwrappedIncludingRequired.map { ids.id(of: $0) })
-				declared.append([])
-				ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
-				ownEscapingTypeColumn += frontier.typesDeclaredEscaping.map { ids.id(ofType: $0) }
-				frontierTypesBeneath[index] = frontier.typesBeneath.map { ids.id(ofType: $0) }
-				continue
-			}
 			var required = [Int32]()
 			var onlyIfAvailable = [Int32]()
 			var onlyIfAvailableUnwrapped = [Int32]()
@@ -247,10 +232,7 @@ extension TypeFactsGraph {
 		}
 		ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
 		// A seam call whose tree requires a pass-through through an alias received only if available requires it too.
-		var ownRequiredThroughAlias = nodes.enumerated().map { index, node -> [Int32] in
-			if let frontier = frontiers[index] {
-				return frontier.requiredAliasFulfilling.map { ids.id(of: $0) }
-			}
+		var ownRequiredThroughAlias = nodes.enumerated().map { _, node -> [Int32] in
 			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
 			return seamCall.requiredThroughAliasProperties.sorted().map { ids.id(of: $0) }
 		}
@@ -260,7 +242,6 @@ extension TypeFactsGraph {
 		// these, an ordinary module's, interns no form of its properties.
 		let comparesForms = forMockGeneration
 			|| ownOnlyIfAvailable.contains { !$0.isEmpty }
-			|| frontiers.contains { $0 != nil }
 			|| nodes.contains { node in
 				node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
 			}
@@ -531,7 +512,6 @@ extension TypeFactsGraph {
 					followsEdge: followsEdge,
 				).rows,
 				required: requiredRows,
-				passedByCalls: passedByCalls,
 				// Of a type that one route builds inside a `@Sendable` function and another outside every one, only the first
 				// counts: each function that the type opens itself, with all that its calls pass, and no value it binds above.
 				// The calls inside fills count too: the mock's code would capture what it hands them there.
@@ -803,7 +783,6 @@ extension TypeFactsGraph {
 				of: graph,
 				pins: mockRootPins,
 				edgeIsFill: edgeIsFill,
-				isFrontier: { frontiers[$0] != nil },
 				receives: receives,
 				onlyIfAvailable: onlyIfAvailableRows,
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
@@ -819,7 +798,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = (leavesOutForwarded.first == true ? receivesWithoutForwarded : receivesWithForwarded).flatMap(applyingRootLevelPins) ?? rootLevelReceives
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, placesLeftNil: placesLeftNil, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, placesLeftNil: placesLeftNil, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

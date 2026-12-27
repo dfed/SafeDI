@@ -233,7 +233,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 	mutating func generate_reentersEnclosingCallsRootLevelFromEachCall_whenFillHoldsTwoCallsOfTypeHoldingInstantiatorOfEnclosingCalledType() async throws {
 		// As above, but `DefaultService` builds two `Book`s, `book` and `otherBook`, so two calls inside the fill re-enter the
 		// call of `Page` that encloses them. What that call holds beneath it is made once, for `book`, and read again for
-		// `otherBook` (`PublicMockFilledCallsMemo`); each call re-enters the root level function, as each of the production
+		// `otherBook`; each call re-enters the root level function, as each of the production
 		// twin’s calls of `Book`’s seam re-enters its call of `Page`’s.
 		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillBuildsAnotherBook: true)
 		let modules = graph.modules(.mock)
@@ -2216,29 +2216,6 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		try await expectCompilesAndBuildsInlineValues(of: graph, output: output, modules: modules, probes: [Self.pageBinderBuildsProbe])
 	}
 
-	@Test(arguments: ["LazilyInstantiated<Token>", "Token"])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesCallOfMockRoot_whenFillReadingCallersValueReachesCalledTypeAgain(token: String) async throws {
-		// The graph below: the fill of `Page`’s place reads the caller’s `token` and reaches `Page` again through `Book`. As a
-		// wrapper, the gates pass the place up whole before any fill is built
-		// (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), and the call’s node in the mock
-		// world holds no fill, so node records claim it as a call that fills none; by value, the call fills the place, and the
-		// records of its fills make it, as
-		// `generate_reentersEnclosingCallsRootLevelWithNearestValue_whenTypeBetweenFillAndCallDeclaresCallersValueAgain` expects.
-		let graph = Self.graph(caller: .internal, builder: "Instantiator", deferredPlace: false, fillReadsCallersToken: true, token: token, typeBetweenDeclaresToken: true)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var refusalsOfMockRoots = [String]()
-		for await report in stream where report.isMockRoot {
-			refusalsOfMockRoots += report.everyRefusal
-		}
-
-		#expect(!refusalsOfMockRoots.contains("publicMockCallFills"), "\(refusalsOfMockRoots)")
-	}
-
 	@Test(arguments: GraphFuzzerCallingMockCell.Caller.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesPlaceUpWhole_whenFillReadingCallersLazyValueReachesCalledTypeAgainThroughAnotherPublicMock(caller: GraphFuzzerCallingMockCell.Caller) async throws {
@@ -2249,7 +2226,6 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		let graph = Self.graph(caller: caller, builder: "Instantiator", deferredPlace: false, fillReadsCallersToken: true, token: "LazilyInstantiated<Token>", typeBetweenDeclaresToken: true)
 		let modules = graph.modules(.mock)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		let spelling = Self.appSpelling(of: caller)
 
 		#expect(output.modules["Core"]?.generatedFiles == ["Core.swift": generatedFileHeader + """
 		#if canImport(SafeDI)

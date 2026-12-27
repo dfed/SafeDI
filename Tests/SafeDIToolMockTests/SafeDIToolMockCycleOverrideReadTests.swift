@@ -27,7 +27,7 @@ import Testing
 /// A type a cycle of instantiators builds again has no `SafeDIOverrides` entry of its own, since its parent's
 /// configuration has no field for the property that closes the cycle. It reads the overrides of the nearest type of its
 /// kind above it, and so do the types it builds, so a mock's overrides hold however many times a test goes around the
-/// loop (`MockLowering+CycleOverrides.swift`).
+/// loop.
 struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 	// MARK: Initialization
 

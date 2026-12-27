@@ -26,12 +26,9 @@
 struct MockTypeBodies: Sendable {
 	/// The module's mock roots, in type order, with what each binds.
 	struct BoundRoots {
-		/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
-		///   records, all of them, since the mocks of a module share its types' configurations.
-		init?(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
+		init(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
 			var typeFacts = TypeFactsModuleSet()
 			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-			guard declarations.graph.nodes.allSatisfy({ $0.scope.seamCall == nil }) else { return nil }
 			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
 			buildersOfFillPlaces = MockTypeBodies.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
 			for (instantiable, unbuilt) in roots {
@@ -179,10 +176,6 @@ struct MockTypeBodies: Sendable {
 	}
 
 	// MARK: What the bodies build
-
-	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
-		declaration.scope.seamCall == nil
-	}
 
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a
 	/// clash binds it.

@@ -56,35 +56,11 @@ extension ErrorReportingSite {
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,
-		// Never reported: why a mock root is not one call of its own type's home, which lays the root out instead, and only
-		// a test observes.
-		"MockHomes.OneCallRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/Emission/MockHomes.swift",
-			code: "static func observed(_ outcome: Result<MockHomes.OneCall, MockHomes.OneCallRefusal>, root: TypeDescription) -> MockHomes.OneCall? {",
-		),
-		// Never reported: why a variant of the mock worlds' shared graph has no row, which a world that reaches it answers
-		// by building its records whole, and only a test observes.
-		"MockWorldsRows.NoRowError": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/MockWorldsRows.swift",
-			code: "let content = switch row.content {",
-		),
-		// A mock root's world node records refuse is named in the root's "cannot yet generate" error
-		// (`DependencyTreeGenerator+Errors.swift`).
-		"NodeRecordRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift",
-			code: ".notLaidOut(.mockBuiltAfterRecordsRefused(lowering.refusal), root: instantiable)",
-		),
 		// The `@Instantiable` macro reports it as diagnostics. Generation builds a type only with an initializer that
 		// fulfills its dependencies, so generation never throws it.
 		"Initializer.GenerationError": ErrorReportingSite(
 			path: "Sources/SafeDIMacros/Macros/InstantiableMacro.swift",
 			code: "extension Initializer.GenerationError",
-		),
-		// Thrown by the layout of a per-type plan to say why it keeps the path key's body. It is never reported to the
-		// user: no generator calls `statements(ofPlan:)` yet, and the caller a plan brings catches it and keeps that body.
-		"TypeKeyRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/Emission/TypeKeyBody+VariantCalls.swift",
-			code: "throws(TypeKeyRefusal) -> [GeneratedCode]",
 		),
 	]
 

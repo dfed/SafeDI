@@ -3679,7 +3679,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// Both views of `Feature`, the mock's and production's, read its three nodes (`logger`, `service` and `cache`) from
 		// its world, and build no tree.
-		#expect(reads.fallbacks == [])
 		#expect(reads.builtNodeCounts == [3, 3])
 		#expect(output?.formatted == """
 		`Feature` is built from declarations in 3 modules:
@@ -3804,7 +3803,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
 		// passes, which the world's facts report. No name in the world reads which path reached a declaration, so both views
 		// read the root from its world and build no tree.
-		#expect(reads.fallbacks == [])
 		#expect(reads.builtNodeCounts == [8, 8])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -3907,7 +3905,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
 		// passes, which the world's facts report. No name in the world reads which path reached a declaration, so both views
 		// read the public mock's root from its world and build no tree.
-		#expect(reads.fallbacks == [])
 		#expect(reads.builtNodeCounts == [8, 8])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -3978,7 +3975,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// The public mock of a type that generates its dependency tree, whose tree holds a place, is read from its world in
 		// both views: `Feature`'s one node, `profile`, and no tree.
-		#expect(reads.fallbacks == [])
 		#expect(reads.builtNodeCounts == [1, 1])
 		#expect(output?.formatted == """
 		`Feature` is built from declarations in 1 module:
@@ -4048,7 +4044,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// (`QueryCommand.query(_:)`, `SeamResolution.none`), so `Feature`'s public mock builds `Service` inline rather than
 		// calling `Service.mock()`, and holds no call for which `generateMockCode` would keep its tree: both views read its
 		// one node from its world.
-		#expect(reads.fallbacks == [])
 		#expect(reads.builtNodeCounts == [1, 1])
 		#expect(output?.formatted == """
 		`Feature` is built from declarations in 2 modules:
@@ -4141,7 +4136,6 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `Root`'s `@Sendable` builder is on a cycle, but no name in the world reads which path reached a declaration, so
 		// each view of `Root` reads its nodes from its world and builds no tree.
-		#expect(reads.fallbacks == [])
 		#expect(reads.builtNodeCounts == [3, 3])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -4234,8 +4228,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
 		// whether it is built inside a `@Sendable` function, and `B`'s cycle through `C` passes no `Sendable` wrapper. Every path
 		// to `B` enters through that builder, so `B` is built inside a `@Sendable` function on each, and each view of `Root`
-		// names the root from its world (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`).
-		#expect(reads.fallbacks == [])
+		// names the root from its world.
 		#expect(reads.builtNodeCounts == [7, 7])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -4273,61 +4266,57 @@ struct SafeDIToolQueryTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func query_namesMockRootFromWorld_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionReadsNoName() async throws {
-		var output: QueryTestOutput?
-		let reads = try await Self.treeReads {
-			output = try await executeSafeDIToolQuery(
-				typeName: "Root",
-				modules: [
-					QueryTestModule("CycleModule", [
-						"""
-						@Instantiable
-						public final class Root: Instantiable {
-						    public init(aBuilder: Instantiator<A>) {
-						        self.aBuilder = aBuilder
-						    }
-						    @Instantiated let aBuilder: Instantiator<A>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class A: Instantiable {
-						    public init(bBuilder: SendableInstantiator<B>) {
-						        self.bBuilder = bBuilder
-						    }
-						    @Instantiated let bBuilder: SendableInstantiator<B>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class B: Instantiable {
-						    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
-						        self.aBuilder = aBuilder
-						        self.cBuilder = cBuilder
-						    }
-						    @Instantiated let aBuilder: Instantiator<A>
-						    @Instantiated let cBuilder: Instantiator<C>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class C: Instantiable {
-						    public init(bBuilder: Instantiator<B>) {
-						        self.bBuilder = bBuilder
-						    }
-						    @Instantiated let bBuilder: Instantiator<B>
-						}
-						""",
-					]),
-				],
-				filesToDelete: &filesToDelete,
-			)
-		}
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Root",
+			modules: [
+				QueryTestModule("CycleModule", [
+					"""
+					@Instantiable
+					public final class Root: Instantiable {
+					    public init(aBuilder: Instantiator<A>) {
+					        self.aBuilder = aBuilder
+					    }
+					    @Instantiated let aBuilder: Instantiator<A>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class A: Instantiable {
+					    public init(bBuilder: SendableInstantiator<B>) {
+					        self.bBuilder = bBuilder
+					    }
+					    @Instantiated let bBuilder: SendableInstantiator<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class B: Instantiable {
+					    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
+					        self.aBuilder = aBuilder
+					        self.cBuilder = cBuilder
+					    }
+					    @Instantiated let aBuilder: Instantiator<A>
+					    @Instantiated let cBuilder: Instantiator<C>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class C: Instantiable {
+					    public init(bBuilder: Instantiator<B>) {
+					        self.bBuilder = bBuilder
+					    }
+					    @Instantiated let bBuilder: Instantiator<B>
+					}
+					""",
+				]),
+			],
+			filesToDelete: &filesToDelete,
+		)
 
 		// `Root` builds `A`, on the cycle through `B`'s `SendableInstantiator` whose component also holds `B`'s cycle through
 		// `C`, outside every `@Sendable` function, but nothing on or beneath that component reads whether it is built inside
-		// one, so the world names the root (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`).
-		#expect(reads.fallbacks == [])
-		#expect(output?.formatted == """
+		// one, so the world names the root.
+		#expect(output.formatted == """
 		`Root` is built from declarations in 1 module:
 
 		CycleModule
@@ -4355,7 +4344,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		Defaulted parameters of `Root.mock()` that no @Instantiable declaration removes:
 		  (none)
-		""", "Unexpected output \(output?.formatted ?? "")")
+		""", "Unexpected output \(output.formatted)")
 	}
 
 	@Test
@@ -4648,9 +4637,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
 		// whether it is built inside a `@Sendable` function, and `B`'s cycle through `C` passes no `Sendable` wrapper. Every path
 		// to `B` enters through that builder, so `B` is built inside a `@Sendable` function on each, and each view of `Root`
-		// names the root and reads the public mock's findings from its world
-		// (`MockTreeNamesFromWorld.Reach.isOnMixedSendableCycle`).
-		#expect(reads.fallbacks == [])
+		// names the root and reads the public mock's findings from its world.
 		#expect(reads.builtNodeCounts == [7, 7])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -4689,32 +4676,21 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Each fallback to a tree (`TreeFallback`) `body` records, as `<root>: <kind>`, and the count of each list of nodes
-	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded, the
-	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
+	/// The count of each list of nodes `body` reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`),
+	/// in the order recorded, the record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+	private static func treeReads(_ body: () async throws -> Void) async throws -> (builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let workLog = GenerationWorkLog(of: [.readingMockRootBuiltNodes])
 		let recordFactsCount = GenerationWorkCount(of: [.makingRecordFacts])
 		let storesCount = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
-		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			fallbackContinuation.yield("\(root): \(fallback.kind)" + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
+			workLog.observer.function(work)
+			recordFactsCount.observer.function(work)
+			storesCount.observer.function(work)
 		}) {
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-				workLog.observer.function(work)
-				recordFactsCount.observer.function(work)
-				storesCount.observer.function(work)
-			}) {
-				try await body()
-			}
+			try await body()
 		}
-		fallbackContinuation.finish()
-		var fallbacks = [String]()
-		for await fallback in fallbackStream {
-			fallbacks.append(fallback)
-		}
-		return (fallbacks, workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
+		return (workLog.recorded.map(\.elementCount), recordFactsCount.elementCount, storesCount.elementCount)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.

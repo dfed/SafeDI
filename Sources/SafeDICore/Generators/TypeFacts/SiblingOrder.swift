@@ -96,21 +96,6 @@ struct TypeFactsPropertyFacts: Sendable {
 		return formsRead(by: fulfilling).contains(where: provided.contains)
 	}
 
-	/// The same facts with each column as one run of exactly its count (`TypeFactsSharedValues.compacted()`).
-	func compacted() -> Self {
-		var compacted = self
-		compacted.labels = labels.compacted()
-		compacted.unwrapped = unwrapped.compacted()
-		compacted.isOptional = isOptional.compacted()
-		compacted.instances = instances.compacted()
-		compacted.isBuilder = isBuilder.compacted()
-		compacted.formsReadStarts = formsReadStarts.compacted()
-		compacted.formsRead = formsRead.compacted()
-		compacted.formsProvidedStarts = formsProvidedStarts.compacted()
-		compacted.formsProvided = formsProvided.compacted()
-		return compacted
-	}
-
 	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
 		guard comparesForms else { return 0..<0 }
 		let next = Int(property) + 1
@@ -124,8 +109,7 @@ struct TypeFactsPropertyFacts: Sendable {
 /// each a least fixed point per component (`ReadsFromAbove`), so a node on a cycle receives what its cycle receives.
 /// What the calls of other modules' public mocks in each node's subtree receive only if available, apart from every other
 /// receiver, and what they pass, each folded from above as `TypeFactsReceives.received` is: the world's answer to which
-/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them
-/// (`ScopeGenerator.publicMockCallReceives(children:ownDependencies:publicMockCall:ownReceivedProperties:propertiesToDeclare:forwardedProperties:)`).
+/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them.
 /// A property is received only by calls at a node where some call's receive of it reaches the node and no other
 /// receive does: a receive no node beneath it provides reaches every node above it up to one that provides it, so a
 /// property another receiver receives anywhere in the subtree is the other receiver's at every node it reaches.
@@ -136,8 +120,6 @@ struct PublicMockCallReceiveRows: Sendable {
 	let receivedOnlyIfAvailableByOthers: BitRows
 	/// What each node's subtree requires (`TypeFactsReceives.required`).
 	let required: BitRows
-	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
-	let passedByCalls: BitRows
 	/// What each node's subtree, the fills of its calls included, passes, of the same, from a call built inside a `@Sendable`
 	/// function: a mock binds no override of such a value, which the function could not capture
 	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
@@ -153,13 +135,6 @@ struct PublicMockCallReceiveRows: Sendable {
 		properties.subtract(receivedOnlyIfAvailableByOthers.columns(inRow: node))
 		properties.subtract(required.columns(inRow: node))
 		return properties
-	}
-
-	/// Of what only the calls in the subtree of `node` receive (`receivedOnlyByCalls`), what some call passes, by the
-	/// world's property ID.
-	func passedByCalls(inRow node: Int, receivedOnlyByCalls: Set<Int32>) -> Set<Int32> {
-		guard !receivedOnlyByCalls.isEmpty else { return [] }
-		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
 	}
 
 	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`
@@ -188,13 +163,6 @@ struct TypeFactsReceives: Sendable {
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
 	var publicMockCallRows: PublicMockCallReceiveRows?
-	/// At a mock root's level, what the root receives only at places that a declaration of the label in another form or a
-	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
-	var offeredUnread = [Int32]()
-	/// Those of `offeredUnread` for whose label the mock binds a builder that a loop stands beside
-	/// (`offersUnreadBesideLoop(ofLabelOf:isOnLoop:mockReachesLoop:)`), and all of them where the mock’s tree calls another
-	/// module’s public mock that takes a builder, or takes builders for its own places.
-	var offeredUnreadBesideLoop = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
@@ -285,10 +253,6 @@ enum SiblingOrder {
 		/// its tree receives its own property, which its builder function rebinds (`ScopeGenerator`'s
 		/// `reboundPropertiesByChildIndex`); empty for every other child.
 		var reboundByChild = [[Int]]()
-		/// The children on a loop that a sibling outside their loop, or a rename, reads: the rest are read only inside their
-		/// loop (`ScopeGenerator`'s `loopMembersReadOnlyInsideTheirLoop()`). Only a generated child reads: a child that lists
-		/// a property a sibling lists before it is never built.
-		var readOutsideTheirLoop = Set<Int>()
 	}
 
 	/// - Parameter waits: By a child's property, the siblings it waits on besides those its own tree reads, by theirs.
@@ -299,14 +263,6 @@ enum SiblingOrder {
 		let loops = found.loopByChild
 		result.loopByChild = loops
 		result.reboundByChild = found.reboundByChild
-		if loops.contains(where: { $0 >= 0 }) {
-			let firstListingIndices = Set(graph.siblings.map(\.index))
-			for (index, dependencies) in graph.dependencies.enumerated() where firstListingIndices.contains(index) || children[index].property < 0 {
-				for dependency in dependencies where children[index].isAlias || loops[dependency] != loops[index] {
-					result.readOutsideTheirLoop.insert(dependency)
-				}
-			}
-		}
 		// One child, or none, has no sibling to order against, but can be a loop of its own.
 		guard children.count > 1 else {
 			result.orderedIndices = Array(children.indices)

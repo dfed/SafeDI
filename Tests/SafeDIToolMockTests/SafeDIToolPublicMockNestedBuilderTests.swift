@@ -2159,47 +2159,41 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 	mutating func generate_throwsError_whenFillCallsPublicMockGeneratedUnderAnotherMockCondition() async {
 		// `App` fills `Panel`'s places with `DefaultService`, whose public mock `Impl` generates under `TESTING`.
 		// Each mode is pinned on: a root laid out from records keeps its tree where a call inside a fill needs it.
-		await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) {
-			await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
-				await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-					await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-						"""
-						\(fixtures["App"]!["Screen.swift"]):10:5: error: `DefaultService.mock()` is generated under `#if TESTING` in `Impl`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
-						"""
-					}) {
-						try await executeSafeDIToolMultiModuleTest(
-							modules: [
-								ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panel]),
-								ModuleFixture(
-									name: "Impl",
-									packageName: "impl",
-									swiftFileContentByFilePath: [
-										"DefaultService.swift": """
-										import Core
-										import SafeDI
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):10:5: error: `DefaultService.mock()` is generated under `#if TESTING` in `Impl`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panel]),
+					ModuleFixture(
+						name: "Impl",
+						packageName: "impl",
+						swiftFileContentByFilePath: [
+							"DefaultService.swift": """
+							import Core
+							import SafeDI
 
-										@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: .public)
-										public struct DefaultService: Service, Instantiable {
-										    package init(token: Token) {
-										        self.token = token
-										    }
+							@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: .public)
+							public struct DefaultService: Service, Instantiable {
+							    package init(token: Token) {
+							        self.token = token
+							    }
 
-										    @Instantiated let token: Token
-										}
-										""",
-										"SafeDIConfiguration.swift": "#SafeDIConfiguration(mockConditionalCompilation: \"TESTING\")",
-									],
-									dependencies: ["Core"],
-									mockConditionalCompilation: "TESTING",
-								),
-								ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.screen], dependencies: ["Core", "Impl"]),
-							],
-							integration: .moduleInfo,
-							filesToDelete: &filesToDelete,
-						)
-					}
-				}
-			}
+							    @Instantiated let token: Token
+							}
+							""",
+							"SafeDIConfiguration.swift": "#SafeDIConfiguration(mockConditionalCompilation: \"TESTING\")",
+						],
+						dependencies: ["Core"],
+						mockConditionalCompilation: "TESTING",
+					),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.screen], dependencies: ["Core", "Impl"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
 	}
 
@@ -2234,6 +2228,195 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 
 	// MARK: Tests – what a fill's calls pass
 
+	/// `Room` forwards `filter` into the loop, and `Hall`’s second way round, through `Nook`, hands it on from there, so the
+	/// value that `Leaf`’s mock can’t take is looked for in functions that only pass it on.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenLoopHandsOnForwardedValueThatPublicMockItCallsOmits() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Room.swift"]):11:5: error: `Room` provides `filter: [3 of Int]`, but the `public` mock SafeDI generated for `Leaf` in module `Lib`, the narrowest one module `App` can call, does not take it: `Leaf.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `Leaf`, which the inline mock would hand `filter`. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Lib` or on a type that receives it is `internal` (`Leaf.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Leaf.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Lib"]!["Leaf.swift"]):9:5: note: `Leaf` receives `filter: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Lib", packageName: "lib", swiftFileContent: [
+						"""
+						import SafeDI
+
+						@Instantiable(generateMock: .public)
+						public final class Leaf: Instantiable {
+						    init(filter: [3 of Int]?) {
+						        self.filter = filter
+						    }
+
+						    @Received(onlyIfAvailable: true) let filter: [3 of Int]?
+						}
+						""",
+					]),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+						"""
+						import Lib
+						import SafeDI
+
+						@Instantiable(generateMock: true)
+						public final class Top: Instantiable {
+						    public init(hallBuilder: Instantiator<Hall>) {
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+						""",
+						"""
+						import Lib
+						import SafeDI
+
+						@Instantiable
+						public final class Hall: Instantiable {
+						    public init(roomBuilder: Instantiator<Room>, leaf: Leaf, nookBuilder: Instantiator<Nook>) {
+						        self.roomBuilder = roomBuilder
+						        self.leaf = leaf
+						        self.nookBuilder = nookBuilder
+						    }
+
+						    @Instantiated public let roomBuilder: Instantiator<Room>
+						    @Instantiated public let leaf: Leaf
+						    @Instantiated public let nookBuilder: Instantiator<Nook>
+						}
+						""",
+						"""
+						import Lib
+						import SafeDI
+
+						@Instantiable
+						public final class Room: Instantiable {
+						    public init(filter: [3 of Int], hallBuilder: Instantiator<Hall>) {
+						        self.filter = filter
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Forwarded public let filter: [3 of Int]
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+						""",
+						"""
+						import Lib
+						import SafeDI
+
+						@Instantiable
+						public final class Nook: Instantiable {
+						    public init(hallBuilder: Instantiator<Hall>) {
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+						""",
+					], dependencies: ["Lib"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// `Hall`’s loop holds `Wing`’s, and `Wing`’s function takes the `filter` that `Hall`’s was called with: both the
+	/// `Room` that calls `Hall`’s function and the `Nook` that calls `Wing`’s provide the value that `Leaf` would lose.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorForTheTypeOfEachLoop_whenLoopInsideLoopHandsOnForwardedValueThatPublicMockItCallsOmits() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Top.swift"]):31:5: error: `Room` provides `filter: [3 of Int]`, but the `public` mock SafeDI generated for `Leaf` in module `Lib`, the narrowest one module `App` can call, does not take it: `Leaf.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `Leaf`, which the inline mock would hand `filter`. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Lib` or on a type that receives it is `internal` (`Leaf.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Leaf.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Lib"]!["Leaf.swift"]):9:5: note: `Leaf` receives `filter: [3 of Int]?` here.
+			\(fixtures["App"]!["Top.swift"]):53:5: error: `Nook` provides `filter: [3 of Int]`, but the `public` mock SafeDI generated for `Leaf` in module `Lib`, the narrowest one module `App` can call, does not take it: `Leaf.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `Leaf`, which the inline mock would hand `filter`. `[3 of Int]` is `internal` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Lib` or on a type that receives it is `internal` (`Leaf.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Leaf.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Lib"]!["Leaf.swift"]):9:5: note: `Leaf` receives `filter: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Lib", packageName: "lib", swiftFileContent: [
+						"""
+						import SafeDI
+
+						@Instantiable(generateMock: .public)
+						public final class Leaf: Instantiable {
+						    init(filter: [3 of Int]?) {
+						        self.filter = filter
+						    }
+
+						    @Received(onlyIfAvailable: true) let filter: [3 of Int]?
+						}
+						""",
+					]),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+						"""
+						import Lib
+						import SafeDI
+
+						@Instantiable(generateMock: true)
+						public final class Top: Instantiable {
+						    public init(hallBuilder: Instantiator<Hall>) {
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+
+						@Instantiable
+						public final class Hall: Instantiable {
+						    public init(roomBuilder: Instantiator<Room>, wingBuilder: Instantiator<Wing>) {
+						        self.roomBuilder = roomBuilder
+						        self.wingBuilder = wingBuilder
+						    }
+
+						    @Instantiated public let roomBuilder: Instantiator<Room>
+						    @Instantiated public let wingBuilder: Instantiator<Wing>
+						}
+
+						@Instantiable
+						public final class Room: Instantiable {
+						    public init(filter: [3 of Int], hallBuilder: Instantiator<Hall>) {
+						        self.filter = filter
+						        self.hallBuilder = hallBuilder
+						    }
+
+						    @Forwarded public let filter: [3 of Int]
+						    @Instantiated public let hallBuilder: Instantiator<Hall>
+						}
+
+						@Instantiable
+						public final class Wing: Instantiable {
+						    public init(leaf: Leaf, nookBuilder: Instantiator<Nook>) {
+						        self.leaf = leaf
+						        self.nookBuilder = nookBuilder
+						    }
+
+						    @Instantiated public let leaf: Leaf
+						    @Instantiated public let nookBuilder: Instantiator<Nook>
+						}
+
+						@Instantiable
+						public final class Nook: Instantiable {
+						    public init(filter: [3 of Int], wingBuilder: Instantiator<Wing>) {
+						        self.filter = filter
+						        self.wingBuilder = wingBuilder
+						    }
+
+						    @Forwarded public let filter: [3 of Int]
+						    @Instantiated public let wingBuilder: Instantiator<Wing>
+						}
+						""",
+					], dependencies: ["Lib"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenFillCallsAPublicMockWhoseTierOmitsAValueTheCallerProvides() async {
@@ -2242,43 +2425,37 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		// it there, and the error is located where `Screen` builds `Panel`, naming the value as `Panel`'s mock hands it, which
 		// `Screen` forwards.
 		// Each mode is pinned on: a root laid out from records keeps its tree where a call inside a fill needs it.
-		await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) {
-			await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
-				await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-					await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):12:5: error: `Panel`’s mock hands this fill `filter: [3 of Int]`, but the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `App` can call, does not take it: `DefaultService.mock` takes `filter` only on its `package` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panelReceivingFilter]),
+					ModuleFixture(name: "Impl", packageName: "impl", swiftFileContent: [Self.defaultServiceWithTokenCache], dependencies: ["Core"]),
+					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
 						"""
-						\(fixtures["App"]!["Screen.swift"]):12:5: error: `Panel`’s mock hands this fill `filter: [3 of Int]`, but the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `App` can call, does not take it: `DefaultService.mock` takes `filter` only on its `package` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
-						\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
-						"""
-					}) {
-						try await executeSafeDIToolMultiModuleTest(
-							modules: [
-								ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panelReceivingFilter]),
-								ModuleFixture(name: "Impl", packageName: "impl", swiftFileContent: [Self.defaultServiceWithTokenCache], dependencies: ["Core"]),
-								ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
-									"""
-									import Core
-									import SafeDI
+						import Core
+						import SafeDI
 
-									@Instantiable(generateMock: true)
-									public struct Screen: Instantiable {
-									    public init(filter: [3 of Int], panel: Panel) {
-									        self.filter = filter
-									        self.panel = panel
-									    }
+						@Instantiable(generateMock: true)
+						public struct Screen: Instantiable {
+						    public init(filter: [3 of Int], panel: Panel) {
+						        self.filter = filter
+						        self.panel = panel
+						    }
 
-									    @Forwarded let filter: [3 of Int]
-									    @Instantiated let panel: Panel
-									}
-									""",
-								], dependencies: ["Core", "Impl"]),
-							],
-							integration: .moduleInfo,
-							filesToDelete: &filesToDelete,
-						)
-					}
-				}
-			}
+						    @Forwarded let filter: [3 of Int]
+						    @Instantiated let panel: Panel
+						}
+						""",
+					], dependencies: ["Core", "Impl"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
 	}
 

@@ -26,7 +26,7 @@ import Testing
 
 /// A calling mock's fill of a hole of another module's public mock builds a leaf that the root builds too only in a body
 /// the fill's tree alone writes, where no override reaches it: the leaf's function is handed a configuration made afresh,
-/// which holds the defaults production's call takes (`NodeRecords.configurationMadeAfresh(_:handedAsPlacesEntered:)`).
+/// which holds the defaults production's call takes.
 ///
 /// `Feature` declares `Panel`, a public mock whose `apiBuilder` is an erased instantiator of `any Api` filled by `LiveApi`,
 /// which `App` declares, and `Gauge`, a second public mock with the same hole, which `LiveApi` builds again through a

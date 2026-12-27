@@ -29,7 +29,6 @@ extension TypeFactsGraph {
 	/// and the forms of each label it reads only if available.
 	static func labelFolds(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
-		frontiers: [FrontierRows?],
 		bindings: [TypeFactsWorldBinding],
 		bindingOffsets: [Int32],
 		nodeProperties: [Int32],
@@ -140,7 +139,7 @@ extension TypeFactsGraph {
 				ownFormsByNode[index].forEach(insert)
 			},
 			hidden: BitRows(rowCount: nodes.count, columnCount: formInterner.values.count) { index, insert in
-				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
+				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
 					formsByLabel[binding.label]?.forEach(insert)
 				}
 			},
