@@ -205,6 +205,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolLibraryLayersGrowthTests` where every screen opens every other.
 		// A fill’s reads of what its call is forwarded are looked for only where a call with a fill is forwarded a value, which no
 		// seam shape here holds: `SafeDIToolMockCallsPublicMockGrowthTests` counts it.
+		// Listing what the types on the way to calls of library types declare runs only where another module fills the places of
+		// the library types that a library calls, which no seam shape here draws:
+		// `generate_listsWhatTheWayToATypesCallsDeclaresOnce_whenItsCallsGrow` counts it as the calls grow.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -340,6 +343,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.layingOutMockWorldsSendableNamesPerPath,
 			.layingOutRootBodyNested,
 			.layingOutTypeKeyViews,
+			.listingDeclarationsOnTheWayToCalls,
 			.listingFilledFamiliesOfCalls,
 			.keepingHiddenValuesOfPlaces,
 			.listingPlacesInTrees,
@@ -705,6 +709,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(listed == [30, 54, 102, 198])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_listsWhatTheWayToATypesCallsDeclaresOnce_whenItsCallsGrow(doBuildersStandBetweenCalls: Bool) async throws {
+		// The innermost of four screens makes N calls of `Deep`, and each needs what the types on its way declare: the N calls and
+		// a few builders. The calls share that list. A list for each call made it grow with N². With a builder after each call,
+		// whose type calls `Deep` too, the calls the walk meets one after another never have the same way.
+		var listed = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await listed.append(Self.work(in: .listingDeclarationsOnTheWayToCalls, ofModules: Self.screensOpenedAgain(screenCount: 4, callCount: count, builtByOneTypeBetweenCalls: doBuildersStandBetweenCalls), under: .moduleInfo))
+		}
+		#expect(listed == (doBuildersStandBetweenCalls ? [38, 62, 110, 206] : [22, 30, 46, 78]))
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
@@ -903,13 +920,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	/// A seam `Outer` that opens the first of `screenCount` screens, each of which opens the next and the one before again. The last
-	/// one builds `callCount` types `Deep`, whose place `App` fills.
-	private static func screensOpenedAgain(screenCount: Int, callCount: Int) -> [ModuleFixture] {
+	/// one builds `callCount` types `Deep`, whose place `App` fills, and after each, where `builtByOneTypeBetweenCalls`, a builder
+	/// of a type `Cell` that builds a `Deep` too.
+	private static func screensOpenedAgain(screenCount: Int, callCount: Int, builtByOneTypeBetweenCalls: Bool = false) -> [ModuleFixture] {
 		let screens = (0..<screenCount).map { index in
 			let opened = [index - 1, index + 1].filter { (0..<screenCount).contains($0) }
 			return seamFixtureType(named: "Screen\(index)", declarations: opened.map { "@Instantiated public let screen\($0)Builder: Instantiator<Screen\($0)>" }
-				+ (index == screenCount - 1 ? (0..<callCount).map { "@Instantiated public let deep\($0): Deep" } : []))
-		}
+				+ (index == screenCount - 1 ? (0..<callCount).flatMap { ["@Instantiated public let deep\($0): Deep"] + (builtByOneTypeBetweenCalls ? ["@Instantiated public let cell\($0)Builder: Instantiator<Cell>"] : []) } : []))
+		} + (builtByOneTypeBetweenCalls ? [seamFixtureType(named: "Cell", declarations: ["@Instantiated public let deep: Deep"])] : [])
 		return modulesFillingPlacesOfOuter(
 			core: ["public protocol Gadget0 {}", seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let gadget0: any Gadget0"])],
 			session: screens + [seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let screen0Builder: Instantiator<Screen0>"])],

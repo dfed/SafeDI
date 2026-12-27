@@ -251,6 +251,11 @@ public struct GenerationWork: Sendable {
 		/// scope of a library's tree. The calls on the routes through the scope share the list: found for each call, it grew
 		/// with the calls times the scopes above them times what the loop declares.
 		case collectingDeclarationsOfACycle
+		/// Listing what the types on the way from a library type’s root to a call that passes up places declare
+		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`): each declaration, once per level.
+		/// The calls beneath a level share its list: with a list for each call, it grew with the calls times what is declared
+		/// above them.
+		case listingDeclarationsOnTheWayToCalls
 		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
 		/// each type of the loop beneath a place a cycle closes on, once per place, so the places count, not the sites
 		/// or the paths through them.
