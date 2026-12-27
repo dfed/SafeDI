@@ -104,7 +104,7 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_throwsDependencyCycle_whenTypeThatFulfillsTheProtocolUnderItsModulesNameHoldsTheLibraryType() async throws {
+	mutating func generate_throwsDependencyCycle_whenTypeThatFulfillsTheProtocolUnderItsModulesNameHoldsTheLibraryType() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):9:2: error: Dependency cycle: `Page` -> `(any Badge)?` -> `Page`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `page: Page`, `badge: (any Badge)?` to an instantiator.
@@ -160,7 +160,7 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_throwsUnfilledPlaceSpelledWithItsModule_whenOnlyAnAppsTypeOfTheProtocolsNameIsThere() async throws {
+	mutating func generate_throwsUnfilledPlaceSpelledWithItsModule_whenOnlyAnAppsTypeOfTheProtocolsNameIsThere() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):9:2: error: No @Instantiable type or extension that module `App` can see fulfills `Social.Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. Decorate `Social.Badge`, or an extension of it, with @Instantiable; list `Social.Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
@@ -246,7 +246,13 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 
 	/// What the app's own type of the name is.
 	enum Namesake: CaseIterable {
-		case `class`, structure, enumeration, `protocol`, alias, nestedInRoot, instantiable
+		case `class`
+		case structure
+		case enumeration
+		case `protocol`
+		case alias
+		case nestedInRoot
+		case instantiable
 
 		/// The declaration, and an `@Instantiable` type that mentions it: SafeDI records no plain type that none mentions.
 		func declaration(named name: String, isMentioned: Bool) -> String {
@@ -356,7 +362,9 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 
 	/// How the library spells the type of its place.
 	enum PlaceType: CaseIterable {
-		case `protocol`, nestedProtocol, composition
+		case `protocol`
+		case nestedProtocol
+		case composition
 
 		/// The name that the app has a type of too.
 		var outermostName: String {
@@ -554,7 +562,11 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 	/// How the lamp that `Holder` makes gets to the library. Where a builder makes the lamp, or a type between the two
 	/// builds the page, the app doesn’t compile, as on SafeDI 2.4.6: its code names the lamp’s type.
 	enum HandedValue: CaseIterable {
-		case received, readOnlyIfAvailable, readByFill, besideBuilder, besideSendableBuilder
+		case received
+		case readOnlyIfAvailable
+		case readByFill
+		case besideBuilder
+		case besideSendableBuilder
 	}
 
 	/// `Social`, which the app imports, has the lamp, and `Shades`, which it imports too, a public type named `namesake`, whose
