@@ -566,6 +566,17 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func typesProbes_passAnObject_whenAParametersTypeIsAGenericClassThatTakesNothing() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 70).source
+		let generatedFiles = ["Root.swift": """
+		extension S70_Root {
+			public convenience init(leaf: S70_Box<Int>) {}
+		}
+		"""]
+		#expect(source.probes(generatedFiles: generatedFiles, seed: 70).map(\.name) == ["S70_Root(leaf: differentialValueSample(S70_Box<Int>(), named: \"leaf\"))"])
+	}
+
+	@Test
 	func manualSource_readsPropertiesPastThePropertyWrapper_whenAppWrapsItsProperties() throws {
 		let root = try #require(GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 9).source.types.first { $0.name == "Root" })
 		#expect(root.properties.map { [$0.attribute, $0.label, $0.type] } == [
@@ -656,11 +667,11 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
-	func probes_skipTheEntry_whenItRequiresAGenericClassTheAppDeclares() throws {
+	func probes_skipTheEntry_whenItRequiresAParameterNoSampleStandsFor() throws {
 		let source = try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 376).source
 		let probes = source.probes(generatedFiles: ["Root.swift": """
 		extension S376_Root {
-		    public init(leaf: S376_Box<Int>) {}
+		    public init(leaf: S376_Unknown) {}
 		    public init() {}
 		}
 		"""], seed: 376)

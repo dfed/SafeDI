@@ -657,6 +657,66 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_callThePublicMockWithASampleOfEachRequiredValue_whenTheTypesInitializerIsPackage() {
+		let fixture = Self.fixture([
+			Self.type("S1_Store", properties: ["@Forwarded let count: Int"]).replacingOccurrences(of: "public init(", with: "package init("),
+		])
+		let samples = GraphFuzzerSampleValues(fixture: fixture, model: GraphFuzzerMockMirrorModel(fixture: fixture), publicMockParametersByTypeName: ["S1_Store": [GraphFuzzerMirrorProperty(label: "count", type: "Int")]])
+
+		#expect(samples.expression(ofType: "S1_Store") == "differentialValueSample(S1_Store.mock(count: 0))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_spellTheWayToTheType_whenItIsNestedThroughAnExtension() {
+		let fixture = Self.fixture([
+			"extension S1_Dock {\n\t@Instantiable\n\tpublic final class S1_Pin: Instantiable {\n\t\tpublic init() {}\n\t}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Pin") == "differentialValueSample(S1_Dock.S1_Pin())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_callTheTypesOwnInitializer_whenTwoModulesInstantiateItInAnExtension() {
+		let instantiation = "@Instantiable(conformsElsewhere: true)\nextension S1_Session {\n\tpublic static func instantiate() -> S1_Session {\n\t\tS1_Session()\n\t}\n}\n"
+		let fixture = Self.fixture([
+			"public final class S1_Session: Instantiable {\n\tpublic init() {}\n}\n",
+			instantiation,
+			instantiation,
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Session") == "differentialValueSample(S1_Session())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_buildThePlainClassThatConforms_whenNoGraphTypeFulfillsTheSampledProtocol() {
+		let fixture = Self.fixture([
+			"public protocol S1_Api: Sendable {}\n\npublic final class S1_LiveApi: S1_Api, Sendable {\n\tpublic init() {}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "any S1_Api") == "differentialValueSample(S1_LiveApi())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_holdTheSampleOfAResultsSuccess_whenTheTypeIsAResult() {
+		let fixture = Self.fixture([Self.type("S1_Store", properties: [])])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "Result<S1_Store, any Error>") == "Result<S1_Store, any Error>.success(differentialValueSample(S1_Store()))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_buildWhatTheAliasStandsFor_whenTheTypeIsATypeAlias() {
+		let fixture = Self.fixture(["public typealias S1_Identifier = String\n"])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "S1_Identifier", named: "identifier") == "\"identifier\"")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func sampleValues_holdAValueOfEveryForwardedTupleElementButTheExistential_whenTheGraphDeclaresItsHelperTypes() {
 		let fixture = Self.fixture(GraphFuzzerForwardedTupleElement.allCases.compactMap { $0.helperDeclaration(prefix: "S1_", areSendable: true).map { $0 + "\n" } })
 		let samples = Self.samples(of: fixture)

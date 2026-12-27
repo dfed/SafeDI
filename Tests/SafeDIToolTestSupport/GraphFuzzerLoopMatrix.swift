@@ -1785,6 +1785,7 @@ extension GraphFuzzerLoopMatrixSource {
 			propertiesByTypeName = Dictionary(uniqueKeysWithValues: source.types.map { ($0.name, $0.properties) })
 			fulfillingTypeNames = source.fulfillingTypeNames
 			supportingTypeNames = Set(source.supportingDeclarations.map(\.name))
+			namesOfProtocolsRequiringNothing = Set(source.supportingDeclarations.filter { $0.text.hasPrefix("public protocol ") && $0.text.hasSuffix("{}") }.map(\.name))
 			placeRecordingTypeNames = Set(source.supportingDeclarations.filter { $0.text.contains(Self.placeRecordingInitializer) }.map(\.name))
 			typeAliases = source.typeAliases
 			genericTypeAliases = source.genericTypeAliases
@@ -1877,6 +1878,8 @@ extension GraphFuzzerLoopMatrixSource {
 		private let supportingTypeNames: Set<String>
 		/// The supporting classes whose initializer records the place their builder was called at and what it was handed.
 		private let placeRecordingTypeNames: Set<String>
+		/// The supporting protocols any class can conform to.
+		private let namesOfProtocolsRequiringNothing: Set<String>
 		private let typeAliases: [String: String]
 		private let genericTypeAliases: [String: String]
 		private let structureNames: Set<String>
@@ -1962,7 +1965,14 @@ extension GraphFuzzerLoopMatrixSource {
 			} else if let aliased = typeAliases[name] {
 				return expression(of: type(aliased), naming: naming, visiting: visiting.union([name]))
 			} else if let fulfillingTypeName = fulfillingTypeNames[name] {
-				return expression(ofTypeNamed: typeNamePrefix + fulfillingTypeName, genericArguments: nil, naming: naming, visiting: visiting)
+				if let value = expression(ofTypeNamed: typeNamePrefix + fulfillingTypeName, genericArguments: nil, naming: naming, visiting: visiting) {
+					return value
+				} else if namesOfProtocolsRequiringNothing.contains(name) {
+					// The type that fulfills the protocol takes itself by value: a class of the test's own stands in for it.
+					built = "{ final class StandIn: \(typeNamePrefix)\(name) {}; return StandIn() }()"
+				} else {
+					return nil
+				}
 			} else if let properties = propertiesByTypeName[name] {
 				guard !visiting.contains(name) else { return nil }
 				var arguments = [String]()
