@@ -1139,6 +1139,11 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
+		for hole in call.holes {
+			if let types = hole.typesSpelledWithModule {
+				builtTypeByHoleType[hole.holeType] = types.builtType
+			}
+		}
 		for builder in call.calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
 		}

@@ -1585,7 +1585,7 @@ extension Sequence<SeamSignature.Hole> {
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 		for hole in self {
 			let holeType = hole.holeType
-			builtTypeByHoleType[holeType] = builtTypeByHoleType[holeType].map { $0.mostExplicitSpelling(among: [hole.builtType]) } ?? hole.builtType
+			builtTypeByHoleType[holeType] = builtTypeByHoleType[holeType].map { $0.mostExplicitSpelling(among: [hole.builtTypeInReadingModule]) } ?? hole.builtTypeInReadingModule
 		}
 		return builtTypeByHoleType
 	}

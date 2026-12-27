@@ -1033,6 +1033,9 @@ public struct SeamSignature: Sendable {
 			/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
 			/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Made for the module that fills the place, never stored.
 			var declarationsOnOtherWays = [ScopeGenerator.BuiltDeclaration]()
+			/// How the module that fills the place or passes it up spells its types, where a name in them means another type there.
+			/// Made for that module, never stored.
+			var typesSpelledWithModule: TypesSpelledWithModule?
 			/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
 			/// seam's own tree.
 			let innerSeamType: TypeDescription?
@@ -1395,6 +1398,37 @@ public struct SeamSignature: Sendable {
 				fields.declarationsOnOtherWays = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
+		}
+
+		/// The types of a place, each name in them that the reading module declares a type of itself spelled with the module
+		/// that the library means it from.
+		struct TypesSpelledWithModule: Codable, Sendable {
+			/// `Hole.builtType`, so spelled.
+			let builtType: TypeDescription
+			/// `Hole.instantiatedType`, so spelled.
+			let instantiatedType: TypeDescription
+		}
+
+		/// How the module that fills the place or passes it up spells its types, or `nil` where it can write them as the library
+		/// does (`DependencyTreeGenerator.spellingPlaces(of:readBy:declaredTypeNames:mentionedDeclarations:)`).
+		var typesSpelledWithModule: TypesSpelledWithModule? {
+			get { storage.fields.typesSpelledWithModule }
+			set {
+				var fields = storage.fields
+				fields.typesSpelledWithModule = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// `instantiatedType` as the module that fills the place finds a declaration by: a type of its own that only shares the
+		/// name of the library's fulfills another type.
+		var typeToFulfill: TypeDescription {
+			typesSpelledWithModule?.instantiatedType ?? instantiatedType
+		}
+
+		/// `builtType` as the module that fills the place or passes it up writes it.
+		var builtTypeInReadingModule: TypeDescription {
+			typesSpelledWithModule?.builtType ?? builtType
 		}
 
 		/// The declarations the place's fill is built beneath on any way to it, which a scope of the fill closes a cycle on:
@@ -1766,6 +1800,13 @@ public struct SeamSignature: Sendable {
 		public let reentersEnclosingFill: Bool
 	}
 
+	/// The signature with `holes`, its own places, told how the module that reads it spells their types.
+	func withHoles(_ holes: [Hole]) -> SeamSignature {
+		var signature = self
+		signature.holes = holes
+		return signature
+	}
+
 	/// The seam's concrete type.
 	public let seamType: TypeDescription
 	/// The parameters of the narrowest tier, which takes every one: the seam's own `@Received` and `@Forwarded`
@@ -1774,7 +1815,7 @@ public struct SeamSignature: Sendable {
 	/// Every place the seam's generated initializer's builders reach: the seam's own and each inner seam's it passes up, one
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
-	public let holes: [Hole]
+	public private(set) var holes: [Hole]
 	/// The seam's places by case: the levels of its tree and one case per property of an owner level and family
 	/// (`SeamPlaces.swift`). Held beside the per-site `holes` while their readers move to cases; nothing generated reads it yet.
 	public let places: Places

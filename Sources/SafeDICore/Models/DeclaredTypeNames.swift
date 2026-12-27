@@ -37,5 +37,10 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
 
+	/// Whether the module named `moduleName` declares a type named `name`.
+	func isDeclared(_ name: String, inModuleNamed moduleName: String) -> Bool {
+		moduleNamesByTypeName[name]?.contains(moduleName) == true
+	}
+
 	private let moduleNamesByTypeName: [String: Set<String?>]
 }
