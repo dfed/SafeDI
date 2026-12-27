@@ -302,7 +302,7 @@ public enum ReservedName: Hashable, Sendable {
 	static func seamTypeAliasName(ofSeam seam: Instantiable, rootEnumNamed rootEnumName: String) -> String? {
 		guard let moduleName = seam.moduleName, seam.effectiveTypeAccess >= .package, !seam.attributesLimitUse, stem(ofSeamsRootEnumNamed: rootEnumName) != nil else { return nil }
 		let names = [moduleName] + seam.concreteInstantiable.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
-		return "\(builderFunctionNamePrefix)\(names.map { $0.replacing("_", with: "__") }.joined(separator: "_"))".spelledAsIdentifier
+		return "\(builderFunctionNamePrefix)\(names.map { $0.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "__") }.joined(separator: "_"))".spelledAsIdentifier
 	}
 
 	/// The name of the type alias, declared in the seam's extension, of what the builders of a hole type build, by which
