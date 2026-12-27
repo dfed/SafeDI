@@ -2148,6 +2148,27 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The fill of a public mock’s place reads the `Log` its call is forwarded, never the root’s, so a root can build its own
+	/// after the call. 2.4.6 does where the root builds a call with a `Sendable` place, in a `@Sendable` function, or whose
+	/// fill holds a loop or a `Sendable` builder, and builds the `Log` first otherwise. The entries of `SafeDIOverrides`
+	/// follow that order, and a test that sets two of them compiles in no other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInReleasedOrder_whenFillReadsWhatItsCallIsForwarded(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsReadWhatCallIsForwarded,
+			order: order,
+			printed: #"""
+			LoopedRoot true
+			PairRoot true
+			PlainRoot true
+			SendableRoot true
+			SentRoot true
+			StartingRoot true
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

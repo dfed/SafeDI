@@ -186,7 +186,7 @@ struct MockParameterFacts {
 		let edges = graph.edgeIndices(from: root).filter { !edgeIsFill[$0] }
 		let targets = edges.map { Int(graph.edgeTargets[$0]) }
 		let facts = receiveColumns.propertyFactsOfNodes
-		let receives = receiveColumns.siblingOrderReceives
+		let receives = receiveColumns.siblingOrderReceives.ofChildren(of: root)
 		/// The rows of the children alone.
 		func rows(_ columns: (_ child: Int) -> [Int32]) -> BitRows {
 			let columnsByChild = targets.map(columns)
