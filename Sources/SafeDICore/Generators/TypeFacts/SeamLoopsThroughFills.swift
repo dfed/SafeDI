@@ -300,7 +300,7 @@ struct SeamLoopsThroughFills {
 			loopsByType[type]?.comingBack.labelsBoundByType.contains(label) == true
 		}
 		var plainSteps = [TypeDescription: [(type: TypeDescription, hasCase: Bool, holdsLabel: Bool)]]()
-		var typesBuiltInSendableFunctions = [TypeDescription]()
+		var typesBuiltInSendableFunctions = Set<TypeDescription>()
 		var typesPassedAlong = Set<TypeDescription>()
 		var toVisit = [Level]()
 		var steps = 0
@@ -308,8 +308,9 @@ struct SeamLoopsThroughFills {
 			steps += loops.reenteringSteps.count
 			for step in loops.reenteringSteps {
 				if loops.stepsInSendableFunctions.contains(step) {
+					// What a called type hands its place goes into the level of the type that fills it alone.
+					typesBuiltInSendableFunctions.insert(type)
 					if !levels.labelsHandedByCalledType(at: step, leadingTo: holeType).contains(label) {
-						typesBuiltInSendableFunctions.append(type)
 						toVisit.append(Level(holder: type, type: type))
 					}
 				} else {
