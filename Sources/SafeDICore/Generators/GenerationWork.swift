@@ -728,8 +728,9 @@ public struct GenerationWork: Sendable {
 		case findingVariantsBuiltInEachRound
 		/// Asking the members of a loop that a call makes again for what they answer to a read beneath it
 		/// (`TypeFactsGraph.AnswerTable.madeAgainAnswer(at:for:readID:)`): one element for each such call and each read beneath it that
-		/// a member answers. Each asks one look-up, whose text is spelled once (`spellingAnswersMadeAgain`). No step where no call
-		/// makes a loop's member again.
+		/// a member answers, so it grows with the calls times the reads. Each is at most one look-up, of a text spelled once
+		/// (`spellingAnswersMadeAgain`): a read of a form that the member doesn't provide needs none. No step where no call makes a
+		/// loop's member again.
 		case askingMembersMadeAgain
 		/// Spelling what the members of a loop that a call makes again answer to the reads beneath it
 		/// (`TypeFactsGraph.AnswerTable.madeAgainAnswer(at:for:readID:)`): one element each time. One set of members answers one read

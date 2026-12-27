@@ -172,7 +172,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding what a later round finds outside its thread-safe function runs only where a loop comes back to a place or to
 		// what fills one, which no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		// Asking a loop's members made again, and spelling what they answer, run only where a call makes a loop's member again,
-		// which no seam shape here does: `generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders` counts both.
+		// which no seam shape here does: `generate_asksBuildersMadeAgainOncePerCallAndSpellsThemOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders` counts both.
 		// Finding the places that SafeDI 2.4.6 asked for runs only where nothing can fill a place built only if available, which
 		// no seam shape here has: `SafeDIToolLibraryPlaceNothingCanFillTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
@@ -541,9 +541,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func generate_spellsEachBuilderMadeAgainOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders() async throws {
+	func generate_asksBuildersMadeAgainOncePerCallAndSpellsThemOncePerRead_whenOneFillOfManyLibraryTypesReadsTheirBuilders() async throws {
 		// `Session` makes a builder for each of N library types, and the one type that fills a place of each reads all N, so the
-		// loops of N calls make the N builders again. Spelling them at every call and read made it grow with N³.
+		// loops of N calls make the N builders again. Spelling them at every call and read made it grow with N³. Each call still asks
+		// for each of them at each read, which grows with N³ (`Documentation/Design/growth-debt.md`).
 		var asks = [Int]()
 		var spellings = [Int]()
 		for count in [4, 8, 16, 32] {
