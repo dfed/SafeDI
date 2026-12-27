@@ -23,7 +23,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The `carrier.member` check: generated code stores or passes a seam's carrier, never a closure member of it apart
-/// from it (`GraphFuzzerCarrierMembers.membersReadApart(in:)`).
+/// from it, but may call one under a name of its own (`GraphFuzzerCarrierMembers.membersReadApart(in:)`).
 struct SafeDIToolGraphFuzzerCarrierMemberTests {
 	@Test
 	func membersReadApart_isEmpty_whenEveryMemberReadIsCalled() {
@@ -38,15 +38,38 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 	}
 
 	@Test
-	func membersReadApart_reportsRead_whenMemberIsBoundApartFromItsCarrier() {
+	func membersReadApart_isEmpty_whenMemberBoundWithLetIsOnlyCalled() {
 		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
 		        let screenMember = __safeDI_apiBuilder.screen
 		        let screen = screenMember(__safeDI_Values1(theme: theme))
 		        self.init(theme: theme, api: screen.api(), screen: screen)
 		"""), "Feed/Home+SafeDICarrier.swift": Self.carriers]
 
+		#expect(GraphFuzzerCarrierMembers.membersReadApart(in: files) == [])
+		// The member itself, and the member of the level that calling it returns.
+		#expect(GraphFuzzerCarrierMembers.judgedReadCount(in: files) == 2)
+	}
+
+	@Test
+	func membersReadApart_reportsRead_whenMemberBoundWithLetIsPassedAsArgument() {
+		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
+		        let screenMember = __safeDI_apiBuilder.screen
+		        self.init(theme: theme, screen: Self.build(screenMember))
+		"""), "Feed/Home+SafeDICarrier.swift": Self.carriers]
+
 		#expect(GraphFuzzerCarrierMembers.membersReadApart(in: files) == [
-			"`Feed/Home+SafeDI.swift` line 3: `__safeDI_apiBuilder.screen` is read apart from its carrier: let screenMember = __safeDI_apiBuilder.screen",
+			"`Feed/Home+SafeDI.swift` line 4: `screenMember` is read apart from its carrier: self.init(theme: theme, screen: Self.build(screenMember))",
+		])
+	}
+
+	@Test
+	func membersReadApart_reportsRead_whenMemberIsAssignedToProperty() {
+		let files = ["Feed/Home+SafeDI.swift": Self.home(body: """
+		        self.screenMember = __safeDI_apiBuilder.screen
+		"""), "Feed/Home+SafeDICarrier.swift": Self.carriers]
+
+		#expect(GraphFuzzerCarrierMembers.membersReadApart(in: files) == [
+			"`Feed/Home+SafeDI.swift` line 3: `__safeDI_apiBuilder.screen` is read apart from its carrier: self.screenMember = __safeDI_apiBuilder.screen",
 		])
 	}
 
@@ -64,11 +87,10 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func carrierMemberReadApartFailure_reportsFailure_whenAcceptedGraphBindsMemberApart() {
+	func carrierMemberReadApartFailure_reportsFailure_whenAcceptedGraphPassesMemberApart() {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [])
 		let outcome = GraphFuzzerToolOutcome.accepted(generatedFiles: ["Feed/Home+SafeDI.swift": Self.home(body: """
-		        let screenMember = __safeDI_apiBuilder.screen
-		        self.init(theme: theme, api: screenMember(__safeDI_Values1(theme: theme)).api(), screen: nil)
+		        self.init(theme: theme, screen: Self.build(__safeDI_apiBuilder.screen))
 		"""), "Feed/Home+SafeDICarrier.swift": Self.carriers], warnings: [])
 		let runs = GraphFuzzerToolRuns(fixture: fixture, firstOutcome: outcome, secondOutcome: outcome)
 

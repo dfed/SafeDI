@@ -5181,8 +5181,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(first: { __safeDI_first(up: up) })
 		        }
 		        @inline(never) func __safeDI_first(up: SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>) -> DefaultFirst {
+		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder
+		            let up_subBBuilder_secondBuilder_Sendable = up.subBBuilder_secondBuilder_Sendable
 		            let subBBuilder = SendableInstantiator<SubB> {
-		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.subBBuilder_secondBuilder_Values()), up_above: up.subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultFirst_Scope.subBBuilder_secondBuilder_Sendable_Values()))
+		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultFirst_Scope.subBBuilder_secondBuilder_Values()), up_above: up_subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultFirst_Scope.subBBuilder_secondBuilder_Sendable_Values()))
 		            }
 		            return DefaultFirst(subBBuilder: subBBuilder)
 		        }
@@ -5194,8 +5196,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second(), up_above: up_above) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_above_subBBuilder_secondBuilder = up_above.subBBuilder_secondBuilder
+		            let up_above_subBBuilder_secondBuilder_Sendable = up_above.subBBuilder_secondBuilder_Sendable
 		            let subBBuilder = SendableInstantiator<SubB> {
-		                __safeDI_subBBuilder(up: up_above.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above.subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
+		                __safeDI_subBBuilder(up: up_above_subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above_subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -5207,8 +5211,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second_(up: up.second(), up_above: up_above) })
 		        }
 		        @inline(never) func __safeDI_second_(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_above_subBBuilder_secondBuilder = up_above.subBBuilder_secondBuilder
+		            let up_above_subBBuilder_secondBuilder_Sendable = up_above.subBBuilder_secondBuilder_Sendable
 		            let subBBuilder = SendableInstantiator<SubB> {
-		                __safeDI_subBBuilder(up: up_above.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above.subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
+		                __safeDI_subBBuilder(up: up_above_subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above_subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -5375,8 +5381,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultFirst(gadget: gadget, mid: mid)
 		        }
 		        @inline(never) func __safeDI_mid(up: SafeDISendableScope_Gadget.Mid_Scope.__safeDI_Builder<any Gadget>) -> Mid {
+		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder
+		            let up_subBBuilder_secondBuilder_Sendable = up.subBBuilder_secondBuilder_Sendable
 		            let subBBuilder = SendableInstantiator<SubB> {
-		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.Mid_Scope.subBBuilder_secondBuilder_Values()), up_above: up.subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.Mid_Scope.subBBuilder_secondBuilder_Sendable_Values()))
+		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder(SafeDISendableScope_Gadget.Mid_Scope.subBBuilder_secondBuilder_Values()), up_above: up_subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.Mid_Scope.subBBuilder_secondBuilder_Sendable_Values()))
 		            }
 		            return Mid(subBBuilder: subBBuilder)
 		        }
@@ -5388,8 +5396,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second(), up_above: up_above) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_above_subBBuilder_secondBuilder = up_above.subBBuilder_secondBuilder
+		            let up_above_subBBuilder_secondBuilder_Sendable = up_above.subBBuilder_secondBuilder_Sendable
 		            let subBBuilder = SendableInstantiator<SubB> {
-		                __safeDI_subBBuilder(up: up_above.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above.subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
+		                __safeDI_subBBuilder(up: up_above_subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above_subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -5401,8 +5411,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second_(up: up.second(), up_above: up_above) })
 		        }
 		        @inline(never) func __safeDI_second_(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
+		            let up_above_subBBuilder_secondBuilder = up_above.subBBuilder_secondBuilder
+		            let up_above_subBBuilder_secondBuilder_Sendable = up_above.subBBuilder_secondBuilder_Sendable
 		            let subBBuilder = SendableInstantiator<SubB> {
-		                __safeDI_subBBuilder(up: up_above.subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above.subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
+		                __safeDI_subBBuilder(up: up_above_subBBuilder_secondBuilder(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()), up_above: up_above_subBBuilder_secondBuilder_Sendable(SafeDISendableScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Sendable_Values()))
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
