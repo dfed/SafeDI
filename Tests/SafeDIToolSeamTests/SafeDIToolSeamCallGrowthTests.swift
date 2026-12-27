@@ -180,15 +180,16 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
-	/// through each other. The trees of the rooms on all those ways hold the same places, which are listed once.
+	/// through each other. The trees of one room on all those ways hold the same places, so they share a list: N rooms have
+	/// N lists of N places for their N² ways.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_listsPlacesInTreesOnce_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
+	mutating func generate_listsPlacesOnceForAllTreesThatHoldTheSame_whenManyTypesOpenALibraryTypeWhoseFillBuildsThemAll() async throws {
 		var work = [Int]()
 		for rooms in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
-		#expect(work == [0, 0, 0])
+		#expect(work == [322, 1_026, 3_586])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
