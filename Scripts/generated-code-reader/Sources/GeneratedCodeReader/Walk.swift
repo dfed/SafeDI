@@ -1,0 +1,695 @@
+/// What a reading of one app found.
+public struct Reading {
+	public enum Verdict: String { case right = "RIGHT", wrong = "WRONG", window = "WINDOW", crash = "CRASH", cut = "CUT", notRead = "NOT-READ", noRoot = "NO-ROOT" }
+	public var verdict = Verdict.right
+	/// Each kind of finding with how often it was seen, and the shortest way to the first.
+	public var counts: [String: Int] = [:]
+	public var first: [String: String] = [:]
+	public var reason = ""
+	public var states = 0
+	public var deepest = 0
+	public var steps = 0
+	/// Types that SafeDI builds in this app and that the walk never came by.
+	public var unreached: [String] = []
+	/// Received properties the walk came by but couldn't compare.
+	public var uncompared: Set<String> = []
+	/// Statements of the app's own initializers that were passed over, because they set nothing and use something unknown.
+	public var passedOver: Set<String> = []
+	public init() {}
+}
+
+/// The declarations above a place, which types beneath it can receive.
+final class Surroundings {
+	struct Entry {
+		let value: Value
+		/// Where the value was declared: what a builder opens is built there.
+		let home: Surroundings
+		/// It stands further out than a declaration of the same label that is just being built.
+		var isFurther = false
+		var aliasOf: String?
+		var isForeign = false
+	}
+	let identifier: Int
+	var entries: [String: Entry]
+	let outer: Surroundings?
+	init(identifier: Int, entries: [String: Entry], outer: Surroundings?) {
+		self.identifier = identifier
+		self.entries = entries
+		self.outer = outer
+	}
+}
+
+/// Opens every builder and lazy value of an app until nothing new can be reached, and compares each received value with the nearest declaration above it.
+///
+/// Two places of the walk are the same when their closures run the same code over the same pattern of shared objects. A loop therefore ends by itself once
+/// a round looks like an earlier one, however deep the rounds have to go before they do.
+final class Walk {
+	private struct Edge {
+		let property: Rules.Property
+		let value: Value
+		let home: Surroundings
+		let way: Way
+	}
+
+	/// The way to a place, kept as a chain so that long ones cost nothing.
+	private final class Way {
+		let step: String, before: Way?, length: Int
+		init(_ step: String, _ before: Way?) {
+			self.step = step
+			self.before = before
+			length = (before?.length ?? -1) + 1
+		}
+		var text: String {
+			var steps: [String] = [], place: Way? = self
+			while let way = place { steps.append(way.step); place = way.before }
+			return steps.reversed().joined(separator: ".")
+		}
+	}
+
+	private let program: Program
+	private let rules: Rules
+	private let interpreter: Interpreter
+	private var reading = Reading()
+	private var queue: [Edge] = []
+	private var seen: Set<Fingerprint> = []
+	private var met: Set<ObjectIdentifier> = []
+	private let stateLimit: Int
+	private let findingsLimit = 40
+
+	init(_ program: Program, stateLimit: Int) throws {
+		self.program = program
+		self.stateLimit = stateLimit
+		rules = try Rules(program)
+		interpreter = Interpreter(program)
+	}
+
+	func read() -> Reading {
+		do {
+			try follow()
+		} catch let error as NotRead {
+			reading.verdict = .notRead
+			reading.reason = error.description
+		} catch let error as Crash {
+			reading.verdict = .crash
+			reading.reason = error.description
+		} catch {
+			reading.verdict = .notRead
+			reading.reason = "\(error)"
+		}
+		reading.steps = interpreter.steps
+		reading.passedOver = interpreter.passedOver
+		reading.states = seen.count
+		reading.unreached = rules.kinds.values.filter { !met.contains(ObjectIdentifier($0.nominal)) }.map(\.nominal.name).sorted()
+		// A wrong value found before the reader had to stop is wrong all the same.
+		if ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE"].contains(where: { reading.counts[$0] != nil }) { reading.verdict = .wrong }
+		else if reading.verdict == .right || reading.verdict == .cut, reading.counts["WINDOW"] != nil { reading.verdict = .window }
+		return reading
+	}
+
+	private func found(_ what: String, _ way: Way, _ detail: String) {
+		reading.counts[what, default: 0] += 1
+		if reading.first[what] == nil { reading.first[what] = "\(detail) at \(way.text)" }
+	}
+
+	private func count(_ what: String) { reading.counts[what, default: 0] += 1 }
+
+	private var isWrongEnough: Bool { ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE"].contains { reading.counts[$0, default: 0] >= findingsLimit } }
+
+	private func follow() throws {
+		let own = program.instantiables.filter(\.isRoot)
+		let last = program.modules.last
+		let roots = own.isEmpty ? program.instantiables.filter { $0.generatesTree && $0.nominal.module === last } : own
+		var walked = 0
+		for root in roots {
+			var given: [String: Value] = [:]
+			guard let value = try interpreter.root(root.nominal, { parameter, code in
+				guard var type = parameter.type else { throw NotRead("a root's parameter without a type") }
+				if parameter.isAutoclosure, case let .function(_, returned) = type { type = returned }
+				let value = try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
+				// A library's screen gets from an app above it what its types receive and it doesn't declare.
+				let label = (parameter.label ?? parameter.name).withoutPrefix("__safeDI_")
+				let normal = try self.rules.normal(type, code.context)
+				given[label + "|" + (normal.isBuilder ? "b" : "") + normal.core] = value
+				return value
+			}) else { continue }
+			walked += 1
+			guard let object = object(value) else { continue }
+			let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
+			for (key, value) in given { nothing.entries[key] = .init(value: value, home: nothing, isForeign: true) }
+			try enter(object, nothing, Way(root.nominal.name, nil), isRoot: true)
+			var index = 0
+			while index < queue.count, !isWrongEnough {
+				let edge = queue[index]
+				index += 1
+				guard try seen.insert(fingerprint(edge)).inserted else { continue }
+				if seen.count > stateLimit {
+					reading.verdict = .cut
+					reading.reason = "more than \(stateLimit) states"
+					return
+				}
+				reading.deepest = max(reading.deepest, edge.way.length)
+				try open(edge)
+				// Once more: what the first opening left behind may change the second.
+				if edge.property.isBuilder { queue.append(edge) }
+				if index > 4096 { queue.removeFirst(index); index = 0 }
+			}
+			queue = []
+		}
+		if walked == 0 { reading.verdict = .noRoot }
+	}
+
+	// MARK: Made-up values
+
+	private func madeUp(_ type: TypeUse, _ name: String) throws -> Value {
+		if let forced = try wrapper(type) {
+			let inner = Closure(identifier: interpreter.next(), body: .madeUp(interpreter.token(name + "()")), returnType: nil)
+			return forced.contains("Lazily") ? .lazy(LazyValue(identifier: interpreter.next(), closure: inner)) : .builder(Builder(identifier: interpreter.next(), closure: inner))
+		}
+		let whole = try program.expanded(type)
+		if case let .tuple(elements) = whole.expression.withoutOptional {
+			if elements.isEmpty { return .void }
+			return try .tuple(elements.map { try ($0.label, madeUp(whole.with($0.type), $0.label ?? name)) })
+		}
+		if case let .named(path) = whole.expression.withoutOptional, path.last?.name == "Void" { return .void }
+		if case let .nominal(nominal, _, bindings)? = try program.resolve(whole.expression.withoutOptional, whole.context, whole.bindings), nominal.name.hasPrefix("__safeDI_") { return try carrier(nominal, whole.bindings.merging(bindings) { $1 }) }
+		return interpreter.token(name)
+	}
+
+	/// What an app hands a library for the places it leaves open: closures that make a new value each time.
+	private func carrier(_ nominal: Nominal, _ bindings: [String: TypeUse]) throws -> Value {
+		count("places")
+		let object = Object(identifier: interpreter.next(), nominal: nominal)
+		for property in nominal.stored {
+			guard let type = property.type else { throw NotRead("a place without a type") }
+			let use = TypeUse(expression: type, context: property.context, bindings: bindings), name = "\(nominal.name).\(property.name)"
+			if case let .function(_, returned) = type.withoutOptional {
+				let closure = Closure(identifier: interpreter.next(), body: .inventing(name) { try self.madeUp(use.with(returned), name) }, returnType: use.with(returned))
+				object.fields[property.name] = .closure(closure)
+			} else {
+				object.fields[property.name] = try madeUp(use, name)
+			}
+		}
+		return .object(object)
+	}
+
+	private func wrapper(_ type: TypeUse) throws -> String? {
+		guard case let .outside(name, _, _)? = try program.resolve(type.expression.withoutOptional, type.context, type.bindings), Program.wrappers.contains(name) else { return nil }
+		return name
+	}
+
+	private func arguments(_ property: Rules.Property) throws -> [Value] {
+		if let forwarded = property.forwarded {
+			let value = try madeUp(forwarded, property.label)
+			if case .void = value { return [] }
+			return [value]
+		}
+		guard let target = property.core, let kind = rules.kind(target) else { return [] }
+		let sources = kind.source.properties.filter { $0.kind == .forwarded }
+		let values = try sources.map { source in try (label: Optional(source.label), value: madeUp(TypeUse(expression: source.type, context: kind.source.context), source.label)) }
+		if values.isEmpty { return [] }
+		return values.count == 1 ? [values[0].value] : [.tuple(values)]
+	}
+
+	// MARK: Following
+
+	private func open(_ edge: Edge) throws {
+		if edge.property.isBuilder {
+			guard case let .builder(builder) = edge.value else { throw NotRead("\(edge.property.label) isn't a builder") }
+			let first = try interpreter.call(builder.closure, arguments(edge.property))
+			if let object = object(first) {
+				if let owner = object.owner, object.nominal.kind == .reference, isMadeBySafeDI(object) { found("SAME-TWICE", edge.way, "\(object.nominal.name) of \(edge.property.label), also \(owner)") }
+				object.owner = "opened by \(edge.property.label)"
+				try enter(object, edge.home, edge.way)
+			}
+		} else {
+			guard case let .lazy(lazy) = edge.value else { throw NotRead("\(edge.property.label) isn't lazy") }
+			try enterDeclared(interpreter.read(lazy), edge.property, edge.home, edge.way)
+		}
+	}
+
+	private func isMadeBySafeDI(_ object: Object) -> Bool { !(rules.kind(object.nominal)?.source.isExtension ?? true) }
+
+	/// Goes into a value from the property that declares it. While it's being built it isn't there yet for what stands beneath it.
+	private func enterDeclared(_ value: Value, _ property: Rules.Property, _ home: Surroundings, _ way: Way) throws {
+		guard let object = object(value) else { return }
+		var entries = home.entries
+		func further(_ key: String) -> Surroundings.Entry? {
+			home.outer?.entries[key].map { .init(value: $0.value, home: $0.home, isFurther: true) }
+		}
+		entries[property.key] = further(property.key)
+		for (key, entry) in home.entries where entry.aliasOf == property.key && entry.home === home { entries[key] = further(key) }
+		try enter(object, Surroundings(identifier: interpreter.next(), entries: entries, outer: home.outer), way)
+	}
+
+	/// The app's object inside a value: itself, or what an erasing wrapper holds.
+	private func object(_ value: Value, _ depth: Int = 0) -> Object? {
+		switch value {
+		case let .object(object):
+			if rules.kind(object.nominal) != nil { return object }
+			guard depth < 3 else { return nil }
+			for (_, field) in object.fields.sorted(by: { $0.key < $1.key }) { if let found = self.object(field, depth + 1) { return found } }
+			return nil
+		case let .enumeration(_, _, values):
+			for value in values { if let found = object(value, depth + 1) { return found } }
+			return nil
+		case .none, .void, .integer, .number, .string, .boolean, .closure, .builder, .lazy, .tuple, .array, .metatype, .wrapperType, .token: return nil
+		}
+	}
+
+	private func enter(_ object: Object, _ above: Surroundings, _ way: Way, isRoot: Bool = false) throws {
+		guard let kind = rules.kind(object.nominal) else { return }
+		met.insert(ObjectIdentifier(object.nominal))
+		let here = Surroundings(identifier: interpreter.next(), entries: above.entries, outer: above)
+		var values: [String: Value] = [:]
+		for property in kind.properties {
+			if let value = object.fields[property.label] ?? object.given[property.label] { values[property.label] = value } else {
+				count("unstored")
+				reading.uncompared.insert("\(object.nominal.name).\(property.label)")
+			}
+		}
+		var isWrong = false
+		for property in kind.properties where property.kind == .received {
+			guard let value = values[property.label] else { continue }
+			let name = "\(object.nominal.name).\(property.label)"
+			// A renamed value may come from a property beside it.
+			let beside: Surroundings.Entry? = property.key == property.from ? nil : kind.properties.first { $0.kind != .received && $0.key == property.from }.flatMap { source in values[source.label].map { .init(value: $0, home: here) } }
+			guard let nearest = beside ?? above.entries[property.from] else {
+				if isRoot {
+					here.entries[property.from] = .init(value: value, home: here, isForeign: true)
+					here.entries[property.key] = .init(value: value, home: here, isForeign: true)
+				} else if !value.isNone {
+					found("EXTRA", way, name)
+					isWrong = true
+				}
+				continue
+			}
+			if value.isNone, !nearest.value.isNone, nearest.isFurther { count("ownLabel"); continue }
+			if value.isNone != nearest.value.isNone {
+				found(value.isNone ? "NIL" : "EXTRA", way, name)
+				isWrong = true
+				continue
+			}
+			if value.isNone { count("bothNil"); continue }
+			if property.isBuilder {
+				if !nearest.isForeign {
+					queue.append(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
+					count("builders")
+				} else if try same(value, nearest.value) == true { count("checked") } else { count("foreign") }
+			} else {
+				switch try same(value, nearest.value) {
+				case true?: count("checked")
+				case false?:
+					count("checked")
+					found("OLDER", way, name)
+					isWrong = true
+				case nil:
+					count("uncompared")
+					reading.uncompared.insert(name)
+				}
+			}
+			if property.key != property.from { here.entries[property.key] = .init(value: value, home: nearest.home, aliasOf: beside == nil ? nil : property.from, isForeign: nearest.isForeign) }
+		}
+		// What stands beneath a wrong value is wrong for the same reason.
+		if isWrong { return }
+		for property in kind.properties where property.kind != .received {
+			guard let value = values[property.label] else { continue }
+			here.entries[property.key] = .init(value: value, home: here, isForeign: property.kind == .forwarded)
+		}
+		for property in kind.properties where property.kind == .instantiated {
+			guard let value = values[property.label] else { continue }
+			let name = "\(object.nominal.name).\(property.label)"
+			let next = Way(property.label, way)
+			if value.isNone {
+				count("empty")
+				if !property.targets.isEmpty {
+					if canBuild(property, here) { found("WINDOW", way, name) } else { count("emptyRightly") }
+				}
+				continue
+			}
+			if property.isBuilder {
+				queue.append(Edge(property: property, value: value, home: here, way: next))
+			} else {
+				if case .lazy = value { queue.append(Edge(property: property, value: value, home: here, way: next)); continue }
+				if let made = self.object(value), made.nominal.kind == .reference, isMadeBySafeDI(made) {
+					if let owner = made.owner { found("SHARED", way, "\(name), also \(owner)") }
+					made.owner = "\(name) #\(object.identifier)"
+				}
+				reading.deepest = max(reading.deepest, next.length)
+				try enterDeclared(value, property, here, next)
+			}
+		}
+	}
+
+	/// Whether the types that could fill an empty place find what they need there.
+	private func canBuild(_ property: Rules.Property, _ surroundings: Surroundings) -> Bool {
+		var available = Set(surroundings.entries.filter { !$0.value.value.isNone }.keys)
+		available.remove(property.key)
+		return property.targets.contains { canBuild($0, available, []) }
+	}
+
+	private func canBuild(_ nominal: Nominal, _ available: Set<String>, _ building: [ObjectIdentifier]) -> Bool {
+		guard let kind = rules.kind(nominal) else { return false }
+		if building.contains(ObjectIdentifier(nominal)) { return true }
+		var beneath = available
+		for property in kind.properties where property.kind != .received { beneath.insert(property.key) }
+		for property in kind.properties where property.kind == .received && !property.onlyIfAvailable {
+			guard available.contains(property.from) || (property.key != property.from && beneath.contains(property.from)) else { return false }
+			beneath.insert(property.key)
+		}
+		for property in kind.properties where property.kind == .instantiated && !property.targets.isEmpty && !property.isOptional {
+			guard property.targets.contains(where: { canBuild($0, beneath, building + [ObjectIdentifier(nominal)]) }) else { return false }
+		}
+		return true
+	}
+
+	// MARK: Comparing
+
+	private func plain(_ value: Value) throws -> Value {
+		var value = value
+		while case let .lazy(lazy) = value { value = try interpreter.read(lazy) }
+		return value
+	}
+
+	/// What tells a value from others: an object by itself, a struct by what it holds. Nil where nothing does.
+	private func mark(_ value: Value, _ depth: Int = 0) throws -> String? {
+		switch try plain(value) {
+		case .none: return "nil"
+		case .void: return "()"
+		case let .integer(number): return "\(number)"
+		case let .number(number): return "\(number)"
+		case let .string(text): return "\"\(text)\""
+		case let .boolean(value): return "\(value)"
+		case let .token(token): return "t\(token.identifier)"
+		case let .object(object):
+			if object.nominal.kind == .reference { return "@\(object.identifier)" }
+			if depth > 3 { return nil }
+			let parts = try object.fields.sorted { $0.key < $1.key }.compactMap { try mark($0.value, depth + 1) }
+			return parts.isEmpty ? nil : object.nominal.name + "(" + parts.joined(separator: ",") + ")"
+		case let .tuple(elements):
+			return try "(" + elements.compactMap { try mark($0.value, depth + 1) }.joined(separator: ",") + ")"
+		case let .array(elements): return try "[" + elements.compactMap { try mark($0, depth + 1) }.joined(separator: ",") + "]"
+		case let .enumeration(nominal, name, values): return try nominal.name + "." + name + "(" + values.compactMap { try mark($0, depth + 1) }.joined(separator: ",") + ")"
+		case let .closure(closure): return mark(closure)
+		case .builder, .lazy, .metatype, .wrapperType: return nil
+		}
+	}
+
+	private func mark(_ closure: Closure) -> String? {
+		switch closure.body {
+		case let .code(code, frame): return "c\(code.identifier) \(frame?.identifier ?? 0)"
+		case let .madeUp(.token(token)): return "t\(token.identifier)()"
+		case let .reference(codes, frame, _): return "r\(codes[0].identifier) \(frame?.identifier ?? 0)"
+		case let .inventing(name, _): return "i\(name)"
+		case .madeUp, .expression, .initializer, .opening: return nil
+		}
+	}
+
+	/// Whether two values are one and the same, or nil where they can't be compared.
+	private func same(_ left: Value, _ right: Value) throws -> Bool? {
+		if case .builder = left { return nil }
+		guard let first = try mark(left), let second = try mark(right) else { return nil }
+		if first == second { return true }
+		if case let .closure(one) = try plain(left), case .closure = try plain(right) {
+			// A closure may stand in for another: then both give the same.
+			guard case let .code(code, _) = one.body else { return false }
+			let values = code.parameters.map { interpreter.token($0.name) }
+			guard let one = try mark(interpreter.call(plain(left), values)), let other = try mark(interpreter.call(plain(right), values)) else { return nil }
+			return one == other
+		}
+		// A wrapper made anew around one object counts as that object.
+		func inner(_ value: Value) throws -> [String] {
+			guard case let .object(object) = try plain(value) else { return [] }
+			return try object.fields.values.compactMap { try mark($0) }.filter { $0.hasPrefix("@") || $0.hasPrefix("t") }.sorted()
+		}
+		if case let .object(one) = try plain(left), case let .object(other) = try plain(right), one.nominal === other.nominal {
+			guard rules.kind(one.nominal) == nil else { return false }
+			let held = try inner(left)
+			return try !held.isEmpty && held == inner(right)
+		}
+		return try inner(left).contains(second) || inner(right).contains(first)
+	}
+
+	// MARK: States
+
+	struct Fingerprint: Hashable {
+		var first: UInt64 = 0xCBF2_9CE4_8422_2325, second: UInt64 = 0x9E37_79B9_7F4A_7C15
+		mutating func add(_ number: Int) {
+			let bits = UInt64(bitPattern: Int64(number))
+			first = (first ^ bits) &* 0x0000_0100_0000_01B3
+			first ^= first >> 29
+			second = (second &+ bits) &* 0xBF58_476D_1CE4_E5B9
+			second ^= second >> 31
+		}
+	}
+
+	/// The place an edge leads to: the code that runs, what it holds and what it should hold, with objects numbered in the order they're come by.
+	private func fingerprint(_ edge: Edge) throws -> Fingerprint {
+		var state = State(rules: rules, interpreter: interpreter)
+		state.print.add(edge.property.isBuilder ? 1 : 2)
+		state.text(edge.property.key)
+		state.visit(edge.value)
+		state.visit(edge.home, rules.reach(edge.property.targets.isEmpty ? rules.targetsByKey[edge.property.key] ?? [] : edge.property.targets))
+		if !edge.property.isBuilder { state.visit(edge.home.outer?.entries[edge.property.key]) }
+		return state.print
+	}
+
+	private struct State {
+		let rules: Rules
+		let interpreter: Interpreter
+		var print = Fingerprint()
+		private var numbers: [Int: Int] = [:]
+		private var places: [String: Int] = [:]
+		private var functions: [Int: [Int: Int]] = [:]
+
+		init(rules: Rules, interpreter: Interpreter) {
+			self.rules = rules
+			self.interpreter = interpreter
+		}
+
+		mutating func text(_ text: String) {
+			for byte in text.utf8 { print.add(Int(byte)) }
+			print.add(-1)
+		}
+
+		/// True the first time something is come by.
+		private mutating func isNew(_ identifier: Int) -> Bool {
+			if let known = numbers[identifier] {
+				print.add(known)
+				return false
+			}
+			numbers[identifier] = numbers.count
+			print.add(-2)
+			return true
+		}
+
+		mutating func visit(_ value: Value) {
+			switch value {
+			case .none: print.add(-10)
+			case .void: print.add(-11)
+			case let .integer(number): print.add(-12); print.add(number)
+			case let .number(number): print.add(-13); print.add(Int(bitPattern: UInt(number.bitPattern)))
+			case let .string(string): print.add(-14); text(string)
+			case let .boolean(value): print.add(value ? -15 : -16)
+			case let .token(token): print.add(-17); _ = isNew(token.identifier)
+			case let .object(object):
+				print.add(-18)
+				guard isNew(object.identifier) else { return }
+				text(object.nominal.name)
+				// Generated code hands an app's own objects on without looking inside.
+				if object.nominal.isInstantiable { return }
+				for (name, field) in object.fields.sorted(by: { $0.key < $1.key }) { text(name); visit(field) }
+			case let .closure(closure):
+				print.add(-19)
+				switch source(of: closure) {
+				case let .value(value): print.add(-50); visit(value)
+				case let .lazy(lazy): print.add(-51); visit(.lazy(lazy))
+				case let .closure(closure): visit(closure)
+				}
+			case let .builder(builder): print.add(-20); if isNew(builder.identifier) { visit(builder.closure) }
+			case let .lazy(lazy):
+				print.add(-21)
+				switch source(of: lazy) {
+				case let .value(value): print.add(-50); visit(value)
+				case let .lazy(lazy): if isNew(lazy.identifier) { visit(lazy.closure) }
+				case let .closure(closure): visit(closure)
+				}
+			case let .tuple(elements): print.add(-23); for element in elements { visit(element.value) }
+			case let .array(elements): print.add(-24); print.add(elements.count); for element in elements { visit(element) }
+			case let .metatype(nominal, _, _): print.add(-25); text(nominal.qualifiedName)
+			case let .wrapperType(name, _, _): print.add(-26); text(name)
+			case let .enumeration(nominal, name, values): print.add(-27); text(nominal.name); text(name); for value in values { visit(value) }
+			}
+		}
+
+		/// Where the value of a closure or lazy value comes from, past every one that only hands on another's. Each round of a loop may wrap the same value
+		/// once more, which changes nothing about it.
+		private enum Source { case value(Value), lazy(LazyValue), closure(Closure) }
+
+		private func source(of lazy: LazyValue) -> Source {
+			if case let .read(value) = lazy.state { return .value(value) }
+			let source = source(of: lazy.closure)
+			if case .closure = source { return .lazy(lazy) }
+			return source
+		}
+
+		private func source(of closure: Closure) -> Source {
+			var closure = closure
+			while true {
+				let expression: Expression, frame: Frame
+				switch closure.body {
+				case let .expression(inner, place, _): (expression, frame) = (inner, place)
+				case let .code(code, place?):
+					guard code.parameters.isEmpty, code.captures.isEmpty, code.body.count == 1, case let .returning(inner?) = code.body[0] else { return .closure(closure) }
+					// The closure's own frame would be the first; the names stand in the ones around it.
+					(expression, frame) = (inner, Frame(count: 0, parent: place, currentSelf: nil, identifier: 0))
+				case .code, .reference, .initializer, .madeUp, .inventing, .opening: return .closure(closure)
+				}
+				func value(_ expression: Expression) -> Value? {
+					guard case let .local(depth, slot, _) = expression else { return nil }
+					var place: Frame? = frame
+					for _ in 0..<depth { place = place?.parent }
+					return place.flatMap { $0.slots.indices.contains(slot) ? $0.slots[slot] : nil }
+				}
+				switch expression {
+				case .local:
+					guard let found = value(expression) else { return .closure(closure) }
+					return .value(found)
+				case let .member(base, "instance"):
+					guard case let .lazy(lazy)? = value(base) else { return .closure(closure) }
+					return source(of: lazy)
+				case let .call(.member(base, name), arguments) where arguments.isEmpty:
+					guard let next = carried(name, by: base, frame) else { return .closure(closure) }
+					closure = next
+				case let .call(.member(base, name), _):
+					// The same with values handed on, where it makes another carrier.
+					guard let next = carried(name, by: base, frame), next.returnType?.expression.text.contains("Carrier") ?? false else { return .closure(closure) }
+					guard let made = try? interpreter.call(closure, []) else { return .closure(closure) }
+					return .value(made)
+				case let .call(callee, arguments):
+					guard arguments.isEmpty, case let .closure(next)? = value(callee) else { return .closure(closure) }
+					closure = next
+				default: return .closure(closure)
+				}
+			}
+		}
+
+		/// `{ up().againBuilder() }` gives what the closure in the carrier that `up()` makes gives. A carrier only holds closures, and nothing tells
+		/// two of them apart, so making one here changes nothing.
+		private func carried(_ name: String, by base: Expression, _ frame: Frame) -> Closure? {
+			guard case let .call(.local(depth, slot, _), arguments) = base, arguments.isEmpty else { return nil }
+			var place: Frame? = frame
+			for _ in 0..<depth { place = place?.parent }
+			guard let place, place.slots.indices.contains(slot), case let .closure(maker)? = place.slots[slot] else { return nil }
+			guard case let .object(carrier)? = try? interpreter.call(maker, []), carrier.nominal.name.hasPrefix("__safeDI_") else { return nil }
+			guard case let .closure(found)? = carrier.fields[name] else { return nil }
+			return found
+		}
+
+		private mutating func visit(_ closure: Closure) {
+			switch closure.body {
+			case let .code(code, frame):
+				print.add(code.identifier)
+				guard isNew(closure.identifier) else { return }
+				for (_, value) in closure.captured { visit(value) }
+				if let frame { visit(code, frame) }
+			case let .expression(expression, frame, code):
+				guard isNew(closure.identifier) else { return }
+				visit(expression, frame, code)
+			case let .reference(codes, frame, currentSelf):
+				for code in codes { print.add(code.identifier); if let frame { visit(function: code, frame) } }
+				if let currentSelf { visit(currentSelf) }
+			case let .initializer(nominal, _): text(nominal.qualifiedName)
+			case let .madeUp(value): visit(value)
+			case let .inventing(name, _): text(name)
+			case let .opening(builder): visit(.builder(builder))
+			}
+		}
+
+		/// What a function or closure reaches of the frame it's declared in.
+		private mutating func visit(_ code: Code, _ frame: Frame) {
+			let free = code.free
+			for reference in free.variables { visit(frame, reference.depth, reference.slot) }
+			for (depth, function) in free.functions {
+				var place: Frame? = frame
+				for _ in 0..<depth { place = place?.parent }
+				if let place { visit(function: function, place) }
+			}
+			if free.mentionsSelf {
+				var place: Frame? = frame
+				while let frame = place, frame.currentSelf == nil { place = frame.parent }
+				if let found = place?.currentSelf { visit(found) }
+			}
+		}
+
+		private mutating func visit(function: Code, _ frame: Frame) {
+			print.add(function.identifier)
+			if let known = functions[frame.identifier]?[function.identifier] { print.add(known); return }
+			functions[frame.identifier, default: [:]][function.identifier] = functions.count * 1000 + functions[frame.identifier, default: [:]].count
+			visit(function, frame)
+		}
+
+		private mutating func visit(_ frame: Frame, _ depth: Int, _ slot: Int) {
+			var place: Frame? = frame
+			for _ in 0..<depth { place = place?.parent }
+			guard let value = place?.slots[slot] else { print.add(-30); return }
+			visit(value)
+		}
+
+		/// An argument that is worked out later: whatever it names. Its closures have been listed with the code around it, so all of that code's names count.
+		private mutating func visit(_ expression: Expression, _ frame: Frame, _ code: Code) {
+			switch expression {
+			case let .literal(value): visit(value)
+			case let .local(depth, slot, _): visit(frame, depth, slot)
+			case let .localFunctions(functions, _):
+				for (depth, function) in functions {
+					var place: Frame? = frame
+					for _ in 0..<depth { place = place?.parent }
+					if let place { visit(function: function, place) }
+				}
+			case let .name(name, _): text(name)
+			case .currentSelf: print.add(-31)
+			case let .member(base, name): text(name); visit(base, frame, code)
+			case let .implicitMember(name): text(name)
+			case let .call(callee, arguments): visit(callee, frame, code); for argument in arguments { visit(argument.value, frame, code) }
+			case let .closure(inner): print.add(inner.identifier); visit(inner, frame)
+			case let .tuple(elements): for element in elements { visit(element.value, frame, code) }
+			case let .array(elements): for element in elements { visit(element, frame, code) }
+			case let .dictionary(elements): for (key, value) in elements { visit(key, frame, code); visit(value, frame, code) }
+			case let .optionalChaining(inner), let .chain(inner), let .forceUnwrap(inner), let .not(inner), let .cast(inner, _, _), let .metatype(inner), let .attempt(inner): visit(inner, frame, code)
+			case let .ternary(condition, then, otherwise): visit(condition, frame, code); visit(then, frame, code); visit(otherwise, frame, code)
+			case let .binary(name, left, right): text(name); visit(left, frame, code); visit(right, frame, code)
+			case let .type(type): text(type.text)
+			case .assign, .discard, .interpolation, .conditional, .notRead: print.add(frame.identifier)
+			}
+		}
+
+		mutating func visit(_ entry: Surroundings.Entry?) {
+			guard let entry else { print.add(-40); return }
+			print.add(entry.isFurther ? -41 : -42)
+			visit(entry.value)
+		}
+
+		mutating func visit(_ surroundings: Surroundings, _ keys: [String]) {
+			let name = "\(surroundings.identifier) \(keys)"
+			if let known = places[name] { print.add(-43); print.add(known); return }
+			places[name] = places.count
+			for key in keys {
+				let entry = surroundings.entries[key]
+				visit(entry)
+				if let entry, case .builder = entry.value { visit(entry.home, rules.reach(rules.targetsByKey[key] ?? [])) }
+			}
+		}
+	}
+}
+
+/// Reads one app: its modules in the order they're built, each with the code SafeDI generated for it.
+public func read(_ modules: [ModuleSource], conditions: Set<String> = [], stateLimit: Int = 20_000) -> Reading {
+	do {
+		return try Walk(Program(modules, conditions: conditions), stateLimit: stateLimit).read()
+	} catch {
+		var reading = Reading()
+		reading.verdict = .notRead
+		reading.reason = "\(error)"
+		return reading
+	}
+}

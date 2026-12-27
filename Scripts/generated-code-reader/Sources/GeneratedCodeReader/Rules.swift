@@ -1,0 +1,140 @@
+/// What the manual promises about an app: a received property is the nearest declaration of its label and type above it.
+final class Rules {
+	struct Property {
+		let kind: Program.Property.Kind
+		let label: String
+		/// The label and type under which types beneath receive it.
+		let key: String
+		/// The label and type it's received by, which a rename makes another than `key`.
+		let from: String
+		let isBuilder: Bool
+		let isLazy: Bool
+		let onlyIfAvailable: Bool
+		let isOptional: Bool
+		/// The types that can be built for it.
+		let targets: [Nominal]
+		/// The type of what a builder is opened with, for an erased one.
+		let forwarded: TypeUse?
+		let core: Nominal?
+	}
+
+	final class Kind {
+		let nominal: Nominal
+		let source: Program.Instantiable
+		var properties: [Property] = []
+		init(nominal: Nominal, source: Program.Instantiable) {
+			self.nominal = nominal
+			self.source = source
+		}
+	}
+
+	let program: Program
+	private(set) var kinds: [ObjectIdentifier: Kind] = [:]
+	private var fulfillers: [String: [Nominal]] = [:]
+	/// For each key, every type a builder or lazy value under it can make.
+	private(set) var targetsByKey: [String: [Nominal]] = [:]
+	private var reached: [ObjectIdentifier: [String]] = [:]
+
+	init(_ program: Program) throws {
+		self.program = program
+		for instantiable in program.instantiables {
+			let nominal = instantiable.nominal
+			fulfillers[nominal.qualifiedName, default: []].append(nominal)
+			for type in instantiable.additionalTypes { fulfillers[try normal(type, instantiable.context).core, default: []].append(nominal) }
+		}
+		for instantiable in program.instantiables {
+			let kind = kinds[ObjectIdentifier(instantiable.nominal)] ?? Kind(nominal: instantiable.nominal, source: instantiable)
+			kinds[ObjectIdentifier(instantiable.nominal)] = kind
+			for property in instantiable.properties + instantiable.receivesUnseen { kind.properties.append(try rule(property, instantiable.context)) }
+		}
+		for kind in kinds.values {
+			for property in kind.properties where property.kind == .instantiated {
+				for target in property.targets where !(targetsByKey[property.key, default: []].contains { $0 === target }) { targetsByKey[property.key, default: []].append(target) }
+			}
+		}
+	}
+
+	struct Normal { var core: String, isBuilder = false, isLazy = false, isOptional = false, forwarded: TypeUse? = nil, nominal: Nominal? = nil }
+
+	/// A type without what doesn't tell declarations apart: optionals, `any`, builders and lazy values around it.
+	func normal(_ type: TypeExpression, _ context: TypeContext) throws -> Normal {
+		var use = TypeUse(expression: type, context: context), result = Normal(core: "")
+		var outermost = true
+		for _ in 0..<50 {
+			switch use.expression {
+			case let .optional(wrapped):
+				if outermost { result.isOptional = true }
+				use = use.with(wrapped)
+				continue
+			case .named:
+				switch try program.resolve(use.expression, use.context, use.bindings) {
+				case let .nominal(nominal, types, _)?:
+					result.core = nominal.qualifiedName + (types.isEmpty ? "" : "<" + (try types.map { try normal($0.expression, $0.context).core }.joined(separator: ", ")) + ">")
+					result.nominal = nominal
+					return result
+				case let .outside(name, types, place)? where Program.wrappers.contains(name):
+					guard let last = types.last else { result.core = name; return result }
+					if name.contains("Instantiator") {
+						result.isBuilder = true
+						if name.contains("Erased"), let first = types.first { result.forwarded = TypeUse(expression: first, context: place) }
+					} else {
+						result.isLazy = true
+					}
+					outermost = false
+					use = TypeUse(expression: last, context: place)
+					continue
+				case let .outside(name, types, place)?:
+					result.core = name + (types.isEmpty ? "" : "<" + (try types.map { try normal($0, place).core }.joined(separator: ", ")) + ">")
+					return result
+				case let .use(next)?:
+					use = next
+					continue
+				case nil:
+					result.core = use.expression.text
+					return result
+				}
+			case let .function(parameters, returned):
+				result.core = "(" + (try parameters.map { try normal($0, use.context).core }.joined(separator: ", ")) + ") -> " + (try normal(returned, use.context).core)
+				return result
+			case .tuple, .collection, .unknown:
+				result.core = use.expression.text
+				return result
+			}
+		}
+		throw NotRead("type \(type.text) without an end")
+	}
+
+	private func rule(_ property: Program.Property, _ context: TypeContext) throws -> Property {
+		let normal = try normal(property.type, context)
+		let key = property.label + "|" + (normal.isBuilder ? "b" : "") + normal.core
+		var from = key
+		if let renamed = property.renamedFrom {
+			let source = try self.normal(renamed.type, context)
+			from = renamed.label + "|" + (source.isBuilder ? "b" : "") + source.core
+		}
+		var targets = fulfillers[normal.core] ?? []
+		if let name = property.fulfilledByType {
+			let parts = name.split(separator: ".").map { (name: String($0), arguments: [TypeExpression]()) }
+			if case let .nominal(nominal, _, _)? = try program.resolve(.named(parts), context) { targets = [nominal] } else { targets = [] }
+		}
+		return Property(kind: property.kind, label: property.label, key: key, from: from, isBuilder: normal.isBuilder, isLazy: normal.isLazy, onlyIfAvailable: property.onlyIfAvailable, isOptional: normal.isOptional, targets: targets, forwarded: normal.forwarded, core: normal.nominal)
+	}
+
+	func kind(_ nominal: Nominal) -> Kind? { kinds[ObjectIdentifier(nominal)] }
+
+	/// The keys that a type or any type beneath it receives, sorted.
+	func reach(_ nominals: [Nominal]) -> [String] {
+		if nominals.count == 1, let known = reached[ObjectIdentifier(nominals[0])] { return known }
+		var seen: Set<ObjectIdentifier> = [], pending = nominals, keys: Set<String> = []
+		while let nominal = pending.popLast() {
+			guard seen.insert(ObjectIdentifier(nominal)).inserted, let kind = kind(nominal) else { continue }
+			for property in kind.properties {
+				if property.kind == .received { keys.insert(property.from) }
+				if property.kind == .instantiated { pending += property.targets }
+			}
+		}
+		let result = keys.sorted()
+		if nominals.count == 1 { reached[ObjectIdentifier(nominals[0])] = result }
+		return result
+	}
+}
