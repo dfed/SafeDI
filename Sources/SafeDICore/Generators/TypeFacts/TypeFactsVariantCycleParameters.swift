@@ -224,7 +224,7 @@ extension TypeFactsGraph {
 				}
 				let pathBeneath = path + [declaration]
 				var callees = [(variant: VariantID, path: [DeclarationID])]()
-				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !pathBeneath.contains(where: { closesCycle(child, on: $0) }) {
+				for (child, callee) in zip(edges(from: declaration), calls(of: variant)) where !isBuiltAbove(child, on: pathBeneath, cycleGroups: solved.cycleGroups) {
 					callees.append((callee, pathBeneath))
 				}
 				variantsToVisit.append(contentsOf: callees.reversed())

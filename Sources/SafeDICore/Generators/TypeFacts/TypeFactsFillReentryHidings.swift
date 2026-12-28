@@ -68,6 +68,36 @@ extension TypeFactsGraph {
 		return declarationsByKey
 	}
 
+	/// The parameters each declaration's function takes at each of its places (`CycleParameter`), from the world's cycle
+	/// facts: solved where the fills of a first call hold a cycle, and read by every later call of the same world, whose
+	/// calls all fold over the same functions. A world without cycle facts has no function that takes a parameter.
+	struct ReentryCycleParameters {
+		/// Solves the parameters of `world`, where no call did yet. Returns how many places it read.
+		fileprivate mutating func solve(in world: TypeFactsGraph) -> Int {
+			guard !isSolved else { return 0 }
+			isSolved = true
+			guard let cycleFacts = world.cycleFacts else { return 0 }
+			let solved = world.cycleFunctionParameters(in: cycleFacts)
+			let variantParameters = world.variantCycleParameters(of: solved)
+			cycleGroups = cycleFacts.cycleGroups
+			for (declaration, group) in cycleGroups.enumerated() {
+				declarationsByCycleGroup[group, default: []].append(DeclarationID(declaration))
+			}
+			closableCycles = solved.closableCycles
+			for (place, _) in solved.places {
+				placesByDeclaration[place.declaration, default: []].append((place, variantParameters.parameters(atPlace: place)))
+			}
+			return solved.places.count
+		}
+
+		fileprivate private(set) var placesByDeclaration = [DeclarationID: [(place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])]]()
+		fileprivate private(set) var cycleGroups = [Int32]()
+		/// The declarations of each of `cycleGroups`, in order.
+		fileprivate private(set) var declarationsByCycleGroup = [Int32: [DeclarationID]]()
+		fileprivate private(set) var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles()
+		private var isSolved = false
+	}
+
 	/// What folding one call's fills over the world comes to.
 	enum ReentryHidingsFold {
 		/// What the calls inside the call's fills hide from each of its own fills, by the fill's key.
@@ -75,6 +105,74 @@ extension TypeFactsGraph {
 		/// A declaration of the tree of some fill that can re-enter closes a cycle, which a declaration of the world, met on
 		/// every path, cannot say all of: the tree's walk is the answer.
 		case closesCycle
+	}
+
+	/// The states that folds of one world meet (`fillReentryHidings(ofFillsOf:…)`), with their steps. A state and what it leads
+	/// to depend on its declaration and the fills around it alone, never on the call that a fold starts from, so the folds of
+	/// calls nested in each other's fills share them: a fold that made its own again walked the fills of every call beneath it
+	/// anew.
+	struct ReentryFoldStates {
+		/// A step from a state to the next: the state it leads to, whether it enters a fill, and the declarations the
+		/// state's scope, and the fill it enters, add to the path, by their index in `declarations`.
+		fileprivate struct Step {
+			let target: Int
+			let entersFill: Bool
+			let addedDeclarations: [Int]
+		}
+
+		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
+		/// innermost of those fills, each by its number among the sets and keys the folds meet (`keySets`, `fillKeys`): a
+		/// state is looked up at every step, and the sets grow with the calls a fill nests, so hashing them there made the
+		/// fold's work grow with the nesting times the steps.
+		fileprivate struct StateKey: Hashable {
+			let declaration: DeclarationID
+			let keySet: Int
+			let fillKey: Int
+		}
+
+		/// A set of keys of the fills enclosing a state, and the call whose fills a step into one of them adds to it.
+		fileprivate struct NestedKeySetKey: Hashable {
+			let keySet: Int
+			let call: DeclarationID
+		}
+
+		/// A property of the path of the seam whose place a fill fills, with the type built as it: the stack a fill's tree
+		/// starts with (`SeamSignature.Hole.declarationsAboveFill`), a declaration of which closes a cycle on that path.
+		fileprivate struct PathEntry: Hashable {
+			let property: Property
+			let concreteType: TypeDescription
+		}
+
+		/// The parameters a function takes where a walk enters its cycle, by their index in `declarations`: the same at
+		/// every place of the function, or differing between them.
+		fileprivate enum EntryParameters {
+			case same([Int])
+			case differing
+		}
+
+		/// What making the states cost (`GenerationWork.Step.makingStatesInsideFills`).
+		fileprivate(set) var work = 0
+		fileprivate var keySets = [Set<String>]()
+		fileprivate var keySetByKeys = [Set<String>: Int]()
+		fileprivate var nestedKeySetByKey = [NestedKeySetKey: Int]()
+		fileprivate var fillKeys = [String]()
+		fileprivate var fillKeyByText = [String: Int]()
+		fileprivate var pathEntriesByFillKey = [String: Set<PathEntry>]()
+		fileprivate var stateKeys = [StateKey]()
+		fileprivate var stateByKey = [StateKey: Int]()
+		fileprivate var stepsByState = [[Step]?]()
+		fileprivate var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+		fileprivate var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
+		/// By a declaration, by its index in `declarations`, the same one where a call can't hand it on, and the indices of
+		/// those: its type builds the value only after the call, or a `@Sendable` function stands between the two, whose level
+		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
+		fileprivate var counterpartNotHandedOn = [Int: Int]()
+		fileprivate var indicesNotHandedOn = Set<Int>()
+		/// The parameters of the functions of the world’s cycles, solved once, where a fill holds a cycle.
+		fileprivate var cycleParameters = ReentryCycleParameters()
+		fileprivate var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
+		fileprivate var entryIndicesByPlace = [TypeFactsCycleFunctionParameters.Place: [Int]]()
+		fileprivate var entryIndicesOfEveryPlaceByDeclaration = [DeclarationID: [Int]]()
 	}
 
 	/// What the calls inside the fills of `call` hide from each of its own fills, those whose keys `enclosingKeys`, the
@@ -107,99 +205,65 @@ extension TypeFactsGraph {
 	/// a finding names, and the answer is always `hidings`. A depth-first walk that visits each state once meets the states,
 	/// and the first declarations of a label with them, in the order the tree's walk first meets them, so each list keeps
 	/// that order.
-	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>? = nil, countsParametersOfEveryPlace: Bool = false, work: inout Int) -> ReentryHidingsFold {
+	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>? = nil, countsParametersOfEveryPlace: Bool = false, states: inout ReentryFoldStates, work: inout Int) -> ReentryHidingsFold {
+		typealias Step = ReentryFoldStates.Step
+		typealias StateKey = ReentryFoldStates.StateKey
+		typealias EntryParameters = ReentryFoldStates.EntryParameters
 		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
 		let callFills = reentryFillEdges(of: call)
 		let ownFills = callFills.filter { !enclosingKeys.contains($0.key) }
 		let ownKeys = Set(ownFills.map(\.key))
-		/// A step from a state to the next: the state it leads to, whether it enters a fill, and the declarations the
-		/// state's scope, and the fill it enters, add to the path, by their index in `declarations`.
-		struct Step {
-			let target: Int
-			let entersFill: Bool
-			let addedDeclarations: [Int]
-		}
-		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
-		/// innermost of those fills, each by its number among the sets and keys the fold meets (`keySets`, `fillKeys`): a
-		/// state is looked up at every step, and the sets grow with the calls a fill nests, so hashing them there made the
-		/// fold's work grow with the nesting times the steps.
-		struct StateKey: Hashable {
-			let declaration: DeclarationID
-			let keySet: Int
-			let fillKey: Int
-		}
-		/// A set of keys of the fills enclosing a state, and the call whose fills a step into one of them adds to it.
-		struct NestedKeySetKey: Hashable {
-			let keySet: Int
-			let call: DeclarationID
-		}
-		var keySets = [Set<String>]()
-		var keySetByKeys = [Set<String>: Int]()
 		func internedKeySet(of keys: Set<String>) -> Int {
-			if let keySet = keySetByKeys[keys] {
+			if let keySet = states.keySetByKeys[keys] {
 				return keySet
 			} else {
-				keySets.append(keys)
-				keySetByKeys[keys] = keySets.count - 1
-				return keySets.count - 1
+				states.keySets.append(keys)
+				states.work += keys.count
+				states.keySetByKeys[keys] = states.keySets.count - 1
+				return states.keySets.count - 1
 			}
 		}
-		var nestedKeySetByKey = [NestedKeySetKey: Int]()
 		/// The set of keys inside the fills of `call`, a call inside the fills of `keySet`.
 		func keySet(inside call: DeclarationID, fillEdges: [ReentryFillEdge], enclosedBy keySet: Int) -> Int {
-			let key = NestedKeySetKey(keySet: keySet, call: call)
-			if let nested = nestedKeySetByKey[key] {
+			let key = ReentryFoldStates.NestedKeySetKey(keySet: keySet, call: call)
+			if let nested = states.nestedKeySetByKey[key] {
 				return nested
 			} else {
-				let nested = internedKeySet(of: keySets[keySet].union(fillEdges.map(\.key)))
-				nestedKeySetByKey[key] = nested
+				let nested = internedKeySet(of: states.keySets[keySet].union(fillEdges.map(\.key)))
+				states.nestedKeySetByKey[key] = nested
 				return nested
 			}
 		}
-		var fillKeys = [String]()
-		var fillKeyByText = [String: Int]()
 		func fillKey(of text: String) -> Int {
-			if let fillKey = fillKeyByText[text] {
+			if let fillKey = states.fillKeyByText[text] {
 				return fillKey
 			} else {
-				fillKeys.append(text)
-				fillKeyByText[text] = fillKeys.count - 1
-				return fillKeys.count - 1
+				states.fillKeys.append(text)
+				states.fillKeyByText[text] = states.fillKeys.count - 1
+				return states.fillKeys.count - 1
 			}
 		}
-		/// A property of the path of the seam whose place a fill fills, with the type built as it: the stack a fill's tree
-		/// starts with (`SeamSignature.Hole.declarationsAboveFill`), a declaration of which closes a cycle on that path.
-		struct PathEntry: Hashable {
-			let property: Property
-			let concreteType: TypeDescription
-		}
-		var pathEntriesByFillKey = [String: Set<PathEntry>]()
 		func recordPath(of fill: ReentryFillEdge) {
-			guard pathEntriesByFillKey[fill.key] == nil else { return }
-			pathEntriesByFillKey[fill.key] = Set(fill.hole.declarationsAboveFill.map { PathEntry(property: $0.property.asValidatedForDependencyCycles, concreteType: $0.concreteType) })
+			guard states.pathEntriesByFillKey[fill.key] == nil else { return }
+			states.pathEntriesByFillKey[fill.key] = Set(fill.hole.declarationsAboveFill.map { ReentryFoldStates.PathEntry(property: $0.property.asValidatedForDependencyCycles, concreteType: $0.concreteType) })
 		}
 		func closesCycleOnFillPath(_ declaration: DeclarationID, insideFillWithKey fillKey: Int) -> Bool {
-			guard let entries = pathEntriesByFillKey[fillKeys[fillKey]], !entries.isEmpty, let property = property(of: declaration) else { return false }
-			return entries.contains(PathEntry(property: property.asValidatedForDependencyCycles, concreteType: scope(of: declaration).instantiable.concreteInstantiable))
+			guard let entries = states.pathEntriesByFillKey[states.fillKeys[fillKey]], !entries.isEmpty, let property = property(of: declaration) else { return false }
+			return entries.contains(ReentryFoldStates.PathEntry(property: property.asValidatedForDependencyCycles, concreteType: scope(of: declaration).instantiable.concreteInstantiable))
 		}
-		var stateKeys = [StateKey]()
-		var stateByKey = [StateKey: Int]()
-		var stepsByState = [[Step]?]()
-		var declarations = [Declaration]()
-		var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
 		func stateIndex(_ key: StateKey) -> Int {
-			if let state = stateByKey[key] {
+			if let state = states.stateByKey[key] {
 				return state
 			} else {
-				stateKeys.append(key)
-				stepsByState.append(nil)
-				stateByKey[key] = stateKeys.count - 1
-				return stateKeys.count - 1
+				states.stateKeys.append(key)
+				states.stepsByState.append(nil)
+				states.stateByKey[key] = states.stateKeys.count - 1
+				return states.stateKeys.count - 1
 			}
 		}
 		func indices(of added: [Declaration]) -> [Int] {
-			declarations.append(contentsOf: added)
-			return Array(declarations.count - added.count..<declarations.count)
+			states.declarations.append(contentsOf: added)
+			return Array(states.declarations.count - added.count..<states.declarations.count)
 		}
 		/// The place of the child `property` of `declaration` among what its body builds in order, or -1 for a forwarded property
 		/// or an alias, which is no child and is declared before every child.
@@ -208,28 +272,23 @@ extension TypeFactsGraph {
 			let edgeFacts = edgeFacts(from: Int(declaration))
 			return children.firstIndex { property(of: $0)?.label == label }.map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition } ?? -1
 		}
-		/// By a declaration, by its index in `declarations`, the same one where a call can't hand it on, and the indices of
-		/// those: its type builds the value only after the call, or a `@Sendable` function stands between the two, whose level
-		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
-		var counterpartNotHandedOn = [Int: Int]()
-		var indicesNotHandedOn = Set<Int>()
 		func notHandedOn(_ index: Int) -> Int {
-			if indicesNotHandedOn.contains(index) {
+			if states.indicesNotHandedOn.contains(index) {
 				return index
-			} else if let known = counterpartNotHandedOn[index] {
+			} else if let known = states.counterpartNotHandedOn[index] {
 				return known
 			} else {
-				declarations.append(declarations[index])
-				counterpartNotHandedOn[index] = declarations.count - 1
-				indicesNotHandedOn.insert(declarations.count - 1)
-				return declarations.count - 1
+				states.declarations.append(states.declarations[index])
+				states.counterpartNotHandedOn[index] = states.declarations.count - 1
+				states.indicesNotHandedOn.insert(states.declarations.count - 1)
+				return states.declarations.count - 1
 			}
 		}
 		/// The first declaration of `label` that `step`, one of the steps of `state`, adds to the path.
 		func addedDeclaration(of label: String, by step: Step, from state: Int) -> Int? {
-			guard let index = step.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { return nil }
-			let scope = stateKeys[state].declaration
-			guard !step.entersFill, let child = property(of: stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) > buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
+			guard let index = step.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { return nil }
+			let scope = states.stateKeys[state].declaration
+			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) > buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
 		}
 		/// The declaration of `label` that tells the path after `step`, one of the steps of `state`, whether a call can hand the
@@ -238,30 +297,31 @@ extension TypeFactsGraph {
 		func declarationInHand(of label: String, after step: Step, from state: Int, following first: Int?) -> Int? {
 			let added = addedDeclaration(of: label, by: step, from: state)
 			guard let first, let added, !step.entersFill else { return first ?? added }
-			return indicesNotHandedOn.contains(first) == indicesNotHandedOn.contains(added) ? first : added
+			return states.indicesNotHandedOn.contains(first) == states.indicesNotHandedOn.contains(added) ? first : added
 		}
 		func steps(of state: Int) -> [Step] {
-			if let steps = stepsByState[state] {
+			if let steps = states.stepsByState[state] {
 				return steps
 			} else {
-				let key = stateKeys[state]
+				let key = states.stateKeys[state]
 				let fillEdges = reentryFillEdges(of: key.declaration)
 				let scopeDeclarations = indices(of: reentryScopeDeclarations(of: key.declaration))
 				work += 1 + scopeDeclarations.count
+				states.work += 1 + scopeDeclarations.count
 				var steps = [Step]()
 				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
 					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
 				}
-				let enclosingKeys = keySets[key.keySet]
+				let enclosingKeys = states.keySets[key.keySet]
 				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) }
 				if !nestedFills.isEmpty {
 					let fillDeclarations: [String: [Int]]
-					if let known = fillDeclarationsByCall[key.declaration] {
+					if let known = states.fillDeclarationsByCall[key.declaration] {
 						fillDeclarations = known
 					} else {
 						fillDeclarations = reentryFillDeclarations(ofFillsOf: key.declaration).mapValues { indices(of: $0) }
-						fillDeclarationsByCall[key.declaration] = fillDeclarations
+						states.fillDeclarationsByCall[key.declaration] = fillDeclarations
 					}
 					let keysInsideNestedCall = keySet(inside: key.declaration, fillEdges: fillEdges, enclosedBy: key.keySet)
 					for position in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
@@ -270,7 +330,7 @@ extension TypeFactsGraph {
 						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
 					}
 				}
-				stepsByState[state] = steps
+				states.stepsByState[state] = steps
 				return steps
 			}
 		}
@@ -398,20 +458,6 @@ extension TypeFactsGraph {
 			}
 			return entriesByPathSet
 		}
-		// The parameters each declaration's function takes at each of its places (`CycleParameter`), from the world's cycle
-		// facts, solved once, where a fill holds a cycle: a world without them has no function that takes a parameter.
-		var solvesCycleParameters = false
-		var placesByDeclaration = [DeclarationID: [(place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])]]()
-		var cycleGroups = [Int32]()
-		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles()
-		/// The parameters a function takes where a walk enters its cycle, by their index in `declarations`: the same at
-		/// every place of the function, or differing between them.
-		enum EntryParameters {
-			case same([Int])
-			case differing
-		}
-		var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
-		var entryIndicesByPlace = [TypeFactsCycleFunctionParameters.Place: [Int]]()
 		/// The parameters the function of the declaration of `state` takes where a walk enters the state's cycle at it, as
 		/// the tree declares them at the function's level of the path: each where the body first receives its label, taken by
 		/// the function's type (`SeamSignature.Hole.UncarriedDeclaration.parameterTakingType`). Which place of the function a
@@ -419,31 +465,19 @@ extension TypeFactsGraph {
 		/// so where the places take different parameters the walk reads those of the place the members above the step that
 		/// enters name, which each path of the walk keeps (`placeEntered(atDeclaration:after:)`).
 		func entryParameters(of state: Int) -> EntryParameters {
-			let declaration = stateKeys[state].declaration
-			if let known = entryParametersByDeclaration[declaration] {
+			let declaration = states.stateKeys[state].declaration
+			if let known = states.entryParametersByDeclaration[declaration] {
 				return known
 			} else {
-				if !solvesCycleParameters {
-					solvesCycleParameters = true
-					if let cycleFacts {
-						let solved = cycleFunctionParameters(in: cycleFacts)
-						let variantParameters = variantCycleParameters(of: solved)
-						cycleGroups = cycleFacts.cycleGroups
-						closableCycles = solved.closableCycles
-						for (place, _) in solved.places {
-							work += 1
-							placesByDeclaration[place.declaration, default: []].append((place, variantParameters.parameters(atPlace: place)))
-						}
-					}
-				}
-				let places = placesByDeclaration[declaration, default: []]
+				work += states.cycleParameters.solve(in: self)
+				let places = states.cycleParameters.placesByDeclaration[declaration, default: []]
 				let identities = (places.first?.parameters ?? []).map(\.identity)
 				let entry: EntryParameters = if places.contains(where: { $0.parameters.map(\.identity) != identities }) {
 					.differing
 				} else {
 					.same(entryIndices(of: places.first?.parameters ?? [], takenBy: declaration))
 				}
-				entryParametersByDeclaration[declaration] = entry
+				states.entryParametersByDeclaration[declaration] = entry
 				return entry
 			}
 		}
@@ -454,22 +488,21 @@ extension TypeFactsGraph {
 				Declaration(property: $0.parameter.property, declaringType: $0.receiver.type, declarationLocation: $0.receiver.declarationLocation, parameterTakingType: takingType, builtAfter: nil, reason: .other)
 			})
 		}
-		var entryIndicesOfEveryPlaceByDeclaration = [DeclarationID: [Int]]()
 		/// The parameters the function of `declaration` takes at any of its places, as declarations at its level, each once, in
 		/// the order of the places.
 		func entryIndicesOfEveryPlace(ofDeclaration declaration: DeclarationID) -> [Int] {
-			if let known = entryIndicesOfEveryPlaceByDeclaration[declaration] {
+			if let known = states.entryIndicesOfEveryPlaceByDeclaration[declaration] {
 				return known
 			} else {
 				var isListed = Set<Int>()
 				var indices = [Int]()
-				for (_, parameters) in placesByDeclaration[declaration, default: []] {
+				for (_, parameters) in states.cycleParameters.placesByDeclaration[declaration, default: []] {
 					work += 1 + parameters.count
 					for index in entryIndices(of: parameters, takenBy: declaration) where isListed.insert(index).inserted {
 						indices.append(index)
 					}
 				}
-				entryIndicesOfEveryPlaceByDeclaration[declaration] = indices
+				states.entryIndicesOfEveryPlaceByDeclaration[declaration] = indices
 				return indices
 			}
 		}
@@ -478,7 +511,7 @@ extension TypeFactsGraph {
 		func isMemberOfGroupAboveCall(_ group: Int32) -> Bool {
 			let isAbove = isMemberOfGroupAboveCallByGroup[group] ?? {
 				var isReached = Set<DeclarationID>()
-				var pending = (0..<Int32(declarationCount)).filter { cycleGroups[Int($0)] == group }
+				var pending = states.cycleParameters.declarationsByCycleGroup[group, default: []]
 				while let declaration = pending.popLast() {
 					guard isReached.insert(declaration).inserted else { continue }
 					work += 1
@@ -492,6 +525,8 @@ extension TypeFactsGraph {
 			return isAbove
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
+		// When this fold first met each state. Other folds number the states too, so only this orders what the fold records.
+		var orderByState = [Int: Int]()
 		let keysInsideCall = internedKeySet(of: enclosingKeys.union(callFills.map(\.key)))
 		for position in SeamSignature.Hole.inDeclarationOrder(ownFills.map(\.hole)) {
 			let pathHole = ownFills[position].hole
@@ -505,14 +540,17 @@ extension TypeFactsGraph {
 				let state = reached[cursor]
 				cursor += 1
 				work += 1
+				if orderByState[state] == nil {
+					orderByState[state] = orderByState.count
+				}
 				for step in steps(of: state) where isReached.insert(step.target).inserted {
 					reached.append(step.target)
 				}
 			}
 			// What each state that re-enters one of the call's own fills hides from it, at the first visit of the state.
 			func reenteringEdges(of state: Int) -> [ReentryFillEdge] {
-				let key = stateKeys[state]
-				let keys = keySets[key.keySet]
+				let key = states.stateKeys[state]
+				let keys = states.keySets[key.keySet]
 				return reentryFillEdges(of: key.declaration).filter { keys.contains($0.key) && ownKeys.contains($0.key) }
 			}
 			// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it, whichever
@@ -551,9 +589,9 @@ extension TypeFactsGraph {
 			/// the path inside the fill come last whatever is above the call. Above the call, where no member of the group can be,
 			/// there is nothing more; elsewhere any members can.
 			func placeEntered(atDeclaration declaration: DeclarationID, after membersOnPath: [DeclarationID]) -> (place: TypeFactsCycleFunctionParameters.Place, parameters: [TypeFactsVariantCycleParameters.Parameter])? {
-				let keptInsideFill = componentMembers(of: declaration, in: membersOnPath, cycleGroups: cycleGroups, closableCycles: closableCycles)
-				let isMemberAboveCall = isMemberOfGroupAboveCall(cycleGroups[Int(declaration)])
-				let candidates = placesByDeclaration[declaration, default: []].filter {
+				let keptInsideFill = componentMembers(of: declaration, in: membersOnPath, cycleGroups: states.cycleParameters.cycleGroups, closableCycles: states.cycleParameters.closableCycles)
+				let isMemberAboveCall = isMemberOfGroupAboveCall(states.cycleParameters.cycleGroups[Int(declaration)])
+				let candidates = states.cycleParameters.placesByDeclaration[declaration, default: []].filter {
 					isMemberAboveCall ? $0.place.componentMembersAbove.suffix(keptInsideFill.count).elementsEqual(keptInsideFill) : $0.place.componentMembersAbove == keptInsideFill
 				}
 				guard let first = candidates.first, !candidates.contains(where: { $0.parameters.map(\.identity) != first.parameters.map(\.identity) }) else { return nil }
@@ -578,7 +616,7 @@ extension TypeFactsGraph {
 					for target in reached where componentByState[target] != nil {
 						work += 1
 						if case .differing = entryParameters(of: target) {
-							targetsByGroup[cycleGroups[Int(stateKeys[target].declaration)], default: []].append(target)
+							targetsByGroup[states.cycleParameters.cycleGroups[Int(states.stateKeys[target].declaration)], default: []].append(target)
 						}
 					}
 					var byState = [Int: Set<Int32>]()
@@ -649,11 +687,11 @@ extension TypeFactsGraph {
 				for member in membersByComponent[component] {
 					work += 1
 					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
-					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { declarations[$0].property.label == label }) else { continue }
-					let scope = stateKeys[member].declaration
+					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { continue }
+					let scope = states.stateKeys[member].declaration
 					// A forwarded property or an alias, which is no child, is declared before every child.
 					let labelPosition = buildPosition(ofPropertyLabeled: label, in: scope)
-					let children = stepsIntoSet.compactMap { property(of: stateKeys[$0.target].declaration) }
+					let children = stepsIntoSet.compactMap { property(of: states.stateKeys[$0.target].declaration) }
 					if children.contains(where: { buildPosition(ofPropertyLabeled: $0.label, in: scope) > labelPosition }) {
 						declarers[member] = children.allSatisfy { buildPosition(ofPropertyLabeled: $0.label, in: scope) > labelPosition } ? index : notHandedOn(index)
 					}
@@ -666,7 +704,7 @@ extension TypeFactsGraph {
 			while let state = pending.popLast() {
 				guard visited.insert(state).inserted else { continue }
 				work += 1
-				let declaration = stateKeys[state].declaration
+				let declaration = states.stateKeys[state].declaration
 				for fillEdge in reenteringEdges(of: state) {
 					reachesReenteringCall = true
 					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
@@ -693,8 +731,8 @@ extension TypeFactsGraph {
 			var seenLabels = Set<String>()
 			for state in visited.sorted() {
 				for step in steps(of: state) {
-					for index in step.addedDeclarations where seenLabels.insert(declarations[index].property.label).inserted {
-						labels.append(declarations[index].property.label)
+					for index in step.addedDeclarations where seenLabels.insert(states.declarations[index].property.label).inserted {
+						labels.append(states.declarations[index].property.label)
 					}
 				}
 			}
@@ -720,18 +758,18 @@ extension TypeFactsGraph {
 				var visitedWithFirst = Set<Visit>()
 				// A fill's root is the declaration its fill edge leads to, which no property step reaches, so no walk enters a cycle
 				// at it, and its function takes no cycle parameter there.
-				let rootDeclaration = stateKeys[root].declaration
+				let rootDeclaration = states.stateKeys[root].declaration
 				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root, membersOnPath: keepsMembersOnPath && isOnCycle(rootDeclaration) ? [rootDeclaration] : [])]
 				while let frame = frames.popLast() {
 					work += 1
-					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
+					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: states.stateKeys[frame.state].declaration) {
 						let reenteringEdges = reenteringEdges(of: frame.state)
 						if !reenteringEdges.isEmpty {
-							let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
-							let calledType = scope(of: stateKeys[frame.state].declaration).instantiable.concreteInstantiable
+							let callingType = scope(of: states.stateKeys[parent].declaration).instantiable.concreteInstantiable
+							let calledType = scope(of: states.stateKeys[frame.state].declaration).instantiable.concreteInstantiable
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], isHandedOn: !indicesNotHandedOn.contains(firstDeclaration), pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: states.declarations[firstDeclaration], isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
 								hiddenByFillKey[fillEdge.key] = hidden
 							}
 						}
@@ -740,7 +778,7 @@ extension TypeFactsGraph {
 					// A deciding group comes of a place taking other parameters, so of solved cycle facts, which `cycleGroups` holds.
 					var decidingMembers = [DeclarationID]()
 					if !frame.membersOnPath.isEmpty, case let groups = decidingGroups(of: frame.state), !groups.isEmpty {
-						decidingMembers = frame.membersOnPath.filter { groups.contains(cycleGroups[Int($0)]) }
+						decidingMembers = frame.membersOnPath.filter { groups.contains(states.cycleParameters.cycleGroups[Int($0)]) }
 					}
 					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry, membersOnPath: decidingMembers)).inserted else { continue }
 					/// The steps the walk takes from `frame`, with the frame they are taken from: its own, and, for a step into a path
@@ -758,9 +796,9 @@ extension TypeFactsGraph {
 							parameters
 						case .differing:
 							// Found here only where the parameters of every place count (`pathSetEntries`).
-							entryIndicesOfEveryPlace(ofDeclaration: stateKeys[entry].declaration)
+							entryIndicesOfEveryPlace(ofDeclaration: states.stateKeys[entry].declaration)
 						}
-						let firstAbove = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { declarations[$0].property.label == label }
+						let firstAbove = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { states.declarations[$0].property.label == label }
 						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
 						let declarers = pathSetDeclarers(of: label, in: component)
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
@@ -792,7 +830,7 @@ extension TypeFactsGraph {
 							if let declaration = declarers[entry] {
 								return [declaration]
 							} else {
-								let onPaths = declarers.sorted { $0.key < $1.key }.filter { declarer, _ in
+								let onPaths = declarers.sorted { orderByState[$0.key, default: 0] < orderByState[$1.key, default: 0] }.filter { declarer, _ in
 									declarer != target && pathSetReaches(declarer, from: entry, avoiding: target, in: component) && pathSetReaches(target, from: declarer, avoiding: entry, in: component)
 								}
 								var candidates = [Int?]()
@@ -809,8 +847,8 @@ extension TypeFactsGraph {
 						// takes no property step. A seam call's leaf scope holds its hole arguments and builds no property
 						// (`createSeamScopeMapping`), and a public mock call's leaf builds no child of the dependencies its signature
 						// declares (`publicMockLeafInstantiable`). So only the steps out of the set lead to a re-entering call.
-						let members = membersByComponent[component].sorted()
-						let passesSendableFunction = members.contains { isBuiltInSendableFunctionOfItsOwn(stateKeys[$0].declaration) }
+						let members = membersByComponent[component].sorted { orderByState[$0, default: 0] < orderByState[$1, default: 0] }
+						let passesSendableFunction = members.contains { isBuiltInSendableFunctionOfItsOwn(states.stateKeys[$0].declaration) }
 						for member in members {
 							// A path leaves the set from any of its states, each of which the entry reaches.
 							var firstsBeforeMember: [Int?]?
@@ -840,11 +878,11 @@ extension TypeFactsGraph {
 								case let .same(parameters):
 									entryDeclarations = parameters
 								case .differing:
-									let declaration = stateKeys[step.target].declaration
+									let declaration = states.stateKeys[step.target].declaration
 									// Where the walk keeps no members on its path, they name no place.
 									if keepsMembersOnPath, let entered = placeEntered(atDeclaration: declaration, after: frame.membersOnPath) {
-										let parameters = entryIndicesByPlace[entered.place] ?? entryIndices(of: entered.parameters, takenBy: declaration)
-										entryIndicesByPlace[entered.place] = parameters
+										let parameters = states.entryIndicesByPlace[entered.place] ?? entryIndices(of: entered.parameters, takenBy: declaration)
+										states.entryIndicesByPlace[entered.place] = parameters
 										entryDeclarations = parameters
 									} else if countsParametersOfEveryPlace {
 										entryDeclarations = entryIndicesOfEveryPlace(ofDeclaration: declaration)
@@ -856,8 +894,8 @@ extension TypeFactsGraph {
 						} else {
 							cycleEntry = nil
 						}
-						let targetDeclaration = stateKeys[step.target].declaration
-						let declared = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { declarations[$0].property.label == label }
+						let targetDeclaration = states.stateKeys[step.target].declaration
+						let declared = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { states.declarations[$0].property.label == label }
 						let firstDeclaration = isBuiltInSendableFunctionOfItsOwn(targetDeclaration) ? declared.map(notHandedOn) : declared
 						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry, membersOnPath: (step.entersFill ? [] : frame.membersOnPath) + (keepsMembersOnPath && isOnCycle(targetDeclaration) ? [targetDeclaration] : [])))
 					}

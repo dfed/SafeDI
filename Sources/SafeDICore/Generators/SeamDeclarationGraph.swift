@@ -535,18 +535,16 @@ enum SeamDeclarationGraph {
 			// The loops with a plain level that no `Sendable` level of the loop leads to: whoever opens such a loop, or a type of it on
 			// the way to the one read, hands on the plain level from a `Sendable` one too, also where the loop builds that type again
 			// only through a function that a library’s call stores. Which loops they are is known only once every way to a place is.
-			let typesHandedFromSendableLevels = typesHandedFromSendableLevels(places: places, reachedNodes: reachedNodes, reachesPlain: reachesPlain, declarationsRead: &declarationsRead)
+			let typesHandedFromSendableLevels = typesHandedFromSendableLevels(reachedNodes: reachedNodes, reachesPlain: reachesPlain, declarationsRead: &declarationsRead)
 			/// Whether `source`, which builds the declaration at `node` of a loop, hands it the plain level from a `Sendable` one.
 			func isHandedFromSendableLevel(_ node: Int, by source: Int) -> Bool {
 				guard let loop = loopsThroughFills.loops[node], let type = types[node], let handed = typesHandedFromSendableLevels[loop] else { return false }
-				return handed.types.contains(type) && (handed.isHandedInsideLoop || loopsThroughFills.loops[source] != loop)
+				return (loopsThroughFills.loops[source] == loop ? handed.typesHandedInsideLoop : handed.typesHandedByOpeners).contains(type)
 			}
 			if !typesHandedFromSendableLevels.isEmpty {
 				for node in reachedNodes where reachesPlain[node] {
 					for predecessor in predecessorsByLeftEdges[node] where isHandedFromSendableLevel(node, by: predecessor.source) {
-						if case .declaration = predecessor.kind {
-							reachSendable(predecessor.source)
-						}
+						reachSendable(predecessor.source)
 					}
 				}
 				visitNodes()
@@ -579,6 +577,9 @@ enum SeamDeclarationGraph {
 								sendableOwnFillCasesByType[type, default: []].insert(fillCase)
 							} else {
 								plainFillCasesByType[type, default: []].insert(fillCase)
+								if isHandedFromSendableLevel(target, by: edge.source) {
+									sendableOwnFillCasesByType[type, default: []].insert(fillCase)
+								}
 							}
 						}
 						if reachesSendable[target] {
@@ -621,73 +622,68 @@ enum SeamDeclarationGraph {
 		}
 
 		/// The loops with a type that they build again in plain code, where no `Sendable` level of the loop has a way to the type’s
-		/// plain one: the edges left from the loop’s `@Sendable` functions reach none of its declarations. Each with the types whose
-		/// plain level is handed on from a `Sendable` one: those that its `@Sendable` functions read, and those that they build
-		/// again on the way round whose places no level read there leads to. Where the loop isn’t opened at
-		/// each of them, `Sendable` levels lead from the types it is opened at to the others, so that what a type on the way makes
-		/// reaches the places of the next round. Where such a way leads through what fills a library’s place, whoever opens the loop
-		/// hands on the plain level of every type it is opened at instead, and the library writes the levels between out.
-		private func typesHandedFromSendableLevels(places: [HeldPlace], reachedNodes: [Int], reachesPlain: [Bool], declarationsRead: inout Int) -> [Int: TypesHandedOn] {
+		/// plain one: the edges left from the loop’s `@Sendable` functions reach none of its declarations. A type’s level has the
+		/// members of all of its declarations, so such a way goes on from each of them. Each with the types whose
+		/// plain level is handed on from a `Sendable` one. Where the loop is opened at each type that its `@Sendable` functions
+		/// read, whoever opens it there hands those on. Otherwise the loop’s types hand them on, also through what fills a
+		/// library’s place, so that what a type on the way makes reaches the places of the next round. A type that itself fills a
+		/// library’s place gets its case beside the fill’s. No type of the loop has a member for the step back to a type that the
+		/// loop is opened at under the same declaration, so whoever opens the loop hands on that type’s level too. Where no way in
+		/// plain code leads from the types it is opened at to one of the types read, only whoever opens the loop hands levels on,
+		/// and the library writes the ones between out.
+		private func typesHandedFromSendableLevels(reachedNodes: [Int], reachesPlain: [Bool], declarationsRead: inout Int) -> [Int: TypesHandedOn] {
 			guard !loopsThroughFills.loops.isEmpty else { return [:] }
 			declarationsRead += reachedNodes.count
-			var plainTargets = [Int: [Int]]()
-			var nodesToVisit = [Int]()
-			var nodesBehindSendableFunctions = Set<Int>()
+			var plainTargets = [TypeDescription: Set<TypeDescription>]()
+			var typesBehindSendableFunctions = [TypeDescription]()
+			var typesWithSendableLevel = Set<TypeDescription>()
 			var typesOpenedByLoop = [Int: Set<TypeDescription>]()
-			var typesDeclaredInPlainCode = [TypeDescription: Set<TypeDescription>]()
-			// Beside them, those that a type’s calls of other libraries make for their places: its level leads to each of them.
-			var typesInOwnLevel = [TypeDescription: Set<TypeDescription>]()
+			var typesBuiltInPlainCodeByLoop = [Int: [TypeDescription: Set<TypeDescription>]]()
+			var typesBuiltAgainByLoop = [Int: Set<TypeDescription>]()
 			for target in reachedNodes where reachesPlain[target] {
-				guard let loop = loopsThroughFills.loops[target] else { continue }
+				guard let loop = loopsThroughFills.loops[target], let builtType = types[target] else { continue }
 				declarationsRead += predecessorsByLeftEdges[target].count
 				for edge in predecessorsByLeftEdges[target] {
 					if loopsThroughFills.loops[edge.source] != loop {
-						if case .declaration(inSendableFunction: false) = edge.kind, let type = types[target] {
-							typesOpenedByLoop[loop, default: []].insert(type)
+						if case .declaration(inSendableFunction: false) = edge.kind {
+							typesOpenedByLoop[loop, default: []].insert(builtType)
 						}
-					} else if !SeamDeclarationGraph.buildsInSendableFunction(edge.kind) {
-						plainTargets[edge.source, default: []].append(target)
-						if !edge.kind.reusesEnclosingFill, let type = types[edge.source], let builtType = types[target] {
-							typesInOwnLevel[type, default: []].insert(builtType)
-							if case .declaration = edge.kind {
-								typesDeclaredInPlainCode[type, default: []].insert(builtType)
-							}
+					} else if SeamDeclarationGraph.buildsInSendableFunction(edge.kind) {
+						if typesWithSendableLevel.insert(builtType).inserted {
+							typesBehindSendableFunctions.append(builtType)
 						}
-					} else if nodesBehindSendableFunctions.insert(target).inserted {
-						nodesToVisit.append(target)
+					} else if let type = types[edge.source] {
+						plainTargets[type, default: []].insert(builtType)
+						typesBuiltInPlainCodeByLoop[loop, default: [:]][type, default: []].insert(builtType)
+						typesBuiltAgainByLoop[loop, default: []].insert(builtType)
 					}
 				}
 			}
-			while let node = nodesToVisit.popLast() {
-				for target in plainTargets[node] ?? [] where nodesBehindSendableFunctions.insert(target).inserted {
-					nodesToVisit.append(target)
+			while let type = typesBehindSendableFunctions.popLast() {
+				for target in plainTargets[type] ?? [] where typesWithSendableLevel.insert(target).inserted {
+					typesBehindSendableFunctions.append(target)
 				}
 			}
-			let typesWithSendableLevel = Set(nodesBehindSendableFunctions.compactMap { types[$0] })
 			let loops = Set(loopsThroughFills.loops.lazy.filter { node, _ in
 				reachesPlain[node] && loopsThroughFills.isBuiltInPlainCode.contains(node) && types[node].map { !typesWithSendableLevel.contains($0) } ?? false
 			}.map(\.value))
 			let typesWithPlainLevel = Set(reachedNodes.lazy.filter { reachesPlain[$0] }.compactMap { types[$0] })
-			var typesReadByLoop = [Int: (read: Set<TypeDescription>, builtAgain: Set<TypeDescription>)]()
-			for loop in typesOpenedByLoop.keys where loops.contains(loop) {
-				typesReadByLoop[loop] = typesReadInSendableFunctions(of: loop, typesWithPlainLevel: typesWithPlainLevel, typesInOwnLevel: typesInOwnLevel, declarationsRead: &declarationsRead)
-			}
-			let typesWithPlacesBesideTheLoop = typesReadByLoop.values.contains { !$0.builtAgain.isEmpty } ? typesWithPlacesBesideTheirLoop(places: places, reachedNodes: reachedNodes, reachesPlain: reachesPlain, typesDeclaredInPlainCode: typesDeclaredInPlainCode, typesRead: Set(typesReadByLoop.values.lazy.flatMap(\.read)), declarationsRead: &declarationsRead) : []
 			var typesHandedByLoop = [Int: TypesHandedOn]()
-			for (loop, typesOpened) in typesOpenedByLoop {
-				guard let typesReadOfLoop = typesReadByLoop[loop] else { continue }
-				let typesRead = typesReadOfLoop.read.union(typesReadOfLoop.builtAgain.filter(typesWithPlacesBesideTheLoop.contains))
+			for (loop, typesOpened) in typesOpenedByLoop where loops.contains(loop) {
+				let typesRead = typesReadInSendableFunctions(of: loop, typesWithPlainLevel: typesWithPlainLevel, declarationsRead: &declarationsRead)
 				var typesReached = typesOpened
 				var typesToVisit = typesOpened.isSuperset(of: typesRead) ? [] : Array(typesOpened)
 				while let type = typesToVisit.popLast() {
-					let builtTypes = typesDeclaredInPlainCode[type, default: []]
+					let builtTypes = typesBuiltInPlainCodeByLoop[loop, default: [:]][type, default: []]
 					declarationsRead += 1 + builtTypes.count
 					typesToVisit += builtTypes.filter { typesReached.insert($0).inserted }
 				}
 				typesHandedByLoop[loop] = if typesRead.isEmpty || !typesReached.isSuperset(of: typesRead) {
-					TypesHandedOn(types: typesOpened, isHandedInsideLoop: false)
+					TypesHandedOn(typesHandedByOpeners: typesOpened, typesHandedInsideLoop: [])
+				} else if typesOpened.isSuperset(of: typesRead) {
+					TypesHandedOn(typesHandedByOpeners: typesRead, typesHandedInsideLoop: [])
 				} else {
-					TypesHandedOn(types: typesRead, isHandedInsideLoop: !typesOpened.isSuperset(of: typesRead))
+					TypesHandedOn(typesHandedByOpeners: typesRead.union(typesOpened.subtracting(typesBuiltAgainByLoop[loop] ?? [])), typesHandedInsideLoop: typesRead)
 				}
 			}
 			return typesHandedByLoop
@@ -695,76 +691,29 @@ enum SeamDeclarationGraph {
 
 		/// The types of a loop whose plain level is handed on from a `Sendable` one.
 		private struct TypesHandedOn {
-			let types: Set<TypeDescription>
-			/// Whether the types of the loop that build them hand it on too, and not only whoever opens the loop.
-			let isHandedInsideLoop: Bool
+			/// The types whose plain level whoever opens the loop hands on.
+			let typesHandedByOpeners: Set<TypeDescription>
+			/// The types whose plain level the types of the loop that build them hand on.
+			let typesHandedInsideLoop: Set<TypeDescription>
 		}
 
 		/// The types whose plain level the `@Sendable` functions of `loop` read: those that they build, or that a type without a
 		/// plain level builds, which hands on the level of the type beneath it.
-		///
-		/// Beside them, the types with a plain level that such a type builds again in plain code, where the way back round the
-		/// loop is no part of its own level.
-		private func typesReadInSendableFunctions(of loop: Int, typesWithPlainLevel: Set<TypeDescription>, typesInOwnLevel: [TypeDescription: Set<TypeDescription>], declarationsRead: inout Int) -> (read: Set<TypeDescription>, builtAgain: Set<TypeDescription>) {
+		private func typesReadInSendableFunctions(of loop: Int, typesWithPlainLevel: Set<TypeDescription>, declarationsRead: inout Int) -> Set<TypeDescription> {
 			var toVisit = Array(loopsThroughFills.targetsInSendableFunctions[loop, default: []])
 			var visited = Set(toVisit)
 			var typesRead = Set<TypeDescription>()
-			var nodesRead = [Int]()
 			while let node = toVisit.popLast() {
 				declarationsRead += 1
 				if let type = types[node], typesWithPlainLevel.contains(type) {
 					typesRead.insert(type)
-					nodesRead.append(node)
 				} else {
 					let targets = loopsThroughFills.targetsInPlainCode[node, default: []]
 					declarationsRead += targets.count
 					toVisit += targets.filter { visited.insert($0).inserted }
 				}
 			}
-			var typesBuiltAgain = Set<TypeDescription>()
-			var nodesBeneath = Set(nodesRead)
-			while let node = nodesRead.popLast() {
-				let targets = loopsThroughFills.targetsInPlainCode[node, default: []]
-				declarationsRead += 1 + targets.count
-				for target in targets {
-					if let type = types[node], let builtType = types[target], typesWithPlainLevel.contains(builtType), !typesRead.contains(builtType), typesInOwnLevel[type]?.contains(builtType) != true {
-						typesBuiltAgain.insert(builtType)
-					}
-					if nodesBeneath.insert(target).inserted {
-						nodesRead.append(target)
-					}
-				}
-			}
-			return (typesRead, typesBuiltAgain)
-		}
-
-		/// The types of loops that lead to a place on a way through none of `typesRead`: they hold one themselves, build a type
-		/// outside their loop that leads to one, or build such a type of the loop in plain code. A level of one of `typesRead`
-		/// can't stand in for theirs.
-		private func typesWithPlacesBesideTheirLoop(places: [HeldPlace], reachedNodes: [Int], reachesPlain: [Bool], typesDeclaredInPlainCode: [TypeDescription: Set<TypeDescription>], typesRead: Set<TypeDescription>, declarationsRead: inout Int) -> Set<TypeDescription> {
-			declarationsRead += places.count + reachedNodes.count
-			var typesToVisit = places.filter { $0.kind == .plainPlace && loopsThroughFills.loops[$0.source] != nil }.compactMap { types[$0.source] }
-			for target in reachedNodes where reachesPlain[target] {
-				declarationsRead += predecessorsByLeftEdges[target].count
-				for edge in predecessorsByLeftEdges[target] where !SeamDeclarationGraph.buildsInSendableFunction(edge.kind) {
-					if let loop = loopsThroughFills.loops[edge.source], loopsThroughFills.loops[target] != loop, let type = types[edge.source] {
-						typesToVisit.append(type)
-					}
-				}
-			}
-			var declaringTypes = [TypeDescription: [TypeDescription]]()
-			for (type, builtTypes) in typesDeclaredInPlainCode {
-				declarationsRead += builtTypes.count
-				for builtType in builtTypes {
-					declaringTypes[builtType, default: []].append(type)
-				}
-			}
-			var typesWithPlaces = Set<TypeDescription>()
-			while let type = typesToVisit.popLast() {
-				guard !typesRead.contains(type), typesWithPlaces.insert(type).inserted else { continue }
-				typesToVisit += declaringTypes[type, default: []]
-			}
-			return typesWithPlaces
+			return typesRead
 		}
 
 		/// The declarations of each type that stands in a loop which no single type leads into, by each of them.
