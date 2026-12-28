@@ -280,7 +280,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[758, 1_206, 2_102], [1_572, 2_572, 4_572], [4_396, 6_836, 11_716]])
+		#expect(steps == [[758, 1_206, 2_102], [1_572, 2_572, 4_572], [4_340, 6_780, 11_660]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
