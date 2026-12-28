@@ -362,7 +362,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsClosuresOfValuesInWorkThatGrowsWithTheMocks_whenOneOfEachPairOfMocksTakesValueAsSendableAutoclosure() async throws {
 		var steps = [Int]()
-		for pairCount in [5, 10, 20] {
+		for pairCount in [10, 20, 40] {
 			let types = ["public final class Outside {}\n"] + (0..<pairCount).flatMap { pair in
 				[
 					Self.type("Plain\(pair)", ["@Instantiated leaf: Leaf\(pair)"], hasMock: true),
@@ -372,8 +372,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 			try await steps.append(cost(ofFiles: ["Pairs.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps == [40, 80, 160])
 	}
 
 	/// The leaf that both mocks build takes more values, so the functions the mocks write bind more, and each is asked once.
@@ -390,9 +389,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Leaf.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[1] > steps[0])
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps == [14, 24, 44])
 	}
 
 	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
