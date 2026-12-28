@@ -2184,6 +2184,15 @@ struct TypeBodies: Sendable {
 									levelsNotMade.insert(level.keys[0])
 									return nil
 								}
+								if madeLevel.leavesOutValues, bodies[index].isRoot {
+									// A way through what fills a place of a library that the type calls leads to a level whose members take
+									// the values that each later round makes. The one made here would leave them out.
+									let ways = waysThroughFillsByLevel[ownKey] ?? library.waysThroughFills(from: ownKey)
+									waysThroughFillsByLevel[ownKey] = ways
+									if let way = ways.way(to: level, in: library) {
+										return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), way: way, spot: made.spot)
+									}
+								}
 								return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), made: madeLevel, spot: made.spot)
 							}
 						}

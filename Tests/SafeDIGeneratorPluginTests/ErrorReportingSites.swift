@@ -48,6 +48,11 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
+		// Never thrown by itself: read from the finished bodies of all library roots at once and joined there.
+		"RequiredValueNotHanded": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
+			code: "DependencyTreeGeneratorError.reportingAll(of: bodies.requiredValuesNotHanded()",
+		),
 		// The loop that names a module's mock roots catches it, and what it holds is reported once for all of them.
 		"DependencyTreeGenerator.RefusedForFills": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/MockParameters/DependencyTreeGenerator+MockRootsFromParameterFacts.swift",

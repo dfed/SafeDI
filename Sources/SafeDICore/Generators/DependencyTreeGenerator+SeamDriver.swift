@@ -480,6 +480,10 @@ extension DependencyTreeGenerator {
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
 			refused.insert(index)
 		}
+		// What a fill lacks can follow from a fill that is refused, which is reported first.
+		if refused.isEmpty, let error = DependencyTreeGeneratorError.reportingAll(of: bodies.requiredValuesNotHanded().map { .sourceLocated($0) }) {
+			throw error
+		}
 		let valuesTiersOmit = valuesTiersOmit(in: bodies, signatures: roots.map { $0.ownSeamRoot?.signature })
 		let rootScopeGenerators = try await rootTrees(
 			of: roots,

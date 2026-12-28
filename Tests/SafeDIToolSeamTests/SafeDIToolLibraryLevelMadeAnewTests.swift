@@ -60,6 +60,25 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
+	/// `Pole` opens `Attic` in a `@Sendable` function, whose level of `Attic` `House` makes through the place of `Gate`, where
+	/// `Bolt` stands. Its members take the lamps that `Attic` and `Hall` make in each later round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenTheWayToTheLevelReadLeadsThroughAnotherLibrary(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.makingLampsBehindGate(pane: "@Received(onlyIfAvailable: true) let lamp: Lamp?").app, reversed: reversed)
+	}
+
+	/// The same loop, where `Pane` can’t do without the lamp. The way from `House` to `Attic` in the `@Sendable` function comes by
+	/// a window that `House`’s lamp doesn’t reach, though nothing reads that window.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsRequiredValueNotHanded_whenTheWayToTheLevelReadComesByThePlace(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which SafeDI cannot hand to every `Window` in `House`’s dependency tree: the tree also leads there from inside a `@Sendable` function, which knows no `lamp` from outside it. To fix this, receive it on `Pane` only if available, with `@Received(onlyIfAvailable: true) let lamp: Lamp?`, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.makingLampsBehindGate(pane: "@Received let lamp: Lamp").app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -385,6 +404,22 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				],
 			),
 		]
+
+		static func makingLampsBehindGate(pane: String) -> Loop {
+			Loop(
+				testDescription: "Attic and Hall make lamps behind the place of Gate",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let gate: Instantiator<Gate>"]),
+					("Attic", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Instantiator<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let lamp: Lamp"]),
+				],
+				pane: [pane],
+			)
+		}
 
 		static let leadingOnBehindGate = [
 			Loop(
