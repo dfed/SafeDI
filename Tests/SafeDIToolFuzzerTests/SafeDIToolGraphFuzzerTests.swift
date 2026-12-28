@@ -8396,9 +8396,9 @@ struct SafeDIToolGraphFuzzerTests {
 		mirroredPairCount: 7_179,
 		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6C4077393AA8D662),
 		skipCounts: [
-			.requiredParameter: 1_667,
+			.requiredParameter: 1_665,
 			.twoFormsOfOneLabel: 361,
-			.requiredOptionalReceiveOfNonOptionalDeclaration: 49,
+			.requiredOptionalReceiveOfNonOptionalDeclaration: 51,
 			.requiredReceiveOfUncreatedAlias: 40,
 			.mainActorBuilderDraw: 322,
 		],
@@ -8417,7 +8417,7 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount: 557,
 		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount: 57,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_818,
+		forwardedPropertiesSampleCount: 2_819,
 		overridePairCount: 9_260,
 		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
