@@ -268,6 +268,8 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == [
 			"Feature.swift": generatedFileHeader + """
 			extension Home {
+			    public typealias __safeDI_ServiceBuilt = any Service
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
 			        public let service: (LazilyInstantiated<Tag>, Reader) -> __safeDI_Built
@@ -279,13 +281,15 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
+			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<__safeDI_ServiceBuilt>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        let reader = Reader(tag: tag.instance)
 			        let service: any Service = __safeDI_serviceBuilder.service(tag, reader)
 			        self.init(reader: reader, service: service)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Home = Home
 
 			extension Home {
 			    public enum __safeDI_Home_3246A33D3BB184B5 {}
@@ -304,7 +308,7 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 			            Tag()
 			        }
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+			        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<__safeDI_Feature_Home.__safeDI_ServiceBuilt> {
 			            .init(service: { values_tag, values_reader in Impl(tag: tag) })
 			        }
 			        func __safeDI_home() -> Home {

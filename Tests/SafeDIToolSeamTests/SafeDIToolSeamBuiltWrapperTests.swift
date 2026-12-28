@@ -127,6 +127,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 				"Feature.swift": generatedFileHeader + """
 				extension Host {
+				    public typealias __safeDI_GadgetBuilt = any Gadget
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
 				        public let part: (Analytics) -> __safeDI_Built
@@ -138,11 +140,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
+				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetBuilder: __safeDI_GadgetCarrier<__safeDI_GadgetBuilt>) {
 				        let part = LazilyInstantiated<any Gadget> { __safeDI_gadgetBuilder.part(analytics) }
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_D5095FC0D69E72CF {}
@@ -153,6 +157,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 				"Feature.swift": generatedFileHeader + """
 				extension Host {
+				    public typealias __safeDI_GadgetBuilt = any Gadget
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_GadgetSendableCarrier<__safeDI_Built>: Sendable {
 				        public let part: @Sendable () -> __safeDI_Built
@@ -164,11 +170,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
+				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<__safeDI_GadgetBuilt>) {
 				        let part = SendableLazilyInstantiated<any Gadget> { __safeDI_gadgetSendableBuilder.part() }
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_B4E6E98A41203F72 {}
@@ -179,6 +187,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 				"Feature.swift": generatedFileHeader + """
 				extension Host {
+				    public typealias __safeDI_PanelBuilt = Panel
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_PanelCarrier<__safeDI_Built> {
 				        public let part: (Analytics) -> ErasedInstantiator<Panel.ForwardedProperties, __safeDI_Built>.Builder
@@ -190,11 +200,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>) {
+				    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelBuilder: __safeDI_PanelCarrier<__safeDI_PanelBuilt>) {
 				        let part = Instantiator<Panel>(__safeDI_panelBuilder.part(analytics))
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_2262779BCDF32D4C {}
@@ -205,6 +217,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 				"Feature.swift": generatedFileHeader + """
 				extension Host {
+				    public typealias __safeDI_PanelBuilt = Panel
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_PanelSendableCarrier<__safeDI_Built>: Sendable {
 				        public let part: @Sendable () -> SendableErasedInstantiator<Panel.ForwardedProperties, __safeDI_Built>.Builder
@@ -216,11 +230,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
+				    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<__safeDI_PanelBuilt>) {
 				        let part = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder.part())
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_6FE96D89DCEFAEDB {}
@@ -231,6 +247,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 				"Feature.swift": generatedFileHeader + """
 				extension Host {
+				    public typealias __safeDI_NamedGadget_AnyGadgetBuilt = AnyGadget
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_NamedGadget_AnyGadgetCarrier<__safeDI_Built> {
 				        public let part: (Analytics) -> ErasedInstantiator<String, __safeDI_Built>.Builder
@@ -242,11 +260,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_analytics analytics: Analytics, __safeDI_namedGadget_AnyGadgetBuilder: __safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget>) {
+				    public init(__safeDI_analytics analytics: Analytics, __safeDI_namedGadget_AnyGadgetBuilder: __safeDI_NamedGadget_AnyGadgetCarrier<__safeDI_NamedGadget_AnyGadgetBuilt>) {
 				        let part = ErasedInstantiator<String, AnyGadget>(__safeDI_namedGadget_AnyGadgetBuilder.part(analytics))
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_AAFD5C8A3036F849 {}
@@ -257,6 +277,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 				"Feature.swift": generatedFileHeader + """
 				extension Host {
+				    public typealias __safeDI_NamedGadget_AnyGadgetBuilt = AnyGadget
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_NamedGadget_AnyGadgetSendableCarrier<__safeDI_Built>: Sendable {
 				        public let part: @Sendable () -> SendableErasedInstantiator<String, __safeDI_Built>.Builder
@@ -268,11 +290,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public init(__safeDI_analytics analytics: Analytics, __safeDI_namedGadget_AnyGadgetSendableBuilder: __safeDI_NamedGadget_AnyGadgetSendableCarrier<AnyGadget>) {
+				    public init(__safeDI_analytics analytics: Analytics, __safeDI_namedGadget_AnyGadgetSendableBuilder: __safeDI_NamedGadget_AnyGadgetSendableCarrier<__safeDI_NamedGadget_AnyGadgetBuilt>) {
 				        let part = SendableErasedInstantiator<String, AnyGadget>(__safeDI_namedGadget_AnyGadgetSendableBuilder.part())
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Host = Host
 
 				extension Host {
 				    public enum __safeDI_Host_3C8B12418D47A800 {}
@@ -286,12 +310,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Analytics
 				#endif
 
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
-				        func __safeDI_gadgetBuilder() -> Host.__safeDI_GadgetCarrier<any Gadget> {
+				        func __safeDI_gadgetBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetCarrier<__safeDI_Feature_Host.__safeDI_GadgetBuilt> {
 				            .init(part: { values_analytics in __safeDI_part(analytics: values_analytics) })
 				        }
 				        func __safeDI_part(analytics: Analytics) -> DefaultGadget {
@@ -317,7 +342,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
-				        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> Host.__safeDI_GadgetSendableCarrier<any Gadget> {
+				        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetSendableCarrier<__safeDI_Feature_Host.__safeDI_GadgetBuilt> {
 				            .init(part: { __safeDI_part() })
 				        }
 				        @Sendable nonisolated func __safeDI_part() -> DefaultGadget {
@@ -338,12 +363,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Analytics
 				#endif
 
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
-				        func __safeDI_panelBuilder() -> Host.__safeDI_PanelCarrier<Panel> {
+				        func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_PanelCarrier<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 				            .init(part: { values_analytics in { __safeDI_part(name: $0, analytics: values_analytics) } })
 				        }
 				        func __safeDI_part(name: String, analytics: Analytics) -> DefaultPanel {
@@ -369,7 +395,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
-				        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Host.__safeDI_PanelSendableCarrier<Panel> {
+				        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 				            .init(part: { { __safeDI_part(name: $0) } })
 				        }
 				        @Sendable nonisolated func __safeDI_part(name: String) -> DefaultPanel {
@@ -390,12 +416,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Analytics
 				#endif
 
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
-				        func __safeDI_namedGadget_AnyGadgetBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+				        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
 				            .init(part: { values_analytics in { AnyGadget(__safeDI_part(name: $0, analytics: values_analytics)) } })
 				        }
 				        func __safeDI_part(name: String, analytics: Analytics) -> NamedGadget {
@@ -421,7 +448,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        let analytics = Analytics()
-				        @Sendable nonisolated func __safeDI_namedGadget_AnyGadgetSendableBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetSendableCarrier<AnyGadget> {
+				        @Sendable nonisolated func __safeDI_namedGadget_AnyGadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetSendableCarrier<AnyGadget> {
 				            .init(part: { { AnyGadget(__safeDI_part(name: $0)) } })
 				        }
 				        @Sendable nonisolated func __safeDI_part(name: String) -> NamedGadget {
@@ -473,6 +500,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ActionGadget_GadgetBuilt = any Gadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ActionGadget_GadgetCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<nonisolated(nonsending) () async -> Void, __safeDI_Built>.Builder
@@ -484,12 +513,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_actionGadget_GadgetBuilder: __safeDI_ActionGadget_GadgetCarrier<any Gadget>) {
+		    public init(__safeDI_actionGadget_GadgetBuilder: __safeDI_ActionGadget_GadgetCarrier<__safeDI_ActionGadget_GadgetBuilt>) {
 		        let analytics = Analytics()
 		        let part: ErasedInstantiator<nonisolated(nonsending) () async -> Void, any Gadget> = ErasedInstantiator(__safeDI_actionGadget_GadgetBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_B4F72827A3ECE5F3 {}
@@ -499,11 +530,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_actionGadget_GadgetBuilder() -> Host.__safeDI_ActionGadget_GadgetCarrier<any Gadget> {
+			        func __safeDI_actionGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_ActionGadget_GadgetCarrier<any Gadget> {
 			            .init(part: { values_analytics in { __safeDI_part(run: $0, analytics: values_analytics) } })
 			        }
 			        func __safeDI_part(run: nonisolated(nonsending) @escaping () async -> Void, analytics: Analytics) -> ActionGadget {
@@ -601,6 +633,10 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_PairGadget_GadgetBuilt = any Gadget
+
+		    public typealias __safeDI_PairPanelBuilt = PairPanel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PairGadget_GadgetCarrier<__safeDI_Built> {
 		        public let erased: (Analytics) -> ErasedInstantiator<(count: Int, name: String), __safeDI_Built>.Builder
@@ -621,13 +657,15 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_pairGadget_GadgetBuilder: __safeDI_PairGadget_GadgetCarrier<any Gadget>, __safeDI_pairPanelBuilder: __safeDI_PairPanelCarrier<PairPanel>) {
+		    public init(__safeDI_pairGadget_GadgetBuilder: __safeDI_PairGadget_GadgetCarrier<__safeDI_PairGadget_GadgetBuilt>, __safeDI_pairPanelBuilder: __safeDI_PairPanelCarrier<__safeDI_PairPanelBuilt>) {
 		        let analytics = Analytics()
 		        let erased = ErasedInstantiator<(count: Int, name: String), any Gadget>(__safeDI_pairGadget_GadgetBuilder.erased(analytics))
 		        let held = Instantiator<PairPanel>(__safeDI_pairPanelBuilder.held(analytics, erased))
 		        self.init(analytics: analytics, erased: erased, held: held)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_F096C02FA24133CC {}
@@ -637,17 +675,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_pairGadget_GadgetBuilder() -> Host.__safeDI_PairGadget_GadgetCarrier<any Gadget> {
+			        func __safeDI_pairGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_PairGadget_GadgetCarrier<any Gadget> {
 			            .init(erased: { values_analytics in { __safeDI_erased(count: $0.count, name: $0.name, analytics: values_analytics) } })
 			        }
 			        func __safeDI_erased(count: Int, name: String, analytics: Analytics) -> PairGadget {
 			            PairGadget(count: count, name: name, analytics: analytics)
 			        }
-			        func __safeDI_pairPanelBuilder() -> Host.__safeDI_PairPanelCarrier<PairPanel> {
+			        func __safeDI_pairPanelBuilder() -> __safeDI_Feature_Host.__safeDI_PairPanelCarrier<__safeDI_Feature_Host.__safeDI_PairPanelBuilt> {
 			            .init(held: { values_analytics, values_erased in { __safeDI_held(count: $0.count, name: $0.name, analytics: values_analytics) } })
 			        }
 			        func __safeDI_held(count: Int, name: String, analytics: Analytics) -> DefaultPairPanel {
@@ -686,6 +725,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_DefaultGadget_GadgetBuilt = any Gadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_DefaultGadget_GadgetCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<(), __safeDI_Built>.Builder
@@ -697,12 +738,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_defaultGadget_GadgetBuilder: __safeDI_DefaultGadget_GadgetCarrier<any Gadget>) {
+		    public init(__safeDI_defaultGadget_GadgetBuilder: __safeDI_DefaultGadget_GadgetCarrier<__safeDI_DefaultGadget_GadgetBuilt>) {
 		        let analytics = Analytics()
 		        let part = ErasedInstantiator<\(spelling), any Gadget>(__safeDI_defaultGadget_GadgetBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_BBBB471B63CC96BB {}
@@ -712,11 +755,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_defaultGadget_GadgetBuilder() -> Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
+			        func __safeDI_defaultGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
 			            .init(part: { values_analytics in { _ in __safeDI_part(analytics: values_analytics) } })
 			        }
 			        func __safeDI_part(analytics: Analytics) -> DefaultGadget {
@@ -762,6 +806,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_EmptyPanelBuilt = EmptyPanel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_EmptyPanelCarrier<__safeDI_Built> {
 		        public let held: (Analytics) -> ErasedInstantiator<EmptyPanel.ForwardedProperties, __safeDI_Built>.Builder
@@ -773,12 +819,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_emptyPanelBuilder: __safeDI_EmptyPanelCarrier<EmptyPanel>) {
+		    public init(__safeDI_emptyPanelBuilder: __safeDI_EmptyPanelCarrier<__safeDI_EmptyPanelBuilt>) {
 		        let analytics = Analytics()
 		        let held = Instantiator<EmptyPanel>(__safeDI_emptyPanelBuilder.held(analytics))
 		        self.init(analytics: analytics, held: held)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_F661F6F058163B02 {}
@@ -788,11 +836,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_emptyPanelBuilder() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
+			        func __safeDI_emptyPanelBuilder() -> __safeDI_Feature_Host.__safeDI_EmptyPanelCarrier<__safeDI_Feature_Host.__safeDI_EmptyPanelBuilt> {
 			            .init(held: { values_analytics in { _ in __safeDI_held(analytics: values_analytics) } })
 			        }
 			        func __safeDI_held(analytics: Analytics) -> DefaultEmptyPanel {
@@ -827,11 +876,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_panelBuilder() -> Host.__safeDI_PanelCarrier<Panel> {
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_PanelCarrier<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 			            .init(forwarded: { values_analytics in { __safeDI_forwarded(name: $0, analytics: values_analytics) } })
 			        }
 			        func __safeDI_forwarded(name: String, analytics: Analytics) -> DefaultPanel {
@@ -874,7 +924,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_loopingGadget_GadgetSendableBuilder() -> Host.__safeDI_LoopingGadget_GadgetSendableCarrier<any Gadget> {
+		        @Sendable nonisolated func __safeDI_loopingGadget_GadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_LoopingGadget_GadgetSendableCarrier<any Gadget> {
 		            .init(again: { { __safeDI_again(name: $0) } })
 		        }
 		        @Sendable nonisolated func __safeDI_again(name: String) -> LoopingGadget {
@@ -898,7 +948,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_loopingGadget_GadgetBuilder() -> Host.__safeDI_LoopingGadget_GadgetCarrier<any Gadget> {
+		        func __safeDI_loopingGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_LoopingGadget_GadgetCarrier<any Gadget> {
 		            .init(again: { { __safeDI_again(name: $0) } })
 		        }
 		        func __safeDI_again(name: String) -> LoopingGadget {
@@ -939,6 +989,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_PanelBuilt = Panel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PanelCarrier_Owner<__safeDI_Built> {
 		        public let held: () -> ErasedInstantiator<Panel.ForwardedProperties, __safeDI_Built>.Builder
@@ -959,7 +1011,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
+		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<__safeDI_PanelBuilt>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelCarrier_Owner<Panel>) -> Owner {
 		            let held = Instantiator<Panel>(up.held())
 		            return Owner(held: held)
@@ -970,6 +1022,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		        self.init(analytics: analytics, ownerBuilder: ownerBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_B82541C017DA7E0A {}
@@ -984,10 +1038,10 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
-			        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Host.__safeDI_PanelSendableCarrier<Panel> {
+			        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 			            .init(ownerBuilder: { __safeDI_ownerBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_ownerBuilder() -> Host.__safeDI_PanelCarrier_Owner<Panel> {
+			        @Sendable nonisolated func __safeDI_ownerBuilder() -> __safeDI_Feature_Host.__safeDI_PanelCarrier_Owner<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 			            .init(held: { { __safeDI_held(name: $0) } })
 			        }
 			        @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
@@ -1040,6 +1094,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_PanelBuilt = Panel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PanelSendableCarrier<__safeDI_Built>: Sendable {
 		        public let ownerBuilder_Sendable: __safeDI_PanelSendableCarrier_Owner<__safeDI_Built>
@@ -1060,7 +1116,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
+		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<__safeDI_PanelBuilt>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelSendableCarrier_Owner<Panel>) -> Owner {
 		            let tally = Tally()
 		            let held = SendableInstantiator<Panel>(up.held())
@@ -1072,6 +1128,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		        self.init(analytics: analytics, ownerBuilder: ownerBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_10DBAA62B8BDA9F8 {}
@@ -1086,10 +1144,10 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
-			        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Host.__safeDI_PanelSendableCarrier<Panel> {
+			        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 			            .init(ownerBuilder_Sendable: __safeDI_ownerBuilder_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_ownerBuilder_Sendable() -> Host.__safeDI_PanelSendableCarrier_Owner<Panel> {
+			        @Sendable nonisolated func __safeDI_ownerBuilder_Sendable() -> __safeDI_Feature_Host.__safeDI_PanelSendableCarrier_Owner<__safeDI_Feature_Host.__safeDI_PanelBuilt> {
 			            .init(held: { { __safeDI_held(name: $0) } })
 			        }
 			        @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
@@ -1151,6 +1209,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Inner {
+		    public typealias __safeDI_PanelBuilt = Panel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PanelCarrier<__safeDI_Built> {
 		        public let part: () -> ErasedInstantiator<Panel.ForwardedProperties, __safeDI_Built>.Builder
@@ -1162,30 +1222,34 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>) {
+		    public init(__safeDI_panelBuilder: __safeDI_PanelCarrier<__safeDI_PanelBuilt>) {
 		        let part = Instantiator<Panel>(__safeDI_panelBuilder.part())
 		        self.init(part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Inner = Inner
 
 		extension Inner {
 		    public enum __safeDI_Inner_5304DA22A233A920 {}
 		}
 
 		extension Outer {
+		    public typealias __safeDI_PanelBuilt = Panel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PanelCarrier<__safeDI_Built> {
-		        public let inner: Inner.__safeDI_PanelCarrier<__safeDI_Built>
+		        public let inner: __safeDI_Feature_Inner.__safeDI_PanelCarrier<__safeDI_Built>
 
-		        public init(inner: Inner.__safeDI_PanelCarrier<__safeDI_Built>) {
+		        public init(inner: __safeDI_Feature_Inner.__safeDI_PanelCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>) {
-		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_PanelCarrier<Panel>) -> Inner {
+		    public init(__safeDI_panelBuilder: __safeDI_PanelCarrier<__safeDI_PanelBuilt>) {
+		        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_PanelCarrier<Panel>) -> Inner {
 		            _ = Inner.__safeDI_Inner_5304DA22A233A920.self
 		            return Inner(__safeDI_panelBuilder: up)
 		        }
@@ -1193,6 +1257,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		        self.init(inner: inner)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Outer = Outer
 
 		extension Outer {
 		    public enum __safeDI_Outer_39BC2731DA822B84 {}
@@ -1206,10 +1272,10 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_panelBuilder() -> Outer.__safeDI_PanelCarrier<Panel> {
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Outer.__safeDI_PanelCarrier<__safeDI_Feature_Outer.__safeDI_PanelBuilt> {
 			            .init(inner: __safeDI_inner())
 			        }
-			        func __safeDI_inner() -> Inner.__safeDI_PanelCarrier<Panel> {
+			        func __safeDI_inner() -> __safeDI_Feature_Inner.__safeDI_PanelCarrier<__safeDI_Feature_Inner.__safeDI_PanelBuilt> {
 			            .init(part: { { __safeDI_part(name: $0) } })
 			        }
 			        func __safeDI_part(name: String) -> DefaultPanel {
@@ -1275,6 +1341,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			#endif
 
 			extension Host {
+			    public typealias __safeDI_GadgetBuilt = any Gadget
+
 			    nonisolated public enum SafeDIScope_Gadget {
 			        nonisolated public enum DefaultWidget_Scope {
 			            nonisolated public struct gadget_Values {}
@@ -1306,8 +1374,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> Inner.__safeDI_WidgetSendableCarrier<any Widget> {
+			    public init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<__safeDI_GadgetBuilt>) {
+			        @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> __safeDI_Feature_Inner.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Inner.__safeDI_WidgetBuilt> {
 			            .init(widget: { __safeDI_widget(up: up()) })
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_widget(up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
@@ -1322,6 +1390,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			        self.init(inner: inner)
 			    }
 			}
+
+			public typealias __safeDI_Middle_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_961FF0366D8C802E {}
@@ -1401,6 +1471,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + (access == "public" ? """
 		extension Host {
+		    public typealias __safeDI_LabeledGadget_GadgetBuilt = any Gadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_LabeledGadget_GadgetCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<Label, __safeDI_Built>.Builder
@@ -1412,18 +1484,22 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_labeledGadget_GadgetBuilder: __safeDI_LabeledGadget_GadgetCarrier<any Gadget>) {
+		    public init(__safeDI_labeledGadget_GadgetBuilder: __safeDI_LabeledGadget_GadgetCarrier<__safeDI_LabeledGadget_GadgetBuilt>) {
 		        let analytics = Analytics()
 		        let part = ErasedInstantiator<Label, any Gadget>(__safeDI_labeledGadget_GadgetBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_518400D9315C3321 {}
 		}
 		""" : """
 		extension Host {
+		    package typealias __safeDI_LabeledGadget_GadgetBuilt = any Gadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_LabeledGadget_GadgetCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<Label, __safeDI_Built>.Builder
@@ -1435,12 +1511,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    package init(__safeDI_labeledGadget_GadgetBuilder: __safeDI_LabeledGadget_GadgetCarrier<any Gadget>) {
+		    package init(__safeDI_labeledGadget_GadgetBuilder: __safeDI_LabeledGadget_GadgetCarrier<__safeDI_LabeledGadget_GadgetBuilt>) {
 		        let analytics = Analytics()
 		        let part = ErasedInstantiator<Label, any Gadget>(__safeDI_labeledGadget_GadgetBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		package typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_85EF4B83F34F4F13 {}
@@ -1449,11 +1527,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + (access == "public" ? """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_labeledGadget_GadgetBuilder() -> Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
+		        func __safeDI_labeledGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
 		            .init(part: { values_analytics in { __safeDI_part(label: $0, analytics: values_analytics) } })
 		        }
 		        func __safeDI_part(label: Label, analytics: Analytics) -> LabeledGadget {
@@ -1470,11 +1549,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		""" : """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_labeledGadget_GadgetBuilder() -> Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
+		        func __safeDI_labeledGadget_GadgetBuilder() -> __safeDI_Feature_Host.__safeDI_LabeledGadget_GadgetCarrier<any Gadget> {
 		            .init(part: { values_analytics in { __safeDI_part(label: $0, analytics: values_analytics) } })
 		        }
 		        func __safeDI_part(label: Label, analytics: Analytics) -> LabeledGadget {
@@ -1552,6 +1632,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_GadgetBuilt = any Gadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
 		        public let again: __safeDI_GadgetCarrier_Middle<__safeDI_Built>
@@ -1572,7 +1654,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
+		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<__safeDI_GadgetBuilt>) {
 		        @inline(never) func __safeDI_again(up: __safeDI_GadgetCarrier_Middle<any Gadget>) -> Middle {
 		            let beneath: Beneath = __safeDI_beneath(up: up)
 		            let again = LazilyInstantiated<any Gadget> { up.again(beneath) }
@@ -1590,6 +1672,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		        self.init(again: again)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_ADDE20B2EE2EC309 {}
@@ -1865,6 +1949,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ActionPanelBuilt = ActionPanel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ActionPanelCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<ActionPanel.ForwardedProperties, __safeDI_Built>.Builder
@@ -1876,12 +1962,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_actionPanelBuilder: __safeDI_ActionPanelCarrier<ActionPanel>) {
+		    public init(__safeDI_actionPanelBuilder: __safeDI_ActionPanelCarrier<__safeDI_ActionPanelBuilt>) {
 		        let analytics = Analytics()
 		        let part = Instantiator<ActionPanel>(__safeDI_actionPanelBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_73A2F70A927B2DCD {}
@@ -1891,11 +1979,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_actionPanelBuilder() -> Host.__safeDI_ActionPanelCarrier<ActionPanel> {
+			        func __safeDI_actionPanelBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelCarrier<__safeDI_Feature_Host.__safeDI_ActionPanelBuilt> {
 			            .init(part: { values_analytics in { __safeDI_part(forwardedAction: $0, analytics: values_analytics) } })
 			        }
 			        func __safeDI_part(forwardedAction: @escaping () -> Void, analytics: Analytics) -> DefaultActionPanel {
@@ -1931,6 +2020,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ActionPanelBuilt = ActionPanel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ActionPanelSendableCarrier<__safeDI_Built>: Sendable {
 		        public let part: @Sendable () -> SendableErasedInstantiator<ActionPanel.ForwardedProperties, __safeDI_Built>.Builder
@@ -1942,11 +2033,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_analytics analytics: Analytics, __safeDI_actionPanelSendableBuilder: __safeDI_ActionPanelSendableCarrier<ActionPanel>) {
+		    public init(__safeDI_analytics analytics: Analytics, __safeDI_actionPanelSendableBuilder: __safeDI_ActionPanelSendableCarrier<__safeDI_ActionPanelBuilt>) {
 		        let part = SendableInstantiator<ActionPanel>(__safeDI_actionPanelSendableBuilder.part())
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_E3684A9F860DB8D5 {}
@@ -1961,7 +2054,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
-			        @Sendable nonisolated func __safeDI_actionPanelSendableBuilder() -> Host.__safeDI_ActionPanelSendableCarrier<ActionPanel> {
+			        @Sendable nonisolated func __safeDI_actionPanelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelSendableCarrier<__safeDI_Feature_Host.__safeDI_ActionPanelBuilt> {
 			            .init(part: { { __safeDI_part(forwardedAction: $0) } })
 			        }
 			        @Sendable nonisolated func __safeDI_part(forwardedAction: @escaping @Sendable () -> Void) -> DefaultActionPanel {
@@ -2000,6 +2093,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ActionPanelBuilt = ActionPanel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ActionPanelCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<ActionPanel.ForwardedProperties, __safeDI_Built>.Builder
@@ -2011,12 +2106,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_actionPanelBuilder: __safeDI_ActionPanelCarrier<ActionPanel>) {
+		    public init(__safeDI_actionPanelBuilder: __safeDI_ActionPanelCarrier<__safeDI_ActionPanelBuilt>) {
 		        let analytics = Analytics()
 		        let part = Instantiator<ActionPanel>(__safeDI_actionPanelBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_73A2F70A927B2DCD {}
@@ -2026,11 +2123,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_actionPanelBuilder() -> Host.__safeDI_ActionPanelCarrier<ActionPanel> {
+			        func __safeDI_actionPanelBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelCarrier<__safeDI_Feature_Host.__safeDI_ActionPanelBuilt> {
 			            .init(part: { values_analytics in { __safeDI_part(forwardedAction: $0, analytics: values_analytics) } })
 			        }
 			        func __safeDI_part(forwardedAction: @escaping OnTap, analytics: Analytics) -> DefaultActionPanel {
@@ -2067,6 +2165,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ActionPanelBuilt = ActionPanel
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ActionPanelSendableCarrier<__safeDI_Built>: Sendable {
 		        public let part: @Sendable () -> SendableErasedInstantiator<ActionPanel.ForwardedProperties, __safeDI_Built>.Builder
@@ -2078,11 +2178,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_analytics analytics: Analytics, __safeDI_actionPanelSendableBuilder: __safeDI_ActionPanelSendableCarrier<ActionPanel>) {
+		    public init(__safeDI_analytics analytics: Analytics, __safeDI_actionPanelSendableBuilder: __safeDI_ActionPanelSendableCarrier<__safeDI_ActionPanelBuilt>) {
 		        let part = SendableInstantiator<ActionPanel>(__safeDI_actionPanelSendableBuilder.part())
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_E3684A9F860DB8D5 {}
@@ -2097,7 +2199,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
-			        @Sendable nonisolated func __safeDI_actionPanelSendableBuilder() -> Host.__safeDI_ActionPanelSendableCarrier<ActionPanel> {
+			        @Sendable nonisolated func __safeDI_actionPanelSendableBuilder() -> __safeDI_Feature_Host.__safeDI_ActionPanelSendableCarrier<__safeDI_Feature_Host.__safeDI_ActionPanelBuilt> {
 			            .init(part: { { __safeDI_part(forwardedAction: $0) } })
 			        }
 			        @Sendable nonisolated func __safeDI_part(forwardedAction: @escaping SendableOnTap) -> DefaultActionPanel {
@@ -2135,6 +2237,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_TapGadget_AnyGadgetBuilt = AnyGadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_TapGadget_AnyGadgetCarrier<__safeDI_Built> {
 		        public let part: (Analytics) -> ErasedInstantiator<OnTap, __safeDI_Built>.Builder
@@ -2146,12 +2250,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_tapGadget_AnyGadgetBuilder: __safeDI_TapGadget_AnyGadgetCarrier<AnyGadget>) {
+		    public init(__safeDI_tapGadget_AnyGadgetBuilder: __safeDI_TapGadget_AnyGadgetCarrier<__safeDI_TapGadget_AnyGadgetBuilt>) {
 		        let analytics = Analytics()
 		        let part = ErasedInstantiator<OnTap, AnyGadget>(__safeDI_tapGadget_AnyGadgetBuilder.part(analytics))
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_45E43E6CA8DDC64D {}
@@ -2161,11 +2267,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_tapGadget_AnyGadgetBuilder() -> Host.__safeDI_TapGadget_AnyGadgetCarrier<AnyGadget> {
+			        func __safeDI_tapGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_TapGadget_AnyGadgetCarrier<AnyGadget> {
 			            .init(part: { values_analytics in { AnyGadget(__safeDI_part(onTap: $0, analytics: values_analytics)) } })
 			        }
 			        func __safeDI_part(onTap: @escaping OnTap, analytics: Analytics) -> TapGadget {
@@ -2203,6 +2310,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_TapGadget_AnyGadgetBuilt = AnyGadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_TapGadget_AnyGadgetSendableCarrier<__safeDI_Built>: Sendable {
 		        public let part: @Sendable () -> SendableErasedInstantiator<SendableOnTap, __safeDI_Built>.Builder
@@ -2214,11 +2323,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_analytics analytics: Analytics, __safeDI_tapGadget_AnyGadgetSendableBuilder: __safeDI_TapGadget_AnyGadgetSendableCarrier<AnyGadget>) {
+		    public init(__safeDI_analytics analytics: Analytics, __safeDI_tapGadget_AnyGadgetSendableBuilder: __safeDI_TapGadget_AnyGadgetSendableCarrier<__safeDI_TapGadget_AnyGadgetBuilt>) {
 		        let part = SendableErasedInstantiator<SendableOnTap, AnyGadget>(__safeDI_tapGadget_AnyGadgetSendableBuilder.part())
 		        self.init(analytics: analytics, part: part)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_3C800FD9223104D7 {}
@@ -2233,7 +2344,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
-			        @Sendable nonisolated func __safeDI_tapGadget_AnyGadgetSendableBuilder() -> Host.__safeDI_TapGadget_AnyGadgetSendableCarrier<AnyGadget> {
+			        @Sendable nonisolated func __safeDI_tapGadget_AnyGadgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_TapGadget_AnyGadgetSendableCarrier<AnyGadget> {
 			            .init(part: { { AnyGadget(__safeDI_part(onTap: $0)) } })
 			        }
 			        @Sendable nonisolated func __safeDI_part(onTap: @escaping SendableOnTap) -> TapGadget {
@@ -2487,7 +2598,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_gadgetBuilder() -> Host.__safeDI_GadgetCarrier<any Gadget> {
+			        func __safeDI_gadgetBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetCarrier<__safeDI_Feature_Host.__safeDI_GadgetBuilt> {
 			            .init(part: { __safeDI_part() })
 			        }
 			        func __safeDI_part() -> DefaultGadget {
@@ -2577,7 +2688,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
 		            .init(part: { { AnyGadget(__safeDI_part(label: $0)) } })
 		        }
 		        func __safeDI_part(label: Feature.Label) -> NamedGadget {
@@ -2598,7 +2709,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
 		            .init(part: { { AnyGadget(__safeDI_part(label: $0)) } })
 		        }
 		        func __safeDI_part(label: Label) -> NamedGadget {
@@ -2780,7 +2891,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
 		            .init(part: { { AnyGadget(__safeDI_part(label: $0)) } })
 		        }
 		        func __safeDI_part(label: Feature.Label) -> NamedGadget {
@@ -2871,6 +2982,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Feature {
+			    public typealias __safeDI_TrackerBuilt = any Tracker
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_TrackerCarrier<__safeDI_Built> {
 			        public let trackerBuilder_: __safeDI_TrackerCarrier_B<__safeDI_Built>
@@ -2900,7 +3013,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
+			    public init(__safeDI_trackerBuilder: __safeDI_TrackerCarrier<__safeDI_TrackerBuilt>) {
 			        @inline(never) func __safeDI_trackerBuilder_(up: __safeDI_TrackerCarrier_B<any Tracker>) -> B {
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(up: up.cBuilder, up_above: up)
@@ -2926,6 +3039,8 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			        self.init(trackerBuilder_: trackerBuilder_)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Feature = Feature
 
 			extension Feature {
 			    public enum __safeDI_Feature_099A0C5D8D989C5E {}

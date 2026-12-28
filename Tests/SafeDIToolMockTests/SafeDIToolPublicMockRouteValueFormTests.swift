@@ -971,6 +971,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		#endif
 
 		extension F {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let a: (LazilyInstantiated<Log>, Z) -> __safeDI_ApiCarrier_A<__safeDI_Built>
@@ -991,7 +993,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
 		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
@@ -1002,6 +1004,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        self.init(a: a, z: z)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_3674AAE4F944CA7B {}
@@ -1127,10 +1131,10 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		            Log()
 		        }
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a() })
 		        }
-		        func __safeDI_a() -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a() -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { Live(log: log) })
 		        }
 		        func __safeDI_f() -> F {
@@ -1287,6 +1291,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		#endif
 
 		extension F {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let a: (LazilyInstantiated<Log>, Z) -> __safeDI_ApiCarrier_A<__safeDI_Built>
@@ -1307,7 +1313,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
 		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
@@ -1318,6 +1324,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        self.init(a: a, z: z)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_3674AAE4F944CA7B {}
@@ -1440,10 +1448,10 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let log = Log()
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a() })
 		        }
-		        func __safeDI_a() -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a() -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { Live(log: log) })
 		        }
 		        func __safeDI_f() -> F {
@@ -1599,6 +1607,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		#endif
 
 		extension F {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let a: (LazilyInstantiated<Log>, Z) -> __safeDI_ApiCarrier_A<__safeDI_Built>
@@ -1619,7 +1629,7 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
 		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
@@ -1630,6 +1640,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        self.init(a: a, z: z)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_3674AAE4F944CA7B {}
@@ -1759,10 +1771,10 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		            _ = F.__safeDI_F_3674AAE4F944CA7B.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a() })
 		        }
-		        func __safeDI_a() -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a() -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> Live {

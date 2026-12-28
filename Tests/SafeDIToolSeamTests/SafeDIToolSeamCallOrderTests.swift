@@ -138,10 +138,10 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		let app = Self.appWithCellar(first: first, second: second, cellarDeclarations: ["@Instantiated let home: Home"])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
-			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
-			"__safeDI_cellar() -> Host.SafeDIScope_Gadget.Cellar_Scope.__safeDI_Builder<any Gadget>",
-			"__safeDI_home_\(first.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
-			"__safeDI_relayBuilder_\(second.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_gadgetBuilder() -> __safeDI_Lib_Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_cellar() -> __safeDI_Lib_Host.SafeDIScope_Gadget.Cellar_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_home_\(first.lowercased())Builder() -> __safeDI_Lib_Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_relayBuilder_\(second.lowercased())Builder() -> __safeDI_Lib_Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
 			"__safeDI_host() -> Host",
 		])
 	}
@@ -153,10 +153,10 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		let app = Self.appWithCellar(first: first, second: second, cellarDeclarations: ["@Instantiated let second: LiveSecond", "@Instantiated let first: LiveFirst"])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
-			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
-			"__safeDI_cellar() -> Host.SafeDIScope_Gadget.Cellar_Scope.__safeDI_Builder<any Gadget>",
-			"__safeDI_second() -> Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
-			"__safeDI_first() -> Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_gadgetBuilder() -> __safeDI_Lib_Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_cellar() -> __safeDI_Lib_Host.SafeDIScope_Gadget.Cellar_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_second() -> __safeDI_Lib_Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_first() -> __safeDI_Lib_Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
 			"__safeDI_host() -> Host",
 		])
 	}
@@ -200,8 +200,8 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
-			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
-			"__safeDI_home_\((declaresSecondFirst ? second : first).lowercased())Builder() -> Host.SafeDIScope_Gadget.Live_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_gadgetBuilder() -> __safeDI_Session_Host.SafeDIScope_Gadget.__safeDI_Builder<__safeDI_Session_Host.__safeDI_GadgetBuilt>",
+			"__safeDI_home_\((declaresSecondFirst ? second : first).lowercased())Builder() -> __safeDI_Session_Host.SafeDIScope_Gadget.Live_Scope.__safeDI_Builder<__safeDI_Session_Host.__safeDI_GadgetBuilt>",
 			"__safeDI_host() -> Host",
 		])
 	}

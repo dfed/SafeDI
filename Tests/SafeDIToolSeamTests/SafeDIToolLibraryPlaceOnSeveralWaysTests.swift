@@ -120,7 +120,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			}
 			stepsAddedByTitles.append(zip(steps.dropFirst(), steps).map(-))
 		}
-		#expect(stepsAddedByTitles == [[98, 196], [170, 340], [314, 628], [138, 276], [218, 436]])
+		#expect(stepsAddedByTitles == [[100, 200], [172, 344], [316, 632], [140, 280], [220, 440]])
 	}
 
 	/// `Passage` reads the level that `Attic`’s `@Sendable` function made, which can’t take the `sign` of `Room`. No type of the

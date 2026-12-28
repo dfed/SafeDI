@@ -351,6 +351,8 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 		)
 		#expect(output.dependencyTreeFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
+		    public typealias __safeDI_FirstAnalyticsBuilt = any FirstAnalytics
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_FirstAnalyticsCarrier<__safeDI_Built> {
 		        public let reporter: (SecondAnalytics) -> __safeDI_Built
@@ -362,12 +364,14 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_firstAnalyticsBuilder: __safeDI_FirstAnalyticsCarrier<any FirstAnalytics>) {
+		    public convenience init(__safeDI_firstAnalyticsBuilder: __safeDI_FirstAnalyticsCarrier<__safeDI_FirstAnalyticsBuilt>) {
 		        let analytics = SecondAnalytics()
 		        let reporter: any FirstAnalytics = __safeDI_firstAnalyticsBuilder.reporter(analytics)
 		        self.init(analytics: analytics, reporter: reporter)
 		    }
 		}
+
+		public typealias __safeDI_App_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_EF476A3C9902B19C {}
@@ -433,6 +437,8 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 		)
 		#expect(output.dependencyTreeFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
+		    public typealias __safeDI_FirstAnalyticsBuilt = any FirstAnalytics
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_FirstAnalyticsCarrier<__safeDI_Built> {
 		        public let analytics: () -> __safeDI_Built
@@ -444,11 +450,13 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_firstAnalyticsBuilder: __safeDI_FirstAnalyticsCarrier<any FirstAnalytics>) {
+		    public convenience init(__safeDI_firstAnalyticsBuilder: __safeDI_FirstAnalyticsCarrier<__safeDI_FirstAnalyticsBuilt>) {
 		        let analytics: any FirstAnalytics = __safeDI_firstAnalyticsBuilder.analytics()
 		        self.init(analytics: analytics)
 		    }
 		}
+
+		public typealias __safeDI_App_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_591C2818482B2629 {}

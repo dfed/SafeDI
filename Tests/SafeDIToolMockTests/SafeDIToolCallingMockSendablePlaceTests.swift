@@ -59,6 +59,8 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		#endif
 
 		extension F {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier_K<__safeDI_Built> {
 		        public let api: () -> __safeDI_Built
@@ -79,7 +81,7 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_db db: Db, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
+		    public convenience init(__safeDI_db db: Db, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_k(up: __safeDI_ApiCarrier_K<any Api>) -> K {
 		            let api: any Api = up.api()
 		            return K(api: api)
@@ -90,6 +92,8 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		        self.init(db: db, k: k)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_BCA2D47B8701CAB6 {}

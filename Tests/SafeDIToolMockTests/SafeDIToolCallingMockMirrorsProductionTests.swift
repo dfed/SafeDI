@@ -1406,6 +1406,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1418,10 +1419,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1431,10 +1432,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
@@ -1577,6 +1578,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1589,10 +1591,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1601,10 +1603,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		                _ = G.__safeDI_G_C89ECAC027F1AFF8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		                return G(__safeDI_gApiBuilder: __safeDI_gApiBuilder())
 		            }
-		            func __safeDI_gApiBuilder() -> G.__safeDI_GApiCarrier<any GApi> {
+		            func __safeDI_gApiBuilder() -> __safeDI_Feat_G.__safeDI_GApiCarrier<__safeDI_Feat_G.__safeDI_GApiBuilt> {
 		                .init(ga: __safeDI_ga())
 		            }
-		            func __safeDI_ga() -> G.__safeDI_GApiCarrier_GA<any GApi> {
+		            func __safeDI_ga() -> __safeDI_Feat_G.__safeDI_GApiCarrier_GA<__safeDI_Feat_G.__safeDI_GApiBuilt> {
 		                .init(gapi: { __safeDI_gapi(log: log) })
 		            }
 		            let builder = Instantiator<G>(__safeDI_builder)
@@ -1614,10 +1616,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            let f: F = __safeDI_f(log: log)
 		            return LiveG(f: f)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
@@ -1790,6 +1792,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1802,10 +1805,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1818,10 +1821,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder, tBuilder: tBuilder)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { Live(log: log) })
 		        }
 		        func __safeDI_tBuilder(mark: Mark?) -> T {
@@ -1857,6 +1860,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1869,10 +1873,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<__safeDI_Feat_F.__safeDI_Api2Built> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1882,10 +1886,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<__safeDI_Feat_F.__safeDI_ApiBuilt> {
 		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
@@ -1946,14 +1950,12 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		        }
 		        func __safeDI_api2() -> Live2 {
 		            let log = Log()
-		            let builder = Instantiator<F> {
-		                __safeDI_builder(log: log)
+		            func __safeDI_builder() -> F {
+		                _ = F.__safeDI_F_mock_89EF74B0E3940DBA.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return F.__safeDI_mock(api2Builder: api2Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_api2Builder(), apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), log: log)
 		            }
+		            let builder = Instantiator<F>(__safeDI_builder)
 		            return Live2(log: log, builder: builder)
-		        }
-		        func __safeDI_builder(log: Log?) -> F {
-		            _ = F.__safeDI_F_mock_89EF74B0E3940DBA.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(api2Builder: api2Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_api2Builder(), apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), log: log)
 		        }
 		        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
 		            _ = F.__safeDI_F_mock_89EF74B0E3940DBA.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

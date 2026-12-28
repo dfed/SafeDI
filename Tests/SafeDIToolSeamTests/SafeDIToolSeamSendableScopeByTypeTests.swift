@@ -70,6 +70,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let shell: __safeDI_WidgetCarrier_Shell<__safeDI_Built>
@@ -117,7 +119,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
 			            let part = Part()
 			            let widget: any Widget = up.widget(name, part)
@@ -136,6 +138,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Host = Host
+
 			extension Host {
 			    public enum __safeDI_Host_1054A2F0CEAA6AB2 {}
 			}
@@ -147,19 +151,19 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Host.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(shell: __safeDI_shell())
 			        }
-			        func __safeDI_shell() -> Host.__safeDI_WidgetCarrier_Shell<any Widget> {
+			        func __safeDI_shell() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Shell<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_part, values_panelBuilder in DefaultWidget(part: values_part, name: nil) })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_shell_Sendable() -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(panelBuilder: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_panelBuilder() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_name, values_part in DefaultWidget(part: values_part, name: values_name) })
 			        }
 			        func __safeDI_host() -> Host {
@@ -195,6 +199,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_DefaultWidget_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_DefaultWidget_WidgetSendableCarrier<__safeDI_Built>: Sendable {
 			        public let shell_Sendable: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell<__safeDI_Built>
@@ -215,7 +221,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<__safeDI_DefaultWidget_WidgetBuilt>) {
 			        @inline(never) func __safeDI_shell(up: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
 			            let widgetBuilder = SendableErasedInstantiator<Int, any Widget>(up.widgetBuilder())
 			            return Shell(widgetBuilder: widgetBuilder)
@@ -224,6 +230,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_00A8B34CF50EF9A9 {}
@@ -236,10 +244,10 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
 			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_shell_Sendable() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget> {
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget> {
 			            .init(widgetBuilder: { { __safeDI_widgetBuilder(id: $0) } })
 			        }
 			        @Sendable nonisolated func __safeDI_widgetBuilder(id: Int) -> DefaultWidget {
@@ -280,6 +288,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let shell: __safeDI_WidgetCarrier_Shell<__safeDI_Built>
@@ -327,7 +337,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
 			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
@@ -351,6 +361,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Host = Host
+
 			extension Host {
 			    public enum __safeDI_Host_8DD5BD7AB71038C2 {}
 			}
@@ -362,22 +374,22 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Host.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(shell: __safeDI_shell())
 			        }
-			        func __safeDI_shell() -> Host.__safeDI_WidgetCarrier_Shell<any Widget> {
+			        func __safeDI_shell() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Shell<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(plainPanelBuilder: { values_panelBuilder in __safeDI_plainPanelBuilder() })
 			        }
-			        func __safeDI_plainPanelBuilder() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        func __safeDI_plainPanelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_name in DefaultWidget(name: values_name) })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_shell_Sendable() -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(panelBuilder: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_panelBuilder() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_name in DefaultWidget(name: values_name) })
 			        }
 			        func __safeDI_host() -> Host {
@@ -414,6 +426,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier_Panel<__safeDI_Built> {
 			        public let widget: (String) -> __safeDI_Built
@@ -434,7 +448,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_theme theme: Theme, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_theme theme: Theme, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
 			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
@@ -445,6 +459,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        self.init(theme: theme, panelBuilder: panelBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_A72EE49399699E0E {}
@@ -458,10 +474,10 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let theme = Theme()
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(panelBuilder: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_panelBuilder() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_name in DefaultWidget(theme: theme) })
 			        }
 			        func __safeDI_host() -> Host {
@@ -501,6 +517,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let plainPanelBuilder: (String, Shell) -> __safeDI_WidgetCarrier_Panel<__safeDI_Built>
@@ -539,7 +557,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_name name: String, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_name name: String, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
 			            let widget: any Widget = up.widget()
 			            return Panel(widget: widget)
@@ -563,6 +581,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Host = Host
+
 			extension Host {
 			    public enum __safeDI_Host_A6F266D0F926A922 {}
 			}
@@ -574,19 +594,19 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Host.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(plainPanelBuilder: { values_name, values_shell in __safeDI_plainPanelBuilder(name: values_name) })
 			        }
-			        func __safeDI_plainPanelBuilder(name: \(nameType)) -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        func __safeDI_plainPanelBuilder(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { DefaultWidget(name: name) })
 			        }
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder(name: \(nameType)) -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(shell_Sendable: __safeDI_shell_Sendable(name: name))
 			        }
-			        @Sendable nonisolated func __safeDI_shell_Sendable(name: \(nameType)) -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			        @Sendable nonisolated func __safeDI_shell_Sendable(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(panelBuilder: { __safeDI_panelBuilder(name: name) })
 			        }
-			        @Sendable nonisolated func __safeDI_panelBuilder(name: \(nameType)) -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        @Sendable nonisolated func __safeDI_panelBuilder(name: \(nameType)) -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { DefaultWidget(name: name) })
 			        }
 			        func __safeDI_hostBuilder(name: String) -> Host {
@@ -627,6 +647,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier_Panel<__safeDI_Built> {
 			        public let widget: (String) -> __safeDI_Built
@@ -667,7 +689,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_screen(up: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Screen {
 			            let panelBuilder = SendableInstantiator<Panel> {
 			                __safeDI_panelBuilder(name: $0, up: up.panelBuilder())
@@ -691,6 +713,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Host = Host
+
 			extension Host {
 			    public enum __safeDI_Host_46E182016EE13C1D {}
 			}
@@ -702,16 +726,16 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> Host.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_shell_Sendable() -> Host.__safeDI_WidgetSendableCarrier_Shell<any Widget> {
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Shell<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(screen_Sendable_: __safeDI_screen_Sendable_(), screen_Sendable: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_screen_Sendable_() -> Host.__safeDI_WidgetSendableCarrier_Screen<any Widget> {
+			        @Sendable nonisolated func __safeDI_screen_Sendable_() -> __safeDI_Feature_Host.__safeDI_WidgetSendableCarrier_Screen<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(panelBuilder: { __safeDI_panelBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_panelBuilder() -> Host.__safeDI_WidgetCarrier_Panel<any Widget> {
+			        @Sendable nonisolated func __safeDI_panelBuilder() -> __safeDI_Feature_Host.__safeDI_WidgetCarrier_Panel<__safeDI_Feature_Host.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_name in DefaultWidget(name: values_name) })
 			        }
 			        func __safeDI_host() -> Host {
@@ -827,6 +851,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			probes: [DifferentialValueProbe("{ () -> [Any] in let root = Root(); return [root, root.home.mid.screenBuilder.instantiate()] }()")],
 			expectedFeature: """
 			extension Home {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier_Screen<__safeDI_Built> {
 			        public let api: () -> __safeDI_Built
@@ -856,7 +882,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
+			    public init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
 			        let service = LazilyInstantiated<Service>(__safeDI_service)
 			        let appService = Service()
 			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
@@ -874,6 +900,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Home = Home
+
 			extension Home {
 			    public enum __safeDI_Home_D5E84A21E646C521 {}
 			}
@@ -886,13 +914,13 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let service = Service()
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Home.__safeDI_ApiSendableCarrier<__safeDI_Feature_Home.__safeDI_ApiBuilt> {
 			            .init(mid_Sendable: __safeDI_mid_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_mid_Sendable() -> Home.__safeDI_ApiSendableCarrier_Mid<any Api> {
+			        @Sendable nonisolated func __safeDI_mid_Sendable() -> __safeDI_Feature_Home.__safeDI_ApiSendableCarrier_Mid<__safeDI_Feature_Home.__safeDI_ApiBuilt> {
 			            .init(screenBuilder: { __safeDI_screenBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+			        @Sendable nonisolated func __safeDI_screenBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Screen<__safeDI_Feature_Home.__safeDI_ApiBuilt> {
 			            .init(api: { LiveApi(service: service) })
 			        }
 			        func __safeDI_home() -> Home {
@@ -1029,6 +1057,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier_C<__safeDI_Built> {
 			        public let api: (Tag) -> __safeDI_Built
@@ -1058,7 +1088,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
+			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
 			            let reader = TagReader(tag: tag.instance)
@@ -1087,6 +1117,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_A09E0102113C11C1 {}
 			}
@@ -1099,13 +1131,13 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let tag = Tag()
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(aBuilder_Sendable: __safeDI_aBuilder_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_aBuilder_Sendable() -> Hub.__safeDI_ApiSendableCarrier_A<any Api> {
+			        @Sendable nonisolated func __safeDI_aBuilder_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier_A<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(cBuilder: { __safeDI_cBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        @Sendable nonisolated func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(api: { values_tag in LiveApi(tag: values_tag) })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -1324,19 +1356,21 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		#endif
 
 		extension Mid {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiSendableCarrier<__safeDI_Built>: Sendable {
-		        public let hub_Sendable: Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>
+		        public let hub_Sendable: __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>
 
-		        public init(hub_Sendable: Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
+		        public init(hub_Sendable: __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
 		            self.hub_Sendable = hub_Sendable
 		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_tag tag: Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) func __safeDI_hub(up: Hub.__safeDI_ApiSendableCarrier<any Api>) -> Hub {
+		    public init(__safeDI_tag tag: Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) func __safeDI_hub(up: __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api>) -> Hub {
 		            _ = Hub.__safeDI_Hub_4CD39108CC4EA7E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: up)
 		        }
@@ -1344,6 +1378,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		        self.init(tag: tag, hub: hub)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Mid = Mid
 
 		extension Mid {
 		    public enum __safeDI_Mid_BE96EBDB32B38C91 {}
@@ -1360,13 +1396,13 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let tag = Tag()
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Mid.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Middle_Mid.__safeDI_ApiSendableCarrier<__safeDI_Middle_Mid.__safeDI_ApiBuilt> {
 		            .init(hub_Sendable: __safeDI_hub_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_hub_Sendable() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_hub_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 		            .init(aBuilder: { __safeDI_aBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		        @Sendable nonisolated func __safeDI_aBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_A<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 		            .init(api: { LiveApi(tag: tag) })
 		        }
 		        func __safeDI_mid() -> Mid {
@@ -1478,6 +1514,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			],
 			expectedFeature: """
 			extension Host {
+			    public typealias __safeDI_DefaultWidget_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_DefaultWidget_WidgetSendableCarrier<__safeDI_Built>: Sendable {
 			        public let shell_Sendable: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<__safeDI_Built>
@@ -1498,7 +1536,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<__safeDI_DefaultWidget_WidgetBuilt>) {
 			        @inline(never) func __safeDI_shell(up: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget>) -> Shell {
 			            let widgetBuilder = SendableErasedInstantiator<Shell_Scope, any Widget>(up.widgetBuilder())
 			            return Shell(widgetBuilder: widgetBuilder)
@@ -1507,6 +1545,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        self.init(shell: shell)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_F60E1113BFAC8782 {}
@@ -1519,10 +1559,10 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_defaultWidget_WidgetSendableBuilder() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier<any Widget> {
 			            .init(shell_Sendable: __safeDI_shell_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_shell_Sendable() -> Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget> {
+			        @Sendable nonisolated func __safeDI_shell_Sendable() -> __safeDI_Feature_Host.__safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget> {
 			            .init(widgetBuilder: { { __safeDI_widgetBuilder(scope: $0) } })
 			        }
 			        @Sendable nonisolated func __safeDI_widgetBuilder(scope: Shell_Scope) -> DefaultWidget {

@@ -16474,6 +16474,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				#endif
 
 				extension FeedScreen {
+				    public typealias __safeDI_FeedServiceBuilt = FeedService
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public struct __safeDI_Values2 {
 				        public let shared: SharedThing
@@ -16496,13 +16498,15 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<FeedService>) {
+				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<__safeDI_FeedServiceBuilt>) {
 				        let store = FeedStore(shared: shared)
 				        let __safeDI__values2 = __safeDI_Values2(shared: shared, store: store)
 				        let service: FeedService = __safeDI_feedServiceBuilder.service(__safeDI__values2)
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16603,6 +16607,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				#endif
 
 				extension FeedScreen {
+				    public typealias __safeDI_FeedServiceBuilt = FeedService
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public struct __safeDI_Values2 {
 				        public let shared: SharedThing
@@ -16625,13 +16631,15 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<FeedService>) {
+				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<__safeDI_FeedServiceBuilt>) {
 				        let store = FeedStore(shared: shared)
 				        let __safeDI__values2 = __safeDI_Values2(shared: shared, store: store)
 				        let service: FeedService = __safeDI_feedServiceBuilder.service(__safeDI__values2)
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16746,6 +16754,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				#endif
 
 				extension FeedScreen {
+				    public typealias __safeDI_FeedServiceBuilt = FeedService
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public struct __safeDI_Values2 {
 				        public let shared: SharedThing
@@ -16768,13 +16778,15 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<FeedService>) {
+				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<__safeDI_FeedServiceBuilt>) {
 				        let store = FeedStore(shared: shared)
 				        let __safeDI__values2 = __safeDI_Values2(shared: shared, store: store)
 				        let service: FeedService = __safeDI_feedServiceBuilder.service(__safeDI__values2)
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16875,6 +16887,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				#endif
 
 				extension FeedScreen {
+				    public typealias __safeDI_FeedServiceBuilt = FeedService
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public struct __safeDI_Values2 {
 				        public let shared: SharedThing
@@ -16897,13 +16911,15 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<FeedService>) {
+				    public convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<__safeDI_FeedServiceBuilt>) {
 				        let store = FeedStore(shared: shared)
 				        let __safeDI__values2 = __safeDI_Values2(shared: shared, store: store)
 				        let service: FeedService = __safeDI_feedServiceBuilder.service(__safeDI__values2)
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}

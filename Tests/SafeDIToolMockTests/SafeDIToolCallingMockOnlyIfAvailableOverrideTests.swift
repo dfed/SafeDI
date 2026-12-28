@@ -2610,6 +2610,8 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		#endif
 
 		extension Screen {
+		    public typealias __safeDI_EngineBuilt = any Engine
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_EngineCarrier<__safeDI_Built> {
 		        public let engine: (Instantiator<Page>, Link) -> __safeDI_Built
@@ -2622,12 +2624,14 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    // SafeDI counts `Engine` as `public`: no module it reads declares it narrower. If `Engine` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_page page: Instantiator<Page>, __safeDI_engineBuilder: __safeDI_EngineCarrier<any Engine>) {
+		    public convenience init(__safeDI_page page: Instantiator<Page>, __safeDI_engineBuilder: __safeDI_EngineCarrier<__safeDI_EngineBuilt>) {
 		        let link = Link(page: page)
 		        let engine: any Engine = __safeDI_engineBuilder.engine(page, link)
 		        self.init(engine: engine, link: link)
 		    }
 		}
+
+		public typealias __safeDI_App_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_0F92A72B1C9CD27E {}
