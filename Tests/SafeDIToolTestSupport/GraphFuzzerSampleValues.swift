@@ -71,7 +71,8 @@ struct GraphFuzzerSampleValues {
 						qualifiedNameByNestedTypeName[name] = "\(extendedType).\(name)"
 					}
 					if indentation == 0, keyword == "final class ", let conformances = declaration.split(separator: ":", maxSplits: 1).dropFirst().first,
-					   lines.dropFirst(index + 1).first?.contains("init() {") == true
+					   // A class of the storing fixture holds the stamp of its creation before its initializer.
+					   lines.dropFirst(index + 1).first(where: { !$0.isEmpty && !$0.contains("let \(DifferentialValueCreationStamp.label) = ") })?.contains("init() {") == true
 					{
 						for conformance in conformances.split(whereSeparator: { ", {}".contains($0) }) where plainClassNameByProtocolName[String(conformance)] == nil {
 							plainClassNameByProtocolName[String(conformance)] = name

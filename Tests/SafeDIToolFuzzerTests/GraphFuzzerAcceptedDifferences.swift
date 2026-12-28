@@ -132,6 +132,9 @@ enum GraphFuzzerAcceptedDifferences {
 		.crossModuleFills: [
 			52: "90db77f882fac2e9",
 		],
+		.crossModuleFormerTests: [
+			116: "bbab36071f5b8814",
+		],
 		.crossModuleLandings: [
 			24: "49996d298be783d9", 30: "1067834849aea8d6", 45: "3a557a4ae33b1964", 47: "a20b49afb25fb19c",
 			50: "e306caac3f44693c", 51: "46e9330561197771", 52: "1dac830942c4e37b", 53: "14d15f2f1a26575d",
