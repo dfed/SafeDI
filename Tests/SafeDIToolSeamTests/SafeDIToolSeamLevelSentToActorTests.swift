@@ -240,7 +240,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_user user: User, __safeDI_badgeBuilder: SafeDIScope_Badge.__safeDI_Builder<any Badge>) {
 		        @inline(never) func __safeDI_contentBuilder(up: Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<any Badge>>) -> Frame.__safeDI_ContentCarrier<any Content> {
-		            .init(content: { __safeDI_content(up: { up.content() }) })
+		            .init(content: { __safeDI_content(up: { [up = up.content()] in up }) })
 		        }
 		        @inline(never) func __safeDI_content(up: @escaping () -> Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_2585083715806EE8.self
@@ -253,7 +253,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        let frame: Frame = __safeDI_frame(up: __safeDI_badgeBuilder.frame_contentBuilder(SafeDIScope_Badge.frame_contentBuilder_Values(user: user)))
 		        #if swift(>=6)
 		        let sheetBuilder = Instantiator<Sheet> {
-		            __safeDI_content(up: { __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user)) })
+		            __safeDI_content(up: { [up = __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user))] in up })
 		        }
 		        #else
 		        let __safeDI_badgeBuilder_sheetBuilder = __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user))
@@ -964,7 +964,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Sheet.__safeDI_Sheet_E22D8EEB19E4A37D.self
 		            return Sheet(__safeDI_badgeBuilder: up())
 		        }
-		        let sheet: Sheet = __safeDI_sheet(up: { __safeDI_badgeBuilder.sheet(ledger) })
+		        let sheet: Sheet = __safeDI_sheet(up: { [up = __safeDI_badgeBuilder.sheet(ledger)] in up })
 		        self.init(ledger: ledger, sheet: sheet)
 		    }
 		}

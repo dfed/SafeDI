@@ -1811,7 +1811,11 @@ struct RootCode {
 			guard !reads.rows[index].isParameter || !reads.rows[index].takesMaker else {
 				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), givenTo: reads.rows[index], of: module.values[Int(body.rows[Int(row)].value)].property, in: function))
 			}
-			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let answer = reads.answer(toRow: Int(row), handedBy: call, of: function)
+			if case let .row(source) = answer, let closure = closureForActor(ofRow: reads.index(ofRow: source, in: function), handedToRow: index) {
+				return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: closure)
+			}
+			let found = source(of: answer, given: call.forms[Int(row)], isHandedOn: true, in: function)
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
 	}
@@ -1826,14 +1830,34 @@ struct RootCode {
 		let value = taken.form.contains(.isLazy)
 			? wrapped(source, of: module.spellings[Int(module.bodies[reads.functions[called].body].rows[row].spelling)].typeDescription, as: taken)
 			: source.value
-		return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: taken.isReadByClosureForActor ? Self.closureReading(value) : value)
+		return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: taken.isReadByClosureForActor ? Self.closureReading(value, onlyOnce: taken.isReadUncheckedForActor) : value)
+	}
+
+	/// The closure that the function takes for the row `source`, where the row `row` of the function it calls takes one too and
+	/// can be handed the same: one that promises nothing less. A loop would else wrap it once more in each round.
+	private func closureForActor(ofRow source: Int, handedToRow row: Int) -> String? {
+		let source = (row: reads.rows[source], name: rowNames[source])
+		let taken = reads.rows[row]
+		guard source.row.isReadByClosureForActor, taken.isReadByClosureForActor, taken.isParameter, !source.row.isReadUncheckedForActor || taken.isReadUncheckedForActor else { return nil }
+		return source.name
 	}
 
 	/// The closure that reads `value` when an actor’s initializer takes it (`TypeBody.Row.isReadByClosureForActor`). What the
 	/// closure around it is called with is captured under a name that `value` doesn’t hold, since a `$0` inside would be the
 	/// closure’s own. A label can hold `$0` too (`sheet$0`), so only a whole name counts as that parameter.
 	/// It reads one argument’s text, once for each level that a call hands an actor.
-	private static func closureReading(_ value: String) -> String {
+	/// - Parameter onlyOnce: Whether the closure returns the level that was read where the closure was made. Swift doesn’t check
+	///   such a closure’s result (`TypeBody.Row.isReadUncheckedForActor`). In a loop through another library type each round
+	///   reads its level through the closure of the round before, so one that read it anew would call one more of them each round.
+	private static func closureReading(_ value: String, onlyOnce: Bool) -> String {
+		guard !onlyOnce else {
+			// A level that takes more than a line is made by functions which a closure declares. Swift 6.2 doesn’t find such a
+			// function where the closure stands in a capture list (“cannot find '__safeDI_noScope_…' in scope”). A constant holds
+			// that level then, under a name of its own, since `value` can read the level around it.
+			return value.contains("\n")
+				? "{ let \(ReservedName.levelSentToActorName) = \(value); return { \(ReservedName.levelSentToActorName) } }()"
+				: "{ [\(ReservedName.levelParameterName) = \(value)] in \(ReservedName.levelParameterName) }"
+		}
 		let pieces = value.namesAndWhatIsBetween
 		let names = Set(pieces.lazy.filter(\.isName).map(\.text))
 		guard names.contains(closureParameter) else { return "{ \(value) }" }
