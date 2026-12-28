@@ -2028,7 +2028,7 @@ extension DependencyTreeGenerator {
 			// A type inside those functions can hand on what it receives, which is nearer the place than what stands outside.
 			func isHandedLabelInsideFunctions() -> Bool {
 				guard !call.isPublicMockCall, handsWhatSendableFunctionsBind else { return false }
-				return levelsHandingInsideFunction.hand(property.label, to: hole, inside: uncarriedDeclarationsOfLabel.compactMap(\.reason.functionBoundOutsideOf))
+				return levelsHandingInsideFunction.hand(property.label, to: hole, taking: caseValuesByLabel[property.label, default: []], inside: uncarriedDeclarationsOfLabel.compactMap(\.reason.functionBoundOutsideOf))
 			}
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
