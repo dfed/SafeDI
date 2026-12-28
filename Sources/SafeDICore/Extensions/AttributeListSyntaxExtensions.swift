@@ -21,6 +21,18 @@
 import SwiftSyntax
 
 extension AttributeListSyntax {
+	/// Whether one of the attributes is `@available` or `@_spi`, also inside an `#if` clause.
+	var limitUse: Bool {
+		contains {
+			switch $0 {
+			case let .attribute(attribute):
+				["available", "_spi"].contains(attribute.attributeName.trimmedDescription)
+			case let .ifConfigDecl(ifConfigDeclaration):
+				ifConfigDeclaration.clauses.contains { $0.elements?.as(AttributeListSyntax.self)?.limitUse == true }
+			}
+		}
+	}
+
 	/// Whether one of the attributes is `@MainActor`, spelled alone or with its module’s name. An attribute inside an `#if`
 	/// clause is not read.
 	var namesMainActor: Bool {

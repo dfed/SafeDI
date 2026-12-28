@@ -499,6 +499,7 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("conformanceListNamesSendable", \.conformanceListNamesSendable),
 				BinaryLayoutField("conformanceListNamesUncheckedSendable", \.conformanceListNamesUncheckedSendable),
 				BinaryLayoutField("attributesNameMainActor", \.attributesNameMainActor),
+				BinaryLayoutField("refusesTypeAlias", \.refusesTypeAlias),
 				BinaryLayoutField("conformanceListNamesOtherTypes", \.conformanceListNamesOtherTypes),
 				BinaryLayoutField("dependencyLabelsInUnselectedClauses", \.dependencyLabelsInUnselectedClauses),
 				BinaryLayoutField("dependencyLabelsInsideConditionalBlocks", \.dependencyLabelsInsideConditionalBlocks),
@@ -571,6 +572,7 @@ extension Instantiable: BinarySchemaMember {
 		conformanceListNamesSendable = fieldFlags.next()
 		conformanceListNamesUncheckedSendable = fieldFlags.next()
 		attributesNameMainActor = fieldFlags.next()
+		refusesTypeAlias = fieldFlags.next()
 		conformanceListNamesOtherTypes = fieldFlags.next()
 		dependencyLabelsInUnselectedClauses = try reader.read()
 		dependencyLabelsInsideConditionalBlocks = try reader.read()
@@ -613,6 +615,7 @@ extension Instantiable: BinarySchemaMember {
 			fieldFlags.append(conformanceListNamesSendable)
 			fieldFlags.append(conformanceListNamesUncheckedSendable)
 			fieldFlags.append(attributesNameMainActor)
+			fieldFlags.append(refusesTypeAlias)
 			fieldFlags.append(conformanceListNamesOtherTypes)
 			writer.write(dependencyLabelsInUnselectedClauses)
 			writer.write(dependencyLabelsInsideConditionalBlocks)
@@ -734,6 +737,9 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
+				BinaryLayoutField("aliasedType", \.aliasedType),
+				BinaryLayoutField("importKind", \.importKind),
+				BinaryLayoutField("refusesTypeAlias", \.refusesTypeAlias),
 			],
 			unwrittenProperties: [],
 		)
@@ -749,6 +755,9 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			sourceFilePath: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			aliasedType: reader.readOptional(flaggedIn: &fieldFlags) as TypeDescription?,
+			importKind: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			refusesTypeAlias: fieldFlags.next(),
 		)
 		try fieldFlags.finish()
 	}
@@ -770,6 +779,9 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
+			writer.writeOptional(aliasedType, flaggedIn: &fieldFlags)
+			writer.writeOptional(importKind, flaggedIn: &fieldFlags)
+			fieldFlags.append(refusesTypeAlias)
 		}
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}

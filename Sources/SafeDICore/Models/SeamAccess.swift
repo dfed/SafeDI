@@ -61,4 +61,14 @@ extension Instantiable {
 			AccessLevel.effective(ofMember: initializer, declaredIn: access, ofTypeWithEffectiveAccess: effectiveTypeAccess)
 		}
 	}
+
+	/// The type the extension that holds the type’s declaration extends, or `nil` for a declaration outside every extension.
+	var typeExtendedAroundIt: TypeDescription? {
+		guard enclosingExtensionAccess != nil else { return nil }
+		var extendedType: TypeDescription? = concreteInstantiable
+		for _ in 0...enclosingTypeAccess.count {
+			extendedType = extendedType?.popNested
+		}
+		return extendedType
+	}
 }

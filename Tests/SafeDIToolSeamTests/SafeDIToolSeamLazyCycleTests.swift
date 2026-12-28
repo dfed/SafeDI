@@ -76,15 +76,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
-			        @inline(never) func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
-			            _ = T3.__safeDI_T3_637A336A650792AD.self
-			            return T3(__safeDI_t1Builder: t1Builder)
-			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
 			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
-			            let t3Builder = Instantiator<T3> {
-			                __safeDI_t3Builder(t1Builder: t1Builder)
+			            @inline(never) func __safeDI_t3Builder() -> T3 {
+			                _ = T3.__safeDI_T3_637A336A650792AD.self
+			                return T3(__safeDI_t1Builder: t1Builder)
 			            }
+			            let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 			            return T0(t1Builder: t1Builder, t3Builder: t3Builder)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -375,6 +373,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		let featureOutput = try #require(output.modules["Feature"])
 		#expect(featureOutput.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Seam {
+		    public typealias __safeDI_ServiceBuilt = any Service
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ServiceCarrier_CycleB<__safeDI_Built> {
 		        public let service: (Tag, Reader, SendableInstantiator<CycleC>, CycleA) -> __safeDI_Built
@@ -404,7 +404,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
+		    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<__safeDI_ServiceBuilt>) {
 		        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
 		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceCarrier_CycleB<any Service>, up_above: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleB {
 		            let reader = Reader(tag: tag.instance)
@@ -438,6 +438,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        self.init(a: a)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Seam = Seam
 
 		extension Seam {
 		    public enum __safeDI_Seam_784CF62F30C319F3 {}
@@ -782,7 +784,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder())
 		        }
-		        func __safeDI_router_AnyRoutingBuilder() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
 		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
 		        }
 		        func __safeDI_routerBuilder() -> Router {
@@ -889,7 +891,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder())
 		        }
-		        func __safeDI_router_AnyRoutingBuilder() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
 		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
 		        }
 		        func __safeDI_routerBuilder() -> Router {
@@ -987,13 +989,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
-			        @inline(never) func __safeDI_t3(t1Builder: Instantiator<T1>) -> T3 {
-			            _ = T3.__safeDI_T3_637A336A650792AD.self
-			            return T3(__safeDI_t1Builder: t1Builder)
-			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
 			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
-			            let t3: T3 = __safeDI_t3(t1Builder: t1Builder)
+			            @inline(never) func __safeDI_t3() -> T3 {
+			                _ = T3.__safeDI_T3_637A336A650792AD.self
+			                return T3(__safeDI_t1Builder: t1Builder)
+			            }
+			            let t3: T3 = __safeDI_t3()
 			            return T0(t1Builder: t1Builder, t3: t3)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -1389,12 +1391,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Analytics
 		#endif
 
 		extension Root {
 		    public convenience init() {
 		        let analytics = Analytics()
-		        func __safeDI_router_AnyRoutingBuilder() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
 		            .init(routerBuilder: { values_analytics in { _ in AnyRouting(__safeDI_routerBuilder(analytics: values_analytics)) } })
 		        }
 		        func __safeDI_routerBuilder(analytics: Analytics) -> Router {
@@ -3543,7 +3546,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		            _ = T2.__safeDI_T2_765C473D7CF3D7AD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return T2(__safeDI_t2Builder: t2Builder, __safeDI_pBuilder: __safeDI_pBuilder())
 		        }
-		        func __safeDI_pBuilder() -> T2.__safeDI_PCarrier<any P> {
+		        func __safeDI_pBuilder() -> __safeDI_Feature_T2.__safeDI_PCarrier<__safeDI_Feature_T2.__safeDI_PBuilt> {
 		            .init(p: { values_t2Builder, values_anyT5Builder in PImpl() })
 		        }
 		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
@@ -3650,6 +3653,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		#expect(output.dependencyTreeFiles == [
 			"FeatureSeam+SafeDI.swift": generatedFileHeader + """
 			extension FeatureSeam {
+			    public typealias __safeDI_NetworkBuilt = any Network
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_NetworkCarrier_Home<__safeDI_Built> {
 			        public let network: (Badge?, SendableInstantiator<Feed>) -> __safeDI_Built
@@ -3670,7 +3675,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_networkSendableBuilder: __safeDI_NetworkSendableCarrier<any Network>) {
+			    public convenience init(__safeDI_networkSendableBuilder: __safeDI_NetworkSendableCarrier<__safeDI_NetworkBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_badge() -> Badge {
 			            Badge()
 			        }
@@ -3703,6 +3708,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        self.init(badge: badge, home: home)
 			    }
 			}
+
+			public typealias __safeDI_Feature_FeatureSeam = FeatureSeam
 
 			extension FeatureSeam {
 			    public enum __safeDI_FeatureSeam_7BC4B322956CEF99 {}
@@ -3808,7 +3815,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_router_AnyRoutingBuilder() -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		        func __safeDI_router_AnyRoutingBuilder() -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
 		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
 		        }
 		        func __safeDI_routerBuilder() -> Router {
@@ -4001,7 +4008,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder(leaf: leaf))
 		        }
-		        @Sendable nonisolated func __safeDI_router_AnyRoutingBuilder(leaf: LazilyInstantiated<Leaf?>) -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		        @Sendable nonisolated func __safeDI_router_AnyRoutingBuilder(leaf: LazilyInstantiated<Leaf?>) -> __safeDI_Core_Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
 		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder(leaf: leaf)) } })
 		        }
 		        @Sendable nonisolated func __safeDI_routerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Router {

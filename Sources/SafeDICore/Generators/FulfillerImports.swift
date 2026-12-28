@@ -97,6 +97,18 @@ public enum FulfillerImports {
 			self.moduleName = moduleName
 			self.outermostTypeName = outermostTypeName.spelledWithoutBackticks
 			isMadeVisibleByImportOfItsType = true
+			importKind = nil
+		}
+
+		/// The type named `typeName`, which a file of generated code imports by itself, beside an import of the whole module
+		/// named `moduleName`, as a function in the file takes a value of it. Swift then takes the name for that type where
+		/// another module that the file imports whole has a type of the name too. SafeDI can't see such a type in a module it
+		/// doesn’t read, as `Notification` in Foundation or `Settings` in SwiftUI.
+		init(importingByItself typeName: String, ofModuleNamed moduleName: String, kind: String) {
+			self.moduleName = moduleName.spelledWithoutBackticks
+			outermostTypeName = typeName.spelledWithoutBackticks
+			isMadeVisibleByImportOfItsType = true
+			importKind = kind
 		}
 
 		/// The declaration whose hand-written mock a mock calls, when a declaration in another module than the one that
@@ -109,6 +121,7 @@ public enum FulfillerImports {
 			self.moduleName = moduleName
 			self.outermostTypeName = outermostTypeName.spelledWithoutBackticks
 			isMadeVisibleByImportOfItsType = false
+			importKind = nil
 		}
 
 		/// What generated code that builds `instantiable` for a property of the type `propertyType` needs imported: the
@@ -135,10 +148,14 @@ public enum FulfillerImports {
 		/// that declares the type, and not for one that writes a mock of it, whose method such an import does not bring in.
 		fileprivate let isMadeVisibleByImportOfItsType: Bool
 
+		/// The word the type is imported by itself with (`import class Module.Type`), or `nil` where the file needs the
+		/// module alone.
+		fileprivate let importKind: String?
+
 		/// The fulfiller as one line, `<module> for <type>`, then ` (its mock)` where the module writes the type's mock: what
 		/// a test's report of a mock root's imports prints, and the order a fold over fulfillers interns them in.
 		var line: String {
-			"\(moduleName) for \(outermostTypeName)\(isMadeVisibleByImportOfItsType ? "" : " (its mock)")"
+			"\(moduleName) for \(outermostTypeName)\(isMadeVisibleByImportOfItsType ? "" : " (its mock)")\(importKind == nil ? "" : " (by itself)")"
 		}
 
 		/// Whether `importStatement` makes the type visible: it imports the whole module, or, through any module, since one
@@ -156,7 +173,7 @@ public enum FulfillerImports {
 	/// one named `emittingModuleName`, which alone can need the module's own files read.
 	static func fulfillers(among fulfillers: Set<Fulfiller>, notMadeVisibleBy importStatements: [ImportStatement], emittingModuleName: String?) -> [Fulfiller] {
 		fulfillers.filter { fulfiller in
-			fulfiller.moduleName != emittingModuleName && !importStatements.contains(where: fulfiller.isMadeVisible(by:))
+			fulfiller.importKind == nil && fulfiller.moduleName != emittingModuleName && !importStatements.contains(where: fulfiller.isMadeVisible(by:))
 		}
 	}
 
@@ -169,5 +186,28 @@ public enum FulfillerImports {
 		return moduleNames.map { moduleName in
 			ImportStatement(attribute: ownFiles.implementationOnlyModuleNames.contains(moduleName) ? ImportStatement.implementationOnlyAttribute : "", moduleName: moduleName)
 		}
+	}
+
+	/// Those among `fulfillers` whose type a file imports by itself, by module.
+	static func typesImportedByThemselves(among fulfillers: Set<Fulfiller>) -> [String: [Fulfiller]] {
+		Dictionary(grouping: fulfillers.filter { $0.importKind != nil }, by: \.moduleName)
+	}
+
+	/// The imports by themselves of the types of `fulfillers`, all of the module that `wholeModuleImport` imports, in the
+	/// order of their names. They have the attributes of that import, but for `@_exported`: the file needs the types for
+	/// itself.
+	static func imports(of fulfillers: [Fulfiller], besides wholeModuleImport: ImportStatement) -> [ImportStatement] {
+		fulfillers
+			.compactMap { fulfiller in
+				fulfiller.importKind.map { kind in
+					ImportStatement(
+						attribute: wholeModuleImport.isExported ? "" : wholeModuleImport.attribute,
+						kind: kind,
+						moduleName: wholeModuleImport.moduleName,
+						type: fulfiller.outermostTypeName.spelledAsIdentifier,
+					)
+				}
+			}
+			.sorted { $0.type < $1.type }
 	}
 }

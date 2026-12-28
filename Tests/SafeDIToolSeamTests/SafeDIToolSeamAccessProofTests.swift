@@ -2432,6 +2432,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			#endif
 			#if canImport(Hubs)
 			import Hubs
+			import struct Hubs.Hub
 			#endif
 			#if canImport(SafeDI)
 			import SafeDI
@@ -2942,13 +2943,13 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_shell(session: Session?, theme: Theme?) -> Shell {
-			            _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Shell(__safeDI_session: session, __safeDI_theme: theme)
-			        }
 			        func __safeDI_holderBuilder(theme: Theme) -> Holder {
 			            let session = Session()
-			            let shell: Shell = __safeDI_shell(session: session, theme: theme)
+			            func __safeDI_shell(theme: Theme?) -> Shell {
+			                _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                return Shell(__safeDI_session: session, __safeDI_theme: theme)
+			            }
+			            let shell: Shell = __safeDI_shell(theme: theme)
 			            return Holder(theme: theme, session: session, shell: shell)
 			        }
 			        let holderBuilder = Instantiator<Holder> {
@@ -3816,6 +3817,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			#endif
 
 			extension FeedScreen {
+			    package typealias __safeDI_FeedServiceBuilt = FeedService
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public struct __safeDI_Values2 {
 			        package let shared: SharedThing
@@ -3838,7 +3841,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    package convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<FeedService>) {
+			    package convenience init(__safeDI_shared shared: SharedThing, __safeDI_feedServiceBuilder: __safeDI_FeedServiceCarrier<__safeDI_FeedServiceBuilt>) {
 			        @inline(never) func __safeDI_store() -> FeedStore {
 			            let formatter = FeedFormatter()
 			            return FeedStore(shared: shared, formatter: formatter)
@@ -3849,6 +3852,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			        self.init(shared: shared, store: store, service: service)
 			    }
 			}
+
+			package typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 			extension FeedScreen {
 			    public enum __safeDI_FeedScreen_85043BBDC9C9C9BD {}
@@ -3867,7 +3872,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let shared = SharedThing()
-			        func __safeDI_feedServiceBuilder() -> FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
+			        func __safeDI_feedServiceBuilder() -> __safeDI_FeedModule_FeedScreen.__safeDI_FeedServiceCarrier<__safeDI_FeedModule_FeedScreen.__safeDI_FeedServiceBuilt> {
 			            .init(service: { values in AppFeedService(shared: values.shared) })
 			        }
 			        func __safeDI_feed() -> FeedScreen {
