@@ -188,6 +188,18 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheApp_whenLedgersLabelIsKeyword(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseLedgersLabelIsKeyword(isLedgerSendable: true), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorWouldShareLedgerWhoseLabelIsKeyword(reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseLedgersLabelIsKeyword(isLedgerSendable: false), naming: "default", reversed: reversed)
+	}
+
 	/// `Pin` is `Sendable`, so its author answers for the ledger in it.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -845,6 +857,50 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
 				public init(page: Page) { self.page = page }
 				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// The actor `Sheet` keeps the app’s `Pin`, which reads the root’s ledger under a label that is a keyword of Swift.
+	private static func appWhoseLedgersLabelIsKeyword(isLedgerSendable: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "ledger-labeled-with-keyword",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable\(isLedgerSendable ? ", Sendable" : "") {
+				public init() {}
+				\(isLedgerSendable ? "public let entries = 0" : "public var entries = 0")
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(`default`: Ledger) { self.`default` = `default` }
+				@Received public let `default`: Ledger
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(`default`: Ledger, pageBuilder: Instantiator<Page>) { self.`default` = `default`; self.pageBuilder = pageBuilder }
+				@Instantiated public let `default`: Ledger
+				@Instantiated public let pageBuilder: Instantiator<Page>
 			}
 			""",
 			openAsWrittenUntil: nil,

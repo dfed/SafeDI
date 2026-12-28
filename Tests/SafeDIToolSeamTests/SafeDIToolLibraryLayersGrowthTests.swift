@@ -361,6 +361,47 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 	}
 
+	/// The app's pages stand in a loop. Each opens a library type of its own, and what fills that library's place opens the next
+	/// two pages. The code grows by as much with each page, and yet each further page nearly doubles these two steps
+	/// (`growth-debt.md`, item 254 of the 2.4.8 list).
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_staysWithinLimitsOfItsWork_whenEachPageOfALoopOpensALibraryFilledByTheNextTwo(reversed: Bool) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		var codeBytes = [Int]()
+		for pages in [8, 10, 12, 14] {
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: (0..<pages).flatMap { ["public protocol Stock\($0): AnyObject {}", seamFixtureType(named: "Screen\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let stock\($0): any Stock\($0)"])] },
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: (0..<pages).flatMap { page in
+					let nextTwo = [(page + 1) % pages, (page + 2) % pages].map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" }
+					return [
+						"import Feature\n\n" + seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page): Screen\(page)"]),
+						"import Feature\n\n" + LibraryAppType("Depot\(page)", .fulfilling("Stock\(page)"), nextTwo).source(reversed: reversed, isInOneModule: false, isSendable: false),
+					]
+				} + ["import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])],
+				dependencies: ["Feature"],
+			)
+			try await work.append(countedWork(of: [library, app]))
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [library, app], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try codeBytes.append(#require(output.modules["App"]).generatedFiles.values.map(\.utf8.count).reduce(0, +))
+		}
+		// These are upper limits, today’s counts. A change may lower them and never raise them.
+		for (step, limits) in [
+			(GenerationWork.Step.holdingWorldFacts, [0, 0, 0, 0]),
+			(.indexingFormsAnswered, [0, 0, 0, 0]),
+		] {
+			let counts = work.map { $0[step, default: 0] }
+			#expect(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(step.rawValue) \(counts)")
+		}
+		#expect(codeBytes[3] - codeBytes[2] <= codeBytes[1] - codeBytes[0] + 200, "\(codeBytes)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
