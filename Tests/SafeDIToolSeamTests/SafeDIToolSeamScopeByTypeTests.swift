@@ -62,7 +62,7 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		#expect(enumCount == 29)
 		// One level function per enum: the caller compiled above.
 		let appFile = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-		#expect(appFile.components(separatedBy: ") -> Home.__safeDI_ApiCarrier").count - 1 == 29)
+		#expect(appFile.components(separatedBy: ") -> __safeDI_Feature_Home.__safeDI_ApiCarrier").count - 1 == 29)
 		#expect(appFile == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature

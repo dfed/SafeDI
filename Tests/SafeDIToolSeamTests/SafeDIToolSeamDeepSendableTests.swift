@@ -68,14 +68,14 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 		let generatedSeam = try #require(output.modules["Feature"]?.generatedFiles["Feature.swift"])
 		let seamLines = generatedSeam.split(separator: "\n").map(String.init)
 		#expect(seamLines.filter { $0.hasPrefix("    public init(") } == [
-			"    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {",
+			"    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<__safeDI_GadgetBuilt>) {",
 		])
 		#expect(seamLines.filter { $0.hasSuffix(".carried_Sendable)") }.count == carrierCount + 1)
 		#expect(seamLines.filter { $0.hasSuffix("{ up.held() }") }.count == 1)
 		// One level function for the root carrier and one for each level's carrier, each returning its level's carrier; the
 		// fill of `held`, which returns the gadget, is no level function.
 		let generatedFill = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-		#expect(generatedFill.split(separator: "\n").filter { $0.contains("@Sendable nonisolated func __safeDI_") && $0.contains("Carrier") && $0.hasSuffix("<any Gadget> {") }.count == carrierCount + 2)
+		#expect(generatedFill.split(separator: "\n").filter { $0.contains("@Sendable nonisolated func __safeDI_") && $0.contains("Carrier") && $0.hasSuffix(".__safeDI_GadgetBuilt> {") }.count == carrierCount + 2)
 	}
 
 	@Test(arguments: [false, true])
