@@ -285,10 +285,12 @@ extension TypeFactsGraph {
 			}
 		}
 		/// The first declaration of `label` that `step`, one of the steps of `state`, adds to the path.
+		/// The type of `state` can't hand on what it builds only after the step's child, nor that child's own value, which isn't
+		/// built yet where it is called: a builder that leads to a type receiving the same builder.
 		func addedDeclaration(of label: String, by step: Step, from state: Int) -> Int? {
 			guard let index = step.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { return nil }
 			let scope = states.stateKeys[state].declaration
-			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) > buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
+			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) >= buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
 		}
 		/// The declaration of `label` that tells the path after `step`, one of the steps of `state`, whether a call can hand the
@@ -678,9 +680,10 @@ extension TypeFactsGraph {
 				}
 				return false
 			}
-			/// The states of path set `component` whose scopes declare `label` before one of their steps into the set. A body builds its children in order, so a declaration built after
-			/// every step's child is no declaration on the paths through the state (2.4.5's builder of the child is declared
-			/// before it, and reads the label from above). One built before only some is counted too: it is then one more candidate
+			/// The states of path set `component` whose scopes declare `label` before one of their steps into the set, or by such a step's
+			/// child, which is then a value that no call can hand on (`addedDeclaration(of:by:from:)`). A body builds its children in
+			/// order, so a declaration built after every step's child is no declaration on the paths through the state (2.4.5's
+			/// builder of the child is declared before it, and reads the label from above). One built before only some is counted too: it is then one more candidate
 			/// first declaration (`candidateFirstDeclarations(reaching:)`), which only adds a declaration a finding names.
 			func pathSetDeclarers(of label: String, in component: Int) -> [Int: Int] {
 				var declarers = [Int: Int]()
@@ -692,7 +695,7 @@ extension TypeFactsGraph {
 					// A forwarded property or an alias, which is no child, is declared before every child.
 					let labelPosition = buildPosition(ofPropertyLabeled: label, in: scope)
 					let children = stepsIntoSet.compactMap { property(of: states.stateKeys[$0.target].declaration) }
-					if children.contains(where: { buildPosition(ofPropertyLabeled: $0.label, in: scope) > labelPosition }) {
+					if children.contains(where: { buildPosition(ofPropertyLabeled: $0.label, in: scope) >= labelPosition }) {
 						declarers[member] = children.allSatisfy { buildPosition(ofPropertyLabeled: $0.label, in: scope) > labelPosition } ? index : notHandedOn(index)
 					}
 				}
