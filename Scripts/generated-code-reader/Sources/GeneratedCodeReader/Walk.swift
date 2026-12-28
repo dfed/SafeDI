@@ -1,6 +1,6 @@
 /// What a reading of one app found.
 public struct Reading {
-	public enum Verdict: String { case right = "RIGHT", wrong = "WRONG", window = "WINDOW", crash = "CRASH", cut = "CUT", notRead = "NOT-READ", noRoot = "NO-ROOT" }
+	public enum Verdict: String { case right = "RIGHT", wrong = "WRONG", window = "WINDOW", crash = "CRASH", cut = "CUT", notRead = "NOT-READ", notCompared = "NOT-COMPARED", noRoot = "NO-ROOT" }
 	public var verdict = Verdict.right
 	/// Each kind of finding with how often it was seen, and the shortest way to the first.
 	public var counts: [String: Int] = [:]
@@ -175,6 +175,9 @@ final class Walk {
 			reading.verdict = .wrong
 		} else if reading.verdict == .right || reading.verdict == .cut, reading.counts["WINDOW"] != nil {
 			reading.verdict = .window
+		} else if reading.verdict == .right, !reading.uncompared.isEmpty {
+			reading.verdict = .notCompared
+			reading.reason = "can't compare " + reading.uncompared.sorted().prefix(3).joined(separator: ", ")
 		}
 		return reading
 	}
@@ -396,6 +399,12 @@ final class Walk {
 
 	private func arguments(_ property: Rules.Property) throws -> [Value] {
 		if let forwarded = property.forwarded {
+			// The macro declares `ForwardedProperties`, so the type comes without it here.
+			if case let .named(path) = forwarded.expression.withoutOptional, path.count > 1, path.last?.name == "ForwardedProperties",
+			   case let .nominal(nominal, _, _)? = try program.resolve(.named(Array(path.dropLast())), forwarded.context, forwarded.bindings), let kind = rules.kind(nominal)
+			{
+				return try arguments(kind)
+			}
 			let value = try madeUp(forwarded, property.label)
 			if case .void = value {
 				return []
@@ -403,6 +412,10 @@ final class Walk {
 			return [value]
 		}
 		guard let target = property.core, let kind = rules.kind(target) else { return [] }
+		return try arguments(kind)
+	}
+
+	private func arguments(_ kind: Rules.Kind) throws -> [Value] {
 		let sources = kind.source.properties.filter { $0.kind == .forwarded }
 		let values = try sources.map { source in try (label: Optional(source.label), value: madeUp(TypeUse(expression: source.type, context: kind.source.context), source.label)) }
 		if values.isEmpty {
@@ -457,12 +470,18 @@ final class Walk {
 			if case let .tuple(parts) = only, let part = parts.first(where: { $0.label == property.label }) {
 				expected = part.value
 			}
-			guard let expected, let value = object.fields[property.label] ?? object.given[property.label] else { count("unforwarded"); continue }
+			guard let expected, let value = object.fields[property.label] ?? object.given[property.label] else {
+				count("unforwarded")
+				reading.uncompared.insert("\(object.nominal.name).\(property.label), forwarded")
+				continue
+			}
 			let isSame = property.isBuilder ? try? gives(value, the: expected, property) : try same(value, expected)
 			switch isSame {
 			case true?: count("forwarded")
 			case false?: found("OLDER", edge.way, "\(object.nominal.name).\(property.label)", in: edge.home, found: origin(value, property.key, edge.home), expected: "what the builder is opened with")
-			case nil: count("unforwarded")
+			case nil:
+				count("unforwarded")
+				reading.uncompared.insert("\(object.nominal.name).\(property.label), forwarded")
 			}
 		}
 	}
@@ -660,7 +679,9 @@ final class Walk {
 						count("checked")
 						found("OLDER", way, name, in: above, found: origin(value, property.from, above), expected: place(nearest, property.from))
 						isWrong = true
-					case nil: count("foreign")
+					case nil:
+						count("foreign")
+						reading.uncompared.insert(name)
 					}
 				}
 			} else {
@@ -794,14 +815,62 @@ final class Walk {
 		}
 	}
 
+	/// Whether what a value holds tells it from every other one: something in it has an identity, and nothing in it goes unmarked.
+	private func isTold(_ value: Value) throws -> Bool {
+		var hasIdentity = false, isWhole = true
+		func look(_ value: Value, _ depth: Int) throws {
+			if depth > 3 {
+				isWhole = false; return
+			}
+			switch try plain(value) {
+			case .none, .void, .integer, .number, .string, .boolean: break
+			case .token: hasIdentity = true
+			case let .object(object):
+				if object.nominal.kind == .reference {
+					hasIdentity = true
+				} else {
+					for field in object.fields.values {
+						try look(field, depth + 1)
+					}
+				}
+			case let .tuple(elements): for element in elements {
+					try look(element.value, depth + 1)
+				}
+			case let .array(elements): for element in elements {
+					try look(element, depth + 1)
+				}
+			case let .enumeration(_, _, elements): for element in elements {
+					try look(element, depth + 1)
+				}
+			case let .closure(closure): if mark(closure) == nil {
+					isWhole = false
+				} else {
+					hasIdentity = true
+				}
+			case .builder, .lazy, .metatype, .wrapperType: isWhole = false
+			}
+		}
+		try look(value, 0)
+		return hasIdentity && isWhole
+	}
+
 	/// Whether two values are one and the same, or nil where they can't be compared.
 	private func same(_ left: Value, _ right: Value) throws -> Bool? {
 		if case .builder = left {
 			return nil
 		}
+		if case let .object(one) = try plain(left), case let .object(other) = try plain(right) {
+			if one === other {
+				return true
+			}
+			// Each call of an initializer makes a value of its own, also where two structs hold the same.
+			if one.nominal === other.nominal, rules.kind(one.nominal) != nil {
+				return false
+			}
+		}
 		guard let first = try mark(left), let second = try mark(right) else { return nil }
 		if first == second {
-			return true
+			return try isTold(left) ? true : nil
 		}
 		if case let .closure(one) = try plain(left), case .closure = try plain(right) {
 			// A closure may stand in for another: then both give the same.

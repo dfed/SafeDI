@@ -18,6 +18,7 @@ read-generated-code TOOL APPS.jsonl OUT.jsonl [JOBS]
 | `WINDOW` | An optional is left `nil` though a type above could fill it |
 | `CRASH`, `CUT` | The code reads itself without end, or the walk stopped at its limit |
 | `REFUSED` | `SafeDITool` wrote an error |
+| `NOT-COMPARED` | Nothing wrong was found, but a value or two couldn’t be told from another one; `uncompared` names them. It is never counted as right |
 | `NOT-READ` | The program can’t read the app, and says why. It is never counted as right |
 | `NO-ROOT` | The app has no root |
 
@@ -30,3 +31,5 @@ It can’t see races, crashes of an actor check, or whether Swift accepts the co
 `sum.py` adds a result up, `plant.py` plants mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.
 
 Values that a builder is opened with are compared by where they come from: each opening gets values of its own, and what a page forwards has to be those. `forwarded-values.txt` is an app that forwards a string, a struct, a closure and a builder, and `plant-forwarded.py` plants an older one of each in every form that hands it on, 19 in all.
+
+A value that SafeDI builds is told by the call that made it, also where two structs hold the same. A value that comes from the app’s own code and holds nothing with an identity can’t be told from an equal one. `uncompared` lists such places, and `foreign` and `unforwarded` count builders from outside and values handed to a builder that couldn’t be compared.

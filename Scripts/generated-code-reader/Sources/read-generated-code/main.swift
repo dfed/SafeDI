@@ -24,6 +24,8 @@ struct Row: Codable {
 	var states = 0, deepest = 0, steps = 0
 	var unreached: [String] = [], uncompared: [String] = [], passedOver: [String] = []
 	var findings: [Reading.Finding] = []
+	/// How often a builder from outside, or a value that a builder was opened with, couldn't be compared.
+	var foreign = 0, unforwarded = 0
 	/// Whether the app was read to its end. Only then does the verdict say anything.
 	var read = false
 	/// Forms of the generated code that aren't in FORMS, with an example each: no really run app has shown them.
@@ -39,6 +41,8 @@ struct Row: Codable {
 		first = reading.first
 		all = reading.all.sorted()
 		findings = reading.findings
+		foreign = reading.counts["foreign"] ?? 0
+		unforwarded = reading.counts["unforwarded"] ?? 0
 		read = [.right, .wrong, .window, .crash].contains(reading.verdict)
 		closed = reading.closed.sorted()
 		states = reading.states
