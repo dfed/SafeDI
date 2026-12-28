@@ -107,6 +107,13 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				}
 			}
 		}
+		for isShelfActor in [false, true] {
+			for isCupActor in [false, true] {
+				for isRootOnMainActor in [false, true] {
+					#expect(draws.contains { $0.shelf != nil && $0.isActor == isShelfActor && $0.isCupActor == isCupActor && $0.isRootOnMainActor == isRootOnMainActor }, "shelf an actor \(isShelfActor), cup an actor \(isCupActor), root on the main actor \(isRootOnMainActor)")
+				}
+			}
+		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
 				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")

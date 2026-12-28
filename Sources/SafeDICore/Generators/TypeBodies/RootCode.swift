@@ -132,7 +132,7 @@ struct RootCode {
 	private let knownTypes: ScopeGenerator.LevelsWithoutScope.KnownTypes
 	/// The name of each of the root's functions; the root's own is empty.
 	private var functionNames: [String]
-	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareLevelsOfActorsOnce()`).
+	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareWhatActorsTakeOnce()`).
 	private var functionsDeclaredSendable = Set<Int>()
 	/// The functions that another declares under its name, with the same text.
 	private var functionsDeclaredByAnother = Set<Int>()
@@ -943,23 +943,25 @@ struct RootCode {
 		var callers = [Int]()
 	}
 
-	/// Declares each level that an `actor`’s initializer takes once, `@Sendable nonisolated`, where a `@Sendable` function
-	/// calls the same level and both functions have the same text, and with it each function they call.
+	/// Declares each function whose result an `actor`’s initializer takes once, `@Sendable nonisolated`, where a `@Sendable`
+	/// function calls the same body and both functions have the same text, and with it each function they call. The result is a
+	/// level of a library’s actor, or a value that an actor of this module builds for itself.
 	///
 	/// A plain function that a root’s `@MainActor` initializer declares is on the main actor, and so is what it returns. Swift
 	/// 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending value of non-Sendable type
-	/// 'Page.__safeDI_BadgeCarrier<any Badge>' risks causing data races”. The text compiles in a `@Sendable nonisolated`
-	/// function wherever the copy does, so nothing is asked about what is `Sendable` or how the root is isolated.
+	/// 'Page.__safeDI_BadgeCarrier<any Badge>' risks causing data races” for a level, and “sending 'coaster' risks causing data
+	/// races” for a value. The text compiles in a `@Sendable nonisolated` function wherever the copy does, so nothing is asked
+	/// about what is `Sendable` or how the root is isolated.
 	///
 	/// The work is one look at each call of those functions and the text of both copies, which grow with what the root writes.
-	mutating func declareLevelsOfActorsOnce() throws {
+	mutating func declareWhatActorsTakeOnce() throws {
 		var copies = [Int: SendableCopy]()
 		var toVisit = [(plain: Int, caller: Int?)]()
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			switch body.kind {
-			case .libraryCall where body.constructsActor:
-				toVisit += body.calls.map { (reads.function(ofBody: $0.body), nil) }
+			case .type where body.constructsActor, .libraryCall where body.constructsActor:
+				toVisit += body.calls.lazy.filter { !$0.isInPlace }.map { (reads.function(ofBody: $0.body), nil) }
 			case .type, .libraryCall, .level, .placeBuilder:
 				break
 			}
