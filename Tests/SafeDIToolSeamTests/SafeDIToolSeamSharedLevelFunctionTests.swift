@@ -980,7 +980,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for features in [4, 8, 16, 32] {
 			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
 		}
-		#expect(steps == [74, 302, 1_238, 5_030])
+		// 12, 28, 60 and 124 ask which levels give a value, one for each call of a level.
+		#expect(steps == [86, 330, 1_298, 5_154])
 	}
 
 	// MARK: Fixtures
