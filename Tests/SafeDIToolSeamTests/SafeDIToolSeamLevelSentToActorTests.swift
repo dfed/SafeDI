@@ -2239,6 +2239,63 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		#expect(work[2] - work[1] == work[1] - work[0], "\(work)")
 	}
 
+	/// `Keeper`, an actor, builds `size` values of a `Sendable` type of another module, and `size` further modules each declare an
+	/// `internal` type of the same name. The declarations of the name are read once, not once for each value.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithValuesAndNamesakesAddedUp_whenAnActorBuildsValuesOfATypeWhoseNameOtherModulesDeclare() async throws {
+		var work = [Int]()
+		for size in [10, 20, 40] {
+			let namesakes = (0..<size).map { "Namesake\($0)" }
+			try await work.append(countedElements(of: .answeringReadsFromAbove, generating: [
+				ModuleFixture(
+					name: "Core",
+					packageName: "shop",
+					swiftFileContent: [seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Sendable")],
+				),
+			] + namesakes.map { namesake in
+				ModuleFixture(
+					name: namesake,
+					packageName: "shop",
+					swiftFileContent: [
+						"final class Token {}",
+						"""
+						@Instantiable
+						public final class \(namesake)Holder: Instantiable {
+							init(token: Token) {
+								self.token = token
+							}
+
+							@Received let token: Token
+						}
+						""",
+					],
+				)
+			} + [
+				ModuleFixture(
+					name: "Shop",
+					packageName: "shop",
+					swiftFileContent: [
+						"import Core\n" + Self.actor(named: "Keeper", declarations: (0..<size).map { "@Instantiated public let token\($0): Token" }),
+						"""
+						@Instantiable(isRoot: true)
+						public final class Shop: Instantiable {
+							public init(keeper: Keeper) {
+								self.keeper = keeper
+							}
+
+							@Instantiated public let keeper: Keeper
+						}
+						""",
+					],
+					dependencies: ["Core"] + namesakes,
+				),
+			]))
+		}
+		#expect(work[0] > 0)
+		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+	}
+
 	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder or a
 	/// lazy place, so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
 	@Test(arguments: ["readerBuilder: Instantiator<Reader>", "badge: LazilyInstantiated<any Badge>"])
