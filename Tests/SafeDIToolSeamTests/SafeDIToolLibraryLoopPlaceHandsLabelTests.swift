@@ -188,7 +188,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 	/// `House` binds, which the library’s signature lists for each of its places: three steps for each loop there.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForValuesMadeAnewInProportionToLoops_whenEachLeadsToAKindOfPlaceOfItsOwn() async throws {
+	mutating func generate_looksForValuesMadeAnewAsTheSquareOfLoops_whenEachLeadsToAKindOfPlaceOfItsOwn() async throws {
 		var steps = [Int]()
 		for loops in [4, 8, 16] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .separateLoops(loops)))
