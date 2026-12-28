@@ -91,7 +91,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for cellarCount in [16, 32, 64] {
 			try await steps.append(self.steps([.hashingFormsOfSeamWays], in: Self.placeOpenedAgainByManyTypes(cellarCount)))
 		}
-		#expect(steps == [[3_477], [16_227], [67_495]])
+		#expect(steps == [[2_176], [8_448], [33_280]])
 	}
 
 	// MARK: Apps
