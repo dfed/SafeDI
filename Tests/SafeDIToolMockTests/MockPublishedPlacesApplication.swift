@@ -1294,4 +1294,84 @@ extension MockLibraryTypesApplication {
 			"""# },
 		)
 	}
+
+	/// A mocked type receives a label only if available in another form than a type beneath it does, beside a type that nothing
+	/// provides, whose builder the mock hands the value made for the type beneath. Another module's mock calls the mock, and
+	/// fills the place with a type that reads the label.
+	/// - Parameters:
+	///   - receivedType: The type the mocked type receives the label as.
+	///   - readType: The type the type beneath receives the label as.
+	///   - lampRead: How the type beneath reads the lamp from what it received.
+	static func publishedPlaceBesideLabelReceivedInTwoForms(receivedType: String, readType: String, lampRead: String) -> Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: """
+				public protocol Motor { var number: Int { get } }
+
+				@Instantiable
+				public final class Lamp: Instantiable, Sendable {
+				    public init() { number = 7 }
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable
+				public final class Candle: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Porch: Instantiable {
+				    init(motor: any Motor, lamp: \(receivedType), room: Room) {
+				        self.motor = motor
+				        self.lamp = lamp
+				        self.room = room
+				    }
+				    @Instantiated public let motor: any Motor
+				    @Received(onlyIfAvailable: true) public let lamp: \(receivedType)
+				    @Instantiated public let room: Room
+				}
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    init(lamp: \(readType)) {
+				        self.lamp = lamp
+				    }
+				    @Received let lamp: \(readType)
+				    public var number: Int { \(lampRead) ?? 0 }
+				}
+				"""),
+				Module(name: "Feature", dependencies: ["Kit"], types: """
+				import Kit
+
+				@Instantiable(generateMock: true)
+				public final class House: Instantiable {
+				    public init(porch: Porch) {
+				        self.porch = porch
+				    }
+				    @Instantiated public let porch: Porch
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Motor.self])
+				public final class Fan: Instantiable, Motor {
+				    public init(lamp: Lamp?) {
+				        self.lamp = lamp
+				    }
+				    @Received let lamp: Lamp?
+				    public var number: Int { lamp?.number ?? 0 }
+				}
+				"""),
+			],
+			program: { _ in #"""
+			struct Toy: Motor { let number = 1 }
+			func report(_ name: String, _ porch: Porch) {
+			    print("\(name): room \(porch.room.number), motor \(porch.motor.number), porch’s own \(porch.lamp == nil ? "nil" : "set")")
+			}
+			report("Porch.mock", Porch.mock(motorBuilder: { Toy() }))
+			report("Porch.mock, lamp 5", Porch.mock(motorBuilder: { Toy() }, safeDIOverrides: .init(lamp: { Lamp(number: 5) })))
+			report("House.mock", House.mock().porch)
+			report("House.mock, lamp 6", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 6) })).porch)
+			"""# },
+		)
+	}
 }

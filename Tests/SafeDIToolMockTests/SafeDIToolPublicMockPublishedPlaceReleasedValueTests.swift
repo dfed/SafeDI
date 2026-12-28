@@ -1069,6 +1069,27 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The mocked type’s own property is no declaration of the value, so the builder of what nothing provides gets the lamp made
+	/// for the room. The mock was once refused, since that lamp counted as one that may be `nil`.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
+		(receivedType: "Instantiator<Lamp>?", readType: "Lamp?", lampRead: "lamp?.number"),
+		(receivedType: "Candle?", readType: "Lamp?", lampRead: "lamp?.number"),
+		(receivedType: "Instantiator<Lamp>?", readType: "LazilyInstantiated<Lamp>?", lampRead: "lamp?.instance.number"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceValueMadeForTypeBeneath_whenMockedTypeReceivesItsLabelInAnotherFormOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder, forms: (receivedType: String, readType: String, lampRead: String)) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideLabelReceivedInTwoForms(receivedType: forms.receivedType, readType: forms.readType, lampRead: forms.lampRead),
+			order: order,
+			printed: """
+			Porch.mock: room 7, motor 1, porch’s own nil
+			Porch.mock, lamp 5: room 5, motor 1, porch’s own nil
+			House.mock: room 7, motor 7, porch’s own nil
+			House.mock, lamp 6: room 6, motor 6, porch’s own nil
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
