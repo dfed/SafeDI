@@ -703,6 +703,9 @@ struct SeamSiteWalk {
 		let enclosingKeys: Set<String>
 		let hole: SeamSignature.Hole?
 		let declaredLabels: Set<String>
+		/// Whether a `@Sendable` function stands on the way from the filled place down to the site's owner, that place's own
+		/// builder included. Such a function takes no level, so nothing that a round makes above it reaches the site.
+		let isLeftThroughSendableFunction: Bool
 	}
 
 	/// What a hole of the seam's own tree holds, read off the graph its facts assemble along the site's route: what of
@@ -869,13 +872,17 @@ struct SeamSiteWalk {
 			}
 			var contexts = [FillContext]()
 			var declaredBeneath = Set<String>()
+			var isSendableFunctionBeneath = false
 			// What the scopes above the outermost fill declare is beneath no fill.
 			let outermostFill = route.firstIndex(where: \.isFill) ?? route.endIndex
 			for (position, step) in route.enumerated().dropFirst(outermostFill).reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
 					let filledHole = walk.filledHole(ofEdge: step.level)
-					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: filledHole, declaredLabels: declaredBeneath))
+					if let filledHole, filledHole.property.propertyType.isSendable {
+						isSendableFunctionBeneath = true
+					}
+					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: filledHole, declaredLabels: declaredBeneath, isLeftThroughSendableFunction: isSendableFunctionBeneath))
 					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
 					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
 					// site's struct only where a pass before found it read so, which the facts do not hold yet.
@@ -888,6 +895,10 @@ struct SeamSiteWalk {
 						}
 					}
 				case .property, .filled:
+					// The step into a fill tells of the way through the called library too, whose own types hand their levels on.
+					if step.kind == .property, step.opensSendableFunction {
+						isSendableFunctionBeneath = true
+					}
 					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
 						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
 					}
