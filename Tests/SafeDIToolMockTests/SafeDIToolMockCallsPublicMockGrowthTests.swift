@@ -134,7 +134,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 
 	/// Each of 4, 8 and 16 roots with a mock builds a `Log` and calls a public mock that it forwards one, whose fill is the
 	/// first of eight types that each build the next. Which roots build the call before their `Log` is found with each edge
-	/// and each fill once, so each root adds the same six.
+	/// and each fill once, so each root adds the same thirty.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachEdgeOnceForWhatFillsReadOfForwardedValues_whenManyRootsCallPublicMock() async throws {
@@ -142,7 +142,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for rootCount in [4, 8, 16] {
 			try await steps.append(elementCount(of: .findingFillsThatReadForwardedValues, generating: Self.rootsForwardingToPublicMock(rootCount: rootCount, chainLength: 8)))
 		}
-		#expect(steps == [54, 78, 126])
+		#expect(steps == [297, 417, 657])
 	}
 
 	// MARK: Shapes
