@@ -341,6 +341,20 @@ extension SeamSignature.Hole {
 		return labels
 	}
 
+	/// Takes from every way what calls that open a library type again hide of the labels for which `isLeftOut` holds.
+	mutating func leaveOutReenterings(ofLabels isLeftOut: (String) -> Bool) {
+		if reenteringCallDeclarations.contains(where: { isLeftOut($0.property.label) }) {
+			reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
+		}
+		if reenteringPlaceFields.contains(where: { isLeftOut($0.carried.field.property.label) }) {
+			reenteringPlaceFields.removeAll { isLeftOut($0.carried.field.property.label) }
+		}
+		for index in factsOfOtherWays.indices where isLeftOut(factsOfOtherWays[index].label) && !(factsOfOtherWays[index].reenteringCallDeclarations.isEmpty && factsOfOtherWays[index].reenteringPlaceFields.isEmpty) {
+			factsOfOtherWays[index].reenteringCallDeclarations = []
+			factsOfOtherWays[index].reenteringPlaceFields = []
+		}
+	}
+
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)

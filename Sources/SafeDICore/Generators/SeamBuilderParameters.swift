@@ -919,7 +919,8 @@ extension DependencyTreeGenerator {
 		///     lacks is read as if no way had it, unless each call inside the fills hands its own round’s value on. A place built inside
 		///     a `@Sendable` function also has to carry it on its own way, the first declared: on a way that lacks it, a value that a
 		///     library type makes further out stays outside that function, and `hole` doesn’t say so. So such an app can be refused in
-		///     one order of the properties and built in the other.
+		///     one order of the properties and built in the other. Where a call takes the value along on every way, the label is left
+		///     out again afterwards (`SeamValuesTakenIntoFills.leaveOutLabelsTakenAlong(ofPlaces:)`), in both orders.
 		///   - fillingModule: The module of the seam whose call the fill is of.
 		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels, fillingModule: ModuleIdentity) {
 			let labelsOfFields = Set(hole.fields.map(\.property.label))

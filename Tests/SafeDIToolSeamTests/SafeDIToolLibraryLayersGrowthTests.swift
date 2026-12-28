@@ -342,15 +342,13 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.findingSeamReentrySteps, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
 		// `House` holds a builder of each loop, so the walk of a loop’s places looks at a label of each other loop. These are upper
-		// limits, today’s counts. A change may lower them and never raise them. Two were raised once, by the same number for each
-		// further loop: `.findingValuesMadeAnew` by 176 and `.findingValuesOfLaterRounds` by 20. What each step hands on is read for
-		// every level, so that an app isn’t refused whose level above a place takes the value itself.
+		// limits, today’s counts. A change may lower them and never raise them.
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_954, 14_498, 31_506],
+			.findingValuesMadeAnew: [6_250, 13_090, 28_690],
 			.findingSeamWays: [190, 428, 1_048],
-			.findingValuesOfLaterRounds: [4_168, 11_328, 34_480],
+			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
 		]
 		// Each loop leads through a fill that a call passes on by name, and the library’s places are read a second time for that.

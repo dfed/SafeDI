@@ -50,20 +50,26 @@ struct SeamValuesTakenIntoFills {
 	}
 
 	/// Takes from `holes` the declarations outside a `@Sendable` function whose label every way to the type that declares the
-	/// place takes along.
+	/// place takes along, and what calls that open the library type again are said to hide of such a label: the function that
+	/// builds the place is handed the value of its own round.
 	func leaveOutLabelsTakenAlong(ofPlaces holes: inout [SeamSignature.Hole]) {
+		guard !typesReachedByLabel.isEmpty else { return }
 		for position in holes.indices where Self.canTakeValues(holes[position]) {
 			let hole = holes[position]
+			func isTakenAlong(_ label: String) -> Bool {
+				typesReachedByLabel[label]?.contains(hole.ownerType) == true
+			}
+			holes[position].leaveOutReenterings(ofLabels: isTakenAlong)
 			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 				declarations.filter { declaration in
-					!declaration.reason.isBoundOutsideSendableFunction || typesReachedByLabel[declaration.property.label]?.contains(hole.ownerType) != true
+					!declaration.reason.isBoundOutsideSendableFunction || !isTakenAlong(declaration.property.label)
 				}
 			}
 			let declarations = declarationsLeft(of: hole.uncarriedDeclarations)
 			if declarations.count < hole.uncarriedDeclarations.count {
 				holes[position].uncarriedDeclarations = declarations
 			}
-			let factsOfOtherWays = hole.factsOfOtherWays.map { facts in
+			let factsOfOtherWays = holes[position].factsOfOtherWays.map { facts in
 				var facts = facts
 				facts.uncarriedDeclarations = declarationsLeft(of: facts.uncarriedDeclarations)
 				return facts
