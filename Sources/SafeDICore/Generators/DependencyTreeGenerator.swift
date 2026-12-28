@@ -113,7 +113,7 @@ public actor DependencyTreeGenerator {
 				plainTypeDeclarations: viewPlainTypeDeclarations.filter { canName($0.levelBeforeExtendedTypeCap, $0.moduleName, $0.packageName) },
 			)
 		} ?? (instantiables: viewInstantiables, plainTypeDeclarations: viewPlainTypeDeclarations)
-		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
+		declaredTypeNames = DeclaredTypeNames(
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
 			importedByModule: emittingModule?.identity,
@@ -614,7 +614,7 @@ public actor DependencyTreeGenerator {
 	/// The declarations of types that are not `@Instantiable` this generator was given, which a generator computing
 	/// another module's view is given too.
 	let plainTypeDeclarations: [PlainTypeDeclaration]
-	/// The names the modules SafeDI read declare types by at file scope (`namesOfTypesDeclaredAtFileScope`).
+	/// The names the modules SafeDI read declare types by at file scope (`DeclaredTypeNames`).
 	let declaredTypeNames: DeclaredTypeNames
 	/// See `init`'s `viewInstantiablesByModuleName`.
 	let viewInstantiablesByModuleName: [String: [Instantiable]]

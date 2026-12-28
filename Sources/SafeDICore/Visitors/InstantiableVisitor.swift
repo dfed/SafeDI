@@ -1126,8 +1126,9 @@ extension InstantiableVisitor {
 	/// an error (`Instantiable.refusesTypeAlias`).
 	static func refusesTypeAlias(of declaration: some SyntaxProtocol) -> Bool {
 		sequence(first: Syntax(declaration), next: \.parent).contains {
-			$0.asProtocol((any WithAttributesSyntax).self)?.attributes.limitUse == true
-				|| $0.asProtocol((any WithGenericParametersSyntax).self)?.genericParameterClause != nil
+			// Every declaration that can be generic can have attributes. Each cast of a node takes time.
+			guard let declaration = $0.asProtocol((any WithAttributesSyntax).self) else { return false }
+			return declaration.attributes.limitUse || declaration.asProtocol((any WithGenericParametersSyntax).self)?.genericParameterClause != nil
 		}
 	}
 

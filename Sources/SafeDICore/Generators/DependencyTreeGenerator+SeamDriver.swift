@@ -842,7 +842,7 @@ extension DependencyTreeGenerator {
 		// the computation has a seam.
 		let proof = makeProof()
 		let ownSeamTypes = Set(seamInstantiables.map(\.concreteInstantiable))
-		let declaredTypeNames = namesOfTypesDeclaredAtFileScope(instantiables: Array(instantiables.values), plainTypeDeclarations: plainTypeDeclarations)
+		let declaredTypeNames = DeclaredTypeNames(instantiables: Array(instantiables.values), plainTypeDeclarations: plainTypeDeclarations)
 		// The declarations of this map are given the interner before any of its scopes is frozen, as the generator's own
 		// are: a seam module's view, or the callers', can hold declarations the generator's map does not.
 		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
