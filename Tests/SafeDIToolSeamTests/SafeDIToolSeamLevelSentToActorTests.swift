@@ -859,7 +859,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 
 		guard compileVerificationIsEnabled else { return }
-		#expect(output.compilation?.failure == nil)
+		#expect(try #require(output.compilation).failure == nil)
 	}
 
 	/// `Page` builds the actor `Sheet`, a library type that leads back to it, and hands it to the place of the library type `Frame` too. One
@@ -884,8 +884,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 
 			guard compileVerificationIsEnabled else { continue }
-			#expect(output.compilation != nil)
-			#expect(output.compilation?.failure == nil)
+			#expect(try #require(output.compilation).failure == nil)
 		}
 	}
 
