@@ -337,7 +337,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder(screenBBuilder: Instantiator<ScreenB>) -> ScreenA.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder(screenBBuilder: Instantiator<ScreenB>) -> __safeDI_Feature_ScreenA.__safeDI_WidgetCarrier<__safeDI_Feature_ScreenA.__safeDI_WidgetBuilt> {
 			            .init(widget: { DefaultWidget(screenBBuilder: screenBBuilder) })
 			        }
 			        func __safeDI_screenBBuilder(screenABuilder: Instantiator<ScreenA>) -> ScreenB {
@@ -848,6 +848,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Flow {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>
@@ -868,7 +870,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
 			            B(aBuilder: aBuilder)
 			        }
@@ -892,6 +894,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_A812EE8BDE488F76 {}
 			}
@@ -905,10 +909,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Flow.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(aBuilder: __safeDI_aBuilder())
 			        }
-			        func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_bBuilder in DefaultWidget(bBuilder: values_bBuilder) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -945,6 +949,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Flow {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier_A<__safeDI_Built> {
 			        public let widget: (SendableInstantiator<B>) -> __safeDI_Built
@@ -965,7 +971,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
+			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>) -> B {
 			            B(aBuilder: aBuilder)
 			        }
@@ -989,6 +995,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_F90885A67E70FC66 {}
 			}
@@ -1002,10 +1010,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> Flow.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetSendableCarrier<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(aBuilder: { __safeDI_aBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        @Sendable nonisolated func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_bBuilder in DefaultWidget(bBuilder: values_bBuilder) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -1046,6 +1054,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Flow {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let xBuilder: __safeDI_WidgetCarrier_X<__safeDI_Built>
@@ -1084,7 +1094,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_xBuilder(up: __safeDI_WidgetCarrier_X<any Widget>) -> X {
 			            let p: P = __safeDI_p(up: up.p, up_above: up)
 			            return X(p: p)
@@ -1121,6 +1131,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_924FCAF3F7011E9C {}
 			}
@@ -1134,16 +1146,16 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Flow.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(xBuilder: __safeDI_xBuilder())
 			        }
-			        func __safeDI_xBuilder() -> Flow.__safeDI_WidgetCarrier_X<any Widget> {
+			        func __safeDI_xBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_X<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(p: __safeDI_p())
 			        }
-			        func __safeDI_p() -> Flow.__safeDI_WidgetCarrier_P<any Widget> {
+			        func __safeDI_p() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_P<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(aBuilder: __safeDI_aBuilder())
 			        }
-			        func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_bBuilder, values_xBuilder in DefaultWidget(bBuilder: values_bBuilder) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -1185,6 +1197,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Flow {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>
@@ -1216,7 +1230,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_bBuilder(aBuilder: Instantiator<A>, up: __safeDI_WidgetCarrier_B<any Widget>) -> B {
 			            let mark = Mark()
 			            let widget: any Widget = up.widget(aBuilder, mark)
@@ -1245,6 +1259,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_B9495D8C150DFE63 {}
 			}
@@ -1258,13 +1274,13 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Flow.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(aBuilder: __safeDI_aBuilder(), bBuilder: __safeDI_bBuilder())
 			        }
-			        func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_bBuilder, values_mark in DefaultWidget(mark: values_mark) })
 			        }
-			        func __safeDI_bBuilder() -> Flow.__safeDI_WidgetCarrier_B<any Widget> {
+			        func __safeDI_bBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_B<__safeDI_Feature_Flow.__safeDI_WidgetBuilt> {
 			            .init(widget: { values_aBuilder, values_mark in DefaultWidget(mark: values_mark) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -1305,6 +1321,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Flow {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let bBuilder: __safeDI_WidgetCarrier_B<__safeDI_Built>
@@ -1325,7 +1343,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_bBuilder(aBuilder: Instantiator<A>, up: __safeDI_WidgetCarrier_B<any Widget>) -> B {
 			            let mark = Mark()
 			            let widget: any Widget = up.widget(aBuilder, mark)
@@ -1350,6 +1368,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Flow = Flow
 
 			extension Flow {
 			    public enum __safeDI_Flow_718D345E8C7D7CDC {}
@@ -1376,6 +1396,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Flow {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let aBuilder: __safeDI_WidgetCarrier_A<__safeDI_Built>
@@ -1420,7 +1442,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_leaf(cBuilder: Instantiator<C>, up: __safeDI_WidgetCarrier_Leaf<any Widget>) -> Leaf {
 			            let widget: any Widget = up.widget()
 			            return Leaf(cBuilder: cBuilder, widget: widget)
@@ -1463,6 +1485,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_2A5D7C0AC32A2FE8 {}
 			}
@@ -1490,6 +1514,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Hub {
+			    public typealias __safeDI_WidgetBuilt = any Widget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_WidgetCarrier<__safeDI_Built> {
 			        public let flow: (Instantiator<B>?) -> __safeDI_WidgetCarrier_Flow<__safeDI_Built>
@@ -1521,7 +1547,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_bBuilder bBuilder: Instantiator<B>?, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+			    public init(__safeDI_bBuilder bBuilder: Instantiator<B>?, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 			        @inline(never) func __safeDI_aBuilder(bBuilder: Instantiator<B>?, up: __safeDI_WidgetCarrier_A<any Widget>) -> A {
 			            let mark = Mark()
 			            let widget: any Widget = up.widget(bBuilder, mark)
@@ -1550,6 +1576,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        self.init(flow: flow, a: a)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_4A13B76BB56BF2A2 {}
@@ -2488,6 +2516,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, ["Feature.swift": generatedFileHeader + """
 		extension Flow {
+		    public typealias __safeDI_GadgetBuilt = any Gadget
+
+		    public typealias __safeDI_WidgetBuilt = any Widget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
 		        public let bBuilder: __safeDI_GadgetCarrier_B<__safeDI_Built>
@@ -2537,7 +2569,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>) {
+		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<__safeDI_GadgetBuilt>, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<__safeDI_WidgetBuilt>) {
 		        @inline(never) func __safeDI_aBuilder(bBuilder: Instantiator<B>, up: __safeDI_WidgetCarrier_A<any Widget>) -> A {
 		            let mark = Mark()
 		            let widget: any Widget = up.widget(bBuilder, mark)
@@ -2571,6 +2603,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		        self.init(aBuilder: aBuilder, bBuilder: bBuilder, other: other)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Flow = Flow
 
 		extension Flow {
 		    public enum __safeDI_Flow_57C7CE5621AD17A2 {}

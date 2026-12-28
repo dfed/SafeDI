@@ -63,10 +63,10 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        @Sendable nonisolated func __safeDI_badgeBuilder() -> Page.__safeDI_BadgeCarrier<any Badge> {
+		        @Sendable nonisolated func __safeDI_badgeBuilder() -> __safeDI_Home_Page.__safeDI_BadgeCarrier<__safeDI_Home_Page.__safeDI_BadgeBuilt> {
 		            .init(badge: { values_nextBuilder in Pin() })
 		        }
-		        @Sendable nonisolated func __safeDI_badgeSendableBuilder() -> Page.__safeDI_BadgeSendableCarrier<any Badge> {
+		        @Sendable nonisolated func __safeDI_badgeSendableBuilder() -> __safeDI_Home_Page.__safeDI_BadgeSendableCarrier<__safeDI_Home_Page.__safeDI_BadgeBuilt> {
 		            .init(nextBuilder: { __safeDI_badgeBuilder() }, nextBuilder_Sendable: { __safeDI_badgeSendableBuilder() })
 		        }
 		        func __safeDI_page() -> Page {
@@ -155,24 +155,25 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 		#if canImport(Home)
 		import Home
+		import class Home.User
 		#endif
 		#if canImport(Town)
 		import Town
 		#endif
 
-		nonisolated func __safeDI_level_Frame_4B40CBACCB8EB983<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Frame.__safeDI_Tag_MarkCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Frame_4B40CBACCB8EB983<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Home_Frame.__safeDI_Tag_MarkCarrier<__safeDI_Built> {
 		    .init(mark: { __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        @Sendable nonisolated func __safeDI_pin_BadgeBuilder() -> Page.SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge> {
+		        @Sendable nonisolated func __safeDI_pin_BadgeBuilder() -> __safeDI_Town_Page.SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge> {
 		            .init(frame_tag_MarkBuilder: { values in __safeDI_level_Frame_4B40CBACCB8EB983(__safeDI_placeBuilder: { [values_user = values.user] in __safeDI_frame_tag_MarkBuilder(user: values_user) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_frame_tag_MarkBuilder(user: User) -> Page.SafeDIScope_Pin_Badge.Tag_Scope.__safeDI_Builder<any Badge> {
+		        @Sendable nonisolated func __safeDI_frame_tag_MarkBuilder(user: User) -> __safeDI_Town_Page.SafeDIScope_Pin_Badge.Tag_Scope.__safeDI_Builder<any Badge> {
 		            .init(badge: { _ in Pin(user: user) })
 		        }
-		        @Sendable nonisolated func __safeDI_pin_BadgeSendableBuilder() -> Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge> {
+		        @Sendable nonisolated func __safeDI_pin_BadgeSendableBuilder() -> __safeDI_Town_Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge> {
 		            .init(next: { _ in __safeDI_pin_BadgeBuilder() }, next_Sendable: { _ in __safeDI_pin_BadgeSendableBuilder() })
 		        }
 		        func __safeDI_page() -> Page {

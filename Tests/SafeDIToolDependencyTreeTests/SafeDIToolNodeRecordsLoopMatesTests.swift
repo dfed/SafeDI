@@ -938,6 +938,8 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		let rootText = generatedFileHeader + """
 		#if canImport(Loop)
 		import Loop
+		import class Loop.T3x1
+		import class Loop.T4x1
 		#endif
 
 		extension Root {

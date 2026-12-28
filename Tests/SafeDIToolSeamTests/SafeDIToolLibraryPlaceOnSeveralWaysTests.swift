@@ -120,7 +120,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			}
 			stepsAddedByTitles.append(zip(steps.dropFirst(), steps).map(-))
 		}
-		#expect(stepsAddedByTitles == [[98, 196], [170, 340], [314, 628], [138, 276], [218, 436]])
+		#expect(stepsAddedByTitles == [[100, 200], [172, 344], [316, 632], [140, 280], [220, 440]])
 	}
 
 	/// `Nook`, `Attic` and `Hall` lead back to one another through `Sendable` builders, and each may hold a leaf of its own.

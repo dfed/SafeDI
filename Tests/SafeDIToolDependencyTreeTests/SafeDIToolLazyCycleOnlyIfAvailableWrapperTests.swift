@@ -282,6 +282,7 @@ struct SafeDIToolLazyCycleOnlyIfAvailableWrapperTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Leaves)
 			import Leaves
+			import class Leaves.Leaf
 			#endif
 
 			extension Root {

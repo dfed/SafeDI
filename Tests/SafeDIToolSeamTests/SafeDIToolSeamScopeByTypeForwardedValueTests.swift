@@ -86,6 +86,8 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		)
 		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_NamedGadget_AnyGadgetBuilt = AnyGadget
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_NamedGadget_AnyGadgetCarrier<__safeDI_Built> {
 		        public let panel: __safeDI_NamedGadget_AnyGadgetCarrier_Panel<__safeDI_Built>
@@ -106,7 +108,7 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget>) {
+		    public init(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_NamedGadget_AnyGadgetCarrier<__safeDI_NamedGadget_AnyGadgetBuilt>) {
 		        @inline(never) func __safeDI_panel(up: __safeDI_NamedGadget_AnyGadgetCarrier_Panel<AnyGadget>) -> Panel {
 		            let scope = Value()
 		            let maker = ErasedInstantiator<Name, AnyGadget>(up.maker(scope))
@@ -117,6 +119,8 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_04EE2D5F328FE7B3 {}
 		}
@@ -124,14 +128,15 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Value
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
 		            .init(panel: __safeDI_panel())
 		        }
-		        func __safeDI_panel() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier_Panel<AnyGadget> {
+		        func __safeDI_panel() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier_Panel<AnyGadget> {
 		            .init(maker: { values_scope in { AnyGadget(__safeDI_maker(name: $0, scope: values_scope)) } })
 		        }
 		        func __safeDI_maker(name: Name, scope: Value) -> NamedGadget {

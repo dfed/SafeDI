@@ -1382,6 +1382,8 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		)
 		#expect(try #require(output.modules["Feature"]).generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ServiceBuilt = any Service
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public struct __safeDI_Values2 {
 		        package let serviceBuilder: LazilyInstantiated<Thing?>
@@ -1404,7 +1406,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(serviceBuilder: @escaping () -> any Service) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_builder() })
 		        }
 		        self.init(__safeDI_serviceBuilder: __safeDI_noScope_Host_SafeDICarrierScope_Service(serviceBuilder))
@@ -1412,13 +1414,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public init(__safeDI_serviceBuilder __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<any Service>) {
+		    public init(__safeDI_serviceBuilder __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<__safeDI_ServiceBuilt>) {
 		        self.init(__safeDI_serviceBuilder: nil, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    package init(serviceBuilder: Thing?, serviceBuilder_: @escaping () -> any Service) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_builder() })
 		        }
 		        self.init(__safeDI_serviceBuilder: serviceBuilder, __safeDI_serviceBuilder_: __safeDI_noScope_Host_SafeDICarrierScope_Service(serviceBuilder_))
@@ -1426,7 +1428,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<any Service>) {
+		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceBuilder_: __safeDI_ServiceCarrier<__safeDI_ServiceBuilt>) {
 		        let serviceBuilder = LazilyInstantiated<Thing?>(__safeDI_serviceBuilder)
 		        let badge = Badge(serviceBuilder: serviceBuilder.instance)
 		        let __safeDI__values2 = __safeDI_Values2(serviceBuilder: serviceBuilder, badge: badge)
@@ -1434,6 +1436,8 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		        self.init(service: service, badge: badge)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_11BA22C997114AEF {}
@@ -1446,7 +1450,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension MidRoot {
 		    public init() {
-		        func __safeDI_serviceBuilder_() -> Host.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder_() -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Feature_Host.__safeDI_ServiceBuilt> {
 		            .init(service: { values in ServiceImpl() })
 		        }
 		        func __safeDI_host() -> Host {
@@ -1465,7 +1469,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension AppRoot {
 		    public init() {
-		        func __safeDI_serviceBuilder() -> Host.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Feature_Host.__safeDI_ServiceBuilt> {
 		            .init(service: { values in ServiceImpl() })
 		        }
 		        func __safeDI_host() -> Host {
@@ -1497,6 +1501,8 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		)
 		#expect(try #require(output.modules["Feature"]).generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_ServiceBuilt = any Service
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ServiceSendableCarrier<__safeDI_Built>: Sendable {
 		        public let service: @Sendable () -> __safeDI_Built
@@ -1508,7 +1514,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(serviceSendableBuilder: @escaping @Sendable () -> any Service) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Host.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
 		            .init(service: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_serviceSendableBuilder: __safeDI_noScope_Host_SafeDISendableCarrierScope_Service(serviceSendableBuilder))
@@ -1516,13 +1522,13 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
+		    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<__safeDI_ServiceBuilt>) {
 		        self.init(__safeDI_serviceBuilder: nil, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder)
 		    }
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    package init(serviceBuilder: Thing?, serviceSendableBuilder: @escaping @Sendable () -> any Service) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Host.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
 		            .init(service: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_serviceBuilder: serviceBuilder, __safeDI_serviceSendableBuilder: __safeDI_noScope_Host_SafeDISendableCarrierScope_Service(serviceSendableBuilder))
@@ -1530,13 +1536,15 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
+		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<__safeDI_ServiceBuilt>) {
 		        let serviceBuilder = LazilyInstantiated<Thing?>(__safeDI_serviceBuilder)
 		        let badge = Badge(serviceBuilder: serviceBuilder.instance)
 		        let service = SendableLazilyInstantiated<any Service> { __safeDI_serviceSendableBuilder.service() }
 		        self.init(service: service, badge: badge)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_4A25C47CD08AD54A {}
@@ -1549,7 +1557,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension MidRoot {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Host.__safeDI_ServiceSendableCarrier<any Service> {
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> __safeDI_Feature_Host.__safeDI_ServiceSendableCarrier<__safeDI_Feature_Host.__safeDI_ServiceBuilt> {
 		            .init(service: { __safeDI_service() })
 		        }
 		        @Sendable nonisolated func __safeDI_service() -> ServiceImpl {
@@ -1571,7 +1579,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension AppRoot {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Host.__safeDI_ServiceSendableCarrier<any Service> {
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> __safeDI_Feature_Host.__safeDI_ServiceSendableCarrier<__safeDI_Feature_Host.__safeDI_ServiceBuilt> {
 		            .init(service: { __safeDI_service() })
 		        }
 		        @Sendable nonisolated func __safeDI_service() -> ServiceImpl {
