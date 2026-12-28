@@ -39,6 +39,8 @@ import Foundation
 /// - How `LiveBadge` receives the ticket: drawn, required and only if available.
 /// - A second, plain way into the cycle beside the first: drawn.
 /// - Declaration order: every type’s properties as drawn and in reverse.
+/// - Two parents: always, `Page` beneath `Sidebar` and `Panel` (seeds 0 to 4), and beneath `Shelf` too in part of the graphs
+///   (seeds 0, 1 and 3).
 ///
 /// Cells not drawn, each with its reason:
 /// - `Panel` in a `SendableLazilyInstantiated`: SafeDI refuses it, since that function binds no value declared outside it.

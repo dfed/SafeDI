@@ -34,7 +34,14 @@ import Testing
 /// Every type's name starts with `H<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
-/// Cells not listed, each with its reason:
+/// The axes of the shape matrix the draw draws:
+/// - Declaration order: every type's properties as written, and in reverse in the cells of odd number.
+/// - Two parents: `Sheet` beneath `Page` and `Tab`, each with a `User` of its own, in cells 32 to 47.
+/// - Type spelling: `Clip` held as itself and as `any Badge` (cells 4 to 7 of each eight).
+/// - A receive only if available: `Clip`'s of the `User`, in cells 16 to 31.
+/// - Integrations: the module-info one in cell 0, the SwiftPM plugin's in cell 1, and so on by the bits of the number.
+///
+/// Cells not drawn, each with its reason:
 /// - A `SendableInstantiator`: what it captures is `Sendable`, so it shares no region.
 /// - A `Page` that is a library type with a public mock: 2.4.6's code for it doesn't compile in Swift 6 either.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -46,6 +53,10 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 		/// Whether `Sheet` holds its `Clip` as `any Badge`.
 		let clipIsErased: Bool
 		let overridesClip: Bool
+		/// Whether `Clip` receives the `User` only if available.
+		let clipReadsUserOnlyIfAvailable: Bool
+		/// Whether `Page` also builds a `Tab`, which builds a `User` of its own and holds its own builder of `Sheet`.
+		let hasTab: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 
@@ -54,16 +65,26 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 		}
 	}
 
-	static let cells: [Cell] = [false, true].flatMap { pageReceivesUser in
-		[false, true].flatMap { clipIsErased in
-			[false, true].flatMap { overridesClip in
-				[false, true].map { isReversed in
-					(pageReceivesUser: pageReceivesUser, clipIsErased: clipIsErased, overridesClip: overridesClip, isReversed: isReversed)
+	static let cells: [Cell] = [(false, false), (true, false), (false, true)].flatMap { clipReadsUserOnlyIfAvailable, hasTab in
+		[false, true].flatMap { pageReceivesUser in
+			[false, true].flatMap { clipIsErased in
+				[false, true].flatMap { overridesClip in
+					[false, true].map { isReversed in
+						(clipReadsUserOnlyIfAvailable: clipReadsUserOnlyIfAvailable, hasTab: hasTab, pageReceivesUser: pageReceivesUser, clipIsErased: clipIsErased, overridesClip: overridesClip, isReversed: isReversed)
+					}
 				}
 			}
 		}
 	}.enumerated().map { number, choices in
-		Cell(number: number, pageReceivesUser: choices.pageReceivesUser, clipIsErased: choices.clipIsErased, overridesClip: choices.overridesClip, isReversed: choices.isReversed)
+		Cell(
+			number: number,
+			pageReceivesUser: choices.pageReceivesUser,
+			clipIsErased: choices.clipIsErased,
+			overridesClip: choices.overridesClip,
+			clipReadsUserOnlyIfAvailable: choices.clipReadsUserOnlyIfAvailable,
+			hasTab: choices.hasTab,
+			isReversed: choices.isReversed,
+		)
 	}
 
 	static func modules(of cell: Cell) -> [ModuleFixture] {
@@ -86,7 +107,7 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 		let types = [
 			"public protocol \(prefix)Badge {}\n",
 			type("User", conformances: ", Sendable", []),
-			type("Clip", conformances: ", \(prefix)Badge", [("@Received", "user", "\(prefix)User")]),
+			type("Clip", conformances: ", \(prefix)Badge", [cell.clipReadsUserOnlyIfAvailable ? ("@Received(onlyIfAvailable: true)", "user", "\(prefix)User?") : ("@Received", "user", "\(prefix)User")]),
 			type("Sheet", keyword: "actor", [
 				cell.clipIsErased ? ("@Instantiated(fulfilledByType: \"\(prefix)Clip\")", "clip", "any \(prefix)Badge") : ("@Instantiated", "clip", "\(prefix)Clip"),
 				("@Received", "sheetBuilder", sheetBuilder),
@@ -94,33 +115,39 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 			type("Page", [
 				(cell.pageReceivesUser ? "@Received" : "@Instantiated", "user", "\(prefix)User"),
 				("@Instantiated", "sheetBuilder", sheetBuilder),
-			]),
+			] + (cell.hasTab ? [("@Instantiated", "tab", "\(prefix)Tab")] : [])),
 		]
-		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + types.joined(separator: "\n")])]
+		let tab = type("Tab", [("@Instantiated", "user", "\(prefix)User"), ("@Instantiated", "sheetBuilder", sheetBuilder)])
+		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + (cell.hasTab ? types + [tab] : types).joined(separator: "\n")])]
 	}
 
-	/// Reads the `User` of each round's `Clip`. A mirror reads the actor's properties, since a probe can't `await` them.
+	/// Reads the `User` of each round's `Clip`, on the way through `Page`'s own builder and on the one through `Tab`'s. A mirror
+	/// reads the actor's properties, since a probe can't `await` them.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
-		let statements = [
-			"let set = \(prefix)User()",
-			"let page = \(prefix)Page.mock(\(cell.overridesClip ? "safeDIOverrides: .init(sheetBuilder: .init(clip: { _ in \(prefix)Clip(user: set) }))" : ""))",
-			"let first = Mirror(reflecting: page.sheetBuilder.instantiate())",
-			"let second = Mirror(reflecting: (first.descendant(\"sheetBuilder\") as! Instantiator<\(prefix)Sheet>).instantiate())",
-			"let third = Mirror(reflecting: (second.descendant(\"sheetBuilder\") as! Instantiator<\(prefix)Sheet>).instantiate())",
-			"let users: [\(prefix)User] = [first, second, third].map { ($0.descendant(\"clip\") as! \(prefix)Clip).user }",
-			"return users.map { $0 === set ? \"set\" : $0 === page.user ? \"page\" : \"other\" }.joined(separator: \" \")",
-		]
-		return [
-			.init(
-				name: "clips' users",
+		let clip = "sheetBuilder: .init(clip: { _ in \(prefix)Clip(user: set) })"
+		let overrides = "safeDIOverrides: .init(\(clip)\(cell.hasTab ? ", tab: .init(\(clip))" : ""))"
+		return (cell.hasTab ? ["page", "tab"] : ["page"]).map { owner in
+			let statements = [
+				"let set = \(prefix)User()",
+				"let page = \(prefix)Page.mock(\(cell.overridesClip ? overrides : ""))",
+				"let owner = page\(owner == "tab" ? ".tab" : "")",
+				"let first = Mirror(reflecting: owner.sheetBuilder.instantiate())",
+				"let second = Mirror(reflecting: (first.descendant(\"sheetBuilder\") as! Instantiator<\(prefix)Sheet>).instantiate())",
+				"let third = Mirror(reflecting: (second.descendant(\"sheetBuilder\") as! Instantiator<\(prefix)Sheet>).instantiate())",
+				"let users: [\(prefix)User?] = [first, second, third].map { ($0.descendant(\"clip\") as! \(prefix)Clip).user }",
+				"return users.map { $0 === set ? \"set\" : $0 === owner.user ? \"\(owner)\" : \"other\" }.joined(separator: \" \")",
+			]
+			let word = cell.overridesClip ? "set" : owner
+			return .init(
+				name: "users of the clips beneath \(owner)",
 				expression: "{ () -> String in \(statements.joined(separator: "; ")) }()",
-				expected: cell.overridesClip ? "set set set" : "page page page",
-			),
-		]
+				expected: "\(word) \(word) \(word)",
+			)
+		}
 	}
 
 	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "actor handed its loop's own builder, cell \(cell.number)", modules: modules(of: cell), probePaths: probePaths(of: cell))
+		.init(name: "actor handed its loop's own builder, cell \(cell.number)", modules: modules(of: cell), integration: cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin, probePaths: probePaths(of: cell))
 	}
 }

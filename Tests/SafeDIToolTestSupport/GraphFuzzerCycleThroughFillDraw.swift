@@ -39,6 +39,8 @@ import Foundation
 /// - What the place’s neighbor reads: drawn, `LiveBadge` receives the builder beside its place or nothing.
 /// - Which type further around the cycle reads the place: drawn, none and `Sidebar`.
 /// - Declaration order: every type’s properties as drawn and in reverse.
+/// - Two parents: drawn, `Page` beneath `Shelf` and `Frame` (seeds 0, 1 and 2), `Frame` beneath `Page` and `Shelf` (seeds 1, 3
+///   and 4) or `Sidebar` too (seeds 6, 8 and 19).
 ///
 /// Cells not drawn, each with its reason:
 /// - `LiveBadge` receives the builder and `Sidebar` the badge: each then waits on the other, and which one goes without

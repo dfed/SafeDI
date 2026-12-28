@@ -30,7 +30,13 @@ import Testing
 /// Every type's name starts with `C<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
-/// Cells not listed, each with its reason:
+/// The axes of the shape matrix the draw draws:
+/// - Declaration order: every type's properties as written, and in reverse (`isReversed`).
+/// - Two parents: `Engine` beneath `Box` and `Player` (cells 0, 1 and 2), `Menu` beneath `Home` and `Screen` (cells 16, 17 and
+///   18), and `Link` beneath `Screen` and `Sheet` (cells 28, 29 and 30).
+/// - Integrations: the module-info one in cell 0, the SwiftPM plugin's in cell 1, and so on by the bits of the number.
+///
+/// Cells not drawn, each with its reason:
 /// - The value beside the call read as a lazy wrapper: `Kit` declares it by value, so the tool refuses the read.
 /// - The alias, or the value nothing reads, in a loop entered by value or through a lazy wrapper: the tool refuses the loop.
 /// - The alias's value, or the `leaf` received beside a place, as a plain lazy wrapper beneath a `@Sendable` builder: the
@@ -284,6 +290,6 @@ enum GraphFuzzerPublicMockCallFromAppDraw {
 	}
 
 	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "public mock called from an app, cell \(cell.number)", modules: modules(of: cell), probePaths: probePaths(of: cell))
+		.init(name: "public mock called from an app, cell \(cell.number)", modules: modules(of: cell), integration: cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin, probePaths: probePaths(of: cell))
 	}
 }

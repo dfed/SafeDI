@@ -33,6 +33,9 @@
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
+/// The axes of the shape matrix the draw draws, beside those that `Draw` lists:
+/// - A receive only if available: drawn, `Banner`'s of the `Hint` that `Cache` builds (seeds 0, 1 and 7).
+///
 /// Cells not drawn, each with its reason:
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation.
 /// - A plain `Instantiator` that the actor itself holds: a probe reads the actor's property without `await`, which Swift
@@ -65,6 +68,8 @@ enum GraphFuzzerActorInMockLoopDraw {
 		let letters: [String]
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
+		/// Whether `Cache` also builds a `Hint`, which `Banner` receives only if available.
+		let bannerReadsHint: Bool
 
 		var typePrefix: String {
 			"J\(seed)_"
@@ -124,13 +129,14 @@ enum GraphFuzzerActorInMockLoopDraw {
 			rootMockIsPublic: random.percentChance(50),
 			letters: letters,
 			isReversed: random.percentChance(50),
+			bannerReadsHint: random.percentChance(50),
 		)
 	}
 
 	/// The only module of `draw`.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
-		func type(_ name: String, attribute: String = "@Instantiable", isActor: Bool = false, _ properties: [(label: String, type: String)]) -> String {
+		func type(_ name: String, attribute: String = "@Instantiable", isActor: Bool = false, receivedOnlyIfAvailable: String? = nil, _ properties: [(label: String, type: String)]) -> String {
 			let properties = draw.isReversed ? properties.reversed() : properties
 			return """
 			\(attribute)
@@ -139,7 +145,7 @@ enum GraphFuzzerActorInMockLoopDraw {
 			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
 			    }
 
-			\(properties.map { "    @Instantiated public \(isActor ? "nonisolated " : "")let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			\(properties.map { "    \($0.label == receivedOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Instantiated") public \(isActor ? "nonisolated " : "")let \($0.label): \($0.type)" }.joined(separator: "\n"))
 			}
 
 			"""
@@ -147,7 +153,7 @@ enum GraphFuzzerActorInMockLoopDraw {
 		let wayBack = (label: "cacheBuilder", type: draw.typeOfWayBack)
 		var declarations = [
 			type("\(prefix)Root", attribute: "@Instantiable(generateMock: \(draw.rootMockIsPublic ? ".public" : "true"))", [("cacheBuilder", "Instantiator<\(draw.cache)>")]),
-			type(draw.cache, [("feedBuilder", "SendableInstantiator<\(draw.feed)>"), ("banner", draw.banner)]),
+			type(draw.cache, [("feedBuilder", "SendableInstantiator<\(draw.feed)>"), ("banner", draw.banner)] + (draw.bannerReadsHint ? [("hint", "\(prefix)Hint")] : [])),
 			"""
 			@Instantiable
 			public final class \(draw.feed): Instantiable, @unchecked Sendable {
@@ -166,11 +172,14 @@ enum GraphFuzzerActorInMockLoopDraw {
 			}
 
 			""",
-			type(draw.banner, [("router", draw.router)] + (draw.buildsHelper ? [("helper", "\(prefix)Helper")] : [])),
+			type(draw.banner, receivedOnlyIfAvailable: "hint", [("router", draw.router)] + (draw.buildsHelper ? [("helper", "\(prefix)Helper")] : []) + (draw.bannerReadsHint ? [("hint", "\(prefix)Hint?")] : [])),
 			type(draw.router, isActor: true, [draw.hasTable ? ("table", draw.table) : wayBack]),
 		]
 		if draw.hasTable {
 			declarations.append(type(draw.table, [wayBack]))
+		}
+		if draw.bannerReadsHint {
+			declarations.append(type("\(prefix)Hint", []))
 		}
 		if draw.buildsHelper {
 			declarations.append("""
@@ -212,10 +221,10 @@ enum GraphFuzzerActorInMockLoopDraw {
 				[
 					"let cache\(round) = \(round == 0 ? "root" : "cache\(round - 1).banner.router\(draw.hasTable ? ".table" : "")").cacheBuilder.instantiate()",
 					"let feed\(round) = cache\(round).feedBuilder.instantiate()",
-					"let word\(round): String = feed\(round).mark + \" \" + feed\(round).feedBuilder.instantiate().mark" + (draw.buildsHelper ? " + \" \" + String(cache\(round).banner.helper.tries)" : ""),
+					"let word\(round): String = feed\(round).mark + \" \" + feed\(round).feedBuilder.instantiate().mark" + (draw.buildsHelper ? " + \" \" + String(cache\(round).banner.helper.tries)" : "") + (draw.bannerReadsHint ? " + (cache\(round).banner.hint === cache\(round).hint ? \" hint\" : \" other\")" : ""),
 				]
 			}
-			let word = "\(mark) \(mark)" + (draw.buildsHelper ? " 5" : "")
+			let word = "\(mark) \(mark)" + (draw.buildsHelper ? " 5" : "") + (draw.bannerReadsHint ? " hint" : "")
 			return .init(
 				name: name,
 				expression: "{ () -> String in \(statements.joined(separator: "; ")); return [\(rounds.map { "word\($0)" }.joined(separator: ", "))].joined(separator: \" \") }()",

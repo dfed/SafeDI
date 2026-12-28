@@ -35,6 +35,7 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Declaration order: drawn, for each type's properties.
+/// - Two parents of the type that holds the place: always, `Lamp` beneath `House` and a type of the ring (seeds 0, 3 and 4).
 /// - Two ways: drawn, the entries of `House`, and a further way from one type of the ring to another.
 /// - Wrappers: drawn for each property, and a `Sendable` one somewhere in most rings.
 /// - Integrations: both are drawn.

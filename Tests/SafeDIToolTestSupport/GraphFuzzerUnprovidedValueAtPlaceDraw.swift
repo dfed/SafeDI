@@ -37,6 +37,10 @@ import Testing
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
+/// The axes of the shape matrix the draw draws, beside those that `Draw` lists:
+/// - Two parents: drawn, `Shelf` beneath `House` and `Panel` (seeds 1, 2 and 3), and `Bulb` beneath `Desk` and `Side` (seeds 2, 6
+///   and 14).
+///
 /// Cells not drawn, each with its reason:
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation.
 /// - A graph where nothing instantiates `bulb`: the calling-mock draw (`GraphFuzzerCallingMockDraw`) holds a filling type

@@ -37,7 +37,18 @@ import Testing
 /// Every type's name starts with `C<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
-/// Cells not listed, each with its reason:
+/// The axes of the shape matrix the draw draws:
+/// - Declaration order: every type's properties as written, and in reverse in the cells of odd number.
+/// - Two parents: `Screen` beneath itself and `Reader`, and beneath `Outer` too in cells 4, 5 and 6, where `Lamp` stands beneath
+///   `Outer` and `Reader`.
+/// - Type spelling: `Lamp` as a class, and as a protocol, `any Lamp`, in cells 36 to 51.
+/// - Integrations: both, by the bits of the cell's number, the SwiftPM plugin's in cells 4, 7 and 8 and the module-info one in
+///   cells 5, 6 and 9.
+///
+/// Cells not drawn, each with its reason:
+/// - The SwiftPM plugin's integration for a required lamp without an `Outer`: SafeDI has a fault there. `Window`'s mock then holds
+///   functions that nothing calls, one of which returns `nil` for the lamp, and doesn't compile. SafeDI 2.4.6's mock of these 12
+///   cells doesn't compile either.
 /// - A calling mock that is public itself: it hands every place it doesn't fill up in enums of its own and takes both builders,
 ///   which `GraphFuzzerPublicMockBuildersInLoopDraw` judges where a test calls it.
 /// - `App` filling the lamp: `GraphFuzzerPublicMockPlaceInLoopDraw` draws it.
@@ -60,6 +71,8 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		/// Whether `Screen` also builds, through a `SendableInstantiator`, a `Panel` that holds a lamp by value. The `Sendable`
 		/// builder then reaches places of two forms, and the plain one a place of `Reader`'s form alone.
 		let hasPanel: Bool
+		/// Whether `Lamp` is a protocol, so that every place is spelled `any Lamp`.
+		let lampIsProtocol: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 
@@ -68,7 +81,12 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		}
 	}
 
-	static let cells: [Cell] = LampForm.allCases.flatMap { readerForm in
+	static let cells: [Cell] = classCells + classCells.filter { $0.readerForm != .instantiator && $0.outerForm != .instantiator }.enumerated().map { offset, cell in
+		Cell(number: classCells.count + offset, readerForm: cell.readerForm, outerForm: cell.outerForm, hasPanel: cell.hasPanel, lampIsProtocol: true, isReversed: cell.isReversed)
+	}
+
+	/// The cells whose `Lamp` is a class.
+	private static let classCells: [Cell] = LampForm.allCases.flatMap { readerForm in
 		[nil, .value, .instantiator].flatMap { (outerForm: LampForm?) in
 			[false, true].flatMap { hasPanel in
 				[false, true].map { isReversed in
@@ -77,7 +95,7 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 			}
 		}
 	}.enumerated().map { number, choices in
-		Cell(number: number, readerForm: choices.readerForm, outerForm: choices.outerForm, hasPanel: choices.hasPanel, isReversed: choices.isReversed)
+		Cell(number: number, readerForm: choices.readerForm, outerForm: choices.outerForm, hasPanel: choices.hasPanel, lampIsProtocol: false, isReversed: choices.isReversed)
 	}
 
 	/// The modules of `cell`: `Kit`, and `App`, which depends on it, each in a package of its own.
@@ -99,14 +117,24 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		}
 		func lamp(_ form: LampForm) -> (label: String, type: String) {
 			let type = switch form {
-			case .value: "\(prefix)Lamp"
-			case .onlyIfAvailable: "\(prefix)Lamp?"
+			case .value: cell.lampIsProtocol ? "any \(prefix)Lamp" : "\(prefix)Lamp"
+			case .onlyIfAvailable: cell.lampIsProtocol ? "(any \(prefix)Lamp)?" : "\(prefix)Lamp?"
 			case .instantiator: "Instantiator<\(prefix)Lamp>"
 			}
 			return ("lamp", type)
 		}
 		// `Lamp` conforms by hand, so an `Instantiator` can build it and no module knows how.
-		let kit = ["""
+		let kit = [cell.lampIsProtocol ? """
+		public protocol \(prefix)Lamp: Sendable {
+		    var name: String { get }
+		}
+
+		public final class \(prefix)PassedLamp: \(prefix)Lamp {
+		    public init(_ name: String) { self.name = name }
+		    public let name: String
+		}
+
+		""" : """
 		public final class \(prefix)Lamp: Instantiable, Sendable {
 		    public init(_ name: String) { self.name = name }
 		    public let name: String
@@ -147,7 +175,7 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		if cell.outerForm != nil {
 			builders.append(("c\(cell.number)_LampBuilder", "plain"))
 		}
-		let arguments = builders.sorted { $0.label < $1.label }.map { "\($0.label): { \(prefix)Lamp(\"\($0.name)\") }" }
+		let arguments = builders.sorted { $0.label < $1.label }.map { "\($0.label): { \(prefix)\(cell.lampIsProtocol ? "PassedLamp" : "Lamp")(\"\($0.name)\") }" }
 		let window = "\(prefix)Window.mock(\(arguments.joined(separator: ", ")))"
 		let screen = cell.outerForm == nil ? "window.screen" : "window.outer.screen"
 		// The mocked round, and the rounds that the plain, the `Sendable` and both builders lead to.
@@ -169,7 +197,13 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		]
 	}
 
+	/// See the list of cells not drawn for the cells that run under the module-info integration alone.
+	private static func integration(of cell: Cell) -> MultiModuleIntegration {
+		let hasFaultUnderPlugin = cell.outerForm == nil && cell.readerForm != .onlyIfAvailable
+		return hasFaultUnderPlugin || cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin
+	}
+
 	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "called mock's place on a plain and a Sendable way, cell \(cell.number)", modules: modules(of: cell), probePaths: probePaths(of: cell))
+		.init(name: "called mock's place on a plain and a Sendable way, cell \(cell.number)", modules: modules(of: cell), integration: integration(of: cell), probePaths: probePaths(of: cell))
 	}
 }
