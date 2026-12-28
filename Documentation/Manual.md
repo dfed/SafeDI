@@ -956,6 +956,8 @@ A seam with no `@Instantiated` or renamed dependency, and nothing to pass throug
 
 To call the seam from code you write, such as code that does not use SafeDI yet, set `generatePlainDependencyTreeInitializers: true` in the seam’s module’s [`#SafeDIConfiguration`](#safediconfiguration). SafeDI then also generates an initializer with readable labels, here `Screen(user:database:logger:)`, which takes every parameter as a plain value. So a hand-written call creates every argument before the call, even one the tree never reads. The seam keeps nothing of the caller but the builders for its holes, described below, which it can call after the initializer returns. To keep a value lazy, receive it inside the seam as `LazilyInstantiated<X>`; the initializer then takes the wrapper.
 
+A seam has an `init()` without arguments only while nothing in its tree needs a value from the caller. That includes what fills the holes of other seams in its tree, such as a view that receives `lamp: Lamp`. Such a seam’s readable initializer takes the value: `Town(lamp: lamp)`.
+
 A tree that reaches the seam passes `nil` for an optional parameter its own tree does not provide, as for `logger` here, by the usual [availability rule](#conditionally-receiving-dependencies). Each type in the seam’s tree gets the value it would get if the caller built the tree inline, except as [Where a seam differs from building its tree inline](#where-a-seam-differs-from-building-its-tree-inline) lists. Here is the call SafeDI generates:
 
 ```swift
