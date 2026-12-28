@@ -2610,6 +2610,77 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsMocksOwnLazyValueToEachRound_whenOneOfTwoPlacesBuildsCalledTypeAgain(reversed: Bool) async throws {
+		// `api` is a place of the called type itself, which is built again beneath the call and beneath what fills `spare`.
+		let properties = ["@Instantiated let log: LazilyInstantiated<Log>", "@Instantiated let feed: Feed"]
+		let parameters = ["log: LazilyInstantiated<Log>", "feed: Feed"]
+		try await expectReleasedValues(
+			of: [
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": [
+					"""
+					public protocol Api: AnyObject {}
+					public protocol Spare: AnyObject {}
+					@Instantiable
+					public final class Archive: Instantiable {
+					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: .public)
+					public final class Feed: Instantiable {
+					    init(api: any Api, spare: any Spare, archive: Archive) { self.api = api; self.spare = spare; self.archive = archive }
+					    @Instantiated public let api: any Api
+					    @Instantiated public let spare: any Spare
+					    @Instantiated public let archive: Archive
+					}
+					""",
+				]]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["App.swift": [
+					"""
+					import Kit
+					@Instantiable
+					public final class Log: Instantiable { public init() {} }
+					@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+					public final class LiveApi: Api, Instantiable {
+					    public init(log: Log) { self.log = log }
+					    @Received public let log: Log
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Spare).self])
+					public final class LiveSpare: Spare, Instantiable {
+					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(\((reversed ? parameters.reversed() : parameters).joined(separator: ", "))) { self.log = log; self.feed = feed }
+					    \((reversed ? properties.reversed() : properties).joined(separator: "\n    "))
+					}
+					""",
+				]], dependencies: ["Kit"]),
+			],
+			showing: """
+			let home = Home.mock()
+			let log = home.log.instance
+			func show(_ way: String, _ feed: Feed) { print("\\(way): \\((feed.api as! LiveApi).log === log)") }
+			let archived = home.feed.archive.feedBuilder.instantiate()
+			show("feed", home.feed)
+			show("archive", archived)
+			show("spare", (home.feed.spare as! LiveSpare).feedBuilder.instantiate())
+			show("archive, archive", archived.archive.feedBuilder.instantiate())
+			show("archive, spare", (archived.spare as! LiveSpare).feedBuilder.instantiate())
+			""",
+			printed: """
+			feed: true
+			archive: true
+			spare: true
+			archive, archive: true
+			archive, spare: true
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

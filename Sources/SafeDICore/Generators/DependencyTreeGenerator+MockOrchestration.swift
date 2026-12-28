@@ -2418,7 +2418,8 @@ extension DependencyTreeGenerator {
 			for fill in fills where fill.calledType == calledType && !fillsBuildingCalledTypeAgain.isEmpty {
 				let readsLazyValue = !fill.lazyValuesReadBesideFieldsByWay.allSatisfy(\.isEmpty)
 				// A place below the called type's root, whose level takes the value from the root level function: its site path
-				// holds the property of a level between.
+				// holds the property of a level between. A place of the called type itself takes the value where the call is made,
+				// also where the type is built again beneath it, so the first way's length is enough.
 				let readsLazilyHeldValueAFillBuildingCalledTypeAgainDoesNot = fill.hole.sitePath.count > 1 && fill.receivedBesideFieldsByWay.contains { received in
 					received.contains { value in
 						lazilyHeldValues.contains(value.asUnwrappedProperty) && fillsBuildingCalledTypeAgain.contains { !$0.received.contains { $0.label == value.label } }
