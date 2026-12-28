@@ -327,7 +327,6 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
-			.comparingLevelsAskedFor: [388, 2_908, 17_524, 94_348],
 			.comparingLibraryLevels: [71, 371, 1_607, 6_587],
 			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
 		])

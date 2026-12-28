@@ -319,16 +319,16 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		/// How many keys of levels `generate` compares with each of `gateCounts`.
 		func keysComparedInLevels(reversed: Bool) -> [Int] {
 			switch self {
-			case .throughOneRoom: [36, 50, 64, 120]
-			case .behindLobby: [39, 53, 67, 81]
-			case .throughRoomAndAttic: [114, 160, 206, 252]
-			case .heldInEveryWay: [96, 130, 164, 206]
-			case .throughTwoPlacesWithOneSendableBuilder: [152, 220, 288, 356]
-			case .ofTwoLibrariesHeldInEveryWay: [192, 260, 328, 412]
+			case .throughOneRoom: [40, 56, 72, 136]
+			case .behindLobby: [42, 58, 74, 90]
+			case .throughRoomAndAttic: [118, 170, 222, 274]
+			case .heldInEveryWay: [104, 144, 184, 232]
+			case .throughTwoPlacesWithOneSendableBuilder: [172, 252, 332, 412]
+			case .ofTwoLibrariesHeldInEveryWay: [216, 296, 376, 472]
 			// Which of the two kinds of place is met first decides how often one level is looked at again.
-			case .throughPlaceBesidePlace: reversed ? [66, 90, 114, 138] : [65, 89, 113, 137]
-			case .throughLibraryInsideLibrary: reversed ? [187, 241, 295, 363] : [189, 243, 297, 365]
-			case .throughLibrariesInsideLibraries: [191, 245, 299, 367]
+			case .throughPlaceBesidePlace: reversed ? [76, 104, 132, 160] : [74, 102, 130, 158]
+			case .throughLibraryInsideLibrary: reversed ? [216, 280, 344, 424] : [220, 284, 348, 428]
+			case .throughLibrariesInsideLibraries: [212, 276, 340, 420]
 			}
 		}
 

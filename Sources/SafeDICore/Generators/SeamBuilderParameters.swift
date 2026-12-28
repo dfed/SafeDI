@@ -3390,9 +3390,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					]
 				}
 				remedies.append(fulfillRemedies)
-				let canBeDeclaredBeforeCalls = clauses.allSatisfy(\.declaration.canBeDeclaredBeforeCall)
-				// A call hands on what its type built before it. Moving one declaration helps only where every call could then hand its
-				// value on.
+				// A call hands on what its type built before it, but to no builder that is `Sendable` itself. Moving one declaration
+				// helps only where every call could then hand its value on.
+				let canBeDeclaredBeforeCalls = clauses.allSatisfy(\.declaration.canBeDeclaredBeforeCall) && !(places + [reenteredPlace]).contains(where: \.property.propertyType.isSendable)
 				if canBeDeclaredBeforeCalls {
 					let moves = clauses.map { "`\($0.declaration.property.label)` before `\($0.declaration.callProperty.label)` in `\($0.declaration.declaringType.asSource)`" }
 					remedies.insert("declare \(listed(moves)), so \(callsAreSeveral ? "those calls hand" : "that call hands") it to the builder", at: 0)

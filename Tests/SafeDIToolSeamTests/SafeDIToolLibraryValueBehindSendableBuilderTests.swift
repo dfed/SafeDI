@@ -48,7 +48,7 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 	mutating func generate_throwsReenteringCall_whenSendableBuilderStandsBetweenTheFilledPlaceAndTheReader(step: SendableStep, reversed: Bool) async throws {
 		let messages = try await messages(ofRunning: Self.app(sendable: step).modules(reversed: reversed))
 		#expect(messages == [
-			"error: `Label` receives `badge: Badge?`, which `Relay` declares between the builder for `Row`’s `service: \(step == .placeOfRow ? "SendableErasedInstantiator<(), any Serving>" : "any Serving")` (`service` of `\(step == .placeOfRow ? "service_ServingSendableBuilder" : "servingBuilder")`) and the call by which `Relay` instantiates `Shelf` again (`shelf`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `Relay`’s values. \(step.remedy)",
+			"error: `Label` receives `badge: Badge?`, which `Relay` declares between the builder for `Row`’s `service: \(step == .placeOfRow ? "SendableErasedInstantiator<(), any Serving>" : "any Serving")` (`service` of `\(step == .placeOfRow ? "service_ServingSendableBuilder" : "servingBuilder")`) and the call by which `Relay` instantiates `Shelf` again (`shelf`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `Relay`’s values. \(reversed ? step.remedyWhereBadgeIsDeclaredLater : step.remedy)",
 			"note: `Relay` declares `badge: Badge` here.",
 		])
 	}
@@ -109,6 +109,16 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 				"SafeDI hands the builder for `Row`’s `service: SendableErasedInstantiator<(), any Serving>` (`service` of `service_ServingSendableBuilder`) only what a `@Sendable` function binds, so no value `Shelf` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Library` or a module it lists among its SafeDI dependencies."
 			case .none, .rowOfShelf, .helperOfService, .placeOfHelper, .secondPlaceOfHelper:
 				"Declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Shelf`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Serving` in module `Library` or a module it lists among its SafeDI dependencies."
+			}
+		}
+
+		/// The same where `Relay` declares its badge after the `Shelf` it builds. A call hands on only what its type built before.
+		var remedyWhereBadgeIsDeclaredLater: String {
+			switch self {
+			case .placeOfRow:
+				remedy
+			case .none, .rowOfShelf, .helperOfService, .placeOfHelper, .secondPlaceOfHelper:
+				"Declare `badge` before `shelf` in `Relay`, so that call hands it to the builder; declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Shelf`, so SafeDI hands it to the builder; or declare an @Instantiable type that fulfills `Serving` in module `Library` or a module it lists among its SafeDI dependencies."
 			}
 		}
 	}
