@@ -172,6 +172,7 @@ extension TypeBodies {
 				var positionsAbove = Set<Int>()
 				for body in component {
 					elements.formUnion(ownElements[body, default: []])
+					steps += ownElements[body, default: []].count
 					for caller in callers(body) where !component.contains(caller) {
 						positionsAbove.insert(positionByBody[caller, default: 0])
 					}
@@ -272,8 +273,7 @@ extension TypeBodies {
 		let referred = unreadableProviders.isEmpty ? (values: [], above: ElementsAbove()) : referredValues(
 			ofProviders: unreadableProviders,
 			toCalls: calls,
-			providersAbove: providersAbove,
-			providersOfBody: providersOfBody,
+			providersOfBody: providersOfBody.mapValues { $0.filter { unreadableProviders[$0] != nil } },
 			callersThatPassOn: callersThatPassOn,
 			callers: callers,
 			isOwnFile: isOwnFile,
@@ -296,7 +296,6 @@ extension TypeBodies {
 	private func referredValues(
 		ofProviders providers: [Int: OmittedValueProvider],
 		toCalls calls: [Int],
-		providersAbove: ElementsAbove,
 		providersOfBody: [Int: [Int]],
 		callersThatPassOn: [Int: [Int]],
 		callers: [[Caller]],
@@ -339,14 +338,23 @@ extension TypeBodies {
 			}
 			valuesOfProvider[body] = firstValue..<values.count
 		}
-		// Between the calls and the providers.
+		// Between the calls and the providers. The values of a provider stand under a key of its own, below zero, so each body
+		// that it builds takes them as it takes those of a caller, without a copy.
+		func keyOfValues(ofProvider provider: Int) -> Int {
+			-1 - provider
+		}
+		let providersAbove = ElementsAbove(bodies: calls, ownElements: providersOfBody, callers: { callersThatPassOn[$0, default: []] })
 		var valuesOfBody = [Int: [Int]]()
-		var otherCallersThatPassOn = [Int: [Int]]()
+		for (provider, values) in valuesOfProvider {
+			valuesOfBody[keyOfValues(ofProvider: provider)] = Array(values)
+		}
+		var takenFrom = [Int: [Int]]()
 		visited = Set(calls)
 		toVisit = calls
 		while let body = toVisit.popLast() {
 			for provider in Set(providersOfBody[body, default: []]) {
-				valuesOfBody[body, default: []] += valuesOfProvider[provider, default: 0..<0]
+				steps += 1
+				takenFrom[body, default: []].append(keyOfValues(ofProvider: provider))
 			}
 			let passersOn = Set(callersThatPassOn[body, default: []])
 			for caller in callers[body] where passersOn.contains(caller.body) {
@@ -358,7 +366,7 @@ extension TypeBodies {
 						values.append(ProvidedValue(provider: provider, referenceLocation: locationOfCall(caller), bodyARootIsAbove: providerBody))
 					}
 				} else {
-					otherCallersThatPassOn[body, default: []].append(caller.body)
+					takenFrom[body, default: []].append(caller.body)
 					if visited.insert(caller.body).inserted {
 						toVisit.append(caller.body)
 					}
@@ -367,7 +375,7 @@ extension TypeBodies {
 		}
 		steps += values.count
 		GenerationWork.record(steps, by: .judgingValuesTiersOmit)
-		return (values, ElementsAbove(bodies: calls, ownElements: valuesOfBody, callers: { otherCallersThatPassOn[$0, default: []] }))
+		return (values, ElementsAbove(bodies: calls, ownElements: valuesOfBody, callers: { takenFrom[$0, default: []] }))
 	}
 
 	/// The position of the first root above each body of a type that some root builds outside every library's place, the roots'

@@ -359,6 +359,28 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(moreCallers == (providerIsReadable ? [117, 165, 261] : [378, 666, 1_242]))
 	}
 
+	/// One file of a provider of `theme` can’t be read, and as many types that call the library as types above them double: roots
+	/// above that provider, which builds each of the types that call, or other providers above a type that builds them all. Every
+	/// call shares one list of errors.
+	@Test(arguments: [true, false])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForAnOmittedValueInProportionToTypesAndErrors_whenCallersAndTypesAboveThemDoubleTogether(othersAreRoots: Bool) async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let error = await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.typesThatCallALibraryBeneathProviders(count, othersAreRoots: othersAreRoots), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (othersAreRoots ? count : count + 1))
+			steps.append(work.recorded.filter { $0.step == .judgingValuesTiersOmit }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(steps == (othersAreRoots ? [0, 0, 0] : [0, 0, 0]))
+	}
+
 	/// The app's work reads the library types its calls reach, never the whole library, but for two questions the run asks
 	/// once for all its roots: of every file it knows, whether the file is its own (`askingWhetherFileIsOwn`), and of every
 	/// type it knows, whether one names a wrapper that is not `Sendable` or a `Sendable` builder
@@ -1058,6 +1080,45 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		case chainWithRootAtEachStep
 		/// Each root holds a type of `Holder`’s module that opens it.
 		case callersInModuleOfHolder
+	}
+
+	/// `count` types that each hold `Service`, which takes a `theme` only from its own package. `Base`’s `Holder`, whose file can’t
+	/// be read, is forwarded one. Where `othersAreRoots`, it builds the `count` types, and `count` roots open it. Otherwise one
+	/// root opens it beside `count` providers of the app, each above the one `Page` that builds the types.
+	private static func typesThatCallALibraryBeneathProviders(_ count: Int, othersAreRoots: Bool) -> [ModuleFixture] {
+		let callers = (0..<count).map { finalClass("Caller\($0)", ["@Instantiated let service: Service"]) }
+		let heldCallers = (0..<count).map { "@Instantiated let caller\($0): Caller\($0)" }
+		let theme = "@Forwarded let theme: [3 of Int]"
+		let holderBuilder = "@Instantiated let holderBuilder: Instantiator<Holder>"
+		return [
+			ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: [
+				seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let badge: Badge"]),
+				"""
+				@Instantiable
+				public final class Badge: Instantiable {
+				    package init(theme: [3 of Int]?) {
+				        self.theme = theme
+				    }
+
+				    @Received(onlyIfAvailable: true) let theme: [3 of Int]?
+				}
+				""",
+			]),
+			ModuleFixture(
+				name: "Base",
+				packageName: "Shop",
+				swiftFileContent: (othersAreRoots ? [finalClass("Holder", [theme] + heldCallers)] + callers : [finalClass("Holder", [theme, "@Instantiated let service: Service"])]).map { "import Feature\n\n\($0)" },
+				dependencies: ["Feature"],
+				deletesSwiftFilesAfterRunning: true,
+			),
+			module(
+				"App",
+				othersAreRoots
+					? (0..<count).map { root("Root\($0)", [holderBuilder]) }
+					: [root("Root", [holderBuilder] + (0..<count).map { "@Instantiated let provider\($0)Builder: Instantiator<Provider\($0)>" }), finalClass("Page", heldCallers)] + callers + (0..<count).map { finalClass("Provider\($0)", [theme, "@Instantiated let page: Page"]) },
+				importing: ["Feature", "Base"],
+			),
+		]
 	}
 
 	private static func rootsOverAChainToPlaceWhoseFillHoldsAnOmittedValue(_ count: Int) -> [ModuleFixture] {
