@@ -247,8 +247,8 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		// one hands `room` on through all of them, up to the `@Sendable` function that can’t capture it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Rooms"]!["Room.swift"]):7:5: error: @Received property `room: LazilyInstantiated<Room>?` cannot be received inside a `@Sendable` function in chain: Root -> Room -> LocalView -> Room. SafeDI builds `nextBuilder: SendableInstantiator<Room>` on `LocalView` in a `@Sendable` function, which cannot capture `room: LazilyInstantiated<Room>?` on `Room`, because `LazilyInstantiated<Room>` is not `Sendable`. Declare `room` on `Root` and `Room`, and this property, as `SendableLazilyInstantiated<Room>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Room`, to be `Sendable`.
-			\(fixtures["Rooms"]!["Room.swift"]):7:5: note: `room: LazilyInstantiated<Room>?` is declared here
+			\(fixtures["Rooms"]!["Room.swift"]):8:5: error: @Received property `room: LazilyInstantiated<Room>?` cannot be received inside a `@Sendable` function in chain: Root -> Room -> LocalView -> Room. SafeDI builds `nextBuilder: SendableInstantiator<Room>` on `LocalView` in a `@Sendable` function, which cannot capture `room: LazilyInstantiated<Room>?` on `Room`, because `LazilyInstantiated<Room>` is not `Sendable`. Declare `room` on `Root` and `Room`, and this property, as `SendableLazilyInstantiated<Room>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Room`, to be `Sendable`.
+			\(fixtures["Rooms"]!["Room.swift"]):8:5: note: `room: LazilyInstantiated<Room>?` is declared here
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: [
