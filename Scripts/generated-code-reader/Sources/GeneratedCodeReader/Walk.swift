@@ -391,7 +391,17 @@ final class Walk {
 		outermostModule = mock.nominal.module
 		let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
 		outermost = nothing
-		let value = try interpreter.mock(mock.code, of: mock.nominal) { parameter, code in
+		// `Root.mock(engine: Engine())` makes a new one each time the mock asks, so one that stands in two places or openings shows.
+		let value = try interpreter.mock(mock.code, of: mock.nominal, everyTime: { parameter, value in
+			guard passing == nil, case let .token(first) = value else { return nil }
+			return {
+				let made = self.interpreter.token(parameter.name, madeFrom: first)
+				if case let .token(token) = made {
+					self.madeOutside.insert(token.identifier)
+				}
+				return made
+			}
+		}) { parameter, code in
 			if let overriding, parameter.name == "safeDIOverrides", !overriding.isEmpty, let type = parameter.type {
 				return try self.overrides(TypeUse(expression: type, context: code.context), "", overriding)
 			}
@@ -601,7 +611,8 @@ final class Walk {
 		var text = switch value {
 		case .none: "nil"
 		case let .token(token): token.name + (handedOn[token.identifier].map { "(" + $0.map { describeHanded($0, above) }.sorted().joined(separator: ", ") + ")" } ?? "")
-		case let .object(object): object.setBy ?? "object"
+		// An erased builder gives a wrapper; what a test set is the object inside.
+		case let .object(outer): outer.setBy ?? object(value)?.setBy ?? "object"
 		case let .builder(builder): switch builder.closure.body {
 			case let .inventing(name, _), let .overriding(name, _): "builder " + name
 			case let .madeUp(.token(token)): "builder " + token.name
@@ -1366,7 +1377,18 @@ final class Walk {
 		// A wrapper made anew around one object counts as that object.
 		func inner(_ value: Value) throws -> [String] {
 			guard case let .object(object) = try plain(value) else { return [] }
-			return try object.fields.values.compactMap { try mark($0) }.filter { $0.hasPrefix("@") || $0.hasPrefix("t") }.sorted()
+			return try object.fields.values.flatMap { field -> [String] in
+				let own = try mark(field).map { [$0] } ?? []
+				// A wrapper may keep only a property of what it's made of. That property belongs to one object alone.
+				guard case let .token(token) = try plain(field), let source = token.source, source.members.contains(where: { name, member in
+					if name != "()", case let .token(member) = member {
+						member === token
+					} else {
+						false
+					}
+				}) else { return own }
+				return own + ["t\(source.identifier)"]
+			}.filter { $0.hasPrefix("@") || $0.hasPrefix("t") }.sorted()
 		}
 		func innermost(_ value: Value, _ wrapper: Nominal) throws -> [String] {
 			var value = value
@@ -1394,7 +1416,22 @@ final class Walk {
 			let wrapped = try innermost(left, one.nominal)
 			return try !wrapped.isEmpty && wrapped == innermost(right, one.nominal)
 		}
-		return try inner(left).contains(second) || inner(right).contains(first)
+		// It may also keep only something that the object made for itself while it was built, which no other object holds from there.
+		func isOwn(_ wrapper: Value, of value: Value) throws -> Bool {
+			guard case let .object(wrapper) = try plain(wrapper), case let .object(object) = try plain(value), rules.kind(wrapper.nominal) == nil, object.nominal.kind == .reference else { return false }
+			let made = try object.fields.values.compactMap { field -> Int? in
+				guard case let .object(part) = try plain(field), part.nominal.kind == .reference, part.identifier > object.identifier, rules.kind(part.nominal) == nil else { return nil }
+				return part.identifier
+			}
+			return try wrapper.fields.values.contains {
+				if case let .object(held) = try plain($0) {
+					made.contains(held.identifier)
+				} else {
+					false
+				}
+			}
+		}
+		return try inner(left).contains(second) || inner(right).contains(first) || isOwn(left, of: right) || isOwn(right, of: left)
 	}
 
 	// MARK: States
@@ -1746,6 +1783,7 @@ final class Walk {
 			case .currentSelf: print.add(-31)
 			case let .member(base, name): text(name); visit(base, frame, code)
 			case let .subscripted(base, key): visit(base, frame, code); visit(key, frame, code)
+			case let .count(base): visit(base, frame, code)
 			case let .implicitMember(name): text(name)
 			case let .call(callee, arguments): visit(callee, frame, code); for argument in arguments {
 					visit(argument.value, frame, code)

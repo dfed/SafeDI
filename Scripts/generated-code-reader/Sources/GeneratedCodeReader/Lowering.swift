@@ -47,9 +47,14 @@ final class Lowering {
 		functions[functions.count - 1]
 	}
 
+	/// Whether what is lowered now is SafeDI's own code. A function or closure inside it is SafeDI's too.
+	var isGenerated = false
+
 	func code(_ name: String, _ context: TypeContext) -> Code {
 		identifiers += 1
-		return Code(identifier: identifiers, name: name, context: context)
+		let code = Code(identifier: identifiers, name: name, context: context)
+		code.isGenerated = isGenerated
+		return code
 	}
 
 	// MARK: Declarations
@@ -469,6 +474,9 @@ final class Lowering {
 		}
 		if let syntax = syntax.as(SubscriptCallExprSyntax.self), syntax.arguments.count == 1, let key = syntax.arguments.first, key.label == nil {
 			return .subscripted(link(syntax.calledExpression), expression(key.expression))
+		}
+		if let syntax = syntax.as(SubscriptCallExprSyntax.self), syntax.arguments.map(\.label?.text) == [nil, "default"], syntax.arguments.last?.expression.is(IntegerLiteralExprSyntax.self) == true {
+			return .count(in: link(syntax.calledExpression))
 		}
 		if let syntax = syntax.as(ClosureExprSyntax.self) {
 			return closure(syntax)

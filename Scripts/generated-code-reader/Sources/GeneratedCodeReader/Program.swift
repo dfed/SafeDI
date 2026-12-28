@@ -245,6 +245,8 @@ indirect enum Expression {
 	case currentSelf
 	case member(Expression, String)
 	case subscripted(Expression, Expression)
+	/// `made[type, default: 0]`: a number that code keeps for each key.
+	case count(in: Expression)
 	case implicitMember(String)
 	case call(Expression, [Argument])
 	case closure(Code)

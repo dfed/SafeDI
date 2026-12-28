@@ -246,9 +246,9 @@ final class Interpreter {
 		}
 		for (parameter, place) in zip(code.parameters, places) where !code.genericNames.isEmpty {
 			// `nearest(Handed.self)` says what the parameter is.
-			guard let place, case let .named(path)? = parameter.type, path.count == 2, path[1].name == "Type", code.genericNames.contains(path[0].name), inside.bindings[path[0].name] == nil else { continue }
+			guard let place, case let .unknown(text)? = parameter.type, let name = code.genericNames.first(where: { text == $0 + ".Type" }), inside.bindings[name] == nil else { continue }
 			if case let .metatype(.type(type)) = arguments[place].value {
-				inside.bindings[path[0].name] = TypeUse(expression: type, context: caller.context, bindings: frame.bindings)
+				inside.bindings[name] = TypeUse(expression: type, context: caller.context, bindings: frame.bindings)
 			}
 		}
 		for (parameter, place) in zip(code.parameters, places) {
@@ -765,6 +765,7 @@ final class Interpreter {
 			return value
 		case let .member(base, name): return try member(base, name, frame, code)
 		case let .subscripted(base, key): return try element(evaluate(base, frame, code, expected: nil), evaluate(key, frame, code, expected: nil))
+		case .count: throw NotRead("a count for each key that is read")
 		case let .implicitMember(name):
 			guard let expected else { throw NotRead(".\(name) without a type") }
 			return try staticMember(of: expected, name)
@@ -802,7 +803,8 @@ final class Interpreter {
 			let use = TypeUse(expression: type, context: code.context, bindings: frame.bindings)
 			let value = try evaluate(inner, frame, code, expected: use)
 			if isConditional, !value.isNone {
-				guard let holds = fits(value, use) else { throw NotRead("as? \(type.text)") }
+				// A generic parameter that nothing has told yet would fit no value, and the code would seem to go another way.
+				guard code.genericNames.allSatisfy({ frame.bindings[$0] != nil }), let holds = fits(value, use) else { throw NotRead("as? \(type.text)") }
 				return holds ? value : .none
 			}
 			return value
@@ -893,6 +895,11 @@ final class Interpreter {
 			}
 			guard case let .object(object) = owner, object.nominal.kind == .reference else { throw NotRead("a member of a struct set from outside: \(name)") }
 			object.fields[name] = try evaluate(value, frame, code, expected: nil)
+		case let .count(.name(name, _)):
+			// As in `keepCount`: a count outside every object stays as it is.
+			if case let .object(object)? = currentSelf(frame), ([object.nominal] + ancestors(object.nominal)).contains(where: { $0.stored.contains { $0.name == name } }) {
+				throw NotRead("a count for each key in \(name), which an object holds")
+			}
 		case let .subscripted(base, key):
 			guard case var .array(elements) = try evaluate(base, frame, code, expected: nil) else { throw NotRead("[…] of something else set") }
 			let key = try evaluate(key, frame, code, expected: nil), new = try evaluate(value, frame, code, expected: nil)
@@ -1413,12 +1420,16 @@ final class Interpreter {
 	// MARK: Starting
 
 	/// Calls a type's mock as `X.mock()` does, with what the walk makes up for each parameter it can't leave out or wants to pass.
-	func mock(_ code: Code, of nominal: Nominal, _ madeUp: (Parameter, Code) throws -> Value?) throws -> Value {
+	func mock(_ code: Code, of nominal: Nominal, everyTime: (Parameter, Value) -> (() throws -> Value)?, _ madeUp: (Parameter, Code) throws -> Value?) throws -> Value {
 		let frame = Frame(count: code.slotCount, parent: nil, currentSelf: .metatype(nominal, [], bindings: [:]), identifier: next())
 		for parameter in code.parameters {
 			let type = use(parameter.type, code, frame)
 			if let value = try madeUp(parameter, code) {
-				frame.slots[parameter.slot] = parameter.isAutoclosure ? .closure(Closure(identifier: next(), body: .madeUp(value), returnType: nil)) : value
+				if parameter.isAutoclosure {
+					frame.slots[parameter.slot] = .closure(Closure(identifier: next(), body: everyTime(parameter, value).map { .inventing(parameter.name, $0) } ?? .madeUp(value), returnType: nil))
+				} else {
+					frame.slots[parameter.slot] = value
+				}
 			} else if let initial = parameter.initial {
 				frame.slots[parameter.slot] = try argument(initial, for: type, isAutoclosure: parameter.isAutoclosure, frame, code)
 			} else {

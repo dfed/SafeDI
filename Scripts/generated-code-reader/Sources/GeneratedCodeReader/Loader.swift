@@ -51,6 +51,7 @@ final class Program {
 			declareTypesInExtensions(items(file.statements), module: module)
 		}
 		for (module, file, isGenerated) in parsed {
+			lowering.isGenerated = isGenerated
 			fill(items(file.statements), module: module, isGenerated: isGenerated)
 		}
 	}

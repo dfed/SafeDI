@@ -275,7 +275,8 @@ let tool = arguments[1]
 let followed = ProcessInfo.processInfo.environment["MOCKS"].flatMap(FollowedParameters.init) ?? .none
 let comparesOverrides = ProcessInfo.processInfo.environment["MOCKS"] == "overrides"
 let readsMocks = ProcessInfo.processInfo.environment["MOCKS"] != nil
-let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
+/// A mock that reaches the limit reads CUT, which is no verdict. Mocks of large loops take minutes to 20,000 states and end no sooner.
+let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? (readsMocks ? 3_000 : 20_000)
 /// FORMS=FILE holds a form a line, and LEARN=FILE is where to write those of the apps read now.
 let knownForms = ProcessInfo.processInfo.environment["FORMS"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Set($0.components(separatedBy: "\n")) }
 final class Learned: @unchecked Sendable {
