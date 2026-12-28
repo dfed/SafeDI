@@ -218,7 +218,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
 		// Reading which types a loop builds again reads each declaration once more, so each type adds a constant to these steps.
-		#expect(steps == [750, 1_210, 2_130])
+		#expect(steps == [900, 1_420, 2_460])
 	}
 
 	/// `House` makes more and more of the values that the loop makes late, for which the older ones are looked up. All of them
@@ -232,7 +232,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values)))
 			}
 		}
-		#expect(steps == [1_225, 1_270, 1_330, 2_145, 2_190, 2_250, 3_985, 4_030, 4_090])
+		#expect(steps == [1_435, 1_480, 1_540, 2_475, 2_520, 2_580, 4_555, 4_600, 4_660])
 	}
 
 	/// `Passage` leads to more and more types beneath the loop, whose levels lack the late values too. Each of them adds the same,
@@ -246,7 +246,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: 8, ofWhichHouseMakes: values, leadingTo: nooks)))
 			}
 		}
-		#expect(steps == [1_775, 1_880, 2_295, 2_400, 3_335, 3_440])
+		#expect(steps == [2_185, 2_290, 2_905, 3_010, 4_345, 4_450])
 	}
 
 	/// `Passage` has more and more kinds of place, `House` makes more and more of the late values, and more and more types are on
@@ -263,8 +263,8 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			}
 		}
 		#expect(steps == [
-			1_235, 2_175, 1_275, 2_235, 4_515,
-			1_955, 3_415, 1_995, 3_475, 6_755,
+			1_580, 2_940, 1_620, 3_000, 6_240,
+			2_460, 4_540, 2_500, 4_600, 9_240,
 		])
 	}
 
@@ -290,6 +290,19 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: 65)))
 		}
 		#expect(steps == [8_855, 16_445])
+	}
+
+	/// `Room` makes more and more values before the next type, `House` makes them too and enters the loop past `Room`, `Passage` has
+	/// more and more kinds of place, and more and more types stand between. The values of earlier rounds are followed round the loop
+	/// once for each kind of place, all together, so doubling the types, the values and the kinds takes no more than four times the steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesOfEarlierRoundsOncePerKindOfPlace_whenTypesValuesAndKindsOfPlaceGrow() async throws {
+		var steps = [Int]()
+		for (halls, values, kindsOfPlace) in [(4, 4, 2), (8, 4, 2), (4, 8, 2), (4, 4, 4), (8, 8, 4), (16, 16, 8)] {
+			try await steps.append(stepsOfValuesMadeAnew(in: .loopMakingValuesEarly(ofHalls: halls, values: values, kindsOfPlace: kindsOfPlace)))
+		}
+		#expect(steps == [608, 880, 688, 1_128, 1_752, 5_768])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -557,6 +570,22 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		/// `RefusedApp.hallBuiltBeforeTheLamp` with `halls` types in place of `Hall`, each of which makes a `Bulb` of its own after
 		/// the next type. `House` makes the first `valuesOfHouse` of those too. `Passage` leads to
 		/// `nooks` types that never lead back, of which the last has a place too. `Passage` owns a place of each kind.
+		/// `Room` makes `values` before it builds the next type, and `House` makes them too.
+		static func loopMakingValuesEarly(ofHalls halls: Int, values: Int, kindsOfPlace: Int) -> App {
+			let bulbs = (0..<values).map { "@Instantiated let bulb\($0): Lamp" }
+			let loop: [(name: String, conformance: String?, declarations: [String])] = (0..<halls).map { ("Hall\($0)", nil, [$0 == halls - 1 ? "@Instantiated let passage: Passage" : "@Instantiated let hall: Hall\($0 + 1)"]) }
+			let places = [windowOnlyIfAvailable] + (1..<kindsOfPlace).map { "@Instantiated let window\($0): any Window\($0)" }
+			return App(
+				testDescription: "a way round of \(halls) types whose first makes values before the next type",
+				types: [
+					("Passage", nil, ["@Instantiated let room: Instantiator<Room>"] + places),
+					("Room", nil, bulbs + ["@Instantiated let hall: Hall0"]),
+					("House", nil, bulbs + ["@Instantiated let hall: Instantiator<Hall0>", lamp]),
+				] + loop,
+				addedPlaces: kindsOfPlace - 1,
+			)
+		}
+
 		static func loopMakingValuesLate(ofHalls halls: Int, ofWhichHouseMakes valuesOfHouse: Int = 0, leadingTo nooks: Int = 0, kindsOfPlace: Int = 1) -> App {
 			let valuesMadeToo = (0..<valuesOfHouse).map { "@Instantiated let bulb\($0): Lamp" }
 			let loop: [(name: String, conformance: String?, declarations: [String])] = (0..<halls).map { ("Hall\($0)", nil, [$0 == halls - 1 ? "@Instantiated let passage: Passage" : "@Instantiated let hall: Hall\($0 + 1)", "@Instantiated let bulb\($0): Lamp"]) }
