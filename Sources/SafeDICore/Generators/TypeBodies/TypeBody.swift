@@ -1298,6 +1298,9 @@ struct TypeBody: Sendable {
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
+	/// The body’s places that a public mock would hand `nil` though a type around the body reads the builder for them, which
+	/// no mock that reaches the body may.
+	var placesLostInFill = [PlaceLostInFill]()
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
 	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads

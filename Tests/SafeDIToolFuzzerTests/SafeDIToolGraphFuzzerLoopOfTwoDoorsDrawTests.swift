@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -79,6 +80,26 @@ struct SafeDIToolGraphFuzzerLoopOfTwoDoorsDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forMocksOfTheFloorsSeeds() async throws {
 		try await Self.expectEachFloorSeedPasses(as: .mock)
+	}
+
+	/// Judges the mock of every seed of the floor where `Room` has a `window` of its own too. SafeDI once built the mocks that it
+	/// refuses now, with `nil` for the window of each later `Room`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_passOrNameTheRoomHeldAsValue_forMocksWithAPlaceOfTheRoom() async throws {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map { GraphFuzzerLoopOfTwoDoorsDraw.draw(seed: $0) }
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { GraphFuzzerLoopOfTwoDoorsDraw.graph(of: $0, as: .mockWithPlaceOfRoom) })
+		for (draw, outcome) in zip(draws, outcomes) {
+			if let error = GraphFuzzerLoopOfTwoDoorsDraw.expectedError(of: draw) {
+				guard case let .rejected(causeLine) = outcome else {
+					Issue.record("Seed \(draw.seed) is not refused: \(outcome)")
+					continue
+				}
+				#expect(causeLine.components(separatedBy: ": error: ").last == error, "Seed \(draw.seed)")
+			} else {
+				#expect(outcome == .passed, "Seed \(draw.seed)")
+			}
+		}
 	}
 
 	/// The same types in one module hold what the probes expect, so the test above compares the libraries with one module.

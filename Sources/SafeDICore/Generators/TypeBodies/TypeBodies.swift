@@ -264,6 +264,9 @@ struct TypeBodies: Sendable {
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
 	private mutating func finish(forMockGeneration: Bool) {
 		if forMockGeneration {
+			for (body, place) in readersInFills.placesLost(in: bodies) {
+				bodies[body].placesLostInFill.append(place)
+			}
 			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
@@ -492,6 +495,8 @@ struct TypeBodies: Sendable {
 	private var waysToPlaces: WaysToPlaces?
 	/// Each library whose own tree a root builds.
 	private(set) var libraries = [TypeDescription: TypeBody.Library]()
+	/// The places inside a public mock’s fills, until its bodies are all bound.
+	private var readersInFills = ReadersInFills()
 	private var indexByValue = [TypeBody.ReadValue: Int32]()
 	private var indexBySpelling = [Spelling: Int32]()
 
@@ -948,9 +953,15 @@ struct TypeBodies: Sendable {
 				// A mock binds a place inside a fill to `nil` where no way into the fill hands its level.
 				let isLeftOut = declarations.forMockGeneration && body.isBuiltInFill && instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable && body.library.flatMap { libraries[$0] }?.handsLevelInFill(to: instantiable.concreteInstantiable, of: holeType) == false
 				if !isLeftOut, let use = levelUse(ofMemberFor: property.label, returning: nil, isInSendableFunction: property.propertyType.isSendable, holeType: holeType, at: spot, for: dependency, in: &body) {
+					if body.isBuiltInFill {
+						readersInFills.append(index, readingPlaceOf: holeType)
+					}
 					body.items.append(TypeBody.Item(property: property, kind: .place(use: Int32(body.levelUses.count)), dependency: dependency, loop: loop))
 					body.levelUses.append(use)
 				} else {
+					if isLeftOut {
+						readersInFills.append(index, leavingOutPlaceOf: holeType)
+					}
 					body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 				}
 			case .alias:

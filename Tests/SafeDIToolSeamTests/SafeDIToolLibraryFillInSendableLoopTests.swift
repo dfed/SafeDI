@@ -548,6 +548,45 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(workByLayerCount == [28, 28, 28])
 	}
 
+	/// `Shop` opens N houses, whose lamps each lead back through a `Sendable` builder of their own and open one chain of N types
+	/// that they share, which ends in a place. The search for a call that closes on the lamp ends at the first such call. A lamp
+	/// that opens the chain before its room finds the call without entering the chain; one that opens it after goes down the
+	/// chain first, so its work is 22 steps for each fill and 2 for each pair of a fill and a type of the chain.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosingsInWorkThatGrowsWithFills_whenFillsAndTheirSharedChainDoubleTogether(isChainOpenedFirst: Bool) async throws {
+		var work = [[Int]]()
+		for (fillCount, stepCount) in [(2, 2), (4, 2), (2, 4), (4, 4), (8, 8), (16, 16)] {
+			let modules = [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: (0..<fillCount).flatMap { fill in
+					[
+						"public protocol Light\(fill): Sendable {}",
+						seamFixtureType(named: "Room\(fill)", isFinalClass: true, declarations: ["@Instantiated public let light: any Light\(fill)"], conformances: ", @unchecked Sendable"),
+						seamFixtureType(named: "House\(fill)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room\(fill)>"], conformances: ", @unchecked Sendable"),
+					]
+				}),
+				ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
+					"public protocol Shading: Sendable {}",
+					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: (0..<fillCount).map { "@Instantiated public let houseBuilder\($0): Instantiator<House\($0)>" }, conformances: ", @unchecked Sendable"),
+				] + (0..<fillCount).map { fill in
+					let declarations = ["@Instantiated public let roomBuilder: SendableInstantiator<Room\(fill)>", "@Instantiated public let stepBuilder: Instantiator<Step0>"]
+					return "@Instantiable(fulfillingAdditionalTypes: [(any Light\(fill)).self])" + seamFixtureType(named: "Lamp\(fill)", isFinalClass: true, declarations: isChainOpenedFirst ? declarations.reversed() : declarations, conformances: ", Light\(fill), @unchecked Sendable").dropFirst("@Instantiable".count)
+				} + (0..<stepCount).map { step in
+					seamFixtureType(named: "Step\(step)", isFinalClass: true, declarations: [step == stepCount - 1 ? "@Instantiated public let shade: any Shading" : "@Instantiated public let nextBuilder: Instantiator<Step\(step + 1)>"], conformances: ", @unchecked Sendable")
+				}).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append([fillCount, stepCount, totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount }])
+		}
+
+		#expect(work == (isChainOpenedFirst
+				? [[2, 2, 44], [4, 2, 84], [2, 4, 48], [4, 4, 88], [8, 8, 176], [16, 16, 352]]
+				: [[2, 2, 52], [4, 2, 100], [2, 4, 64], [4, 4, 120], [8, 8, 304], [16, 16, 864]]))
+	}
+
 	/// The lamp leads back through layers that each build both types of the next, and the last opens a room through a second
 	/// library.
 	@Test

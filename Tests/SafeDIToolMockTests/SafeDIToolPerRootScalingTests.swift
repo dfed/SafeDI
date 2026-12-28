@@ -548,6 +548,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingInlinePlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockValuesAnsweredApart: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		.findingPlacesLostInFills: Unit(of: .module, asserting: .zeroWithoutSeams),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		// Each mock follows the calls of the functions it writes.

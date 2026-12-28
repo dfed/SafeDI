@@ -44,6 +44,9 @@ import Foundation
 /// - Whether `window` is built only if available: drawn.
 /// - How `Hallway` and `Porch` hold their `Room`: drawn, by value and through an instantiator.
 /// - Integrations: both are drawn.
+/// - A second place of `window`’s type, which `Room` itself declares: in a tree of its own (`Tree.mockWithPlaceOfRoom`). Where the
+///   types hold their `Room` by value, `House`’s public mock can’t hand that `Room` the builder that it hands `Porch`, and SafeDI
+///   says so (`expectedError(of:)`). Where the place is built only if available, it once built the mock with `nil` there.
 /// - Trees: `Root()`, and `Root.mock()` (`Tree.mock`), which calls the public mock of `House`, and that those of `Front` and
 ///   `Back`, whose initializers are `internal`.
 ///
@@ -79,6 +82,8 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		case production
 		/// `Root.mock()`, where three modules declare the types and each library type has a public mock.
 		case mock
+		/// `mock`, where `Room` has a `window` of its own too.
+		case mockWithPlaceOfRoom
 		/// `Root()`, where one module declares all of the types, none of them a library’s.
 		case oneModule
 	}
@@ -107,16 +112,37 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		)
 	}
 
+	/// The first error that SafeDI reports for `draw`’s graph as `mockWithPlaceOfRoom`: where the types hold their `Room` by
+	/// value, one for each of them, or one for the mock where `window` is required; `nil` where SafeDI builds the mock.
+	static func expectedError(of draw: Draw) -> String? {
+		guard !draw.opensRoom else { return nil }
+		let prefix = typePrefix(of: draw, as: .mockWithPlaceOfRoom)
+		let (cause, remedy) = draw.windowIsOnlyIfAvailable
+			? (
+				"the `\(prefix)Room` that `\(prefix)Hallway` holds as `room` would be built without it",
+				"change the type of `\(prefix)Hallway`’s `room` to `Instantiator<\(prefix)Room>`",
+			)
+			: (
+				"the mock builds `\(prefix)Room` again inside a `@Sendable` function, which cannot read it",
+				"use `generateMock: true` on `\(prefix)House`, whose mock then takes no builder",
+			)
+		return "SafeDI cannot hand every `\(prefix)Room` in `\(prefix)House`’s public mock the builder that `mock()` takes for `\(prefix)Window`: \(cause). To fix this, \(remedy), or declare an @Instantiable type that fulfills `\(prefix)Window` in this module or a module it lists among its SafeDI dependencies."
+	}
+
 	/// The modules of `draw`: `Kit`, `Feature` above it and `App` above both, each in a package of its own.
 	static func modules(of draw: Draw, as tree: Tree = .production) -> [ModuleFixture] {
 		let prefix = typePrefix(of: draw, as: tree)
 		let library = switch tree {
 		case .production: "@Instantiable(generateDependencyTree: true)"
-		case .mock: "@Instantiable(generateDependencyTree: true, generateMock: .public)"
+		case .mock, .mockWithPlaceOfRoom: "@Instantiable(generateDependencyTree: true, generateMock: .public)"
 		case .oneModule: "@Instantiable"
 		}
+		let isMock = switch tree {
+		case .mock, .mockWithPlaceOfRoom: true
+		case .production, .oneModule: false
+		}
 		func declaration(of type: String, macro: String = "@Instantiable", fulfilling place: String? = nil, _ members: [Member] = []) -> String {
-			let initializerAccess = macro == library && tree == .mock ? "" : "public "
+			let initializerAccess = macro == library && isMock ? "" : "public "
 			let macro = place.map { "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)\($0)).self])" } ?? macro
 			return """
 			\(macro)
@@ -150,13 +176,13 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			"public protocol \(prefix)Window: Sendable {}\n",
 			declaration(of: "Hallway", fulfilling: "Hall", [room]),
 			declaration(of: "Porch", fulfilling: "Yard", draw.declaresPlaceFirst ? [placeOfPorch, room] : [room, placeOfPorch]),
-			declaration(of: "Room", draw.declaresPlainDoorFirst ? doors.reversed() : doors),
+			declaration(of: "Room", (tree == .mockWithPlaceOfRoom ? [window] : []) + (draw.declaresPlainDoorFirst ? doors.reversed() : doors)),
 			declaration(of: "House", macro: library, [instantiated("room", "\(prefix)Room")]),
 		] + (draw.hasFrame ? [declaration(of: "Frame", [window])] : [])
 		let app = [
 			declaration(of: "Value"),
 			declaration(of: "Pane", fulfilling: "Window", [Member(attribute: "@Received", label: "value", type: "\(prefix)Value")]),
-			declaration(of: "Root", macro: tree == .mock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)", [
+			declaration(of: "Root", macro: isMock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)", [
 				instantiated("value", "\(prefix)Value"),
 				instantiated("house", "\(prefix)House"),
 			]),
@@ -178,6 +204,10 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 	static func probePaths(of draw: Draw, as tree: Tree = .production) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = typePrefix(of: draw, as: tree)
 		let room = draw.opensRoom ? "room.instantiate()" : "room"
+		let call = switch tree {
+		case .mock, .mockWithPlaceOfRoom: ".mock"
+		case .production, .oneModule: ""
+		}
 		let pane = "\(draw.hasFrame ? "frame." : "")window"
 		return [
 			(name: "Sendable", next: "(room.front.instantiate().hall as! \(prefix)Hallway).\(room)"),
@@ -191,7 +221,7 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			]
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: "windows of three rounds through the \(door.name) door",
-				expression: "{ (root: \(prefix)Root) -> String in \(statements.joined(separator: "; ")) }(\(prefix)Root\(tree == .mock ? ".mock" : "")())",
+				expression: "{ (root: \(prefix)Root) -> String in \(statements.joined(separator: "; ")) }(\(prefix)Root\(call)())",
 				expected: "3 of 3",
 			)
 		}
@@ -202,6 +232,7 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		switch tree {
 		case .production: "S\(draw.seed)_"
 		case .mock: "K\(draw.seed)_"
+		case .mockWithPlaceOfRoom: "R\(draw.seed)_"
 		case .oneModule: "M\(draw.seed)_"
 		}
 	}
@@ -211,6 +242,7 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		switch tree {
 		case .production: ""
 		case .mock: " as a mock"
+		case .mockWithPlaceOfRoom: " as a mock with a place of its room"
 		case .oneModule: " in one module"
 		}
 	}
