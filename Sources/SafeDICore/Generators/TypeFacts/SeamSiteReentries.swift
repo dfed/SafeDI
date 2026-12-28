@@ -638,14 +638,12 @@ extension SeamAssembledPlaces {
 		/// The numbers of `labelsOfReentries`.
 		var numberedLabelsTold = NumberedLabels()
 		/// Whether the site is told of what a loop that comes back to the route's `frame` binds under `label`. A loop through a fill
-		/// comes back with the level of an earlier round, also to what a fill builds, but tells there of no label that a `@Sendable`
-		/// function keeps from the place anyway.
+		/// comes back with the level of an earlier round, also to what a fill builds.
 		func isTold(_ label: String, atFrame frame: Int, isThroughFill: Bool) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			!labelsOfReentries.contains(label)
 				&& label != siteLabel
 				&& (answers.positionBoundAt[label] ?? -1) < frame
-				&& (!isThroughFill || walk.route[frame - 1].declaringDeclaration >= 0 || !answers.labelsBoundOutsideSendableFunction.contains(label))
 		}
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
