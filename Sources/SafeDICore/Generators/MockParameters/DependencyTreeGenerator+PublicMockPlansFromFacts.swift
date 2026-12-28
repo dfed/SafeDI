@@ -106,8 +106,9 @@ extension DependencyTreeGenerator {
 		return plans
 	}
 
-	/// Adds to `plans` the plan of each of the public mocks `promotedRoots`, or the error its builders throw, but for those
-	/// whose tree holds an erased instantiator that forwards other properties than its type does.
+	/// Adds to `plans` the plan of each of the public mocks `promotedRoots`, or the error its builders throw. An erased
+	/// instantiator in a mock's tree that forwards other properties than its type does is no concern here: the run of the
+	/// module that declares the mock sees every declaration this one does, and it reports the instantiator and writes nothing.
 	private func addPlans(
 		ofRoots promotedRoots: [PromotedMockRoot],
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
@@ -119,10 +120,9 @@ extension DependencyTreeGenerator {
 		let places = PublicMockPlacesWorld(ofPublicMocksAmong: promotedRoots, recordFacts: &recordFacts)
 		let facts = MockParameterFacts(roots: promotedRoots.map(\.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
 		let publicFacts = PublicMockParameterFacts(facts: facts, context: publicMockContext)
-		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 		var named = [(position: Int, instantiable: Instantiable, parameters: MockRootParameters, plan: PublicMockPlan)]()
 		var labelsOfReceivers = Set<String>()
-		for (position, promoted) in promotedRoots.enumerated() where erasedInstantiatorErrors.isEmpty || !facts.builtNodes(ofRoot: position).contains(where: { erasedInstantiatorErrors[$0.edge.key] != nil }) {
+		for (position, promoted) in promotedRoots.enumerated() {
 			let instantiable = promoted.instantiable
 			let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: [])
 			do {
