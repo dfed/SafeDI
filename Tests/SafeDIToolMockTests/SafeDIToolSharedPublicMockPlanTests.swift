@@ -226,23 +226,31 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesCodeOfPlansEachModuleStored_whenNearestPlaceOfMockIsNotFirstInItsTree(isLibraryHeldByBuilder: Bool) async throws {
-		// `Screen`'s tree reaches `Row`'s place for a `Header` first, and `Panel`'s for a `Footer` is nearer to the builders.
-		// The names of the function that calls `Screen`'s mock follow one order of the two.
+	mutating func generate_generatesCodeOfPlansEachModuleStored_whenNearestPlacesOfMockAreNotFirstInItsTree(isLibraryHeldByBuilder: Bool) async throws {
+		// `Screen`'s tree reaches the places of `Cell` first, and those of `Panel`, in another order, are nearer to the builders.
+		// The names of the function that calls `Screen`'s mock follow one order of the twenty.
+		let parts = Array(1...20)
+		let nearestParts = parts.filter { $0.isMultiple(of: 2) }.reversed() + parts.filter { !$0.isMultiple(of: 2) }
+		func type(_ name: String, holding parts: [Int]) -> String {
+			"""
+			@Instantiable
+			public final class \(name): Instantiable, Sendable {
+			    init(\(parts.map { "part\($0): any Part\($0)" }.joined(separator: ", "))) {
+			\(parts.map { "        self.part\($0) = part\($0)" }.joined(separator: "\n"))
+			    }
+
+			\(parts.map { "    @Instantiated let part\($0): any Part\($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
 		let shared = ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: ["""
 		import SafeDI
 
-		public protocol Header: Sendable {}
-		public protocol Footer: Sendable {}
+		\(parts.map { "public protocol Part\($0): Sendable {}" }.joined(separator: "\n"))
 
-		@Instantiable
-		public final class Cell: Instantiable, Sendable {
-		    init(header: any Header) {
-		        self.header = header
-		    }
+		\(type("Cell", holding: parts))
 
-		    @Instantiated let header: any Header
-		}
+		\(type("Panel", holding: Array(nearestParts)))
 
 		@Instantiable
 		public final class Row: Instantiable, Sendable {
@@ -251,17 +259,6 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		    }
 
 		    @Instantiated let cell: Cell
-		}
-
-		@Instantiable
-		public final class Panel: Instantiable, Sendable {
-		    init(footer: any Footer, header: any Header) {
-		        self.footer = footer
-		        self.header = header
-		    }
-
-		    @Instantiated let footer: any Footer
-		    @Instantiated let header: any Header
 		}
 
 		@Instantiable(generateDependencyTree: true, generateMock: .public)
