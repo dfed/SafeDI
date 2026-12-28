@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// The bodies of a module's types, each made once for the module and read by every root that reaches its type (`TypeBody`):
 /// what each binds, what it reads from above, and what answers each read, settled for all of them together.
 ///
@@ -50,6 +52,9 @@ struct TypeBodies: Sendable {
 			let levelsLeftEmpty = levelsLacking.isEmpty ? [] : levelsNotMade.intersection(levelsLackingAtRoots.lazy.map { $0.keys[$0.keys.count - 1] })
 			if !levelsLeftEmpty.isEmpty {
 				try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty, formingInLoops: levelsInManyOrders)
+			}
+			if !levelsInManyOrders.isEmpty {
+				countLevelsLackedOnlyInSecondBodies(lackedBefore: levelsLacking)
 			}
 			if !levelsLacking.isEmpty {
 				findLevelsBehindValuesOfOtherModules()
@@ -239,6 +244,23 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// COUNT ONLY, never to be joined: prints one line for each run of a module whose loops form their levels, and one for each
+	/// level that a root lacks in these bodies though no root lacked its innermost key in the bodies made first.
+	private func countLevelsLackedOnlyInSecondBodies(lackedBefore: Set<TypeBody.Level>) {
+		let keysLackedBefore = Set(lackedBefore.map { $0.keys[$0.keys.count - 1] })
+		var lines = ["TRACE formedInLoops"]
+		for root in roots {
+			for row in bodies[root].rows {
+				guard let level = values[Int(row.value)].level, !keysLackedBefore.contains(level.keys[level.keys.count - 1]) else { continue }
+				let kind = level.isOfPlacesBuiltOnlyIfAvailable ? "optional" : "required"
+				let library = bodies[root].library?.asSource ?? "no library"
+				let path = level.keys.map { "\($0.seamType.asSource)\($0.isSendable ? "+Sendable" : "")" }.joined(separator: ">")
+				lines.append("TRACE lackedOnlyInSecondBodies \(kind) root=\(library) level=\(path) sendableClosure=\(level.isReturnedByClosure)")
+			}
+		}
+		FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
 	}
 
 	/// The levels that a library's own root reads from above, where nothing hands it any.
@@ -2583,6 +2605,7 @@ struct TypeBodies: Sendable {
 				guard let number = numbers[KeyAroundLevel(level: level, key: keys[start - 1])] else { break }
 				level = number
 				start -= 1
+				FileHandle.standardError.write(Data("TRACE startMoves\n".utf8))
 			}
 			GenerationWork.record(steps, by: .comparingLevelsAskedFor)
 			return min(start, keys.count - 1)
