@@ -928,7 +928,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	mutating func generate_findsPlacesLeftNilInProportionToPanes_whenAllButOneAreErrorsAndLeadToTheLastPlacesLamp(growth: GrowthOfPanesRefusedTogether, reversed: Bool) async throws {
 		var steps = [Int]()
 		for (towns, panesOfEachTown) in growth.sizes {
-			try await steps.append(findingPlacesLeftNil(in: Self.appWhosePanesAreRefusedTogether(towns: towns, panesOfEachTown: panesOfEachTown).modules(reversed: reversed)))
+			// The walk that the fold is compared with takes every way through the towns, which multiply with the panes of each.
+			try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+				try await steps.append(findingPlacesLeftNil(in: Self.appWhosePanesAreRefusedTogether(towns: towns, panesOfEachTown: panesOfEachTown).modules(reversed: reversed)))
+			}
 		}
 		#expect(steps == growth.findingSteps)
 	}
