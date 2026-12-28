@@ -77,15 +77,15 @@ struct MockParameterPins {
 		ownReceives = ownReceives.map { $0.filter { pinnableLabels.contains(receives[Int($0)].property.label) } }
 
 		// The children a root promotes are built above the mocked type, so nothing of the mocked type pins in their trees.
-		var promotedChildren = [Int: [Int]]()
+		var promotedChildren = [Int: Set<Int>]()
 		var followsEdge = edgeIsFill.map { !$0 }
 		for root in roots where promotedChildren[root] == nil {
 			let instantiated = Set(nodes[root].scope.instantiable.dependencies.compactMap { $0.source.isInstantiated ? $0.property : nil })
-			var promoted = [Int]()
+			var promoted = Set<Int>()
 			for edge in graph.edgeIndices(from: root) where followsEdge[edge] {
 				let target = Int(graph.edgeTargets[edge])
 				if let property = nodes[target].property, nodes[target].key.leaf == .none, !instantiated.contains(property) {
-					promoted.append(target)
+					promoted.insert(target)
 					followsEdge[edge] = false
 				}
 			}
