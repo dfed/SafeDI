@@ -1505,7 +1505,8 @@ struct TypeBodies: Sendable {
 			let builtType: TypeDescription = if bodies[index].placeBuilder >= 0 {
 				genericBuiltType
 			} else if bodies[index].isGenericOverBuiltType {
-				spelledBuiltType.isOptional ? .optional(genericBuiltType) : genericBuiltType
+				// Only a place that may stay empty gets no value.
+				.optional(genericBuiltType)
 			} else {
 				spelledBuiltType
 			}

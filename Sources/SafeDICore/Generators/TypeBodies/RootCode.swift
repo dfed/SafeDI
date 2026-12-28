@@ -1215,6 +1215,9 @@ struct RootCode {
 			// the closure calls with what the library forwards.
 			if enumCase.isHeldInInstantiator, case let .built(built, call, _) = body.items[spot].kind, module.bodies[Int(built)].formsLevel {
 				let opensHandedLevel = spotsHandingValuesOn[index].contains(Int32(spot))
+				// Swift infers no type for a capture, so the level formed first has to have one: it comes from the closure that this
+				// function takes, or, in a library's own tree, from a function that says what it builds, since a fill beneath leads to
+				// an open place there (`TypeBodies.levelsHeld(by:of:places:isInLibrarysOwnTree:)`).
 				let formsLevelFirst = !opensHandedLevel && ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(call, at: spot, in: index))] _ in level }"
