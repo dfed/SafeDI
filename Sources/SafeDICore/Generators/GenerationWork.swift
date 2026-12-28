@@ -922,8 +922,8 @@ public struct GenerationWork: Sendable {
 		/// (`RootReads.findBuildersSharedWithActors()`), and each function the `actor` may run, with its calls
 		/// (`RootReads.findFunctionsRunByActors()`). Where there is such a function, also each call of a level and each row a call
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
-		/// function an `actor`’s initializer takes a level from, or such a function calls, once for each such call, to find its
-		/// `@Sendable` copy (`RootCode.declareLevelsOfActorsOnce()`). And the names of each function that builds an `actor` with a
+		/// function whose result an `actor`’s initializer takes, or such a function calls, once for each such call, to find its
+		/// `@Sendable` copy (`RootCode.declareWhatActorsTakeOnce()`). And the names of each function that builds an `actor` with a
 		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). It
 		/// grows with what the root writes.
 		case settlingReadsOfRoot
