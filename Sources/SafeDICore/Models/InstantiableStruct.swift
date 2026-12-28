@@ -460,6 +460,25 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		return instantiable
 	}
 
+	/// This declaration with each `@Instantiated` dependency built as the type at its index in `types`.
+	func instantiatingDependencies(as types: [TypeDescription]) -> Instantiable {
+		let dependenciesBuiltAsTypes = dependencies.indices.map { index in
+			let dependency = dependencies[index]
+			guard case let .instantiated(_, erasedToConcreteExistential) = dependency.source, dependency.asInstantiatedType != types[index] else { return dependency }
+			return Dependency(
+				property: dependency.property,
+				source: .instantiated(fulfillingTypeDescription: types[index], erasedToConcreteExistential: erasedToConcreteExistential),
+				declarationLocation: dependency.declarationLocation,
+				identifierRange: dependency.identifierRange,
+				typeAnnotationRange: dependency.typeAnnotationRange,
+				bareAttributeRange: dependency.bareAttributeRange,
+			)
+		}
+		var instantiable = self
+		instantiable.dependencies = dependenciesBuiltAsTypes
+		return instantiable
+	}
+
 	/// Whether the user-defined mock() method's return type is compatible with the given property type.
 	/// Returns `true` when the mock returns the concrete type, `Self`, or the exact property type.
 	/// Returns `false` when there is no mock method.

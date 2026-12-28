@@ -29,10 +29,13 @@ struct PropertiesKeepingTheirTypes {
 	/// - Parameters:
 	///   - propertiesByLabel: The properties of each label that has some whose types aren't spelled alike for this module.
 	///   - instantiables: The declarations that the module sees, by the types they fulfill.
+	///   - typesTakingValuesFromCaller: The library types of the module, whose callers hand them what their trees receive from
+	///     above.
 	///   - typesBuilt: The types that a declaration instantiates.
 	init(
 		propertiesByLabel: [String: [SpelledProperty]],
 		instantiables: [TypeDescription: Instantiable],
+		typesTakingValuesFromCaller: Set<TypeDescription>,
 		typesBuilt: (Instantiable) -> [TypeDescription],
 	) {
 		let declarations = instantiables.filter { $0.key == $0.value.concreteInstantiable }.values
@@ -66,6 +69,8 @@ struct PropertiesKeepingTheirTypes {
 			}
 		}
 
+		let valuesFromCaller = Set(visitedReceivers.filter { typesTakingValuesFromCaller.contains($0.type) }.map { valuesInReach.representative(of: $0) })
+
 		var modulesByName = [HeldTypeName: TypeDescription?]()
 		var namesSpelledApart = Set<HeldTypeName>()
 		for (label, properties) in propertiesByLabel {
@@ -73,7 +78,9 @@ struct PropertiesKeepingTheirTypes {
 				let value = valuesInReach.representative(of: HeldLabel(type: property.declaringType, label: label))
 				for (name, module) in property.modulesByName {
 					let heldName = HeldTypeName(heldLabel: value, name: name)
-					if let otherModule = modulesByName.updateValue(module, forKey: heldName), otherModule != module {
+					if valuesFromCaller.contains(value) {
+						namesSpelledApart.insert(heldName)
+					} else if let otherModule = modulesByName.updateValue(module, forKey: heldName), otherModule != module {
 						namesSpelledApart.insert(heldName)
 					}
 				}

@@ -56,7 +56,7 @@ extension DependencyTreeGenerator {
 			      let instantiable = typeDescriptionToFulfillingInstantiableMap[visitedType]
 			else { continue }
 			for dependency in instantiable.dependencies where dependency.isInstantiated {
-				let instantiatedType = dependency.asInstantiatedType
+				let instantiatedType = typeToBuild(for: dependency, declaredBy: instantiable)
 				guard let seamType = typeDescriptionToFulfillingInstantiableMap[instantiatedType]?.concreteInstantiable else { continue }
 				if seams.foreignSeams[seamType] == nil {
 					typesToVisit.append(instantiatedType)
@@ -267,7 +267,7 @@ extension DependencyTreeGenerator {
 		let ownComputation = try await Self.seamSignatures(
 			forSeams: generatedSeamTypes,
 			construction: .ownSeams(validationPassed),
-			in: typeDescriptionToFulfillingInstantiableMap,
+			in: declarationsSpelledForLibraryCalls,
 			plainTypeDeclarations: plainTypeDeclarations,
 			fixedSignatures: seamRoots.compactMapValues(\.self),
 			callerModule: seams.currentModule,
@@ -294,7 +294,7 @@ extension DependencyTreeGenerator {
 			let callersComputation = try await Self.seamSignatures(
 				forSeams: generatedSeamTypes,
 				construction: .ownSeams(validationPassed),
-				in: callersVisibleInstantiables,
+				in: spelledForLibraryCalls(callersVisibleInstantiables),
 				plainTypeDeclarations: seams.callersVisiblePlainTypeDeclarations,
 				fixedSignatures: seamRoots.compactMapValues(\.self),
 				callerModule: seams.currentModule,
@@ -632,9 +632,9 @@ extension DependencyTreeGenerator {
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
 		// Every call holds one place per case of each library level, which the module's bodies are made from
 		// (`SeamWorld.declarations`).
-		let placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, signatures: seamRoots.values.compactMap { $0?.signature })
+		let placeWays = SeamPlaceWays(instantiables: declarationsSpelledForLibraryCalls, viewInstantiablesByModuleName: viewInstantiablesByModuleName, signatures: seamRoots.values.compactMap { $0?.signature })
 		let seamScopeMap = makeSeamScopeMap(
-			reachableTypeDescriptions: Self.typesBuilt(beneath: validatedRootInstantiables, calling: seamRoots, within: reachableTypeDescriptions, in: typeDescriptionToFulfillingInstantiableMap),
+			reachableTypeDescriptions: Self.typesBuilt(beneath: validatedRootInstantiables, calling: seamRoots, within: reachableTypeDescriptions, in: declarationsSpelledForLibraryCalls),
 			seamRoots: seamRoots,
 			placeWays: placeWays,
 			leavingNil: placesLeftNil,
@@ -643,7 +643,7 @@ extension DependencyTreeGenerator {
 		try Self.validateRootsFillEveryHole(
 			roots: rootInstantiables.sorted().compactMap { seamScopeMap[$0] },
 			callerModuleName: seams.currentModule.moduleName,
-			instantiables: typeDescriptionToFulfillingInstantiableMap,
+			instantiables: declarationsSpelledForLibraryCalls,
 			viewInstantiablesByModuleName: viewInstantiablesByModuleName,
 			placeWays: placeWays,
 			isReadableFile: emittingModule?.isReadableFile,
@@ -2126,7 +2126,7 @@ extension DependencyTreeGenerator {
 		leavingNil placesLeftNil: PlacesLeftNilByType,
 	) -> [TypeDescription: Scope] {
 		Self.createSeamScopeMapping(
-			in: typeDescriptionToFulfillingInstantiableMap,
+			in: declarationsSpelledForLibraryCalls,
 			reachableTypeDescriptions: reachableTypeDescriptions,
 			seamRoots: seamRoots,
 			ownSeamTypes: generatedSeamTypes,
