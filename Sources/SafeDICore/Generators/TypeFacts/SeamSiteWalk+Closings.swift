@@ -58,8 +58,7 @@ extension SeamSiteWalk {
 			GenerationWork.record(children.count, by: .findingSeamRouteChildren)
 			for child in children {
 				let step = child.step.step(after: nil)
-				// A fill's step says whether the call that takes it calls it in a `@Sendable` function, where it is built.
-				let isInSendableFunction = position.isInSendableFunction || (step.isFill ? step.opensSendableFunction : sitePathSegment(of: step).last?.propertyType.isSendable == true)
+				let isInSendableFunction = position.isInSendableFunction || !step.isFill && sitePathSegment(of: step).last?.propertyType.isSendable == true
 				let childKey = child.leadsOn ? child.childKey.map(keyVisited(for:)) : nil
 				if step.isFill {
 					// The fill's own child is what it builds.
