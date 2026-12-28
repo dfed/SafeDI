@@ -1235,7 +1235,7 @@ struct RootCode {
 		let givesLevelItself = body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
 		let level = ".init(\(members.joined(separator: ", ")))"
 		return Self.function(
-			named: body.placeBuilder < 0 ? functionNames[index] : "\(functionNames[index])<\(ReservedName.levelBuiltTypeName)>",
+			named: body.isGenericOverBuiltType ? "\(functionNames[index])<\(ReservedName.levelBuiltTypeName)>" : functionNames[index],
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,

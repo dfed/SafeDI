@@ -3972,7 +3972,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -4013,7 +4013,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -4079,7 +4079,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        func __safeDI_jobBuilder() -> Job {
 		            Job()
 		        }
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { values_api in nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -4145,7 +4145,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        func __safeDI_jobBuilder() -> Job {
 		            Job()
 		        }
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { values_api in nil })
 		        }
 		        func __safeDI_screen() -> Screen {

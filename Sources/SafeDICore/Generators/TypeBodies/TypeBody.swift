@@ -1197,6 +1197,10 @@ struct TypeBody: Sendable {
 	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
 	/// caller's, so one function serves every level that holds this one, and is generic over it.
 	var placeBuilder: Int32 = -1
+	/// Whether a level's function is generic over what its places hold: its caller's closure makes that (`placeBuilder`), or
+	/// nothing fills the places, whose type the function leaves for Swift to read from the library's own declaration. The
+	/// module may have another type of the name that the library writes, or see one that SafeDI doesn't know of.
+	var isGenericOverBuiltType = false
 	/// For a level of a library the called library calls, in a library's own tree whose caller fills places beneath what the
 	/// level's places hold: the levels that its places hold, the outermost first, which its function then builds itself.
 	/// What leads to those open places is handed level by level, so no closure of the caller's can build what the places hold.

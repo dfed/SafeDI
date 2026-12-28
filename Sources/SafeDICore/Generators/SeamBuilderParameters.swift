@@ -93,8 +93,18 @@ extension DependencyTreeGenerator {
 
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
 	/// when none does (`productionInstantiable(fulfilling:in:)`).
+	///
+	/// A class, a struct or an actor never fills a place of its own name that the seam spells `any Badge`: a type written
+	/// after `any` is a protocol, so the seam’s `Badge` is another module’s. The rule reads the two names and not which
+	/// types they mean, so it can't tell a place spelled `Badge` from the module’s own type.
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
-		productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)
+		guard let instantiable = productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables) else { return nil }
+		guard case .any = hole.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.unwrapped,
+		      hole.property.typeDescription.asInstantiatedType == hole.instantiatedType,
+		      instantiable.concreteInstantiable == hole.instantiatedType,
+		      !instantiable.declarationType.isExtension
+		else { return instantiable }
+		return nil
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills

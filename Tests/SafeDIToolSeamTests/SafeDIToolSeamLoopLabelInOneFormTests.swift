@@ -399,7 +399,8 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 			]
 			await steps.append(stepsAnsweringReads(of: modules, countedAs: .comparingLibraryLevels))
 		}
-		#expect(steps == [90, 150, 270])
+		// 36, 66 and 126 ask which levels give a value, one for each call of a level.
+		#expect(steps == [126, 216, 396])
 	}
 
 	@Test
