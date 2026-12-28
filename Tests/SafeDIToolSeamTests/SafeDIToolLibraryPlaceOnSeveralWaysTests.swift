@@ -305,8 +305,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.loopInPlainAndSendableFunctions(nookReceivesLamp: false).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares between where `Hall` instantiates `nookBuilder: Instantiator<Nook>` and where `Hall` instantiates it again. Inline, the `Nook` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Nook`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Nook`, so each `Nook` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Rooms` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Rooms"]!["Rooms.swift"]):1:1: note: `Hall` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares between where `Hall` instantiates `nookBuilder: Instantiator<Nook>` and where `Hall` instantiates it again. Inline, the `Nook` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Nook`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Nook`, so each `Nook` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Rooms"]!["Rooms.swift"]):17:2: note: `Hall` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
