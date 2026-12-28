@@ -8279,10 +8279,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -8460,10 +8460,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
 		        }
 		        func __safeDI_root() -> Root {

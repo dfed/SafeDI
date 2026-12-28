@@ -168,10 +168,10 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_userServiceOptionalBuilder\(genericParameters)() -> Service.__safeDI_UserServiceOptionalCarrier<\(built)?> {
+				        func __safeDI_userServiceOptionalBuilder\(genericParameters)() -> __safeDI_Feature_Service.__safeDI_UserServiceOptionalCarrier<\(built)?> {
 				            .init(profile: __safeDI_profile())
 				        }
-				        func __safeDI_profile\(genericParameters)() -> Service.__safeDI_UserServiceOptionalCarrier_Profile<\(built)?> {
+				        func __safeDI_profile\(genericParameters)() -> __safeDI_Feature_Service.__safeDI_UserServiceOptionalCarrier_Profile<\(built)?> {
 				            .init(userService: { \(value) })
 				        }
 				        func __safeDI_service() -> Service {
@@ -201,10 +201,10 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_userServiceOptionalBuilder\(genericParameters)() -> Shell.__safeDI_UserServiceOptionalCarrier<\(built)?> {
+				        func __safeDI_userServiceOptionalBuilder\(genericParameters)() -> __safeDI_Mid_Shell.__safeDI_UserServiceOptionalCarrier<\(built)?> {
 				            .init(service: __safeDI_service())
 				        }
-				        func __safeDI_service\(genericParameters)() -> Service.__safeDI_UserServiceOptionalCarrier<\(built)?> {
+				        func __safeDI_service\(genericParameters)() -> __safeDI_Feature_Service.__safeDI_UserServiceOptionalCarrier<\(built)?> {
 				            .init(userService: { \(value) })
 				        }
 				        func __safeDI_shell() -> Shell {

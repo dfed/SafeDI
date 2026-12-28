@@ -160,25 +160,25 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		import Lib3
 		#endif
 
-		nonisolated func __safeDI_level_G_04A34E7FE46507C5<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Y?) -> __safeDI_Built) -> G.__safeDI_PlaceOfGCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_G_04A34E7FE46507C5<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Y?) -> __safeDI_Built) -> __safeDI_Lib0_G.__safeDI_PlaceOfGCarrier<__safeDI_Built> {
 		    .init(placeOfG: { values_y in __safeDI_placeBuilder(values_y) })
 		}
 
-		nonisolated func __safeDI_level_F_D658152139B57C42<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Y?, X?) -> __safeDI_Built) -> F.SafeDIScope_PlaceOfF.__safeDI_Builder<__safeDI_Built> {
+		nonisolated func __safeDI_level_F_D658152139B57C42<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Y?, X?) -> __safeDI_Built) -> __safeDI_Lib1_F.SafeDIScope_PlaceOfF.__safeDI_Builder<__safeDI_Built> {
 		    .init(g_placeOfGBuilder: { values in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { [values_x = values.x] y in __safeDI_level_F_2E4926717161BBF0(__safeDI_placeBuilder: { __safeDI_placeBuilder(y, values_x) }) }) })
 		}
 
-		nonisolated func __safeDI_level_F_2E4926717161BBF0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> F.SafeDIScope_PlaceOfF.PartOfG_Scope.__safeDI_Builder<__safeDI_Built> {
+		nonisolated func __safeDI_level_F_2E4926717161BBF0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Lib1_F.SafeDIScope_PlaceOfF.PartOfG_Scope.__safeDI_Builder<__safeDI_Built> {
 		    .init(placeOfF: { _ in __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    public convenience init() {
 		        let desk = Desk()
-		        func __safeDI_placeAlphaBuilder() -> Outer.__safeDI_PlaceAlphaCarrier<any PlaceAlpha> {
+		        func __safeDI_placeAlphaBuilder() -> __safeDI_Lib3_Outer.__safeDI_PlaceAlphaCarrier<any PlaceAlpha> {
 		            .init(desk: __safeDI_desk())
 		        }
-		        func __safeDI_desk() -> Outer.__safeDI_PlaceAlphaCarrier_Desk<any PlaceAlpha> {
+		        func __safeDI_desk() -> __safeDI_Lib3_Outer.__safeDI_PlaceAlphaCarrier_Desk<any PlaceAlpha> {
 		            .init(first: { __safeDI_first() })
 		        }
 		        func __safeDI_first() -> FirstFill {
@@ -189,19 +189,19 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            _ = HomeA.__safeDI_HomeA_B257AE98A92BF2AD.self // If this line does not compile, add the SafeDI plugin to the target that declares HomeA.
 		            return HomeA(__safeDI_placeOfHomeBuilder: __safeDI_placeOfHomeBuilder())
 		        }
-		        func __safeDI_placeOfHomeBuilder() -> HomeA.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
+		        func __safeDI_placeOfHomeBuilder() -> __safeDI_Lib2_HomeA.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
 		            .init(g_placeOfGBuilder: { _ in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { y in __safeDI_g_placeOfGBuilder(y: y) }) }, f_placeOfFBuilder: { values in __safeDI_level_F_D658152139B57C42(__safeDI_placeBuilder: { y, x in __safeDI_placeOfF(x: x, y: y) }) })
 		        }
-		        func __safeDI_g_placeOfGBuilder(y: Y?) -> HomeA.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
+		        func __safeDI_g_placeOfGBuilder(y: Y?) -> __safeDI_Lib2_HomeA.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
 		            .init(placeOfF: { _ in __safeDI_placeOfF(x: nil, y: y) })
 		        }
-		        func __safeDI_placeOfF(x: X?, y: Y?) -> HomeA.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
+		        func __safeDI_placeOfF(x: X?, y: Y?) -> __safeDI_Lib2_HomeA.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
 		            .init(placeOfHome: { _ in Fill(x: x, y: y) })
 		        }
-		        func __safeDI_placeBetaBuilder() -> Outer.__safeDI_PlaceBetaCarrier<any PlaceBeta> {
+		        func __safeDI_placeBetaBuilder() -> __safeDI_Lib3_Outer.__safeDI_PlaceBetaCarrier<any PlaceBeta> {
 		            .init(desk: __safeDI_desk_())
 		        }
-		        func __safeDI_desk_() -> Outer.__safeDI_PlaceBetaCarrier_Desk<any PlaceBeta> {
+		        func __safeDI_desk_() -> __safeDI_Lib3_Outer.__safeDI_PlaceBetaCarrier_Desk<any PlaceBeta> {
 		            .init(second: { values_first in __safeDI_second() })
 		        }
 		        func __safeDI_second() -> SecondFill {
@@ -212,13 +212,13 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            _ = HomeB.__safeDI_HomeB_2E6E783FA24CFF81.self // If this line does not compile, add the SafeDI plugin to the target that declares HomeB.
 		            return HomeB(__safeDI_placeOfHomeBuilder: __safeDI_placeOfHomeBuilder_())
 		        }
-		        func __safeDI_placeOfHomeBuilder_() -> HomeB.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
+		        func __safeDI_placeOfHomeBuilder_() -> __safeDI_Lib2_HomeB.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
 		            .init(f_placeOfFBuilder: { _ in __safeDI_level_F_D658152139B57C42(__safeDI_placeBuilder: { y, x in __safeDI_placeOfF_(x: x, y: y) }) }, g_placeOfGBuilder: { values in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { y in __safeDI_g_placeOfGBuilder_(y: y) }) })
 		        }
-		        func __safeDI_g_placeOfGBuilder_(y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
+		        func __safeDI_g_placeOfGBuilder_(y: Y?) -> __safeDI_Lib2_HomeB.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
 		            .init(placeOfF: { _ in __safeDI_placeOfF_(x: nil, y: y) })
 		        }
-		        func __safeDI_placeOfF_(x: X?, y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
+		        func __safeDI_placeOfF_(x: X?, y: Y?) -> __safeDI_Lib2_HomeB.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
 		            .init(placeOfHome: { _ in Fill(x: x, y: y) })
 		        }
 		        func __safeDI_outer() -> Outer {
@@ -344,16 +344,16 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			import Lib1
 			#endif
 
-			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> __safeDI_Lib0_Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
 			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
 			}
 
 			extension Hall {
 			    public convenience init() {
-			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_place1x0Builder() -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
 			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
 			        }
-			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
 			            .init(place1x0: { _ in Fill0(mark0: mark0) })
 			        }
 			        func __safeDI_page1() -> Page1 {
@@ -390,10 +390,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 			extension Porch {
 			    public convenience init() {
-			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_place1x0Builder() -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
 			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
 			        }
-			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
 			            .init(place1x0: { _ in Fill0(mark0: mark0) })
 			        }
 			        func __safeDI_page1() -> Page1 {
@@ -451,16 +451,16 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			import Lib1
 			#endif
 
-			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> __safeDI_Lib0_Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
 			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
 			}
 
 			extension Porch {
 			    public convenience init() {
-			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_place1x0Builder() -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
 			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
 			        }
-			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
 			            .init(place1x0: { _ in Fill0(mark0: mark0) })
 			        }
 			        func __safeDI_page1() -> Page1 {
@@ -525,16 +525,16 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			#error("SafeDI scanned this module assuming `#if FLAG` was inactive, but it is active in this compilation. Report the conditions this target compiles with to SafeDITool, as the \\"Reporting active conditions\\" section of the SafeDI manual describes for your build system.")
 			#endif
 
-			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> __safeDI_Lib0_Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
 			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
 			}
 
 			extension Porch {
 			    public convenience init() {
-			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_place1x0Builder() -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
 			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
 			        }
-			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
 			            .init(place1x0: { _ in Fill0(mark0: mark0) })
 			        }
 			        func __safeDI_page1() -> Page1 {
@@ -615,16 +615,16 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			import Lib1
 			#endif
 
-			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> __safeDI_Lib0_Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
 			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
 			}
 
 			extension Hall {
 			    public convenience init() {
-			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_place1x0Builder() -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
 			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
 			        }
-			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
 			            .init(place1x0: { _ in Fill0(mark0: mark0) })
 			        }
 			        func __safeDI_page1() -> Page1 {
@@ -645,10 +645,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 			extension Porch {
 			    public convenience init() {
-			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_place1x0Builder() -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
 			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
 			        }
-			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> __safeDI_Lib1_Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
 			            .init(place1x0: { _ in Fill0(mark0: mark0) })
 			        }
 			        func __safeDI_page1() -> Page1 {
@@ -918,6 +918,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		        self.init(twin: twin, midBuilder: midBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Library_Root = Root
 
 		extension Root {
 		    public enum __safeDI_Root_5BA7BDC434C5D427 {}

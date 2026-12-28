@@ -102,10 +102,11 @@ struct SafeDIToolLibraryTypeAliasTests: ~Copyable {
 	/// An alias that says less than the type about where it can be used draws an error or a warning of Swift’s own. What stands in
 	/// an `#if` block SafeDI can’t repeat, and a type inside another one has the limits of both.
 	@Test(arguments: LimitedType.all)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresAliasWithTheAttributesThatLimitTheType_whenLibraryTypeHasAPlace(type: LimitedType) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
-				ModuleFixture(name: "Social", swiftFileContentByFilePath: ["Page.swift": """
+				ModuleFixture(name: "Social", packageName: "shop", swiftFileContentByFilePath: ["Page.swift": """
 				public protocol Badge {}
 				\(type.declaration("""
 				@Instantiable(generateDependencyTree: true)

@@ -174,6 +174,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 				LevelsRecord.Level(
 					key: key(of: name),
 					moduleName: "Feature",
+					moduleNameOfSeamTypeAlias: nil,
 					typeName: "Level",
 					rootTypeName: nil,
 					builderLabel: "builder",

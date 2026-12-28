@@ -91,6 +91,8 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feat_F = F
+
 		extension F {
 		    public enum __safeDI_F_BCA2D47B8701CAB6 {}
 		}
