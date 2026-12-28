@@ -102,17 +102,47 @@ final class Walk {
 	private var met: Set<ObjectIdentifier> = []
 	private let stateLimit: Int
 	private let findingsLimit = 40
+	/// In a mock, what it hands to several types without any of them declaring it: the first one to receive it says which value it is.
+	private var promoted: [String: Surroundings.Entry] = [:]
+	private var isMock = false
+	private var outermost: Surroundings?
 
-	init(_ program: Program, stateLimit: Int) throws {
-		self.program = program
-		self.stateLimit = stateLimit
-		rules = try Rules(program)
-		interpreter = Interpreter(program)
+	convenience init(_ program: Program, stateLimit: Int) throws {
+		try self.init(program, Rules(program), Interpreter(program), stateLimit: stateLimit)
 	}
 
-	func read() -> Reading {
+	init(_ program: Program, _ rules: Rules, _ interpreter: Interpreter, stateLimit: Int) {
+		self.program = program
+		self.stateLimit = stateLimit
+		self.rules = rules
+		self.interpreter = interpreter
+	}
+
+	/// A mock that SafeDI wrote, to be read from its own type on.
+	struct Mock {
+		let nominal: Nominal, code: Code
+		var name: String {
+			nominal.qualifiedName + "." + code.name
+		}
+	}
+
+	static func mocks(of program: Program) -> [Mock] {
+		var seen: Set<ObjectIdentifier> = []
+		return program.instantiables.map(\.nominal).filter { seen.insert(ObjectIdentifier($0)).inserted }.flatMap { nominal in
+			nominal.staticFunctions.keys.sorted().flatMap { nominal.staticFunctions[$0] ?? [] }.filter { code in
+				guard code.isGenerated, let returned = code.returnType, case let .nominal(made, _, _)? = try? program.resolve(returned, code.context) else { return false }
+				return made === nominal && code.name.lowercased().contains("mock") && !code.parameters.contains { $0.name == "safeDIBuilder" }
+			}.map { Mock(nominal: nominal, code: $0) }
+		}
+	}
+
+	func read(_ mock: Mock? = nil) -> Reading {
 		do {
-			try follow()
+			if let mock {
+				try follow(mock)
+			} else {
+				try follow()
+			}
 		} catch let error as NotRead {
 			reading.verdict = .notRead
 			reading.reason = error.description
@@ -182,33 +212,61 @@ final class Walk {
 				nothing.entries[key] = .init(value: value.value, home: nothing, isForeign: true, form: value.form)
 			}
 			try enter(object, nothing, Way(root.nominal.name, nil), isRoot: true)
-			var index = 0
-			while index < queue.count, !isWrongEnough {
-				let edge = queue[index]
-				index += 1
-				guard try seen.insert(fingerprint(edge)).inserted else { continue }
-				if seen.count > stateLimit {
-					reading.verdict = .cut
-					reading.reason = "more than \(stateLimit) states"
-					return
-				}
-				reading.deepest = max(reading.deepest, edge.way.length)
-				try open(edge)
-				// Once more: what the first opening left behind may change the second.
-				if edge.property.isBuilder {
-					queue.append(edge)
-				}
-				if index > 4_096 {
-					queue.removeFirst(index); index = 0
-				}
+			if try !openAll() {
+				return
 			}
-			queue = []
 		}
 		if walked == 0 {
 			reading.verdict = .noRoot
 		} else {
 			reading.isWhole = !isWrongEnough
 		}
+	}
+
+	private func follow(_ mock: Mock) throws {
+		isMock = true
+		let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
+		outermost = nothing
+		let value = try interpreter.mock(mock.code, of: mock.nominal) { parameter, code in
+			guard parameter.initial == nil else { return nil }
+			guard var type = parameter.type else { throw NotRead("a mock's parameter without a type") }
+			if parameter.isAutoclosure, case let .function(_, returned) = type {
+				type = returned
+			}
+			// Two parameters of one name are told apart by a suffix, so a name alone doesn't say which types get the value: the first one to receive it does.
+			return try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
+		}
+		guard let object = object(value) else { throw NotRead("a mock that gives something else") }
+		try enter(object, nothing, Way(mock.name, nil), isRoot: true)
+		if try openAll() {
+			reading.isWhole = !isWrongEnough
+		}
+	}
+
+	/// Opens what stands in the queue and what comes by that; false where there was no end.
+	private func openAll() throws -> Bool {
+		var index = 0
+		while index < queue.count, !isWrongEnough {
+			let edge = queue[index]
+			index += 1
+			guard try seen.insert(fingerprint(edge)).inserted else { continue }
+			if seen.count > stateLimit {
+				reading.verdict = .cut
+				reading.reason = "more than \(stateLimit) states"
+				return false
+			}
+			reading.deepest = max(reading.deepest, edge.way.length)
+			try open(edge)
+			// Once more: what the first opening left behind may change the second.
+			if edge.property.isBuilder {
+				queue.append(edge)
+			}
+			if index > 4_096 {
+				queue.removeFirst(index); index = 0
+			}
+		}
+		queue = []
+		return true
 	}
 
 	// MARK: Made-up values
@@ -276,6 +334,10 @@ final class Walk {
 	// MARK: Following
 
 	private func open(_ edge: Edge) throws {
+		// A place that a library leaves open to its app holds nothing of the library's.
+		if isInvented(edge.value) {
+			count("places"); return
+		}
 		if edge.property.isBuilder {
 			guard case let .builder(builder) = edge.value else { throw NotRead("\(edge.property.label) isn't a builder") }
 			let first = try interpreter.call(builder.closure, arguments(edge.property))
@@ -398,7 +460,8 @@ final class Walk {
 		here.kind = kind
 		var values: [String: Value] = [:]
 		for property in kind.properties {
-			if let value = object.fields[property.label] ?? object.given[property.label] {
+			let value = object.isFromOwnMock && property.kind == .received ? object.given[property.label] : object.fields[property.label] ?? object.given[property.label]
+			if let value {
 				values[property.label] = value
 			} else {
 				count("unstored")
@@ -411,7 +474,24 @@ final class Walk {
 			let name = "\(object.nominal.name).\(property.label)"
 			// A renamed value may come from a property beside it.
 			let beside: Surroundings.Entry? = property.key == property.from ? nil : kind.properties.first { $0.kind != .received && $0.key == property.from }.flatMap { source in values[source.label].map { .init(value: $0, home: here, form: source.form) } }
-			guard let nearest = beside ?? above.entries[property.from] else {
+			guard let nearest = beside ?? above.entries[property.from] ?? promoted[property.from].flatMap({ $0.value.isNone ? nil : $0 }) else {
+				if isMock, let outermost {
+					if value.isNone {
+						count("absent"); continue
+					}
+					promoted[property.from] = .init(value: value, home: outermost, isForeign: property.isBuilder, form: property.fromForm)
+					here.entries[property.from] = promoted[property.from]
+					if property.key != property.from {
+						here.entries[property.key] = .init(value: value, home: outermost, aliasOf: property.from, form: property.form)
+					}
+					count("promoted")
+					if let made = self.object(value) {
+						try enter(made, outermost, Way(property.label + "^", way))
+					} else if case .token = value {} else if property.isBuilder || property.isLazy {
+						queue.append(Edge(property: property, value: value, home: outermost, way: Way(property.label + "^", way)))
+					}
+					continue
+				}
 				if isRoot {
 					here.entries[property.from] = .init(value: value, home: here, isForeign: true)
 					here.entries[property.key] = .init(value: value, home: here, isForeign: true)
@@ -599,10 +679,31 @@ final class Walk {
 			guard case let .object(object) = try plain(value) else { return [] }
 			return try object.fields.values.compactMap { try mark($0) }.filter { $0.hasPrefix("@") || $0.hasPrefix("t") }.sorted()
 		}
+		func innermost(_ value: Value, _ wrapper: Nominal) throws -> [String] {
+			var value = value
+			var seen: Set<Int> = []
+			while case let .object(object) = try plain(value), seen.insert(object.identifier).inserted {
+				let next = try object.fields.values.first {
+					if case let .object(held) = try plain($0) {
+						held.nominal === wrapper
+					} else {
+						false
+					}
+				}
+				guard let next else { break }
+				value = next
+			}
+			return try inner(value)
+		}
 		if case let .object(one) = try plain(left), case let .object(other) = try plain(right), one.nominal === other.nominal {
 			guard rules.kind(one.nominal) == nil else { return false }
 			let held = try inner(left)
-			return try !held.isEmpty && held == inner(right)
+			if try !held.isEmpty && held == inner(right) {
+				return true
+			}
+			// An app's wrapper can stand around another one of its own kind: then the object inside both counts.
+			let wrapped = try innermost(left, one.nominal)
+			return try !wrapped.isEmpty && wrapped == innermost(right, one.nominal)
 		}
 		return try inner(left).contains(second) || inner(right).contains(first)
 	}
@@ -622,7 +723,7 @@ final class Walk {
 
 	/// The place an edge leads to: the code that runs, what it holds and what it should hold, with objects numbered in the order they're come by.
 	private func fingerprint(_ edge: Edge) throws -> Fingerprint {
-		var state = State(rules: rules, interpreter: interpreter)
+		var state = State(rules: rules, interpreter: interpreter, promoted: promoted)
 		state.print.add(edge.property.isBuilder ? 1 : 2)
 		state.text(edge.property.key)
 		if edge.property.isBuilder {
@@ -643,12 +744,14 @@ final class Walk {
 	private struct State {
 		let rules: Rules
 		let interpreter: Interpreter
+		let promoted: [String: Surroundings.Entry]
 		var print = Fingerprint()
 		private var numbers: [Int: Int] = [:]
 		private var places: [String: Int] = [:]
 		private var functions: [Int: [Int: Int]] = [:]
 
-		init(rules: Rules, interpreter: Interpreter) {
+		init(rules: Rules, interpreter: Interpreter, promoted: [String: Surroundings.Entry]) {
+			self.promoted = promoted
 			self.rules = rules
 			self.interpreter = interpreter
 		}
@@ -909,6 +1012,7 @@ final class Walk {
 			case let .name(name, _): text(name)
 			case .currentSelf: print.add(-31)
 			case let .member(base, name): text(name); visit(base, frame, code)
+			case let .subscripted(base, key): visit(base, frame, code); visit(key, frame, code)
 			case let .implicitMember(name): text(name)
 			case let .call(callee, arguments): visit(callee, frame, code); for argument in arguments {
 					visit(argument.value, frame, code)
@@ -950,7 +1054,7 @@ final class Walk {
 				}
 			}
 			for key in keys {
-				let entry = surroundings.entries[key]
+				let entry = surroundings.entries[key] ?? promoted[key]
 				visit(entry)
 				if let entry, case .builder = entry.value {
 					visit(entry.home, rules.targetsByKey[key] ?? [])
@@ -969,5 +1073,21 @@ public func read(_ modules: [ModuleSource], conditions: Set<String> = [], stateL
 		reading.verdict = .notRead
 		reading.reason = "\(error)"
 		return reading
+	}
+}
+
+/// Reads every mock SafeDI wrote for an app, each from its own type on, by name.
+public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], stateLimit: Int = 20_000) -> [(name: String, reading: Reading)] {
+	do {
+		let program = try Program(modules, conditions: conditions.union(["DEBUG"])), rules = try Rules(program), interpreter = Interpreter(program)
+		return Walk.mocks(of: program).map { mock in
+			interpreter.startOver()
+			return (mock.name, Walk(program, rules, interpreter, stateLimit: stateLimit).read(mock))
+		}
+	} catch {
+		var reading = Reading()
+		reading.verdict = .notRead
+		reading.reason = "\(error)"
+		return [("", reading)]
 	}
 }

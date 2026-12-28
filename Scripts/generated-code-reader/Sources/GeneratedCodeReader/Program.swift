@@ -95,6 +95,23 @@ final class Nominal {
 	let kind: Kind
 	var genericNames: [String]
 	var nested: [String: Nominal] = [:]
+	/// What extensions in other modules nest under a name that is taken: each module sees its own.
+	private var nestedElsewhere: [String: Nominal] = [:]
+	/// The types a function declares inside itself stand in one of these, which isn't a type.
+	var isFunction = false
+
+	func nest(_ type: Nominal) {
+		if let known = nested[type.name], known.module !== type.module {
+			nestedElsewhere[type.module.name + " " + type.name] = type
+		} else {
+			nested[type.name] = type
+		}
+	}
+
+	func nested(_ name: String, from module: Module) -> Nominal? {
+		nestedElsewhere[module.name + " " + name] ?? nested[name]
+	}
+
 	var aliases: [String: TypeUse] = [:]
 	var inherited: [TypeUse] = []
 	var stored: [StoredProperty] = []
@@ -225,6 +242,7 @@ indirect enum Expression {
 	case name(String, [TypeExpression])
 	case currentSelf
 	case member(Expression, String)
+	case subscripted(Expression, Expression)
 	case implicitMember(String)
 	case call(Expression, [Argument])
 	case closure(Code)
@@ -264,6 +282,7 @@ indirect enum Statement {
 	case guarding([Condition], [Statement])
 	case choice(Expression, [(patterns: [CasePattern], body: [Statement])])
 	case block([Statement])
+	case looping([Condition], [Statement])
 	case notRead(String)
 }
 

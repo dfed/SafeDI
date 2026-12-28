@@ -1,0 +1,26 @@
+# Reading generated code
+
+`read-generated-code` works out which object each type of an app receives by reading the code SafeDI generates, without compiling or running it. It starts at each root, opens every builder and lazy value, and follows each loop until its state repeats.
+
+```bash
+swift build -c release --package-path Scripts/generated-code-reader
+read-generated-code TOOL APPS.jsonl OUT.jsonl [JOBS]
+```
+
+- `TOOL` is a built `SafeDITool`, or `-` where a row already holds the generated code under `made`.
+- A row of `APPS.jsonl` has `id`, `order` and `text`. The text holds the app’s modules, each after a line `// module: NAME package: PACKAGE`.
+- `KEEP=FILE` stores the generated code, `STATES=N` sets the most places read per app, and `MOCKS=1` reads each generated mock function in place of the roots.
+
+| Verdict | Meaning |
+|---|---|
+| `RIGHT` | Every received value is the nearest one above it |
+| `WRONG` | A value is an older one, `nil`, extra or wrongly shared |
+| `WINDOW` | An optional is left `nil` though a type above could fill it |
+| `CRASH`, `CUT` | The code reads itself without end, or the walk stopped at its limit |
+| `REFUSED` | `SafeDITool` wrote an error |
+| `NOT-READ` | The program can’t read the app, and says why. It is never counted as right |
+| `NO-ROOT` | The app has no root |
+
+It can’t see races, crashes of an actor check, or whether Swift accepts the code. With `MOCKS=1` it passes made-up values for required parameters and leaves the others at their defaults, so it doesn’t yet say whether a passed override arrives.
+
+`sum.py` adds a result up, `plant.py` plants mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.

@@ -6,6 +6,10 @@ final class Interpreter {
 	/// Expressions followed so far, against a limit, so that an app without an end is told from a long one.
 	private(set) var steps = 0
 	var stepLimit = 200_000_000
+	func startOver() {
+		steps = 0
+	}
+
 	/// How many objects of each type exist.
 	private(set) var made: [String: Int] = [:]
 	/// Statements of the app's own code that weren't followed, by reason.
@@ -119,7 +123,7 @@ final class Interpreter {
 				return (typed[0].code, typed[0].places)
 			}
 			// SafeDI writes one function twice, for `Sendable` takers and others. Both do the same.
-			if name.hasPrefix("__safeDI_giveAway") {
+			if name.hasPrefix("__safeDI_giveAway") || name == "__safeDI_shared" {
 				return (fitting[0].code, fitting[0].places)
 			}
 			throw NotRead("several functions fit the call of \(name)")
@@ -145,7 +149,15 @@ final class Interpreter {
 		case .named:
 			guard let found = try? program.resolve(type.expression, type.context, type.bindings) else { return nil }
 			switch (found, value) {
-			case let (.nominal(nominal, _, _), .object(object)): return conforms(object.nominal, to: nominal)
+			case let (.nominal(nominal, types, _), .object(object)):
+				guard object.nominal === nominal, !types.isEmpty else { return conforms(object.nominal, to: nominal) }
+				for (name, type) in zip(nominal.genericNames, types) {
+					guard let own = object.bindings[name], let one = spelled(own), let other = spelled(type) else { return nil }
+					if one != other {
+						return false
+					}
+				}
+				return true
 			case let (.nominal(nominal, _, _), .enumeration(other, _, _)): return other === nominal
 			case (.nominal, .builder), (.nominal, .lazy), (.nominal, .closure): return false
 			case let (.outside(name, _, _), .builder): return name.contains("Instantiator")
@@ -156,6 +168,38 @@ final class Interpreter {
 			default: return nil
 			}
 		case .optional, .tuple, .collection, .unknown: return nil
+		}
+	}
+
+	/// A type written out in full, or nil where a generic parameter in it isn't known.
+	private func spelled(_ type: TypeUse, _ depth: Int = 0) -> String? {
+		guard depth < 30 else { return nil }
+		func all(_ parts: [TypeExpression]) -> String? {
+			let parts = parts.map { spelled(type.with($0), depth + 1) }
+			return parts.contains { $0 == nil } ? nil : "(" + parts.compactMap(\.self).joined(separator: ", ") + ")"
+		}
+		switch type.expression {
+		case let .optional(wrapped): return spelled(type.with(wrapped), depth + 1).map { $0 + "?" }
+		case let .function(parameters, returned):
+			guard let taken = all(parameters), let given = spelled(type.with(returned), depth + 1) else { return nil }
+			return taken + " -> " + given
+		case let .tuple(elements): return elements.count == 1 ? spelled(type.with(elements[0].type), depth + 1) : all(elements.map(\.type))
+		case let .collection(parts): return all(parts).map { "[" + $0 + "]" }
+		case let .unknown(text): return text
+		case .named:
+			guard let found = try? program.resolve(type.expression, type.context, type.bindings) else { return nil }
+			switch found {
+			case let .use(next): return spelled(next, depth + 1)
+			case let .nominal(nominal, types, _):
+				let parts = types.map { spelled($0, depth + 1) }
+				return parts.contains { $0 == nil } ? nil : nominal.qualifiedName + "<" + parts.compactMap(\.self).joined(separator: ", ") + ">"
+			case let .outside(name, types, context):
+				if type.context.genericNames.contains(name) || (type.context.nominal?.genericNames.contains(name) ?? false) {
+					return nil
+				}
+				let parts = types.map { spelled(TypeUse(expression: $0, context: context, bindings: type.bindings), depth + 1) }
+				return parts.contains { $0 == nil } ? nil : name + "<" + parts.compactMap(\.self).joined(separator: ", ") + ">"
+			}
 		}
 	}
 
@@ -183,7 +227,11 @@ final class Interpreter {
 
 	private func argument(_ argument: Expression, for type: TypeUse?, isAutoclosure: Bool, _ frame: Frame, _ caller: Code) throws -> Value {
 		if isAutoclosure {
-			return .closure(Closure(identifier: next(), body: .expression(argument, frame, caller), returnType: type))
+			var returned = type
+			if let type, case let .function(_, result) = type.expression.withoutOptional {
+				returned = type.with(result)
+			}
+			return .closure(Closure(identifier: next(), body: .expression(argument, frame, caller), returnType: returned))
 		}
 		return try evaluate(argument, frame, caller, expected: type)
 	}
@@ -193,6 +241,13 @@ final class Interpreter {
 		let inside = Frame(count: code.slotCount, parent: parent, currentSelf: currentSelf, identifier: next(), bindings: bindings)
 		if !code.genericNames.isEmpty, let expected, let returned = code.returnType {
 			bind(returned, to: expected, names: code.genericNames, in: inside)
+		}
+		for (parameter, place) in zip(code.parameters, places) where !code.genericNames.isEmpty {
+			// `nearest(Handed.self)` says what the parameter is.
+			guard let place, case let .named(path)? = parameter.type, path.count == 2, path[1].name == "Type", code.genericNames.contains(path[0].name), inside.bindings[path[0].name] == nil else { continue }
+			if case let .metatype(.type(type)) = arguments[place].value {
+				inside.bindings[path[0].name] = TypeUse(expression: type, context: caller.context, bindings: frame.bindings)
+			}
 		}
 		for (parameter, place) in zip(code.parameters, places) {
 			if let place {
@@ -345,7 +400,7 @@ final class Interpreter {
 				case let .expression(.call(.member(.currentSelf, name), _)), let .returning(.call(.member(.currentSelf, name), _)?): name == "init"
 				case .expression(.assign(.currentSelf, _)): true
 				case let .branch(_, then, otherwise): delegates(then) || delegates(otherwise ?? [])
-				case let .block(inner): delegates(inner)
+				case let .block(inner), let .looping(_, inner): delegates(inner)
 				case .expression, .returning, .bind, .bindTuple, .declare, .guarding, .choice, .notRead: false
 				}
 			}
@@ -389,6 +444,7 @@ final class Interpreter {
 
 	private func construct(_ nominal: Nominal, _ bindings: [String: TypeUse], _ arguments: [Argument], _ frame: Frame, _ caller: Code) throws -> Value {
 		let object = Object(identifier: next(), nominal: nominal)
+		object.bindings = bindings.filter { nominal.genericNames.contains($0.key) }
 		let value = try construct(object, nominal, bindings, arguments, frame, caller)
 		made[nominal.name, default: 0] += 1
 		return value
@@ -477,9 +533,14 @@ final class Interpreter {
 		switch found {
 		case let .nominal(nominal, types, bindings):
 			// `.init(…)` leaves the generic arguments out where the place says them.
-			var bindings = bindings
+			// Names of the type around the call aren't this type's own, though they may be spelled alike.
+			var bindings = types.isEmpty ? bindings.filter { !nominal.genericNames.contains($0.key) } : bindings
 			if types.isEmpty, !nominal.genericNames.isEmpty, let expected, case let .nominal(other, _, known)? = try program.resolve(expected.expression, expected.context, expected.bindings), other === nominal {
 				bindings = known
+			}
+			// `Configured(configuration: handed)` in a function that is generic over what's handed.
+			if types.isEmpty, nominal.genericNames.count == 1, bindings[nominal.genericNames[0]] == nil, nominal.name.hasSuffix("Configured"), caller.genericNames.count == 1, let known = frame.bindings[caller.genericNames[0]] {
+				bindings[nominal.genericNames[0]] = known
 			}
 			return try construct(nominal, bindings, arguments, frame, caller)
 		case let .outside(name, types, context):
@@ -500,7 +561,10 @@ final class Interpreter {
 			return .void
 		case "fatalError", "preconditionFailure":
 			throw Crash(name)
-		case "UUID", "Date", "NSObject", "ObservableObject", "Data", "NSLock", "OSAllocatedUnfairLock", "Mutex":
+		case "UInt64", "UInt", "UInt32", "Int64":
+			guard arguments.count == 1, case let .integer(number) = try evaluate(arguments[0].value, frame, caller, expected: nil) else { throw NotRead("\(name) of something else") }
+			return .integer(number)
+		case "UUID", "Date", "Probe", "NSObject", "ObservableObject", "Data", "NSLock", "OSAllocatedUnfairLock", "Mutex":
 			for argument in arguments {
 				_ = try evaluate(argument.value, frame, caller, expected: nil)
 			}
@@ -572,6 +636,16 @@ final class Interpreter {
 					}
 					break
 				}
+			case let .looping(conditions, inner):
+				while try holds(conditions, frame, code) {
+					steps += 1
+					if steps > stepLimit {
+						throw NotRead("more than \(stepLimit) steps")
+					}
+					if case let .returned(value) = try execute(inner, frame, code, returning: returning) {
+						return .returned(value)
+					}
+				}
 			case let .block(inner):
 				if case let .returned(value) = try execute(inner, frame, code, returning: returning) {
 					return .returned(value)
@@ -600,7 +674,7 @@ final class Interpreter {
 			}
 		case .expression: false
 		case let .branch(_, then, otherwise): (then + (otherwise ?? [])).contains(where: sets)
-		case let .block(inner): inner.contains(where: sets)
+		case let .block(inner), let .looping(_, inner): inner.contains(where: sets)
 		case .bind, .bindTuple, .declare, .returning, .guarding, .choice, .notRead: true
 		}
 	}
@@ -670,6 +744,7 @@ final class Interpreter {
 			guard let value = currentSelf(frame) else { throw NotRead("self outside a type") }
 			return value
 		case let .member(base, name): return try member(base, name, frame, code)
+		case let .subscripted(base, key): return try element(evaluate(base, frame, code, expected: nil), evaluate(key, frame, code, expected: nil))
 		case let .implicitMember(name):
 			guard let expected else { throw NotRead(".\(name) without a type") }
 			return try staticMember(of: expected, name)
@@ -778,6 +853,21 @@ final class Interpreter {
 		case let .member(base, name):
 			guard case let .object(object) = try evaluate(base, frame, code, expected: nil), object.nominal.kind == .reference else { throw NotRead("a member of a struct set from outside") }
 			object.fields[name] = try evaluate(value, frame, code, expected: nil)
+		case let .subscripted(base, key):
+			guard case var .array(elements) = try evaluate(base, frame, code, expected: nil) else { throw NotRead("[…] of something else set") }
+			let key = try evaluate(key, frame, code, expected: nil), new = try evaluate(value, frame, code, expected: nil)
+			guard case .string = key else { throw NotRead("[…] set by a key that isn't a type") }
+			elements = try elements.filter {
+				element in if case let .tuple(parts) = element, parts.count == 2 {
+					try !equal(parts[0].value, key)
+				} else {
+					true
+				}
+			}
+			if !new.isNone {
+				elements.append(.tuple([("key", key), ("value", new)]))
+			}
+			return try assign(base, .literal(.array(elements)), frame, code)
 		default: throw NotRead("an assignment to something else")
 		}
 		return .void
@@ -799,6 +889,10 @@ final class Interpreter {
 
 	private func binary(_ name: String, _ left: Expression, _ right: Expression, _ frame: Frame, _ code: Code, _ expected: TypeUse?) throws -> Value {
 		if name == "??" {
+			var expected = expected
+			if expected == nil, case let .local(0, slot, _) = left, let type = code.parameters.first(where: { $0.slot == slot })?.type {
+				expected = TypeUse(expression: type.withoutOptional, context: code.context, bindings: frame.bindings)
+			}
 			let value = try evaluate(left, frame, code, expected: expected)
 			return try value.isNone ? evaluate(right, frame, code, expected: expected) : value
 		}
@@ -823,6 +917,16 @@ final class Interpreter {
 			case ">": return .boolean(first > second)
 			case "<=": return .boolean(first <= second)
 			case ">=": return .boolean(first >= second)
+			case "/", "%":
+				if second == 0 {
+					throw Crash("a division by zero")
+				}
+				return .integer(name == "/" ? first / second : first % second)
+			case "&": return .integer(first & second)
+			case "|": return .integer(first | second)
+			case "^": return .integer(first ^ second)
+			case "<<", "&<<": return .integer(first << second)
+			case ">>", "&>>": return .integer(first >> second)
 			default: break
 			}
 		}
@@ -865,7 +969,7 @@ final class Interpreter {
 				return try run(own, Frame(count: own.slotCount, parent: nil, currentSelf: .object(object), identifier: next()), expected: nil)
 			}
 			if let code = nominal.computed[name] {
-				return try run(code, Frame(count: code.slotCount, parent: nil, currentSelf: .object(object), identifier: next()), expected: nil)
+				return try run(code, Frame(count: code.slotCount, parent: nil, currentSelf: .object(object), identifier: next(), bindings: object.bindings), expected: nil)
 			}
 			if let found = nominal.functions[name] {
 				return .closure(Closure(identifier: next(), body: .reference(found, nil, .object(object)), returnType: nil))
@@ -874,7 +978,7 @@ final class Interpreter {
 		return nil
 	}
 
-	private func ofType(_ nominal: Nominal, _ name: String) throws -> Value? {
+	private func ofType(_ nominal: Nominal, _ name: String, from module: Module? = nil) throws -> Value? {
 		for nominal in ancestors(nominal) {
 			if let value = nominal.staticValues[name] {
 				return value
@@ -897,7 +1001,7 @@ final class Interpreter {
 			if let found = nominal.staticFunctions[name] {
 				return .closure(Closure(identifier: next(), body: .reference(found, nil, .metatype(nominal, [], bindings: [:])), returnType: nil))
 			}
-			if let nested = nominal.nested[name] {
+			if let nested = module.flatMap({ nominal.nested(name, from: $0) }) ?? nominal.nested[name] {
 				return .metatype(nested, [], bindings: [:])
 			}
 			if let alias = nominal.aliases[name], case let .nominal(found, types, bindings)? = try program.resolve(alias.expression, alias.context, alias.bindings) {
@@ -912,7 +1016,7 @@ final class Interpreter {
 		case let .object(object)?: if let value = try instance(object, name) {
 				return value
 			}
-		case let .metatype(nominal, _, _)?: if name != "Self", let value = try ofType(nominal, name) {
+		case let .metatype(nominal, _, _)?: if name != "Self", let value = try ofType(nominal, name, from: code.context.module) {
 				return value
 			}
 		default: break
@@ -946,7 +1050,7 @@ final class Interpreter {
 		if name == "none" {
 			return .none
 		}
-		guard case let .nominal(nominal, _, _)? = try program.resolve(type.expression, type.context, type.bindings), let value = try ofType(nominal, name) else { throw NotRead(".\(name) of \(type.expression.text)") }
+		guard case let .nominal(nominal, _, _)? = try program.resolve(type.expression, type.context, type.bindings), let value = try ofType(nominal, name, from: type.context.module) else { throw NotRead(".\(name) of \(type.expression.text)") }
 		return value
 	}
 
@@ -965,10 +1069,10 @@ final class Interpreter {
 		if case let .name("SafeDI", _) = base {
 			return .wrapperType(name: name, [], code.context)
 		}
-		return try member(of: evaluate(base, frame, code, expected: nil), name)
+		return try member(of: evaluate(base, frame, code, expected: nil), name, from: code.context.module)
 	}
 
-	private func member(of value: Value, _ name: String) throws -> Value {
+	private func member(of value: Value, _ name: String, from module: Module? = nil) throws -> Value {
 		switch value {
 		case let .object(object):
 			if let found = try instance(object, name) {
@@ -1000,7 +1104,7 @@ final class Interpreter {
 			if name == "init" {
 				return .closure(Closure(identifier: next(), body: .initializer(nominal, types), returnType: nil))
 			}
-			if let found = try ofType(nominal, name) {
+			if let found = try ofType(nominal, name, from: module) {
 				return found
 			}
 			throw NotRead("\(nominal.name).\(name)")
@@ -1076,6 +1180,9 @@ final class Interpreter {
 			if !functions.isEmpty {
 				return try call(functions, name, nil, arguments, frame, code, expected)
 			}
+			if name == "ObjectIdentifier", arguments.count == 1 {
+				return try .string("type " + identified(arguments[0].value, frame, code))
+			}
 			if name == "type" || name == "ObjectIdentifier" || name == "withExtendedLifetime" {
 				throw NotRead("\(name)(…)")
 			}
@@ -1086,27 +1193,71 @@ final class Interpreter {
 		}
 	}
 
+	/// The type whose identifier is taken, written out.
+	private func identified(_ expression: Expression, _ frame: Frame, _ code: Code) throws -> String {
+		var name: String?
+		switch expression {
+		case let .metatype(.type(type)): name = spelled(TypeUse(expression: type, context: code.context, bindings: frame.bindings))
+		case let .call(.name("type", _), arguments) where arguments.count == 1:
+			guard case let .object(object) = try evaluate(arguments[0].value, frame, code, expected: nil) else { break }
+			let parts = object.nominal.genericNames.map { object.bindings[$0].flatMap { spelled($0) } }
+			if !parts.contains(where: { $0 == nil }) {
+				name = object.nominal.qualifiedName + "<" + parts.compactMap(\.self).joined(separator: ", ") + ">"
+			}
+		default: break
+		}
+		guard let name else { throw NotRead("ObjectIdentifier(…)") }
+		return name
+	}
+
+	private func element(_ base: Value, _ key: Value) throws -> Value {
+		guard case let .array(elements) = base else { throw NotRead("[…] of something else") }
+		for element in elements {
+			if case let .tuple(parts) = element, parts.count == 2, parts[0].label == "key", try equal(parts[0].value, key) {
+				return parts[1].value
+			}
+		}
+		if case let .integer(index) = key, elements.indices.contains(index) {
+			return elements[index]
+		}
+		if case .integer = key {
+			throw NotRead("[…] out of range")
+		}
+		return .none
+	}
+
 	private func values(_ arguments: [Argument], _ frame: Frame, _ code: Code) throws -> [Value] {
 		try arguments.map { try evaluate($0.value, frame, code, expected: nil) }
 	}
 
 	private func call(_ candidates: [Code], _ name: String, _ currentSelf: Value?, _ arguments: [Argument], _ frame: Frame, _ code: Code, _ expected: TypeUse?) throws -> Value {
 		guard let (chosen, places) = try choose(candidates, arguments, name, from: code.context, frame, code) else { throw NotRead("no function \(name) fits") }
-		guard name == "instantiate", chosen.isStatic, chosen.context.nominal?.isInstantiable ?? false else {
-			return try invoke(chosen, places, arguments, parent: nil, currentSelf: currentSelf, bindings: [:], from: frame, code, returning: expected)
+		let isOwnMock = chosen.isWritten && name.lowercased().contains("mock")
+		guard name == "instantiate" || isOwnMock, chosen.isStatic, chosen.context.nominal?.isInstantiable ?? false else {
+			var bindings: [String: TypeUse] = [:]
+			if case let .object(object)? = currentSelf {
+				bindings = object.bindings
+			}
+			return try invoke(chosen, places, arguments, parent: nil, currentSelf: currentSelf, bindings: bindings, from: frame, code, returning: expected)
 		}
 		// Keeps what the function was given, which its result may not show.
 		let inside = Frame(count: chosen.slotCount, parent: nil, currentSelf: currentSelf, identifier: next())
 		var given: [String: Value] = [:]
 		for (parameter, place) in zip(chosen.parameters, places) {
-			guard let place else { throw NotRead("instantiate with a default value") }
-			let value = try argument(arguments[place].value, for: use(parameter.type, chosen, inside), isAutoclosure: parameter.isAutoclosure, frame, code)
+			let type = use(parameter.type, chosen, inside)
+			guard let place else {
+				guard isOwnMock, let initial = parameter.initial else { throw NotRead("instantiate with a default value") }
+				inside.slots[parameter.slot] = try argument(initial, for: type, isAutoclosure: parameter.isAutoclosure, inside, chosen)
+				continue
+			}
+			let value = try argument(arguments[place].value, for: type, isAutoclosure: parameter.isAutoclosure, frame, code)
 			inside.slots[parameter.slot] = value
 			given[parameter.label ?? parameter.name] = value
 		}
 		let made = try run(chosen, inside, expected: expected)
 		if case let .object(object) = made {
 			object.given = given
+			object.isFromOwnMock = isOwnMock
 		}
 		return made
 	}
@@ -1131,7 +1282,7 @@ final class Interpreter {
 		if nominal.cases[name] != nil {
 			return try .enumeration(nominal, name, values(arguments, frame, code))
 		}
-		if let value = try ofType(nominal, name) {
+		if let value = try ofType(nominal, name, from: code.context.module) {
 			if case let .metatype(nested, _, bindings) = value {
 				return try make(.nominal(nested, [], bindings: bindings), arguments, frame, code, expected: expected)
 			}
@@ -1177,6 +1328,9 @@ final class Interpreter {
 			if !methods.isEmpty {
 				return try call(methods, name, value, arguments, frame, code, expected)
 			}
+			if name == "map" || name == "flatMap", arguments.count == 1 {
+				return try call(evaluate(arguments[0].value, frame, code, expected: expected.map { $0.with(.function([], $0.expression)) }), [value])
+			}
 			return try call(member(of: value, name), values(arguments, frame, code))
 		case let .builder(builder) where name == "instantiate":
 			return try call(builder.closure, values(arguments, frame, code))
@@ -1197,6 +1351,22 @@ final class Interpreter {
 	}
 
 	// MARK: Starting
+
+	/// Calls a type's mock as `X.mock()` does, with what the walk makes up for each parameter it can't leave out or wants to pass.
+	func mock(_ code: Code, of nominal: Nominal, _ madeUp: (Parameter, Code) throws -> Value?) throws -> Value {
+		let frame = Frame(count: code.slotCount, parent: nil, currentSelf: .metatype(nominal, [], bindings: [:]), identifier: next())
+		for parameter in code.parameters {
+			let type = use(parameter.type, code, frame)
+			if let value = try madeUp(parameter, code) {
+				frame.slots[parameter.slot] = parameter.isAutoclosure ? .closure(Closure(identifier: next(), body: .madeUp(value), returnType: nil)) : value
+			} else if let initial = parameter.initial {
+				frame.slots[parameter.slot] = try argument(initial, for: type, isAutoclosure: parameter.isAutoclosure, frame, code)
+			} else {
+				throw NotRead("a mock without its \(parameter.name)")
+			}
+		}
+		return try run(code, frame, expected: nil)
+	}
 
 	/// Makes an app's root as `Root()` does, with a made-up value for each parameter it can't leave out.
 	func root(_ nominal: Nominal, _ madeUp: (Parameter, Code) throws -> Value) throws -> Value? {

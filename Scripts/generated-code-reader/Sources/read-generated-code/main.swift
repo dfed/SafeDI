@@ -26,6 +26,22 @@ struct Row: Codable {
 	/// "state repeated" where every loop was followed until nothing new could come, or "stopped at N".
 	var end = ""
 	var generateSeconds = 0.0, readSeconds = 0.0
+
+	mutating func fill(_ reading: Reading) {
+		verdict = reading.verdict.rawValue
+		reason = reading.reason
+		counts = reading.counts
+		first = reading.first
+		all = reading.all.sorted()
+		closed = reading.closed.sorted()
+		states = reading.states
+		end = reading.isWhole ? "state repeated" : "stopped at \(reading.states)"
+		deepest = reading.deepest
+		steps = reading.steps
+		unreached = reading.unreached
+		uncompared = reading.uncompared.sorted()
+		passedOver = reading.passedOver.sorted()
+	}
 }
 
 struct Section { var name: String, package: String, text: String }
@@ -118,7 +134,7 @@ func generate(_ tool: String, _ sections: [Section], in folder: String) throws -
 	return made
 }
 
-func judge(_ app: App, tool: String, scratch: String) -> Row {
+func judge(_ app: App, tool: String, scratch: String) -> [Row] {
 	var row = Row(id: app.id, order: app.order ?? "written", verdict: "NOT-READ")
 	let folder = scratch + "/" + UUID().uuidString
 	defer { try? FileManager.default.removeItem(atPath: folder) }
@@ -137,28 +153,25 @@ func judge(_ app: App, tool: String, scratch: String) -> Row {
 			work.keep(App(id: app.id, order: app.order, text: app.text, made: made))
 		}
 		row.generateSeconds = middle.timeIntervalSince(start)
-		let reading = read(sections.map { ModuleSource(name: $0.name, written: $0.text, generated: made[$0.name] ?? "") }, conditions: app.text.contains("#if DEBUG") ? ["DEBUG"] : [], stateLimit: stateLimit)
+		let sources = sections.map { ModuleSource(name: $0.name, written: $0.text, generated: made[$0.name] ?? "") }, conditions: Set<String> = app.text.contains("#if DEBUG") ? ["DEBUG"] : []
+		if readsMocks {
+			return readMocks(sources, conditions: conditions, stateLimit: stateLimit).map { name, reading in
+				var one = row
+				one.id += "#" + name
+				one.fill(reading)
+				return one
+			}
+		}
+		let reading = read(sources, conditions: conditions, stateLimit: stateLimit)
 		row.readSeconds = Date().timeIntervalSince(middle)
-		row.verdict = reading.verdict.rawValue
-		row.reason = reading.reason
-		row.counts = reading.counts
-		row.first = reading.first
-		row.all = reading.all.sorted()
-		row.closed = reading.closed.sorted()
-		row.states = reading.states
-		row.end = reading.isWhole ? "state repeated" : "stopped at \(reading.states)"
-		row.deepest = reading.deepest
-		row.steps = reading.steps
-		row.unreached = reading.unreached
-		row.uncompared = reading.uncompared.sorted()
-		row.passedOver = reading.passedOver.sorted()
+		row.fill(reading)
 	} catch let error as Refused {
 		row.verdict = "REFUSED"
 		row.reason = error.text
 	} catch {
 		row.reason = "\(error)"
 	}
-	return row
+	return [row]
 }
 
 final class Work: @unchecked Sendable {
@@ -224,6 +237,8 @@ guard let output = FileHandle(forWritingAtPath: arguments[3]) else { exit(2) }
 let scratch = NSTemporaryDirectory() + "/read-generated-code-\(ProcessInfo.processInfo.processIdentifier)"
 let work = Work(input, output)
 let tool = arguments[1]
+/// With MOCKS=1 the mocks are read instead of the app, a row for each: "id#Module.Type.mock".
+let readsMocks = ProcessInfo.processInfo.environment["MOCKS"] != nil
 let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
 let group = DispatchGroup()
 for _ in 0..<(arguments.count > 4 ? Int(arguments[4]) ?? 1 : ProcessInfo.processInfo.activeProcessorCount) {
@@ -231,7 +246,9 @@ for _ in 0..<(arguments.count > 4 ? Int(arguments[4]) ?? 1 : ProcessInfo.process
 	// Following calls goes deep: an ordinary thread's stack is too small for it.
 	let thread = Thread {
 		while let app = work.take() {
-			work.finish(judge(app, tool: tool, scratch: scratch))
+			for row in judge(app, tool: tool, scratch: scratch) {
+				work.finish(row)
+			}
 		}
 		group.leave()
 	}

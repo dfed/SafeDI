@@ -32,8 +32,12 @@ final class Object {
 	let identifier: Int
 	let nominal: Nominal
 	var fields: [String: Value] = [:]
+	/// What the generic parameters of its type stand for.
+	var bindings: [String: TypeUse] = [:]
 	/// What a hand-written `static func instantiate` was given to make it.
 	var given: [String: Value] = [:]
+	/// A mock that the app wrote for its type made it: what it does with what it's given is the app's own choice.
+	var isFromOwnMock = false
 	/// The object and property that declare it, once the walk has met it there.
 	var owner: String?
 	/// The app keeps it in a static property, so it may hand it to several places on purpose.

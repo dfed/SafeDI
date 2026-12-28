@@ -7,6 +7,8 @@ final class Lowering {
 	let conditions: Set<String>
 	let moduleNames: Set<String>
 	private var functions: [FunctionScope] = []
+	/// Declares the types that stand inside a function, and gives the place in which its code sees them.
+	var declareLocal: (([DeclSyntax], TypeContext) -> TypeContext)?
 
 	init(conditions: Set<String>, moduleNames: Set<String>) {
 		self.conditions = conditions
@@ -68,6 +70,14 @@ final class Lowering {
 	}
 
 	func function(_ syntax: FunctionDeclSyntax, _ context: TypeContext) -> Code {
+		let types = (syntax.body?.statements ?? []).compactMap {
+			item -> DeclSyntax? in if case let .decl(declaration) = item.item {
+				declaration
+			} else {
+				nil
+			}
+		}
+		let context = declareLocal?(types, context) ?? context
 		let code = code(syntax.name.plain, context)
 		lower(code, parameters: syntax.signature.parameterClause, returnType: syntax.signature.returnClause?.type, generics: syntax.genericParameterClause, body: syntax.body, seesLater: true)
 		code.isStatic = syntax.modifiers.contains { ["static", "class"].contains($0.name.text) }
@@ -207,6 +217,9 @@ final class Lowering {
 		if declaration.is(FunctionDeclSyntax.self) {
 			return []
 		}
+		if declaration.is(StructDeclSyntax.self) || declaration.is(ClassDeclSyntax.self) || declaration.is(TypeAliasDeclSyntax.self), functions.count == 1 {
+			return []
+		}
 		guard let variable = declaration.as(VariableDeclSyntax.self) else { return [.notRead("declaration in a function: \(declaration.kind)")] }
 		return variable.bindings.map { binding in
 			guard binding.accessorBlock == nil else { return .notRead("computed local variable") }
@@ -245,6 +258,12 @@ final class Lowering {
 			// The names a guard binds belong to the block around it.
 			let otherwise = block(guarding.body.statements)
 			return .guarding(conditionList(guarding.conditions), otherwise)
+		}
+		if let looping = statement.as(WhileStmtSyntax.self) {
+			scope.blocks.append(Block())
+			defer { scope.blocks.removeLast() }
+			let conditions = conditionList(looping.conditions)
+			return .looping(conditions, block(looping.body.statements))
 		}
 		if let inner = statement.as(DoStmtSyntax.self), inner.catchClauses.isEmpty {
 			return .block(block(inner.body.statements))
@@ -384,6 +403,7 @@ final class Lowering {
 			}
 			current = expression.as(MemberAccessExprSyntax.self)?.base
 				?? expression.as(FunctionCallExprSyntax.self)?.calledExpression
+				?? expression.as(SubscriptCallExprSyntax.self)?.calledExpression
 				?? expression.as(ForceUnwrapExprSyntax.self)?.expression
 		}
 		return false
@@ -432,6 +452,9 @@ final class Lowering {
 				all.append(.init(label: trailing.label.plain, value: closure(trailing.closure), isTrailingClosure: true))
 			}
 			return .call(link(syntax.calledExpression), all)
+		}
+		if let syntax = syntax.as(SubscriptCallExprSyntax.self), syntax.arguments.count == 1, let key = syntax.arguments.first, key.label == nil {
+			return .subscripted(link(syntax.calledExpression), expression(key.expression))
 		}
 		if let syntax = syntax.as(ClosureExprSyntax.self) {
 			return closure(syntax)
@@ -495,7 +518,11 @@ final class Lowering {
 			if syntax.operator.is(AssignmentExprSyntax.self) {
 				return .assign(left.is(DiscardAssignmentExprSyntax.self) ? .discard : expression(left), expression(right))
 			}
-			return .binary(syntax.operator.trimmedDescription, expression(left), expression(right))
+			let name = syntax.operator.trimmedDescription
+			if ["+=", "-=", "*=", "|=", "&=", "^="].contains(name) {
+				return .assign(expression(left), .binary(String(name.dropLast()), expression(left), expression(right)))
+			}
+			return .binary(name, expression(left), expression(right))
 		}
 		if let syntax = syntax.as(PrefixOperatorExprSyntax.self), syntax.operator.text == "!" {
 			return .not(expression(syntax.expression))

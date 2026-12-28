@@ -23,6 +23,21 @@ final class Program {
 	init(_ sources: [ModuleSource], conditions: Set<String>) {
 		lowering = Lowering(conditions: conditions, moduleNames: Set(sources.map(\.name)))
 		modules = sources.map { Module(name: $0.name) }
+		lowering.declareLocal = { [unowned self] declarations, context in
+			let types = declarations.filter { TypeDeclaration($0) != nil || $0.is(TypeAliasDeclSyntax.self) }
+			if types.isEmpty {
+				return context
+			}
+			let place = Nominal(name: "function", module: context.module, outer: context.nominal, kind: .structure, genericNames: [])
+			place.isFunction = true
+			declareTypes(types, module: context.module, outer: place)
+			for type in types.compactMap(TypeDeclaration.init) {
+				if let nominal = place.nested[type.name] {
+					fill(nominal, type, isGenerated: true)
+				}
+			}
+			return self.context(context.module, place)
+		}
 		var parsed: [(Module, SourceFileSyntax, Bool)] = []
 		for (source, module) in zip(sources, modules) {
 			parsed.append((module, Parser.parse(source: source.written), false))
@@ -88,7 +103,7 @@ final class Program {
 				let nominal = Nominal(name: type.name, module: module, outer: outer, kind: type.kind, genericNames: type.generics)
 				nominal.isSeenOutside = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers.contains { ["public", "open", "package"].contains($0.name.text) } ?? false
 				if let outer {
-					outer.nested[type.name] = nominal
+					outer.nest(nominal)
 				} else {
 					module.types[type.name] = nominal
 				}
@@ -204,7 +219,7 @@ final class Program {
 		let inside = context(module, nominal)
 		for member in members {
 			if let type = TypeDeclaration(member) {
-				if let nested = nominal.nested[type.name] {
+				if let nested = nominal.nested(type.name, from: module) {
 					fill(nested, type, isGenerated: isGenerated)
 				}
 			} else if let syntax = member.as(InitializerDeclSyntax.self) {
@@ -382,11 +397,11 @@ final class Program {
 		} else {
 			var place = context.nominal
 			while let nominal = place, found == nil {
-				if let nested = nominal.nested[first.name] {
+				if let nested = nominal.nested(first.name, from: context.module) {
 					found = .nominal(nested, uses(first.arguments, context, bindings), bindings: bindings)
 				} else if let alias = nominal.aliases[first.name] {
 					found = .use(alias)
-				} else if first.name == "Self" || nominal.name == first.name {
+				} else if !nominal.isFunction, first.name == "Self" || nominal.name == first.name {
 					found = .nominal(nominal, uses(first.arguments, context, bindings), bindings: bindings)
 				} else if nominal.genericNames.contains(first.name) {
 					return .outside(first.name, [], context)
@@ -416,7 +431,7 @@ final class Program {
 				found = try resolve(use.expression, use.context, use.bindings)
 			}
 			guard case let .nominal(nominal, _, _)? = found else { return .outside(expression.text, [], context) }
-			if let nested = nominal.nested[step.name] {
+			if let nested = nominal.nested(step.name, from: context.module) {
 				found = .nominal(nested, uses(step.arguments, context, bindings), bindings: bindings)
 			} else if let alias = nominal.aliases[step.name] {
 				found = .use(alias)
