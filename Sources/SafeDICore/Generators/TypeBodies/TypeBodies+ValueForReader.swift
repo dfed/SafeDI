@@ -186,7 +186,8 @@ extension TypeBodies {
 			let body = bodies[index]
 			let dependencies = body.scope.instantiable.dependencies
 			let neededByType = neededFromAbove(by: body)
-			steps += dependencies.count
+			let namesOfOverrides = namesOfOverrides(ofRoot: body)
+			steps += dependencies.count + namesOfOverrides.count
 			for call in body.calls {
 				steps += call.answers.count
 				for (row, answer) in call.answers.enumerated() {
@@ -195,7 +196,7 @@ extension TypeBodies {
 					guard !held.passesUnprovided, !Self.isHidden(held, by: neededByType) else { continue }
 					if case let .row(above) = answer {
 						callersByRow[called, default: []].append(RowOfBody(body: index, row: Int(above)))
-					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable, case let .forwarded(position) = answer, body.name(ofForwarded: Int(position), isHandedOn: true) != held.property.label {
+					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable, namesOfOverrides[held.property.instanceOrValue, default: held.property.label] != held.property.label {
 						let value = held.property
 						overridesByRow[called, default: []].append((index, value.instanceOrValue))
 					}
@@ -213,6 +214,18 @@ extension TypeBodies {
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		return overridesRead
+	}
+
+	/// The name that a mock's root binds each override of what is received only if available under, by the value, also for one
+	/// that types read inside a lazy wrapper, whose own name says nothing of the override's; empty for every other body. The
+	/// work grows with what the root binds.
+	private func namesOfOverrides(ofRoot body: TypeBody) -> [Property: String] {
+		guard body.isRoot, body.offersOverridesOfOnlyIfAvailable else { return [:] }
+		var names = [Property: String]()
+		for (position, value) in body.forwarded.enumerated() where !value.propertyType.isLazilyInstantiated && body.origin(ofForwarded: Int32(position)) == .overrideOfOnlyIfAvailable {
+			names[value.asUnwrappedProperty] = body.name(ofForwarded: position, isHandedOn: true)
+		}
+		return names
 	}
 
 	/// The rows of `body` that its type reads under a rename: none where the body is a call of another module’s type, whose
