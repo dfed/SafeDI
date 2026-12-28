@@ -621,14 +621,22 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 	}
 }
 
+extension Property {
+	/// Whether a field that hands this property gives a receive of `property` its value: also the instance of a wrapper, and a
+	/// value to a type that receives it as an optional.
+	func provides(_ property: Property) -> Bool {
+		self == property
+			|| (property.typeDescription.isOptional && self == property.asUnwrappedProperty)
+			|| asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == property || (property.typeDescription.isOptional && $0 == property.asUnwrappedProperty) } == true
+	}
+}
+
 /// How a field of a place answers what a fill's tree reads of its label: one rule for the judge of the fills
 /// (`DependencyTreeGenerator.fillFindings`) and for the facts, which ask the caller for nothing that a refused fill reads.
 extension SeamSignature.Hole.Field {
 	/// Whether the field gives a receive of `property` its value.
 	func provides(_ property: Property) -> Bool {
-		self.property == property
-			|| (property.typeDescription.isOptional && self.property == property.asUnwrappedProperty)
-			|| self.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == property || (property.typeDescription.isOptional && $0 == property.asUnwrappedProperty) } == true
+		self.property.provides(property)
 	}
 
 	/// Whether the field holds the value of `property`, but may be `nil`.

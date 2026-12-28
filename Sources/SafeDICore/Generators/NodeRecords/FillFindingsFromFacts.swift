@@ -851,7 +851,7 @@ enum FillFindingsFromFacts {
 						guard visited.insert(way).inserted, let level = calledBuilders.enumsByKey[way.level] else { continue }
 						GenerationWork.record(1 + level.cases.count, by: .findingReadsOfValuesPlacesLeaveOut)
 						for enumCase in level.cases {
-							let isBound = way.isBound || enumCase.values?.fields.contains { holds([$0.property], key.property) } == true
+							let isBound = way.isBound || enumCase.values?.fields.contains { $0.provides(key.property) } == true
 							if let heldKey = SeamSignature.ScopeEnum.heldKey(of: enumCase) {
 								pending.append(WayToLevel(level: heldKey, isBound: isBound))
 							} else if isBound {
@@ -1117,12 +1117,13 @@ enum FillFindingsFromFacts {
 			work: inout Int,
 		) -> DependencyTreeGenerator.FillTreeReads {
 			guard declaredByFills.readsFillsMadeAgain else { return reads }
-			// A field of an optional value gives nothing to a type that requires the value, whatever their label.
-			let propertiesOfFields = Set(hole.fields.map(\.property))
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			var propertiesLeftOut = Set<Property>()
-			for label in Set(hole.uncarriedDeclarations.map(\.property.label)) {
-				for property in declaredByFills.propertiesReceived(labeled: label, in: world) where !FillFindingsFromFacts.holds(propertiesOfFields, property) && declaredByFills.reads(property, beneath: fill, in: world) {
+			let labelsLeftOut = Set(hole.uncarriedDeclarations.map(\.property.label))
+			let fieldsByLabel = Dictionary(grouping: hole.fields.lazy.filter { labelsLeftOut.contains($0.property.label) }, by: \.property.label)
+			for label in labelsLeftOut {
+				// A field of an optional value gives nothing to a type that requires the value, whatever their label.
+				for property in declaredByFills.propertiesReceived(labeled: label, in: world) where fieldsByLabel[label]?.contains(where: { $0.provides(property) }) != true && declaredByFills.reads(property, beneath: fill, in: world) {
 					propertiesLeftOut.insert(property)
 				}
 			}

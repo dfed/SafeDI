@@ -416,6 +416,25 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
+	/// The `Room` around the picture is forwarded the lamp inside a wrapper that builds it when it is first read.
+	@Test(arguments: ForwardedLampApp.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillInsideSendableFillTheLampInsideForwardedWrapper_whenLibraryTypeAboveItsRoomDeclaresAnother(forwardedLamp: ForwardedLampApp, reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfForwardedLamp(forwardedLamp, isLampInsideWrapper: true), openedValues: """
+		{
+			let root = Root()
+			let house = root.town.houseBuilder.instantiate()\(forwardedLamp == .manorAboveHouse ? ".house" : "")
+			let lamp = SendableLazilyInstantiated { Lamp() }
+			let room = house.denBuilder.instantiate(lamp)\(forwardedLamp == .houseOpensRoomItself ? "" : " as! Room")
+			let view = room.viewBuilder.instantiate() as! View
+			return [root.lamp, lamp.instance] + [root.town.hallBuilder, view.hallBuilder].map { ($0.instantiate().wallBuilder.instantiate() as! Picture).lamp } as [Any]
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// The room is forwarded a lamp or none, and the picture gets just that, `nil` too, never `House`’s lamp or the root’s. Where the
 	/// room’s place is `Corner`’s, a second `Sendable` builder stands beneath the room.
 	@Test(arguments: [false, true], [false, true])
@@ -1624,8 +1643,9 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	/// `Town` opens `houseCount` houses with a lamp each, or a `Manor` with one around each, and in each house a `Room` that is forwarded
 	/// another lamp. The app’s `View` fills the room’s place, or that of the `Corner` in it, and opens a `Hall`, whose place `Picture`
 	/// fills, which receives the lamp.
-	private static func textOfForwardedLamp(_ app: ForwardedLampApp, isAtticBesideRoom: Bool = false, houseCount: Int = 1, isLampOptional: Bool = false, isPlaceOfCorner: Bool = false) -> String {
-		let forwardedLamp = isLampOptional ? "Lamp?" : "Lamp"
+	private static func textOfForwardedLamp(_ app: ForwardedLampApp, isAtticBesideRoom: Bool = false, houseCount: Int = 1, isLampOptional: Bool = false, isPlaceOfCorner: Bool = false, isLampInsideWrapper: Bool = false) -> String {
+		let receivedLamp = isLampOptional ? "Lamp?" : "Lamp"
+		let forwardedLamp = isLampInsideWrapper ? "SendableLazilyInstantiated<\(receivedLamp)>" : receivedLamp
 		let place = isPlaceOfCorner
 			? (label: "cornerBuilder", type: "SendableInstantiator<Corner>")
 			: (label: "viewBuilder", type: "SendableErasedInstantiator<(), any Viewing>")
@@ -1753,11 +1773,11 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
 		public final class Picture: Instantiable, Hanging, @unchecked Sendable {
-		    public init(lamp: \(forwardedLamp)) {
+		    public init(lamp: \(receivedLamp)) {
 		        self.lamp = lamp
 		    }
 
-		    @Received\(isLampOptional ? "(onlyIfAvailable: true)" : "") public let lamp: \(forwardedLamp)
+		    @Received\(isLampOptional ? "(onlyIfAvailable: true)" : "") public let lamp: \(receivedLamp)
 		}
 
 		@Instantiable(fulfillingAdditionalTypes: [Viewing.self])

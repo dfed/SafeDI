@@ -231,7 +231,7 @@ extension FillFindingsFromFacts {
 				GenerationWork.record(handing.count + 2 * ways.count, by: .findingReadsOfValuesPlacesLeaveOut)
 				var handsProperty = [Bool](repeating: false, count: ways.count)
 				var handsValueOfHeldType = handsProperty
-				for field in handing where holds([field.property], property) {
+				for field in handing where field.property.provides(property) {
 					handsProperty[field.way] = true
 					handsValueOfHeldType[field.way] = handsValueOfHeldType[field.way] || field.isOfHeldType
 				}
