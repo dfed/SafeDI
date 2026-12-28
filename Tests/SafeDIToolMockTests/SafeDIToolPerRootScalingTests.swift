@@ -132,6 +132,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			for size in [3, 6, 12] {
 				try await lines.append(work(of: shape.modules(size, size)).1)
 			}
+			#expect(lines[0] > 0)
 			#expect(zip(lines, linesOfLastRelease).allSatisfy { $0 <= $1 }, "\(lines)")
 		}
 	}
