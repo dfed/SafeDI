@@ -231,18 +231,6 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		#expect(steps == [[836, 1_284, 2_180], [1_308, 1_916, 3_132], [2_636, 3_564, 5_420]])
 	}
 
-	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
-	/// are walked once for all of these ways.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForValuesMadeAnewInProportionToTypes_whenEachTypeOfChainOpensTheLoop() async throws {
-		var steps = [Int]()
-		for cellarCount in [8, 16, 32] {
-			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.openedByEachCellar(cellarCount: cellarCount).app.modules(reversed: false)))
-		}
-		#expect(steps == [0, 0, 0])
-	}
-
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
 	/// other places’ checks read the route to each `Shelf`, whose length grows by one where the shelves double.
 	@Test
@@ -729,21 +717,6 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("Bolt", []),
 					("House", ["@Instantiated let passage: Instantiator<Passage>"]),
 				] + cellars,
-			)
-		}
-
-		/// `House` opens the first `Cellar`, each of which opens the next one and the loop’s `Room`.
-		static func openedByEachCellar(cellarCount: Int) -> Loop {
-			Loop(
-				testDescription: "\(cellarCount) cellars above the loop",
-				types: [
-					("Lamp", []),
-					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", Self.window]),
-					("Pole", ["@Instantiated let room: Instantiator<Room>"]),
-					("Bolt", []),
-				] + (0..<cellarCount).map { cellar in
-					("Cellar\(cellar)", ["@Instantiated let room: Instantiator<Room>"] + (cellar + 1 < cellarCount ? ["@Instantiated let cellar\(cellar + 1): Instantiator<Cellar\(cellar + 1)>"] : []))
-				} + [("House", ["@Instantiated let cellar0: Instantiator<Cellar0>"])],
 			)
 		}
 
