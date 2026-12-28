@@ -126,7 +126,9 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
 		let clip = "sheetBuilder: .init(clip: { _ in \(prefix)Clip(user: set) })"
-		let overrides = "safeDIOverrides: .init(\(clip)\(cell.hasTab ? ", tab: .init(\(clip))" : ""))"
+		// `Page`'s overrides take their arguments in the order in which `Page` declares its properties.
+		let overridesOfPage = cell.hasTab ? [clip, "tab: .init(\(clip))"] : [clip]
+		let overrides = "safeDIOverrides: .init(\((cell.isReversed ? overridesOfPage.reversed() : overridesOfPage).joined(separator: ", ")))"
 		return (cell.hasTab ? ["page", "tab"] : ["page"]).map { owner in
 			let statements = [
 				"let set = \(prefix)User()",
