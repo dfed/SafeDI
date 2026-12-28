@@ -369,7 +369,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// builder of `front`. So `Porch`’s function opens the plain way from inside a `@Sendable` function too.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.roomWithTwoDoorsModules(declaresPlainBuilderFirst: declaresPlainBuilderFirst), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let initializers = output.modules["Feature"]?.generatedFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("public convenience init(") }.map { $0.trimmingCharacters(in: .whitespaces) }
-		#expect(initializers == ["public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?>, __safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<(any Window)?>) {"])
+		#expect(initializers == ["public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_WindowOptionalBuilt>, __safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<__safeDI_WindowOptionalBuilt>) {"])
 	}
 
 	@Test(arguments: [false, true])
