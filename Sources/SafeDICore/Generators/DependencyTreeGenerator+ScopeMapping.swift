@@ -222,14 +222,15 @@ extension DependencyTreeGenerator {
 	/// So a type that receives `(any Hall)?` only if available gets the app's `any Hall`, where the app's protocol refines the
 	/// library's, though in one module with two names it would get `nil`: an app that builds must not lose a value silently.
 	///
-	/// So does a property whose value a library type of this module takes from its caller, since the module above looks for the
-	/// value by the type that the library's signature writes.
+	/// So does a property whose value a library type takes from its caller, since the module above looks for the value by the type
+	/// that the library's signature writes. Spelled apart from it, a value that this module hands another module's library type
+	/// would be silently lost where the library reads it only if available.
 	func makePropertiesKeepingTheirTypes(isInMock: Bool) -> PropertiesKeepingTheirTypes {
 		guard typesOfLibraryPlaces.hasNamesOfSeveralModules else { return PropertiesKeepingTheirTypes() }
 		var modulesByName = [PropertiesKeepingTheirTypes.LabeledTypeName: TypeDescription?]()
 		var propertiesByLabel = [String: [PropertiesKeepingTheirTypes.SpelledProperty]]()
 		var labelsSpelledApart = Set<String>()
-		let ownLibraryTypes = isInMock ? [] : generatedSeamTypes
+		let libraryTypes = isInMock ? [] : generatedSeamTypes.union(typeDescriptionToFulfillingInstantiableMap.values.lazy.filter(\.generatesDependencyTree).map(\.concreteInstantiable))
 		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
 			let isSpelled = isSpelledForThisModule(instantiable, isInMock: isInMock)
 			let labelsLeftOpen = isSpelled && !isInMock ? labelsLeftOpen(by: instantiable) : []
@@ -242,7 +243,7 @@ extension DependencyTreeGenerator {
 					let module = modulesSpelled[name] ?? nil
 					spelledProperty.modulesByName.updateValue(module, forKey: name)
 					let labeledName = PropertiesKeepingTheirTypes.LabeledTypeName(label: property.label, name: name)
-					if module != nil, !ownLibraryTypes.isEmpty {
+					if module != nil, !libraryTypes.isEmpty {
 						labelsSpelledApart.insert(property.label)
 					} else if let otherModule = modulesByName.updateValue(module, forKey: labeledName), otherModule != module {
 						labelsSpelledApart.insert(property.label)
@@ -256,7 +257,7 @@ extension DependencyTreeGenerator {
 		return PropertiesKeepingTheirTypes(
 			propertiesByLabel: propertiesByLabel.filter { labelsSpelledApart.contains($0.key) },
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
-			typesTakingValuesFromCaller: ownLibraryTypes,
+			typesTakingValuesFromCaller: libraryTypes,
 			typesBuilt: { instantiable in
 				instantiable.dependencies.filter(\.isInstantiated).map { self.typeToBuild(for: $0, declaredBy: instantiable) }
 			},
