@@ -1377,8 +1377,6 @@ extension MockLibraryTypesApplication {
 
 	/// Who reads the lamp by value beneath the mocked type of `publishedPlaceBesideLazyValueThatMayBeMissing(readBy:)`.
 	enum LampReader: CaseIterable {
-		/// Nobody: every reader takes the lazy value.
-		case none
 		/// The mocked type’s own property.
 		case mockedType
 		/// A type that the mocked type builds.
@@ -1389,11 +1387,16 @@ extension MockLibraryTypesApplication {
 		/// `lamp`. It is refused for a second label, `wick`, which the mocked type receives in another form too.
 		case typeBeneathBesideSecondLabel
 
-		/// The value that the error names.
-		var missingValue: String {
+		/// A type that the mocked type builds, where another requires a builder of the lamp too. The place is handed neither, as
+		/// one name can’t stand for both, so nothing refuses the mock.
+		case typeBeneathBesideBuilder
+
+		/// The value that the error names, or `nil` where the mock is built.
+		var missingValue: String? {
 			switch self {
-			case .none, .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "lamp: LazilyInstantiated<Lamp>"
+			case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "lamp: LazilyInstantiated<Lamp>"
 			case .typeBeneathBesideSecondLabel: "wick: Wick"
+			case .typeBeneathBesideBuilder: nil
 			}
 		}
 	}
@@ -1406,11 +1409,11 @@ extension MockLibraryTypesApplication {
 		let nook = "nook: Nook"
 		let cellar = "cellar: Cellar"
 		let (received, instantiated) = switch reader {
-		case .none: (["lamp: Instantiator<Lamp>?"], [motor, room])
 		case .mockedType: (["lamp: Lamp?"], [motor, room])
 		case .typeBeneath: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
 		case .typeBeneathBesidePlaceUnderCandle: (["lamp: Instantiator<Lamp>?"], [room, nook, cellar])
 		case .typeBeneathBesideSecondLabel: (["lamp: Candle?", "wick: Candle?"], [motor, room, "hall: Hall", nook])
+		case .typeBeneathBesideBuilder: (["lamp: Candle?"], [motor, room, "attic: Attic", nook])
 		}
 		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: [String], instantiating instantiated: [String]) -> String {
 			let dependencies = received.map { "@Received(onlyIfAvailable: true) let \($0)" } + instantiated.map { "@Instantiated let \($0)" }
@@ -1465,12 +1468,24 @@ extension MockLibraryTypesApplication {
 				}
 
 				@Instantiable
+				public final class Attic: Instantiable {
+				    init(lamp: Instantiator<Lamp>?) {
+				        self.lamp = lamp
+				    }
+				    @Received let lamp: Instantiator<Lamp>?
+				}
+
+				@Instantiable
 				public final class Wick: Instantiable {
 				    public init() {}
 				}
 				"""),
 			],
-			program: { _ in "" },
+			program: { _ in #"""
+			struct Toy: Motor {}
+			let porch = Porch.mock(motorBuilder: { Toy() })
+			print("porch \(porch.lamp == nil ? "nil" : "lamp"), room \(porch.room.lamp == nil ? "nil" : "lamp"), attic \(porch.attic.lamp == nil ? "nil" : "lamp"), nook \(porch.nook.lamp == nil ? "nil" : "lamp")")
+			"""# },
 		)
 	}
 }
