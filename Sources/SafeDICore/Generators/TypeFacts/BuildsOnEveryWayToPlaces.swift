@@ -22,9 +22,9 @@
 ///
 /// A property that leads to a place only through what fills another library's place, and there only through the type that
 /// declares it, further around a cycle, is built before the places beside it (`SiblingOrder.Start.afterSiblings`).
-/// `WaysToPlaces` asks for the order the library's code builds in, and
-/// `TypeFactsGraph.carrierEdges(of:forMockGeneration:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values the library publishes
-/// with each place. Both have to answer alike, or a place hands on a value that isn't built yet, or withholds one that is.
+/// `TypeFactsGraph.carrierEdges(of:forMockGeneration:edgeIsFill:builtTypes:nodeProperties:childProperties:)` asks, for the values
+/// the library publishes with each place. The library's code builds in the same order (`TypeFactsGraph.propertiesStartingLast(in:)`),
+/// so no place hands on a value that isn't built yet, or withholds one that is.
 ///
 /// A property that leads back without a fill keeps its declared order beside the places, as in 2.4.6. The type declared at a
 /// place above it may be read a round later, so building the property earlier would take a value away. A loop that a library

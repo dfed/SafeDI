@@ -75,9 +75,8 @@ struct WaysToPlaces {
 		self.leadsToPlace = leadsToPlace
 		self.ways = ways
 		self.holdsPlace = holdsPlace
-		forMockGeneration = declarations.forMockGeneration
 		builds = declarations.graph.nodes.map { .init(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
-		declarationsByValue = declarations.declarationsByValue(joinsEveryBuild: forMockGeneration && ways.contains { $0.contains { $0.property == nil } })
+		declarationsByValue = declarations.declarationsByValue(joinsEveryBuild: declarations.forMockGeneration && ways.contains { $0.contains { $0.property == nil } })
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
 		var typesByLoop = [Int: Set<TypeDescription>]()
 		for (loop, type) in zip(loops, builds.lazy.map(\.type)) {
@@ -94,9 +93,6 @@ struct WaysToPlaces {
 	private let loopsWithSendableWay: Set<Int>
 	/// The types the declarations of each loop build.
 	private let typesByLoop: [Int: Set<TypeDescription>]
-
-	/// Whether the declarations are of the module's mocks.
-	private let forMockGeneration: Bool
 
 	private struct Way {
 		let target: Int
@@ -117,12 +113,11 @@ struct WaysToPlaces {
 	/// another module's public mock takes in a fill is also the same as that type built for that property outside the call.
 	private let declarationsByValue: [Int]
 
-	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
-	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
-	/// one only through the type itself, built again further around a loop, start before the others where the way there goes
-	/// through a fill, in a library: a mock keeps their declared order (`BuildsOnEveryWayToPlaces`). So do, in a mock too, those
-	/// that lead to one only around a loop entered as a lazily instantiated property, and entered again as the constant the
-	/// property stands for: a place may read what they build.
+	/// The properties of each type that start after their siblings in the tree of the public mock whose own root is `root`: those
+	/// that hold an open place or lead to one along a way that closes no loop on every build. Those that lead to one only around
+	/// a loop entered as a lazily instantiated property, and entered again as the constant the property stands for, start before
+	/// the others: a place may read what they build. A library's own bodies take their order from its signature instead
+	/// (`TypeFactsGraph.propertiesStartingLast(in:)`).
 	///
 	/// `leadingBackToRoot` holds the properties of each type through which a mock builds its mocked type again
 	/// (`TypeBody.Library.propertiesLeadingBackToMockedType`).
@@ -137,8 +132,7 @@ struct WaysToPlaces {
 			}
 			next += 1
 		}
-		let waysAlongPlaces = declarations.map { declaration in ways[declaration].compactMap { way in indexByDeclaration[way.target].map { (target: $0, isFill: way.property == nil) } } }
-		let targets = waysAlongPlaces.map { $0.map(\.target) }
+		let targets = declarations.map { declaration in ways[declaration].compactMap { indexByDeclaration[$0.target] } }
 		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets), root: 0)
 		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
 		// one closes at the other.
@@ -156,16 +150,12 @@ struct WaysToPlaces {
 			dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue), root: 0)
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
-		var sourcesOutsideFills = sources
 		// The ways that close a loop on every build only with the lazily instantiated property told apart from its constant.
 		var sourcesOfWaysClosingApart = sources
-		for (source, ways) in waysAlongPlaces.enumerated() {
-			for (target, isFill) in ways where !dominatorTreeByValue.dominates(byValue[target], byValue[source]) {
+		for (source, targets) in targets.enumerated() {
+			for target in targets where !dominatorTreeByValue.dominates(byValue[target], byValue[source]) {
 				if !dominatorTree.dominates(target, source) {
 					sources[target].append(source)
-					if !isFill {
-						sourcesOutsideFills[target].append(source)
-					}
 				} else {
 					sourcesOfWaysClosingApart[target].append(source)
 				}
@@ -189,20 +179,19 @@ struct WaysToPlaces {
 			leadsAlongWaysClosingApart = leading(along: sourcesWithThoseClosingApart) { holdsPlace[$0] }
 			GenerationWork.record(declarations.count + sourcesWithThoseClosingApart.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 		}
-		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(roots: [0], sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
 				guard let property = way.property, let target = indexByDeclaration[way.target], leadsAlongWaysClosingApart[target], !dominatorTreeByValue.dominates(byValue[target], byValue[source]) else { continue }
 				let closesLoopApart = dominatorTree.dominates(target, source)
-				let start: SiblingOrder.Start = leads[target] && !closesLoopApart && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
+				let start: SiblingOrder.Start = leads[target] && !closesLoopApart ? .last : .afterSiblings
 				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
 		}
 		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 		var propertiesLeadingBack = [TypeDescription: Set<Property>]()
 		let rootType = builds[root].type
-		if forMockGeneration, declarations.contains(where: { $0 != root && !holdsPlace[$0] && builds[$0].type == rootType }) {
+		if declarations.contains(where: { $0 != root && !holdsPlace[$0] && builds[$0].type == rootType }) {
 			let leadsBack = leading(along: sources) { $0 != root && !holdsPlace[$0] && builds[$0].type == rootType }
 			GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 			for declaration in declarations where builds[declaration].type != rootType {

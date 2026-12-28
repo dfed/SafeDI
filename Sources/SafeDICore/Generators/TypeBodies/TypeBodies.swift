@@ -74,7 +74,8 @@ struct TypeBodies: Sendable {
 		}
 		if !libraries.isEmpty {
 			let waysToPlaces = WaysToPlaces(in: declarations)
-			for root in declarations.roots {
+			// A library's own bodies build in the order that its signature's values were listed in.
+			for root in declarations.roots where declarations.forMockGeneration {
 				libraries[declarations.graph.nodes[root].scope.instantiable.concreteInstantiable]?.start(waysToPlaces.propertiesStartingLast(beneath: root))
 			}
 			self.waysToPlaces = waysToPlaces

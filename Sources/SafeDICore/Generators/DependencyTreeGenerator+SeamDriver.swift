@@ -1524,6 +1524,9 @@ extension DependencyTreeGenerator {
 		var shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 		/// The places the seam's tree gives `nil` because the seam's widest initializer can't take a builder for them.
 		var placesLeftNil = [PlaceLeftNil]()
+		/// The properties of each type of the seam's tree that start after their siblings
+		/// (`ScopeGenerator.SeamRoot.propertiesStartingLast`).
+		var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
 		/// The seam's root or why it has none, once a step has found it.
 		var found: Result<ScopeGenerator.SeamRoot?, any Error>?
 
@@ -1725,13 +1728,14 @@ extension DependencyTreeGenerator {
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
 			}
+			reading.propertiesStartingLast = reading.world.map { $0.world.propertiesStartingLast(in: $0.tree) } ?? [:]
 			reading.world = nil
 			reading.siteWalk = nil
 			reading.assembledPlaces = nil
 		}
 		step { reading in
 			guard let reads = reading.reads, let parameters = reading.parameters else { return }
-			let seamRoot = try Self.seamRoot(
+			var seamRoot = try Self.seamRoot(
 				of: reading.seam,
 				reads: reads,
 				parameters: parameters,
@@ -1741,6 +1745,7 @@ extension DependencyTreeGenerator {
 				generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers,
 				declaredTypeNames: declaredTypeNames,
 			)
+			seamRoot.propertiesStartingLast = reading.propertiesStartingLast
 			reading.found = .success(seamRoot)
 		}
 		return (readings, placesLeftNilByWorld)

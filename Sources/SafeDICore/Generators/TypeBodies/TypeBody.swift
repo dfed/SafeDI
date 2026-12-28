@@ -508,6 +508,7 @@ struct TypeBody: Sendable {
 				labelsOfMemos: labelsOfMemos,
 				parameterNames: Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName)),
 			)
+			propertiesStartingLast = seamRoot.propertiesStartingLast
 		}
 
 		/// The public mock of `type`, whose `mock()` takes `builders`, which hold what its places are built with.
@@ -648,7 +649,8 @@ struct TypeBody: Sendable {
 		/// the labels of its values, all bound before the property. What a library type that the property opens is forwarded isn't
 		/// among them.
 		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
-		/// The properties of each type that start after their siblings in the library's own tree
+		/// The properties of each type that start after their siblings: in a library's own tree, as its signature's values were
+		/// listed (`ScopeGenerator.SeamRoot.propertiesStartingLast`), and in a public mock's, as the module's declarations say
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
 		private(set) var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
 		/// The properties of each type through which a public mock builds its mocked type again. The mocked type hands its places
@@ -658,7 +660,7 @@ struct TypeBody: Sendable {
 		/// The labels that a public mock's mocked type hands its places; empty where nothing builds that type again.
 		private(set) var labelsHandedByMockedType = Set<String>()
 
-		/// Sets the properties that start after their siblings, and those that lead back to the mocked type.
+		/// Sets the properties of a public mock's types that start after their siblings, and those that lead back to the mocked type.
 		mutating func start(_ properties: (startingLast: [TypeDescription: [Property: SiblingOrder.Start]], leadingBackToRoot: [TypeDescription: Set<Property>])) {
 			propertiesStartingLast = properties.startingLast
 			propertiesLeadingBackToMockedType = properties.leadingBackToRoot

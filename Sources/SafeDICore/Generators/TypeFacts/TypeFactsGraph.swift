@@ -354,6 +354,8 @@ struct TypeFactsGraph: Sendable {
 		let cycleFacts: TypeFactsCycleFacts?
 		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
 		let holdsFillCopies: Bool
+		/// The edges whose children start after their siblings that hold no place, and when (`TypeFactsGraph.carrierEdges`).
+		let carrierEdges: [Int: SiblingOrder.Start]
 		let bindings: [TypeFactsWorldBinding]
 		let bindingOffsets: [Int32]
 		let twins: [Int32]
@@ -528,6 +530,7 @@ struct TypeFactsGraph: Sendable {
 
 			self.graph = graph
 			holdsFillCopies = graph.nodes.contains { $0.key.isFillCopy }
+			carrierEdges = buildOrder.carrierEdges
 			self.forMockGeneration = forMockGeneration
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
@@ -808,6 +811,26 @@ struct TypeFactsGraph: Sendable {
 	/// world closes a cycle from a fill's tree through a call of another module's public mock, which the fill re-enters.
 	var holdsFillCopies: Bool {
 		storage.fields.holdsFillCopies
+	}
+
+	/// The properties of each type of `tree` that start after their siblings: those that hold an open place or lead to one. The
+	/// values a library publishes are listed in the order this gives, so its bodies build in it too
+	/// (`ScopeGenerator.SeamRoot.propertiesStartingLast`).
+	func propertiesStartingLast(in tree: TypeFactsTree) -> [TypeDescription: [Property: SiblingOrder.Start]] {
+		let carrierEdges = storage.fields.carrierEdges
+		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
+		var steps = tree.declarations.count
+		defer { GenerationWork.record(steps, by: .bindingTypeBodies) }
+		for declaration in tree.declarations {
+			let source = Int(declaration)
+			for edge in graph.edgeIndices(from: source) {
+				steps += 1
+				guard let start = carrierEdges[edge], !storage.fields.edgeFlags[edge].isFill, let property = graph.nodes[Int(graph.edgeTargets[edge])].property else { continue }
+				// Each declaration of a type starts its children in one order, whichever is read last.
+				properties[graph.nodes[source].scope.instantiable.concreteInstantiable, default: [:]][property] = start
+			}
+		}
+		return properties
 	}
 
 	/// What a mock root's tree names read beneath each frontier of a mock world's top graph, as the shared graph computed it
@@ -3516,9 +3539,9 @@ struct TypeFactsGraph: Sendable {
 	/// another root's, and takes nothing of it.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
-		// In a mock, a fill a call above every route to it takes beneath one of its fills, marked once by the graph. A library's
-		// bodies start a child after its siblings where it leads to a place through such a fill too (`WaysToPlaces`): the fill's
-		// function is called again there, with what the levels on the way hand on.
+		// In a mock, a fill a call above every route to it takes beneath one of its fills, marked once by the graph. In a library a
+		// child starts after its siblings where it leads to a place through such a fill too: the fill's function is called again
+		// there, with what the levels on the way hand on.
 		let isReentered: (Int) -> Bool = { forMockGeneration && graph.isReentered($0) }
 		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
 		// the generator's graph skips a fill whose tree holds no site.

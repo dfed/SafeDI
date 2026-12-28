@@ -117,7 +117,73 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Room` builds a window and two gates, and `Cabin` opens one of the gates too, under the name that `Room` gives it. What the
+	/// signature lists for the places behind that gate is what the code has made by then, in whichever order `Room` declares them.
+	@Test(arguments: [
+		["window", "first", "second"],
+		["window", "second", "first"],
+		["first", "window", "second"],
+		["first", "second", "window"],
+		["second", "window", "first"],
+		["second", "first", "window"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsRoomAsOneModuleDoes_whenAnotherLibraryTypeOpensOneOfItsGates(order: [String]) async throws {
+		try await compareWithOneModule(Self.roomWithTwoGates(declaring: order), reversed: false)
+	}
+
+	/// The same with a `Lamp` in `Room` that `Pane` reads only if available: handed as `nil`, it would compile and go unnoticed.
+	@Test(arguments: [
+		["window", "first", "second", "lamp"],
+		["window", "first", "lamp", "second"],
+		["window", "second", "first", "lamp"],
+		["window", "second", "lamp", "first"],
+		["window", "lamp", "first", "second"],
+		["window", "lamp", "second", "first"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsRoom_whenAnotherLibraryTypeOpensOneOfTheRoomsGates(order: [String]) async throws {
+		try await compareWithOneModule(Self.roomWithTwoGates(declaring: order), reversed: false)
+	}
+
+	/// `Pole`, behind each of the gates, reads the second one only if available.
+	@Test(arguments: [["window", "first", "second"], ["window", "second", "first"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPoleTheSecondGateOfItsRoom_whenAnotherLibraryTypeOpensTheFirst(order: [String]) async throws {
+		try await compareWithOneModule(Self.roomWithTwoGates(declaring: order, poleReads: ["@Received(onlyIfAvailable: true) let second: Instantiator<SecondGate>?"]), reversed: false)
+	}
+
 	// MARK: Private
+
+	private static func roomWithTwoGates(declaring labels: [String], poleReads: [String] = []) -> LibraryOwnTreeApp {
+		let declarations = [
+			"window": "@Instantiated let window: any Window",
+			"first": "@Instantiated let first: Instantiator<FirstGate>",
+			"second": "@Instantiated let second: Instantiator<SecondGate>",
+			"lamp": "@Instantiated(onlyIfAvailable: true) let lamp: (any Lamp)?",
+		]
+		let hasLamp = labels.contains("lamp")
+		return app(named: "room-with-two-gates", """
+		// module: Gates package: shop
+		public protocol Post: Sendable {}
+		\(Loops.type("FirstGate", isLibraryType: true, ["@Instantiated let post: any Post"]))
+		\(Loops.type("SecondGate", isLibraryType: true, ["@Instantiated let post: any Post"]))
+		// module: Houses package: shop
+		import Gates
+		public protocol Window: Sendable {}
+		public protocol Lamp: Sendable {}
+		\(Loops.type("Glow", conformance: "Lamp", fulfilling: "Lamp", []))
+		\(Loops.type("Room", labels.compactMap { declarations[$0] }))
+		\(Loops.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let room: Instantiator<Room>"] + poleReads))
+		\(Loops.type("House", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>"]))
+		\(Loops.type("Cabin", isLibraryType: true, ["@Instantiated let first: Instantiator<FirstGate>"]))
+		// module: App package: shop
+		import Gates
+		import Houses
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", hasLamp ? ["@Received(onlyIfAvailable: true) let lamp: (any Lamp)?"] : []))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let cabin: Cabin"]))
+		""")
+	}
 
 	private typealias Loops = SafeDIToolLibraryLoopInsideLoopTests.Loops
 
