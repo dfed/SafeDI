@@ -127,6 +127,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				}
 			}
 		}
+		for poleBuilder in GraphFuzzerLibraryActorDraw.Again.allCases {
+			for houseBuilder in GraphFuzzerLibraryActorDraw.Again.allCases {
+				#expect(draws.contains { $0.roomLoop?.poleBuilder == poleBuilder && $0.roomLoop?.houseBuilder == houseBuilder && $0.roomLoop?.isHeldByHouse == false }, "pole's builder \(poleBuilder), house's builder \(houseBuilder)")
+			}
+			for tally in [nil, GraphFuzzerLibraryActorDraw.Ledger.sendable] {
+				#expect(draws.contains { $0.roomLoop?.poleBuilder == poleBuilder && $0.roomLoop?.tally == tally && $0.roomLoop?.blind != .leftOpen && $0.roomLoop?.isPoleActor == true }, "pole's builder \(poleBuilder), tally \(String(describing: tally))")
+			}
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}
@@ -170,6 +178,29 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		)
 	}
 
+	/// Where the app's `Shade` reads a tally that isn't `Sendable` and that the app's root keeps, an actor of the loop from `Room`
+	/// through the other library's `Gate` back to `Room` would share it, so Swift must refuse the app. Swift sees it where a builder of the loop, or the house’s, is `Sendable`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfLoopsThatWouldShareTheTally)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesCodeSwiftRefuses_whenShadeReadsTallyThatRootKeeps(seed: UInt64) async throws {
+		let draw = GraphFuzzerLibraryActorDraw.sharingTally(in: GraphFuzzerLibraryActorDraw.draw(seed: seed))
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: GraphFuzzerLibraryActorDraw.modules(of: draw),
+			integration: draw.integration,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("capture of 'tally' with non-Sendable type"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -206,4 +237,10 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		let ofPages = [false, true].flatMap { isHeld in actors.filter { $0.place == nil && $0.isHeldByPage == isHeld }.prefix(2) }
 		return Set((inPlaces + ofPages).map(\.seed)).sorted()
 	}()
+
+	/// Every seed of the floor whose loop shows Swift the race.
+	private static let seedsOfLoopsThatWouldShareTheTally: [UInt64] = (UInt64(0)..<floorSeedCount)
+		.map(GraphFuzzerLibraryActorDraw.draw(seed:))
+		.filter { $0.roomLoop?.showsSwiftTheRace == true }
+		.map(\.seed)
 }
