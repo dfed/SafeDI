@@ -692,7 +692,7 @@ public struct SeamSignature: Sendable {
 			}
 
 			/// A declaration's stored values, in the order the declaration declared them when it stored them itself.
-			private struct Values: Codable, Hashable, Sendable {
+			fileprivate struct Values: Codable, Hashable, Sendable {
 				let property: Property
 				let declaringType: TypeDescription
 				let declarationLocation: Dependency.DeclarationLocation?
@@ -3826,6 +3826,14 @@ public enum SeamCallComment: Hashable, Sendable {
 /// Reflects each stored value of a field under its own name, as when each was stored in the struct rather than in
 /// `Storage`.
 extension SeamSignature.Hole.Field: CustomReflectable {
+	public var customMirror: Mirror {
+		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
+	}
+}
+
+/// Reflects each stored value of a declaration under its own name, as when each was stored in the struct rather than in
+/// `Storage`.
+extension SeamSignature.Hole.UncarriedDeclaration: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
 	}
