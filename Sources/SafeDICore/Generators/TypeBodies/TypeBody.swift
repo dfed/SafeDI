@@ -430,7 +430,8 @@ struct TypeBody: Sendable {
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
-		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
+		/// that may not be `Sendable`, or any value where it is a loop’s: the function takes a closure that reads the level, and
+		/// calls it for each read.
 		var isReadByClosureForActor = false
 		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either:
 		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds

@@ -594,6 +594,114 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// From nine values on, a library’s level takes them in one struct, which Swift doesn’t know to be `Sendable`, whatever
+	/// they are. The actor `Sheet` builds its `Page` again in a loop, whose members don’t say `sending`, so the actor’s
+	/// function takes a closure that hands it the level. Swift 6.2 refuses the level itself (“sending value of non-Sendable
+	/// type … risks causing data races”). SafeDI knows that an `@Instantiable` class is `Sendable`, and doesn’t know it of
+	/// another class or of `any Guest`; the code is the same for all. Outside a loop the member’s result is `sending`.
+	@Test(arguments: [(UserOfPage.instantiable, 8), (.instantiable, 9), (.instantiable, 10), (.plainClass, 9), (.anyProtocol, 9)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinEachValueOfItsPage_whenPageOfActorIsForwardedManyValues(usersOfPage: (kind: UserOfPage, count: Int), reversed: Bool) async throws {
+		for isInLoop in [false, true] {
+			try await expectSameValuesAsInOneModule(
+				Self.appWhosePageIsForwardedUsers(usersOfPage.kind, count: usersOfPage.count, isInLoop: isInLoop, isReadByPin: true),
+				reversed: reversed,
+			)
+		}
+	}
+
+	/// The app goes from page to page through the actor’s `Pin` and keeps each builder of the actor `Sheet`, not the pages. No
+	/// `Pin` reads a user of a page, so nothing keeps one: the level is read once, before the builder, and not in the builder’s
+	/// closure, which would hold the users.
+	@Test(arguments: [(UserOfPage.instantiable, 1), (.instantiable, 2), (.instantiable, 9), (.plainClass, 1)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_releasesTheUsersOfEachPage_whenOnlyTheBuildersOfActorThatBuildsThePageAgainAreKept(usersOfPage: (kind: UserOfPage, count: Int), reversed: Bool) async throws {
+		var app = Self.appWhosePageIsForwardedUsers(usersOfPage.kind, count: usersOfPage.count, isInLoop: true, isReadByPin: false)
+		app.openedValues = """
+		{
+			var pageBuilder = Root().pageBuilder
+			var sheetBuilders = [Instantiator<Sheet>]()
+			var areReleased = [() -> Bool]()
+			for _ in 0..<3 {
+				let sheetBuilder = {
+					let users = (0..<\(usersOfPage.count)).map { _ in User() }
+					areReleased += users.map { user in { [weak user] in user == nil } }
+					return pageBuilder.instantiate(\(Self.usersHandedToPage(count: usersOfPage.count))).sheetBuilder
+				}()
+				pageBuilder = (sheetBuilder.instantiate().badge as! Pin).pageBuilder
+				sheetBuilders.append(sheetBuilder)
+			}
+			let released = areReleased.map { $0() }
+			_ = sheetBuilders.map { $0.instantiate() }
+			return released
+		}()
+		"""
+		try await expectSameValuesAsInOneModule(app, reversed: reversed)
+	}
+
+	/// The actor `Sheet` holds a `Tray`, a class that isn’t `Sendable`, whose place is read from the actor’s level, and leads back to
+	/// its page. Swift 6.2 doesn’t let the actor hold a tray made from a plain parameter (“sending 'tray' risks causing data
+	/// races”), so the actor’s function takes a closure that hands it the level, though only the tray takes the level. Where the
+	/// actor has a place of its own too, both are made of the same level.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsActorOfThePage_whenActorThatBuildsThePageAgainHoldsClassWithPlace(sheet: String, reversed: Bool) async throws {
+		for hasPlaceOfItsOwn in [false, true] {
+			let badge = hasPlaceOfItsOwn ? (parameter: "badge: any Badge, ", assignment: "self.badge = badge; ", declaration: "@Instantiated public let badge: any Badge") : (parameter: "", assignment: "", declaration: "")
+			try await expectSameValuesAsInOneModule(LibraryOwnTreeApp(
+				name: "actor-of-loop-holds-class-with-place",
+				text: """
+				// module: Pages package: Shop
+				public protocol Badge {}
+				@Instantiable
+				public final class Ledger: Instantiable, Sendable {
+					public init() {}
+				}
+				@Instantiable
+				public final class Tray: Instantiable {
+					public init(badge: any Badge) { self.badge = badge }
+					@Instantiated public let badge: any Badge
+				}
+				@Instantiable
+				public final class Tab: Instantiable {
+					public init(tray: Tray, pageBuilder: Instantiator<Page>) { self.tray = tray; self.pageBuilder = pageBuilder }
+					@Received public let tray: Tray
+					@Instantiated public let pageBuilder: Instantiator<Page>
+				}
+				@Instantiable
+				public actor Sheet: Instantiable {
+					public init(\(badge.parameter)tray: Tray, tab: Tab) { \(badge.assignment)self.tray = tray; self.tab = tab }
+					\(badge.declaration)
+					@Instantiated public let tray: Tray
+					@Instantiated public let tab: Tab
+				}
+				@Instantiable(generateDependencyTree: true)
+				public final class Page: Instantiable {
+					public init(ledger: Ledger, sheet: \(sheet)) { self.ledger = ledger; self.sheet = sheet }
+					@Forwarded public let ledger: Ledger
+					@Instantiated public let sheet: \(sheet)
+				}
+				// module: App package: Shop
+				import Pages
+				@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+				public final class Pin: Instantiable, Badge {
+					public init() {}
+				}
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+					@Instantiated public let pageBuilder: Instantiator<Page>
+				}
+				""",
+				openAsWrittenUntil: nil,
+				openReversedUntil: nil,
+				rejection: nil,
+				reversedRejection: nil,
+				openedValues: "Root().pageBuilder.instantiate(Ledger())",
+			), reversed: reversed)
+		}
+	}
+
 	/// The actor’s function takes a closure whose result isn’t `sending`, and reads the level inside the initializer’s call.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2449,6 +2557,115 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			}()
 			""",
 		)
+	}
+
+	/// What the values are that a `Page` is forwarded.
+	enum UserOfPage: String, CaseIterable, CustomTestStringConvertible {
+		/// SafeDI reads the declaration, which says that the class is `Sendable`.
+		case instantiable
+		/// SafeDI doesn’t read the declaration of a class that isn’t `@Instantiable`.
+		case plainClass
+		case anyProtocol
+
+		var testDescription: String {
+			rawValue
+		}
+
+		var declaration: String {
+			switch self {
+			case .instantiable:
+				"@Instantiable\npublic final class User: Instantiable, Sendable"
+			case .plainClass:
+				"public final class User: Sendable"
+			case .anyProtocol:
+				"public protocol Guest: AnyObject, Sendable {}\npublic final class User: Guest"
+			}
+		}
+
+		var type: String {
+			switch self {
+			case .instantiable, .plainClass:
+				"User"
+			case .anyProtocol:
+				"any Guest"
+			}
+		}
+	}
+
+	/// A library whose `Page` is forwarded `count` users, the second of them optional, and holds a builder of the actor `Sheet`,
+	/// which builds the page again in a loop. The app’s `Pin` reads every user of its page, or nothing.
+	private static func appWhosePageIsForwardedUsers(_ user: UserOfPage, count: Int, isInLoop: Bool, isReadByPin: Bool) -> LibraryOwnTreeApp {
+		let users = (1...count).map { (label: "user\($0)", type: $0 == 2 ? "(\(user.type))?" : user.type) }
+		let parameters = users.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = users.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		func declarations(_ macro: String) -> String {
+			users.map { "\t\(macro) public let \($0.label): \($0.type)" }.joined(separator: "\n")
+		}
+		let pageBuilder = isInLoop ? (parameter: ", pageBuilder: Instantiator<Page>", assignment: "; self.pageBuilder = pageBuilder") : (parameter: "", assignment: "")
+		let pin = isReadByPin
+			? """
+				public init(\(parameters)\(pageBuilder.parameter)) { \(assignments)\(pageBuilder.assignment) }
+			\(declarations("@Received"))\(isInLoop ? "\n\t@Received public let pageBuilder: Instantiator<Page>" : "")
+			"""
+			: isInLoop
+			? """
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Received public let pageBuilder: Instantiator<Page>
+			"""
+			: "\tpublic init() {}"
+		return LibraryOwnTreeApp(
+			name: "page-of-actor-forwarded-many-values",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge: Sendable {}
+			\(user.declaration) {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge\(pageBuilder.parameter)) { self.badge = badge\(pageBuilder.assignment) }
+				@Instantiated nonisolated public let badge: any Badge\(isInLoop ? "\n\t@Instantiated public let pageBuilder: Instantiator<Page>" : "")
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(\(parameters), sheetBuilder: Instantiator<Sheet>) { \(assignments); self.sheetBuilder = sheetBuilder }
+			\(declarations("@Forwarded"))
+				@Instantiated public let sheetBuilder: Instantiator<Sheet>
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge, @unchecked Sendable {
+			\(pin)
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				var pageBuilder = Root().pageBuilder
+				return (0..<3).flatMap { round in
+					let users = (0..<\(count)).map { _ in User() }
+					let secondUser = round == 1 ? nil : users[1]
+					let pin = pageBuilder.instantiate(\(usersHandedToPage(count: count, secondUser: "secondUser"))).sheetBuilder.instantiate().badge as! Pin
+					\(isInLoop ? "pageBuilder = pin.pageBuilder" : "pageBuilder = Root().pageBuilder")
+					return [\(users.indices.map { "pin.\(users[$0].label) === \($0 == 1 ? "secondUser" : "users[\($0)]")" }.joined(separator: ", "))]
+				}
+			}()
+			""",
+		)
+	}
+
+	/// What the builder of a page that is forwarded `count` users is called with.
+	private static func usersHandedToPage(count: Int, secondUser: String = "users[1]") -> String {
+		count == 1 ? "users[0]" : "(" + (1...count).map { "user\($0): \($0 == 2 ? secondUser : "users[\($0 - 1)]")" }.joined(separator: ", ") + ")"
 	}
 
 	/// A library whose actor `Sheet` holds an erased builder of the `Page` that leads to it, directly or through `Desk`, and an app

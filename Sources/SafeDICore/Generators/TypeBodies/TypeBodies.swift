@@ -4081,7 +4081,9 @@ struct TypeBodies: Sendable {
 	/// inside the closure, so Swift checks what the level is handed there: it refuses a value that isn’t `Sendable` and that the
 	/// caller keeps. Where a caller reads it from a member that doesn’t say `sending`, in a loop that leads from the actor back
 	/// through another library type (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), the closure doesn’t either
-	/// (`TypeBody.Row.isReadUncheckedForActor`), and Swift takes the level for new, as with SafeDI 2.4.6.
+	/// (`TypeBody.Row.isReadUncheckedForActor`), and Swift takes the level for new, as with SafeDI 2.4.6. There the function takes
+	/// the closure for any value the member is handed, a `Sendable` one too, so that the caller reads the level before the
+	/// actor’s builder and the builder keeps no value of its round.
 	///
 	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
 	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
@@ -4126,9 +4128,14 @@ struct TypeBodies: Sendable {
 		func mayHoldBuilderOfTest(_ use: Int32, in index: Int) -> Bool {
 			forMockGeneration && bodies[index].levelUses[Int(use)].member?.scopeEnum.key.isSendable != true
 		}
-		/// Whether `use` reads a member of a loop that leads from an actor back through another library type.
-		func isLevelOfLoop(_ use: Int32, in index: Int) -> Bool {
-			bodies[index].levelUses[Int(use)].member.map { $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor } == true
+		/// Whether `answer` reads a member, of a loop that leads from an actor back through another library type, that is handed
+		/// any value.
+		func isLevelOfLoopHandedValues(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+			if case let .level(use) = answer, let member = bodies[index].levelUses[Int(use)].member {
+				member.scopeEnum.cases[member.position].isLevelOfLoopTakenByActor && !bodies[index].levelUses[Int(use)].fields.isEmpty
+			} else {
+				false
+			}
 		}
 		/// The rows of a plain level that code which isn’t `@Sendable` may have made, or that is handed a value which may not be
 		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture and are handed nothing but
@@ -4138,12 +4145,6 @@ struct TypeBodies: Sendable {
 		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
 		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
-		///
-		/// It is no too for what a loop’s member returns that is handed any value, whether or not SafeDI knows that the value is
-		/// `Sendable`. A builder’s closure that made such a level at each call would keep the values of its round alive for as
-		/// long as someone keeps the builder; the function around reads the level once, before the builder. And a level that
-		/// takes its values in a struct doesn’t compile: the member doesn’t say that its result is `sending`, and Swift 6.2 takes
-		/// the level for one that holds the struct (“sending value of non-Sendable type … risks causing data races”).
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
 				return false
@@ -4151,7 +4152,6 @@ struct TypeBodies: Sendable {
 				guard !mayHoldBuilderOfTest(use, in: index) else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
-				guard fields.isEmpty || !isLevelOfLoop(use, in: index) else { return false }
 				return !fields.contains { field in
 					let read = bodies[index].reads[Int(field)]
 					let property = values[Int(read.value)].property
@@ -4205,6 +4205,9 @@ struct TypeBodies: Sendable {
 		var notGivenAway = [RowOfBody]()
 		var readWithValues = [RowOfBody]()
 		var readUnchecked = [RowOfBody]()
+		// The rows whose level only an instance of another type takes, which the actor then holds.
+		let heldByInstances = Set(toVisit).subtracting(takenByActorsThemselves)
+		var handedValuesInLoop = [RowOfBody]()
 		while let taken = toVisit.popLast() {
 			guard sent.insert(taken).inserted else { continue }
 			steps += 1 + callers[taken.body].count
@@ -4222,20 +4225,14 @@ struct TypeBodies: Sendable {
 							readUnchecked.append(taken)
 						}
 					}
+				} else if isLevelOfLoopHandedValues(answer, in: caller) {
+					handedValuesInLoop.append(taken)
 				}
 				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller) {
 					takers[held, default: []].append(taken)
 					toVisit.append(held)
 				}
 			}
-		}
-		while let taken = notGivenAway.popLast() {
-			guard sent.remove(taken) != nil else { continue }
-			steps += 1 + takers[taken, default: []].count
-			notGivenAway += takers[taken, default: []]
-		}
-		for taken in sent {
-			bodies[taken.body].rows[taken.row].isSentToActor = true
 		}
 		/// `rows` and each row that takes its level from one of them.
 		func takingLevels(from rows: [RowOfBody]) -> Set<RowOfBody> {
@@ -4248,9 +4245,33 @@ struct TypeBodies: Sendable {
 			}
 			return found
 		}
+		// What a loop’s member returns that is handed any value isn’t given away either, though SafeDI knows that each value is
+		// `Sendable`. A builder’s closure that made such a level at each call would keep the values of its round alive for as long
+		// as someone keeps the builder; the function around reads the level once, before the builder. And a level that takes its
+		// values in a struct doesn’t compile: the member doesn’t say that its result is `sending`, and Swift 6.2 takes the level
+		// for one that holds the struct (“sending value of non-Sendable type … risks causing data races”).
+		//
+		// The function takes a closure then also where only an instance of another type takes the level: Swift 6.2 doesn’t let the
+		// actor hold an instance made from a plain parameter (“sending 'tray' risks causing data races”). A row that some caller
+		// hands a value which may not be `Sendable` has no such closure, so that Swift goes on checking what the actor shares.
+		var readByClosures = Set<RowOfBody>()
+		if !handedValuesInLoop.isEmpty {
+			readByClosures = heldByInstances.intersection(takingLevels(from: handedValuesInLoop)).subtracting(takingLevels(from: notGivenAway))
+			notGivenAway += handedValuesInLoop
+			readWithValues += handedValuesInLoop
+			readUnchecked += handedValuesInLoop
+		}
+		while let taken = notGivenAway.popLast() {
+			guard sent.remove(taken) != nil else { continue }
+			steps += 1 + takers[taken, default: []].count
+			notGivenAway += takers[taken, default: []]
+		}
+		for taken in sent {
+			bodies[taken.body].rows[taken.row].isSentToActor = true
+		}
 		let mayHoldValues = takingLevels(from: readWithValues)
 		let mayBeReadUnchecked = takingLevels(from: readUnchecked)
-		let readByClosures = takenByActorsThemselves.intersection(mayHoldValues)
+		readByClosures.formUnion(takenByActorsThemselves.intersection(mayHoldValues))
 		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
 			bodies[taken.body].rows[taken.row].isReadUncheckedForActor = mayBeReadUnchecked.contains(taken)
