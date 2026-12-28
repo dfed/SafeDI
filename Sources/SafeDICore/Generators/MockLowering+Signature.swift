@@ -222,8 +222,14 @@ extension MockLowering {
 		/// is made of.
 		func overridesBound(among overrides: [ScopeGenerator.OnlyIfAvailableOverride], leavingOut unreadNames: Set<String>) -> [ScopeGenerator.OnlyIfAvailableOverride] {
 			guard !unreadNames.isEmpty else { return overrides }
-			let wrapped = Set(lazilyInstantiatedBindings.lazy.filter { !unreadNames.contains($0.name) }.map { $0.value.prefix { $0 != "." } })
+			let wrapped = Set(lazilyInstantiatedBindings.lazy.filter { !unreadNames.contains($0.name) }.map { Self.name(readBy: $0.value) })
 			return overrides.filter { !unreadNames.contains($0.name) || wrapped.contains(Substring($0.name)) }
+		}
+
+		/// The name that a wrapper's `value` starts with, as code spells it. A name in backticks may hold a dot.
+		private static func name(readBy value: String) -> Substring {
+			guard value.hasPrefix("`"), let closing = value.dropFirst().firstIndex(of: "`") else { return value.prefix { $0 != "." } }
+			return value[...closing]
 		}
 
 		/// The lines that bind the wrappers around the instances `mock()` is passed, but for those under one of `unreadNames`, at

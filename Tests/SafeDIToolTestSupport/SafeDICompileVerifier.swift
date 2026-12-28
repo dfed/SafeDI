@@ -692,6 +692,7 @@ func stageCompileSources(
 ///   - definesDebug: Whether to define `DEBUG`, as a debug build does; a release build defines neither it nor any
 ///     condition `activeCompilationConditions` spells `DEBUG`.
 ///   - swiftLanguageMode: The `-swift-version` to compile in.
+///   - optimized: Whether to compile with `-O`, as a release build does.
 ///   - upcomingFeatures: The upcoming features to enable, each passed as `-enable-upcoming-feature`.
 ///   - defaultIsolation: The isolation the module's declarations default to, passed as `-default-isolation`, or `nil`
 ///     to pass none.
@@ -713,6 +714,7 @@ func compileSwift(
 	parsesAsLibrary: Bool = false,
 	definesDebug: Bool = true,
 	swiftLanguageMode: String = "6",
+	optimized: Bool = false,
 	upcomingFeatures: [String] = [],
 	defaultIsolation: String? = nil,
 	memoryLimitInMegabytes: Int? = nil,
@@ -738,6 +740,9 @@ func compileSwift(
 	}
 	if let defaultIsolation {
 		arguments.append(contentsOf: ["-default-isolation", defaultIsolation])
+	}
+	if optimized {
+		arguments.append("-O")
 	}
 	if definesDebug {
 		arguments.append("-DDEBUG")
