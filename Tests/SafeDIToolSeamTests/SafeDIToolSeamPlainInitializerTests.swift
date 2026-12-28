@@ -1149,6 +1149,65 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func handWrittenCall_buildsPlacesInBothCycles_whenOneCycleStandsBehindASendableBuilder(shelfFirst: Bool) async throws {
+		// Each cycle closes behind a `Sendable` builder, so its closing call makes the functions of its types `@Sendable`. The
+		// cycle of `Hall` and `Stage` has a plain copy of them. The cycle of `Desk` and `Lamp` has none, as `Shelf` opens it
+		// through a `Sendable` builder: the levels handed to `Shelf` name no plain level of `Room`, which would be declared nowhere.
+		let shopDeclarations = ["@Instantiated let shelf: Shelf", "@Instantiated let hall: Hall"]
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: Self.configuration.merging(["Feature.swift": [
+			"public protocol Shading {}",
+			"""
+			public struct Shade: Shading {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    public let name: String
+			}
+			""",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated let deskBuilder: SendableInstantiator<Desk>", "@Instantiated let shade: any Shading"]),
+			seamFixtureType(named: "Desk", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp"]),
+			seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let desk: Desk"]),
+			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let roomBuilder: SendableInstantiator<Room>", "@Instantiated let shade: any Shading"]),
+			seamFixtureType(named: "Stage", isFinalClass: true, declarations: ["@Instantiated let hallBuilder: SendableInstantiator<Hall>", "@Instantiated let shade: any Shading"]),
+			seamFixtureType(named: "Hall", isFinalClass: true, declarations: ["@Instantiated let stage: Stage"]),
+			seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: shelfFirst ? shopDeclarations : shopDeclarations.reversed()),
+		].joined(separator: "\n\n")]) { first, _ in first })]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let shop = #"Shop(shadingBuilder: { Shade(name: "plain") }, shadingSendableBuilder: { Shade(name: "sendable") })"#
+
+		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [
+			DifferentialValueProbe(name: "shelf", expression: "\(shop).shelf.shade"),
+			DifferentialValueProbe(name: "desk", expression: "\(shop).shelf.roomBuilder.instantiate().desk.lamp.shade"),
+			DifferentialValueProbe(name: "desk, entered again", expression: "\(shop).shelf.roomBuilder.instantiate().desk.lamp.deskBuilder.instantiate().lamp.shade"),
+			DifferentialValueProbe(name: "hall", expression: "\(shop).hall.stage.shade"),
+			DifferentialValueProbe(name: "hall, entered again", expression: "\(shop).hall.stage.hallBuilder.instantiate().stage.shade"),
+		], filesToDelete: &filesToDelete)
+
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe shelf
+		Shade
+		  name: String "plain"
+		probe desk
+		Shade
+		  name: String "sendable"
+		probe desk, entered again
+		Shade
+		  name: String "sendable"
+		probe hall
+		Shade
+		  name: String "plain"
+		probe hall, entered again
+		Shade
+		  name: String "sendable"
+
+		""")
+	}
+
 	// MARK: The code the tool emits
 
 	/// `User`, an `@Instantiable` type a root can build.
