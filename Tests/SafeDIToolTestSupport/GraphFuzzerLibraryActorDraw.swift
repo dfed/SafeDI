@@ -41,6 +41,10 @@ import Foundation
 /// - Whether a sheet builds the page again, and the app's `Pin` too, which receives the builder: drawn.
 /// - Whether `Sheet` holds a `Tray`, a class with a place in a `LazilyInstantiated`, which the app’s `Quill` fills: drawn, with or
 ///   without a value that `Sheet` builds before it and `Quill` reads.
+/// - Whether `Quill` reads an `Inkwell` too, which isn't `Sendable` and which the app's root keeps: drawn. `Tray` declares
+///   itself `Sendable`, so Swift takes its author's word for what it holds, and must build the app. Each seed whose sheet
+///   builds the next one by a plain builder has a neighbor that reads one too (`sharingInkwell(in:)`): that builder captures
+///   the inkwell, and an actor keeps the builder, so Swift must refuse the app.
 /// - Whether `Sheet` builds a `Diary`, which isn't `Sendable`, beside a `Folder`, a class whose place the app's `Card` fills, and
 ///   `Card` reads the diary: drawn. Nobody but the sheet has it, also where the sheet builds the next one or the page again.
 /// - Whether the app's root is on the main actor: drawn.
@@ -204,6 +208,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let isCupActor: Bool
 		/// The loop of the `House` that the root holds, or `nil` where the graph has none.
 		var roomLoop: RoomLoop?
+		/// Whether the app's `Quill` reads an `Inkwell` that the root keeps.
+		var readsInkwell: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -228,6 +234,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let isHeldByPage = isBuiltByPage && !forwardsNote && random.percentChance(50)
 		let ledger = random.percentChance(50) ? Ledger.sendable : nil
 		let loopThroughPage = place?.isBuilder != false && random.percentChance(50) ? random.element(of: LoopThroughPage.allCases) : nil
+		let declaresPlainInitializers = random.percentChance(50)
+		let tray = random.percentChance(50) ? random.element(of: Tray.allCases) : nil
 		return Draw(
 			seed: seed,
 			isActor: isActor,
@@ -240,14 +248,16 @@ enum GraphFuzzerLibraryActorDraw {
 			isHeldByPage: isHeldByPage,
 			ledger: ledger,
 			loopThroughPage: loopThroughPage,
-			declaresPlainInitializers: random.percentChance(50),
-			tray: random.percentChance(50) ? random.element(of: Tray.allCases) : nil,
+			declaresPlainInitializers: declaresPlainInitializers,
+			tray: tray,
 			isRootOnMainActor: loopThroughPage == .fromMainActor || loopThroughPage == nil && random.percentChance(50),
 			buildsDiary: random.percentChance(50),
 			shelf: random.percentChance(50) ? random.element(of: Shelf.allCases) : nil,
 			shelfHoldsRack: random.percentChance(50),
 			isCupActor: random.percentChance(50),
 			roomLoop: random.percentChance(50) ? roomLoop(from: &random) : nil,
+			// A builder that a sheet keeps, or a `Sendable` one above it, would capture the inkwell.
+			readsInkwell: random.percentChance(75) && tray != nil && again == nil && loopThroughPage == nil && place != .sendableBuilder,
 		)
 	}
 
@@ -279,6 +289,13 @@ enum GraphFuzzerLibraryActorDraw {
 	static func sharingTally(in draw: Draw) -> Draw {
 		var draw = draw
 		draw.roomLoop?.tally = .notSendable
+		return draw
+	}
+
+	/// The neighbor of `draw` whose `Quill` reads an inkwell that isn't `Sendable` and that the root keeps.
+	static func sharingInkwell(in draw: Draw) -> Draw {
+		var draw = draw
+		draw.readsInkwell = true
 		return draw
 	}
 
@@ -473,6 +490,16 @@ enum GraphFuzzerLibraryActorDraw {
 			"""
 		}
 		let ledgerMembers = ledger == nil ? [] : [(label: "ledger", type: "\(prefix)Ledger")]
+		let inkwell = !draw.readsInkwell ? "" : """
+		@Instantiable
+		public final class \(prefix)Inkwell: Instantiable {
+		    public init() {}
+		    public var drops = 0
+		}
+
+
+		"""
+		let inkwellMembers = draw.readsInkwell ? [(label: "inkwell", type: "\(prefix)Inkwell")] : []
 		// `Quill` builds an object of its own that isn’t `Sendable`, which no actor shares.
 		let quill = draw.tray.map { tray in
 			"""
@@ -488,6 +515,7 @@ enum GraphFuzzerLibraryActorDraw {
 				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Ink).self])",
 				members: [(attribute: "@Received", label: "user", type: "\(prefix)User")]
 					+ (tray == .besideMat ? [(attribute: "@Received", label: "mat", type: "\(prefix)Mat")] : [])
+					+ inkwellMembers.map { (attribute: "@Received", label: $0.label, type: $0.type) }
 					+ [(attribute: "@Instantiated", label: "bottle", type: "\(prefix)Bottle")],
 			) + "\n"
 		} ?? ""
@@ -543,7 +571,7 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Blind).self])",
 			members: tallyMembers.map { (attribute: "@Received", label: $0.label, type: $0.type) },
 		) + "\n"
-		var rootMembers = (ledgerMembers + tallyMembers).map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
+		var rootMembers = (ledgerMembers + tallyMembers + inkwellMembers).map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
 		rootMembers.append((attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>"))
 		switch draw.shelf {
 		case nil:
@@ -562,7 +590,7 @@ enum GraphFuzzerLibraryActorDraw {
 		import Social
 
 
-		""" + (ledger ?? "") + (tally ?? "") + quill + card + cup + shade + declaration(
+		""" + (ledger ?? "") + (tally ?? "") + inkwell + quill + card + cup + shade + declaration(
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
@@ -694,13 +722,14 @@ enum GraphFuzzerLibraryActorDraw {
 					expression: """
 					{ () -> String in
 					    let (user, note) = (\(prefix)User(), \(prefix)Note())
-					    let page = \(prefix)Root().pageBuilder.instantiate(user)
+					    let root = \(prefix)Root()
+					    let page = root.pageBuilder.instantiate(user)
 					    let sheet = \(way.expression)
 					    let quill = sheet.tray.ink.instance as! \(prefix)Quill
-					    return [note === note, quill.user === user\(tray == .besideMat ? ", quill.mat === sheet.mat" : "")].description
+					    return [note === note, quill.user === user\(tray == .besideMat ? ", quill.mat === sheet.mat" : "")\(draw.readsInkwell ? ", quill.inkwell === root.inkwell" : "")].description
 					}()
 					""",
-					expected: Array(repeating: true, count: tray == .besideMat ? 3 : 2).description,
+					expected: Array(repeating: true, count: (tray == .besideMat ? 3 : 2) + (draw.readsInkwell ? 1 : 0)).description,
 				)]
 			} ?? []
 			let diaryValues = !draw.buildsDiary ? [] : [GraphFuzzerTemplateDraw.ProbePath(

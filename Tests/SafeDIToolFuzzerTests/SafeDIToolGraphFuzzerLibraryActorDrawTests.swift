@@ -89,6 +89,9 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				#expect(actors.contains { $0.tray == tray && ($0.place != nil) == isInPlace }, "\(String(describing: tray)), in a place \(isInPlace)")
 			}
 		}
+		for isInPlace in [false, true] {
+			#expect(actors.contains { $0.readsInkwell && ($0.place != nil) == isInPlace }, "inkwell, in a place \(isInPlace)")
+		}
 		for buildsDiary in [false, true] {
 			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
 				#expect(actors.contains { $0.buildsDiary == buildsDiary && $0.again == again }, "diary \(buildsDiary), \(String(describing: again))")
@@ -178,6 +181,30 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		)
 	}
 
+	/// Where the app's `Quill` reads an inkwell that isn't `Sendable` and that the app's root keeps, and a sheet builds the next one,
+	/// the actor's builder captures the inkwell, so Swift must refuse the app. `Tray`, which holds `Quill` and declares itself
+	/// `Sendable`, vouches only for what it holds itself.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfBuildersThatWouldShareTheInkwell)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesCodeSwiftRefuses_whenBuilderKeptByActorReadsInkwellThatRootKeeps(seed: UInt64) async throws {
+		let draw = GraphFuzzerLibraryActorDraw.sharingInkwell(in: GraphFuzzerLibraryActorDraw.draw(seed: seed))
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: GraphFuzzerLibraryActorDraw.modules(of: draw),
+			integration: draw.integration,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("returning task-isolated 'inkwell' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// Where the app's `Shade` reads a tally that isn't `Sendable` and that the app's root keeps, an actor of the loop from `Room`
 	/// through the other library's `Gate` back to `Room` would share it, so Swift must refuse the app. Swift sees it where a builder of the loop, or the house’s, is `Sendable`.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfLoopsThatWouldShareTheTally)
@@ -236,6 +263,18 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		let inPlaces = GraphFuzzerLibraryActorDraw.Place.allCases.flatMap { place in actors.filter { $0.place == place }.prefix(2) }
 		let ofPages = [false, true].flatMap { isHeld in actors.filter { $0.place == nil && $0.isHeldByPage == isHeld }.prefix(2) }
 		return Set((inPlaces + ofPages).map(\.seed)).sorted()
+	}()
+
+	/// The first four seeds of the floor whose sheet is an actor that holds a `Tray` and keeps a plain builder of the next sheet.
+	private static let seedsOfBuildersThatWouldShareTheInkwell: [UInt64] = {
+		let draws = (UInt64(0)..<floorSeedCount).map { GraphFuzzerLibraryActorDraw.draw(seed: $0) }
+		let keepingPlainBuilder = draws.filter { draw in
+			draw.isActor && draw.again == .instantiator && draw.loopThroughPage == nil
+		}
+		let holdingTray = keepingPlainBuilder.filter { draw in
+			draw.tray != nil && draw.place != .sendableBuilder
+		}
+		return holdingTray.map(\.seed).prefix(4).map(\.self)
 	}()
 
 	/// Every seed of the floor whose loop shows Swift the race.

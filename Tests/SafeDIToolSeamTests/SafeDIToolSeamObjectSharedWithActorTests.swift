@@ -286,6 +286,29 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsClassWithLazyPlace(isRootOnMainActor: isRootOnMainActor), reversed: reversed)
 	}
 
+	/// The actor holds a `Tray` that its author marks `@unchecked Sendable`, so Swift takes it that `Tray` may hold the app’s `Pin` and
+	/// the root’s ledger in it, in one module as well.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheApp_whenSendableClassOfActorHoldsItsPlaceLazily(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsSendableClassWithLazyPlace(placeBeside: .none, isLedgerSendable: false), reversed: reversed)
+	}
+
+	/// The author of `Tray` answers for what `Tray` holds, and not for what another actor in it keeps, nor for what a builder of the
+	/// actor captures that opens the page again.
+	@Test(arguments: PlaceBesideTray.racing, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorWouldShareTheLedgerBesideSendableClass(placeBeside: PlaceBesideTray, reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseActorHoldsSendableClassWithLazyPlace(placeBeside: placeBeside, isLedgerSendable: false), reversed: reversed)
+	}
+
+	/// The same apps with a ledger that is `Sendable`.
+	@Test(arguments: PlaceBesideTray.racing, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheApp_whenLedgerBesideSendableClassOfActorIsSendable(placeBeside: PlaceBesideTray, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsSendableClassWithLazyPlace(placeBeside: placeBeside, isLedgerSendable: true), reversed: reversed)
+	}
+
 	/// `Page` holds a builder of itself, so the functions of its levels stand beside one another and take the user as a parameter.
 	/// Nobody but the actor has that user.
 	@Test(arguments: [MakerOfUser.actor, .classOfActor], [false, true])
@@ -409,6 +432,19 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		case inBuilder
 		/// `Pin` builds a note with a builder that the root makes from its ledger.
 		case throughSharedBuilder
+	}
+
+	// MARK: PlaceBesideTray
+
+	/// What else leads to a place that `Pin` fills in `appWhoseActorHoldsSendableClassWithLazyPlace(placeBeside:isLedgerSendable:)`.
+	enum PlaceBesideTray: String {
+		case none
+		/// A second actor, which the class holds.
+		case ofActorInTray
+		/// The actor’s builder of a tab, which builds the page again.
+		case inNextPage
+
+		static let racing = [Self.ofActorInTray, .inNextPage]
 	}
 
 	// MARK: LabelOfRow
@@ -966,6 +1002,80 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			@Instantiable(isRoot: true\(isRootOnMainActor ? ", generatedInitializerAttributes: \"@MainActor\"" : ""))
 			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
 				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// The page’s actor `Sheet` holds a `Tray`, a class marked `@unchecked Sendable` with a place in a `LazilyInstantiated`.
+	private static func appWhoseActorHoldsSendableClassWithLazyPlace(placeBeside: PlaceBesideTray, isLedgerSendable: Bool) -> LibraryOwnTreeApp {
+		let holdsDrawer = placeBeside == .ofActorInTray
+		let opensNextPage = placeBeside == .inNextPage
+		return LibraryOwnTreeApp(
+			name: "actor-that-holds-a-sendable-class-with-a-lazy-place",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			public protocol Print {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(print: any Print) { self.print = print }
+				@Instantiated public let print: any Print
+			}
+			@Instantiable
+			public actor Drawer: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+			}
+			@Instantiable
+			public final class Tray: Instantiable, @unchecked Sendable {
+				public init(badge: LazilyInstantiated<any Badge>\(holdsDrawer ? ", drawer: Drawer" : "")) { self.badge = badge\(holdsDrawer ? "; self.drawer = drawer" : "") }
+				@Instantiated(fulfilledByType: "Pin") public let badge: LazilyInstantiated<any Badge>
+				\(holdsDrawer ? "@Instantiated public let drawer: Drawer" : "")
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(tray: Tray\(opensNextPage ? ", frameBuilder: Instantiator<Frame>, tabBuilder: Instantiator<Tab>" : "")) { self.tray = tray\(opensNextPage ? "; self.frameBuilder = frameBuilder; self.tabBuilder = tabBuilder" : "") }
+				@Instantiated public let tray: Tray
+				\(opensNextPage ? "@Instantiated public let frameBuilder: Instantiator<Frame>" : "")
+				\(opensNextPage ? "@Instantiated public let tabBuilder: Instantiator<Tab>" : "")
+			}
+			@Instantiable
+			public final class Tab: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable\(isLedgerSendable ? ", Sendable" : "") {
+				public init() {}
+				\(isLedgerSendable ? "public let entries = 0" : "public var entries = 0")
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Print).self])
+			public final class Photo: Instantiable, Print {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+				@Instantiated public let ledger: Ledger
 				@Instantiated public let page: Page
 			}
 			""",
