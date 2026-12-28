@@ -556,6 +556,9 @@ final class Lowering {
 		if let syntax = syntax.as(UnsafeExprSyntax.self) {
 			return expression(syntax.expression)
 		}
+		if let syntax = syntax.as(ConsumeExprSyntax.self) {
+			return expression(syntax.expression)
+		}
 		if let syntax = syntax.as(IfExprSyntax.self) {
 			return .conditional(branch(syntax, isValue: true))
 		}
