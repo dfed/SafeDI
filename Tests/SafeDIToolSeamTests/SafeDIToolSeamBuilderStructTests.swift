@@ -2177,9 +2177,9 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		extension Shell {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
-		        public let hub: `My Hub`.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let hub: `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(hub: `My Hub`.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(hub: `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.hub = hub
 		        }
 		    }
@@ -2188,7 +2188,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_mark: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark)
-		        @inline(never) func __safeDI_hub(up: `My Hub`.__safeDI_ApiCarrier<any Api>) -> `My Hub` {
+		        @inline(never) func __safeDI_hub(up: `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier<any Api>) -> `My Hub` {
 		            _ = `My Hub`.`__safeDI_My Hub_FCDA760FC244EE71`.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return `My Hub`(__safeDI_mark: mark.instance, __safeDI_apiBuilder: up)
 		        }
@@ -2196,6 +2196,8 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		        self.init(hub: hub)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Shell = Shell
 
 		extension Shell {
 		    public enum __safeDI_Shell_F1889E3A79BA09C0 {}
@@ -2281,16 +2283,16 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Shell.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Middle_Shell.__safeDI_ApiCarrier<any Api> {
 		            .init(hub: __safeDI_hub())
 		        }
-		        func __safeDI_hub() -> `My Hub`.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_hub() -> `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier<any Api> {
 		            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() })
 		        }
-		        func __safeDI_tBuilder() -> `My Hub`.__safeDI_ApiCarrier_T<any Api> {
+		        func __safeDI_tBuilder() -> `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier_T<any Api> {
 		            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 		        }
-		        func __safeDI_cBuilder() -> `My Hub`.__safeDI_ApiCarrier_C<any Api> {
+		        func __safeDI_cBuilder() -> `__safeDI_Feature_My Hub`.__safeDI_ApiCarrier_C<any Api> {
 		            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 		        }
 		        func __safeDI_shell() -> Shell {

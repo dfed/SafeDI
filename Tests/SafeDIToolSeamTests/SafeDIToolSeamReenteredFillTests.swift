@@ -4291,31 +4291,31 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		import Middle
 		#endif
 
-		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Top.__safeDI_FirstCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_FirstCarrier<__safeDI_Built> {
 		    .init(subA: __safeDI_level_SubA_2BEB523DEA708D7D(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
 		}
 
-		nonisolated func __safeDI_level_SubA_2BEB523DEA708D7D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SubA.__safeDI_FirstCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_SubA_2BEB523DEA708D7D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubA.__safeDI_FirstCarrier<__safeDI_Built> {
 		    .init(first: { __safeDI_placeBuilder() })
 		}
 
-		nonisolated func __safeDI_level_SubB_E40FF6668C8E754C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SubB.__safeDI_SecondCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_SubB_E40FF6668C8E754C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_SubB.__safeDI_SecondCarrier<__safeDI_Built> {
 		    .init(second: { __safeDI_placeBuilder() })
 		}
 
-		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Top.__safeDI_SecondCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Top.__safeDI_SecondCarrier<__safeDI_Built> {
 		    .init(subB: __safeDI_level_SubB_E40FF6668C8E754C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
 		}
 
 		extension Root {
 		    public init() {
-		        func __safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        func __safeDI_gadgetBuilder() -> __safeDI_Middle_Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(top_firstBuilder: { _ in __safeDI_level_Top_666994786B0C541B(__safeDI_placeBuilder: { __safeDI_top_firstBuilder() }) }, top_secondBuilder: { _ in __safeDI_level_Top_13455DFFCEDBD935(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
 		        }
-		        func __safeDI_top_firstBuilder() -> Host.SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget> {
+		        func __safeDI_top_firstBuilder() -> __safeDI_Middle_Host.SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget> {
 		            .init(subB_secondBuilder: { _ in __safeDI_level_SubB_E40FF6668C8E754C(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
 		        }
-		        func __safeDI_subB_secondBuilder() -> Host.SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget> {
+		        func __safeDI_subB_secondBuilder() -> __safeDI_Middle_Host.SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in DefaultGadget() })
 		        }
 		        func __safeDI_host() -> Host {

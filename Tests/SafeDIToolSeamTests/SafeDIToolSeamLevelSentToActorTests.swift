@@ -775,9 +775,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Desk {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -785,7 +785,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_panel panel: Instantiator<Panel>, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_sheet(up: sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
 		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up)
 		        }
@@ -794,6 +794,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Pages_Desk = Desk
+
 		extension Desk {
 		    public enum __safeDI_Desk_1E26743F4BD094E3 {}
 		}
@@ -801,9 +803,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: (Router) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: (Router) -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: @escaping (Router) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: @escaping (Router) -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -811,7 +813,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_router router: Router, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
 		            let panel = __safeDI_make_panel()
 		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up())
@@ -846,6 +848,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Pages_Page = Page
+
 		extension Page {
 		    public enum __safeDI_Page_A71E057CD4E4FFE4 {}
 		}
@@ -867,6 +871,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(panel: panel, badge: badge)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Sheet = Sheet
 
 		extension Sheet {
 		    public enum __safeDI_Sheet_AC1D189E97EFFDF0 {}

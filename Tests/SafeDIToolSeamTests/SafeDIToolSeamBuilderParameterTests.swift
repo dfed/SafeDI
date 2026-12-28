@@ -6743,7 +6743,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	/// unindented to the left margin.
 	private static func serviceBuilderFunction(in file: String) -> String {
 		let lines = file.components(separatedBy: "\n")
-		guard let start = lines.firstIndex(where: { $0.hasSuffix("func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {") }),
+		guard let start = lines.firstIndex(where: { $0.hasSuffix("func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<any UserService> {") }),
 		      let service = lines[start...].firstIndex(where: { $0.hasSuffix("func __safeDI_service() -> Service {") })
 		else { return "" }
 		let indent = String(lines[start].prefix { $0 == " " })

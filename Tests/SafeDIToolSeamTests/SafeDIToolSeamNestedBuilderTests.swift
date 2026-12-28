@@ -1698,9 +1698,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			extension Host {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ServiceSendableCarrier<__safeDI_Built>: Sendable {
-			        public let inner_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
+			        public let inner_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
 
-			        public init(inner_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>) {
+			        public init(inner_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>) {
 			            self.inner_Sendable = inner_Sendable
 			        }
 			    }
@@ -1708,7 +1708,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
+			        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
 			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
@@ -1721,9 +1721,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			extension Host {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ServiceSendableCarrier<__safeDI_Built>: Sendable {
-			        public let held_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
+			        public let held_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
 
-			        public init(held_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>) {
+			        public init(held_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>) {
 			            self.held_Sendable = held_Sendable
 			        }
 			    }
@@ -1731,7 +1731,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_held(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
+			        @inline(never) @Sendable nonisolated func __safeDI_held(up: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
 			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
@@ -1746,10 +1746,10 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			extension Host {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ServiceSendableCarrier<__safeDI_Built>: Sendable {
-			        public let inner_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
-			        public let held_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
+			        public let inner_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
+			        public let held_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>
 
-			        public init(inner_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>, held_Sendable: Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>) {
+			        public init(inner_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>, held_Sendable: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built>) {
 			            self.inner_Sendable = inner_Sendable
 			            self.held_Sendable = held_Sendable
 			        }
@@ -1758,12 +1758,12 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
+			        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
 			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
 			        let inner: Inner = __safeDI_inner(up: __safeDI_serviceSendableBuilder.inner_Sendable)
-			        @inline(never) @Sendable nonisolated func __safeDI_held(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
+			        @inline(never) @Sendable nonisolated func __safeDI_held(up: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
 			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
@@ -2969,9 +2969,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		extension Host {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
-		        public let deep: Deep.__safeDI_ServiceCarrier<__safeDI_Built>
+		        public let deep: __safeDI_Lower_Deep.__safeDI_ServiceCarrier<__safeDI_Built>
 
-		        public init(deep: Deep.__safeDI_ServiceCarrier<__safeDI_Built>) {
+		        public init(deep: __safeDI_Lower_Deep.__safeDI_ServiceCarrier<__safeDI_Built>) {
 		            self.deep = deep
 		        }
 		    }
@@ -2980,7 +2980,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-		        @inline(never) func __safeDI_deep(up: Deep.__safeDI_ServiceCarrier<any Service>) -> Deep {
+		        @inline(never) func __safeDI_deep(up: __safeDI_Lower_Deep.__safeDI_ServiceCarrier<any Service>) -> Deep {
 		            _ = Deep.__safeDI_Deep_24C4D6B7262EE267.self // If this line does not compile, compile the code SafeDI generates for module Lower into Lower: under Bazel, add Lower’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Deep(__safeDI_serviceBuilder: up)
 		        }
@@ -2988,6 +2988,8 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		        self.init(deep: deep)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_0E589766B056A983 {}
@@ -3805,9 +3807,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			extension Host {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
-			        public let inner: `My Inner`.__safeDI_ServiceCarrier<__safeDI_Built>
+			        public let inner: `__safeDI_Feature_My Inner`.__safeDI_ServiceCarrier<__safeDI_Built>
 
-			        public init(inner: `My Inner`.__safeDI_ServiceCarrier<__safeDI_Built>) {
+			        public init(inner: `__safeDI_Feature_My Inner`.__safeDI_ServiceCarrier<__safeDI_Built>) {
 			            self.inner = inner
 			        }
 			    }
@@ -3815,7 +3817,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-			        @inline(never) func __safeDI_inner(up: `My Inner`.__safeDI_ServiceCarrier<any Service>) -> `My Inner` {
+			        @inline(never) func __safeDI_inner(up: `__safeDI_Feature_My Inner`.__safeDI_ServiceCarrier<any Service>) -> `My Inner` {
 			            _ = `My Inner`.`__safeDI_My Inner_A1B351F30D3C02C7`.self
 			            return `My Inner`(__safeDI_serviceBuilder: up)
 			        }
@@ -3823,6 +3825,8 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			        self.init(inner: inner)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_55C4240F519A7BB9 {}
@@ -3835,10 +3839,10 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_serviceBuilder() -> Host.__safeDI_ServiceCarrier<any Service> {
+			        func __safeDI_serviceBuilder() -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<any Service> {
 			            .init(inner: __safeDI_inner())
 			        }
-			        func __safeDI_inner() -> `My Inner`.__safeDI_ServiceCarrier<any Service> {
+			        func __safeDI_inner() -> `__safeDI_Feature_My Inner`.__safeDI_ServiceCarrier<any Service> {
 			            .init(service: { DefaultService() })
 			        }
 			        func __safeDI_host() -> Host {
