@@ -1,5 +1,5 @@
 """python3 -I compile-generated.py MADE.jsonl OUT.tsv RUNTIME [JOBS] : whether Swift accepts each text with its generated code, module by module, in Swift 6 and, where that refuses, in Swift 5.
-MADE holds `id`, `text` and `made`; RUNTIME holds SafeDI.swiftmodule and libSafeDI.a. SWIFTC names the compiler. Macros are taken out, and each module imports the ones before it. Functions that many stored texts call without declaring them (`note`, `keep`, `Stamp` and the like) are added to the first module.
+MADE holds `id`, `text` and `made`; RUNTIME holds SafeDI.swiftmodule and libSafeDI.a. SWIFTC names the compiler. MODES=each compiles every text in Swift 6 and in Swift 5, each for itself, and gives both answers with their errors. Macros are taken out, and each module imports the ones before it. Functions that many stored texts call without declaring them (`note`, `keep`, `Stamp` and the like) are added to the first module.
 A run that was cut off goes on where it stopped. A row is: id, the mode in which the production code compiles (`Swift 6`, `Swift 5 only` or `refused`), the same with the mocks under `#if DEBUG`, the first error without its names, the line it stands in, and the first errors. The errors are the production code’s, or the mocks’ where only those are refused."""
 import concurrent.futures
 import hashlib
@@ -13,7 +13,9 @@ import tempfile
 
 made, out, runtime = sys.argv[1:4]
 jobs = int(sys.argv[4]) if len(sys.argv) > 4 else os.cpu_count()
-swiftc = os.environ.get('SWIFTC', '/opt/swift/usr/bin/swiftc')
+each = os.environ.get('MODES') == 'each'
+# The front end by itself gives the same errors as `swiftc` in less than half the time. On a Mac it would also need `-sdk`.
+compiler = [os.environ.get('SWIFTC', '/opt/swift/usr/bin/swiftc').replace('swiftc', 'swift-frontend'), '-frontend']
 runtime = os.path.abspath(runtime)
 attribute = re.compile(r'(?:@(Instantiable|Received|Instantiated|Forwarded|SafeDIConfiguration)|#SafeDIConfiguration)\b')
 declaration = re.compile(r'(?m)^[ \t]*(?:[@\w]+(?:\([^{\n]*?\))? )*(?:class|struct|actor|enum) (\w+)[^{\n]*\{')
@@ -92,7 +94,7 @@ def compiled(row, mode, mocks=True):
                 files.append(f'{folder}/{module}_added.swift')
                 with open(files[-1], 'w') as file:
                     file.write(added)
-            done = subprocess.run([swiftc, '-swift-version', mode, *(['-DDEBUG'] if mocks else []), '-parse-as-library', '-wmo', '-suppress-warnings', '-c', '-emit-module', '-emit-module-path', f'{folder}/{module}.swiftmodule', '-module-name', module, '-package-name', package or 'shop', '-I', runtime, '-I', folder, *files, '-o', f'{folder}/{module}.o'], capture_output=True, text=True)
+            done = subprocess.run([*compiler, '-swift-version', mode, *(['-DDEBUG'] if mocks else []), '-parse-as-library', '-suppress-warnings', '-c', '-emit-module', '-emit-module-path', f'{folder}/{module}.swiftmodule', '-module-name', module, '-package-name', package or 'shop', '-I', runtime, '-I', folder, *files, '-o', f'{folder}/{module}.o'], capture_output=True, text=True)
             seen.append(module)
             if done.returncode:
                 errors = [line for line in done.stderr.split('\n') if re.match(r'/.*error:', line)][:2]
@@ -105,6 +107,21 @@ def compiled(row, mode, mocks=True):
         return None
     finally:
         shutil.rmtree(folder)
+
+
+def in_each_mode(key, row):
+    """Swift 6 and Swift 5, each run for itself: the answer, the first error without its names, its line, and the first errors."""
+    cells = []
+    for mode in ('6', '5'):
+        errors = compiled(row, mode)
+        answer = 'no' if errors else 'yes'
+        if errors and any('#if DEBUG' in code for code in [row['text'], *row['made'].values()]):
+            alone = compiled(row, mode, mocks=False)
+            answer = 'no' if alone else 'production yes, mocks no'
+            errors = alone or errors
+        texts, kind, place = errors or ('', '', '')
+        cells += [answer, kind, place, texts]
+    return key, '\t'.join(' '.join(cell.split()) for cell in cells)
 
 
 def result(key, row):
@@ -148,12 +165,15 @@ with open(out + '.known', 'a') as known, concurrent.futures.ThreadPoolExecutor(j
         if (name := key(row)) in started:
             continue
         started.add(name)
-        waiting.add(pool.submit(result, name, row))
+        waiting.add(pool.submit(in_each_mode if each else result, name, row))
         if len(waiting) > 4 * jobs:
             finished, waiting = concurrent.futures.wait(waiting, return_when=concurrent.futures.FIRST_COMPLETED)
             collect(finished)
     collect(concurrent.futures.wait(waiting).done)
 with open(out, 'w') as file:
-    print('id', 'production code compiles in', 'with its mocks', 'first error without names', 'line', 'errors', sep='\t', file=file)
+    if each:
+        print('id', *(f'{mode}{cell}' for mode in ('Swift 6', 'Swift 5') for cell in ('', ': first error without names', ': line', ': errors')), sep='\t', file=file)
+    else:
+        print('id', 'production code compiles in', 'with its mocks', 'first error without names', 'line', 'errors', sep='\t', file=file)
     for row in rows():
         print(row['id'], done[key(row)], sep='\t', file=file)
