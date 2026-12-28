@@ -145,10 +145,10 @@ extension TypeFactsGraph {
 			let concreteType: TypeDescription
 		}
 
-		/// The parameters a function takes where a walk enters its cycle, by their index in `declarations`: the same at
-		/// every place of the function, or differing between them.
+		/// The parameters a function takes where a walk enters its cycle, the index in `declarations` of the first of each label: the
+		/// same at every place of the function, or differing between them.
 		fileprivate enum EntryParameters {
-			case same([Int])
+			case same([String: Int])
 			case differing
 		}
 
@@ -177,8 +177,8 @@ extension TypeFactsGraph {
 		/// The parameters of the functions of the world’s cycles, solved once, where a fill holds a cycle.
 		fileprivate var cycleParameters = ReentryCycleParameters()
 		fileprivate var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
-		fileprivate var entryIndicesByPlace = [TypeFactsCycleFunctionParameters.Place: [Int]]()
-		fileprivate var entryIndicesOfEveryPlaceByDeclaration = [DeclarationID: [Int]]()
+		fileprivate var entryIndicesByPlace = [TypeFactsCycleFunctionParameters.Place: [String: Int]]()
+		fileprivate var entryIndicesOfEveryPlaceByDeclaration = [DeclarationID: [String: Int]]()
 	}
 
 	/// What the calls inside the fills of `call` hide from each of its own fills, those whose keys `enclosingKeys`, the
@@ -532,26 +532,27 @@ extension TypeFactsGraph {
 				return entry
 			}
 		}
-		/// `parameters`, which the function of `declaration` takes, as declarations at its level, by their index in `declarations`.
-		func entryIndices(of parameters: [TypeFactsVariantCycleParameters.Parameter], takenBy declaration: DeclarationID) -> [Int] {
+		/// `parameters`, which the function of `declaration` takes, as declarations at its level: the index in `declarations` of the
+		/// first of each label.
+		func entryIndices(of parameters: [TypeFactsVariantCycleParameters.Parameter], takenBy declaration: DeclarationID) -> [String: Int] {
 			let takingType = scope(of: declaration).instantiable.concreteInstantiable
-			return indices(of: parameters.map {
+			return firstByLabel(indices(of: parameters.map {
 				Declaration(property: $0.parameter.property, declaringType: $0.receiver.type, declarationLocation: $0.receiver.declarationLocation, parameterTakingType: takingType, builtAfter: nil, reason: .other)
-			})
+			}))
 		}
-		/// The parameters the function of `declaration` takes at any of its places, as declarations at its level, each once, in
-		/// the order of the places.
-		func entryIndicesOfEveryPlace(ofDeclaration declaration: DeclarationID) -> [Int] {
+		/// The parameters the function of `declaration` takes at any of its places, as declarations at its level: the first of each
+		/// label in the order of the places, the only one a walk reads. Many places take the same labels, and a label is made a
+		/// declaration for the first of them alone.
+		func entryIndicesOfEveryPlace(ofDeclaration declaration: DeclarationID) -> [String: Int] {
 			if let known = states.entryIndicesOfEveryPlaceByDeclaration[declaration] {
 				return known
 			} else {
-				var isListed = Set<Int>()
-				var indices = [Int]()
+				var indices = [String: Int]()
 				for (_, parameters) in states.cycleParameters.placesByDeclaration[declaration, default: []] {
 					work += 1 + parameters.count
-					for index in entryIndices(of: parameters, takenBy: declaration) where isListed.insert(index).inserted {
-						indices.append(index)
-					}
+					let added = parameters.filter { indices[$0.parameter.property.label] == nil }
+					states.work += added.count
+					indices.merge(entryIndices(of: added, takenBy: declaration)) { first, _ in first }
 				}
 				states.entryIndicesOfEveryPlaceByDeclaration[declaration] = indices
 				return indices
@@ -877,7 +878,7 @@ extension TypeFactsGraph {
 							// Found here only where the parameters of every place count (`pathSetEntries`).
 							entryIndicesOfEveryPlace(ofDeclaration: states.stateKeys[entry].declaration)
 						}
-						let firstAbove = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { states.declarations[$0].property.label == label }
+						let firstAbove = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations[label]
 						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
 						let declarers = pathSetDeclarers(of: label, in: component)
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
@@ -945,7 +946,7 @@ extension TypeFactsGraph {
 					for (frame, step) in takenSteps {
 						let cycleEntry: Int?
 						// The parameters of the function of the state where the step enters a cycle, declared at its level.
-						var entryDeclarations = [Int]()
+						var entryDeclarations = [String: Int]()
 						if let component = componentByState[step.target] {
 							if !step.entersFill, componentByState[frame.state] == component, let entry = frame.cycleEntry {
 								// The step back to where the path entered the cycle closes it: the tree walks nothing beneath it.
@@ -974,7 +975,7 @@ extension TypeFactsGraph {
 							cycleEntry = nil
 						}
 						let targetDeclaration = states.stateKeys[step.target].declaration
-						let declared = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { states.declarations[$0].property.label == label }
+						let declared = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations[label]
 						let firstDeclaration = isBuiltInSendableFunctionOfItsOwn(targetDeclaration) ? declared.map(notHandedOn) : declared
 						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry, membersOnPath: (step.entersFill ? [] : frame.membersOnPath) + (keepsMembersOnPath && isOnCycle(targetDeclaration) ? [targetDeclaration] : [])))
 					}

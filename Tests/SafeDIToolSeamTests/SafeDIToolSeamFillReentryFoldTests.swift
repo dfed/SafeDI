@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -495,7 +496,56 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		}
 	}
 
+	/// `Live` fills `Step`’s place and leads to `Table`, which builds itself again through `Urn`. Every `Door` leads to every `Gate`, and
+	/// each of those to `Table`, whose function so has a place for each pair of them and takes every cup at each. It lists a cup
+	/// once, not once for each place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsEachValueOncePerFunction_whenPlacesOfFunctionsInFillsLoopAndTheirValuesGrow() async throws {
+		var steps = [[Int]]()
+		for gateCount in [2, 4, 8] {
+			var stepsOfGates = [Int]()
+			for cupCount in [2, 4, 8] {
+				let modules = Self.homeFilledByTableBeneathGates(gateCount: gateCount, cupCount: cupCount)
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				// The walk that the fold is compared with visits every route, which is no work of SafeDI’s.
+				_ = try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+					try await GenerationWork.$observer.withValue(work.observer) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+					}
+				}
+				stepsOfGates.append(work.recorded.reduce(0) { $1.step == .makingStatesInsideFills ? $0 + $1.elementCount : $0 })
+			}
+			steps.append(stepsOfGates)
+		}
+		#expect(steps == [[124, 160, 232], [220, 272, 376], [508, 592, 760]])
+	}
+
 	// MARK: Private
+
+	/// `homeFilledByLibrary`, where `Live` makes the cups that `Table`’s `Reader` receives and leads to `Table`, `Urn` and every door.
+	/// There are as many doors as gates. `Urn` makes cups of its own, so `Table` takes the cups wherever it stands beneath no `Urn`,
+	/// and none beneath one.
+	private static func homeFilledByTableBeneathGates(gateCount: Int, cupCount: Int) -> [ModuleFixture] {
+		let cups: [String] = (0..<cupCount).map { "cup\($0): Cup\($0)" }
+		let gateBuilders: [String] = (0..<gateCount).map { "gate\($0)Builder: Instantiator<Gate\($0)>" }
+		let doorBuilders: [String] = (0..<gateCount).map { "door\($0)Builder: Instantiator<Door\($0)>" }
+		let tableBuilder = "tableBuilder: Instantiator<Table>"
+		let urnBuilder = "urnBuilder: Instantiator<Urn>"
+		var types: [(name: String, properties: [String])] = [
+			("Live", cups + [tableBuilder, urnBuilder] + doorBuilders),
+			("Reader", cups.map { "received \($0)" }),
+			("Table", ["reader: Reader", "open: any Open", "homeBuilder: Instantiator<Home>", urnBuilder] + doorBuilders),
+			("Urn", cups + [tableBuilder]),
+			("Root", ["home: Home"]),
+		]
+		types += (0..<gateCount).map { ("Door\($0)", gateBuilders) }
+		types += (0..<gateCount).map { ("Gate\($0)", [tableBuilder]) }
+		types += (0..<cupCount).map { ("Cup\($0)", []) }
+		return homeFilledByLibrary(places: ["Api"], types: types)
+	}
 
 	private var filesToDelete: [URL]
 
