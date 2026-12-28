@@ -4169,7 +4169,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsNoDeclarationNamedLikeNestedInstantiable_whenMarkerFreeFileDeclaresTypeOfItsOwnName() async throws {
 		// The names that keep plain declarations hold those bounding `Outer.Namespace.Helper`, `Outer` and `Namespace`, and
-		// not `Helper`'s own: the check reads no other declaration of that name, so `Core` neither parses nor carries the
+		// `Helping`, which `Helper` is listed for, and not `Helper`'s own: the check reads no other declaration of that name, so `Core` neither parses nor carries the
 		// unrelated internal `Helper`, in a file without a marker and without the word `package`.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: Self.modulesConstructingHelper(
@@ -4180,7 +4180,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
 		)
-		#expect(output.modules["Core"]?.moduleInfo?.plainTypeDeclarations.map(\.typeDescription.asSource) == ["Outer.Namespace", "Outer"])
+		#expect(output.modules["Core"]?.moduleInfo?.plainTypeDeclarations.map(\.typeDescription.asSource) == ["Helping", "Outer.Namespace", "Outer"])
 		#expect(output.modules["App"]?.generatedFiles == [
 			"App.swift": generatedFileHeader + """
 			#if canImport(Core)
