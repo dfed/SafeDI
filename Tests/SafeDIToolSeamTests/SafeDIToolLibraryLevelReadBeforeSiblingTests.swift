@@ -42,7 +42,7 @@ struct SafeDIToolLibraryLevelReadBeforeSiblingTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: LoopOpenedBeforeSibling.allCases, [false, true])
+	@Test(arguments: LoopOpenedBeforeSibling.allCases.filter { $0 != .cupOfPole }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPaneItsCup_whenHouseDeclaresPoleAfterTheBuilderOfRoom(loop: LoopOpenedBeforeSibling, reversed: Bool) async throws {
 		let app = loop.app
@@ -50,6 +50,34 @@ struct SafeDIToolLibraryLevelReadBeforeSiblingTests: ~Copyable {
 			name: app.name,
 			modules: app.modules(reversed: reversed),
 			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// Every builder is plain and the `Pole` makes the cup, so no level holds it where `House` builds the builder of `Room`. The
+	/// same app builds where `House` declares the `Pole` first.
+	@Test
+	mutating func generate_throwsUnfulfillable_whenNoLevelHoldsTheCupThatPoleMakesAfterTheBuilderOfRoom() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):7:2: error: `Pane` receives `cup: Cup?`, which `Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Shed` instantiates it again. Inline, the `Room` built again receives `Pole`’s `cup`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):24:2: note: `Pole` declares `cup: Cup` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: LoopOpenedBeforeSibling.cupOfPole.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneItsCup_whenHouseDeclaresPoleBeforeTheBuilderOfRoomAndEveryBuilderIsPlain() async throws {
+		let app = LoopOpenedBeforeSibling.cupOfPole.app
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: true),
+			oneModule: app.oneModule(reversed: true),
 			probe: app.probe,
 			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 			filesToDelete: &filesToDelete,
@@ -72,6 +100,8 @@ enum LoopOpenedBeforeSibling: String, CaseIterable, CustomTestStringConvertible 
 	case cupOfHouse
 	/// Every builder is plain, and `Pane` reads a title that `House` makes, while the `Pole` makes a cup that nothing reads.
 	case titleOfHouse
+	/// Every builder is plain, and the `Pole` makes the cup.
+	case cupOfPole
 
 	var testDescription: String {
 		rawValue
@@ -80,17 +110,17 @@ enum LoopOpenedBeforeSibling: String, CaseIterable, CustomTestStringConvertible 
 	var app: LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		let gate1 = switch self {
-		case .gate0, .pole, .cupOfHouse, .titleOfHouse: "Instantiator<Gate1>"
+		case .gate0, .pole, .cupOfHouse, .titleOfHouse, .cupOfPole: "Instantiator<Gate1>"
 		case .gate1: "SendableInstantiator<Gate1>"
 		case .gate0BesideGateHeldItself: "Gate1"
 		}
 		let gate0 = switch self {
 		case .gate0, .gate0BesideGateHeldItself: "SendableInstantiator<Gate0>"
-		case .gate1, .pole, .cupOfHouse, .titleOfHouse: "Instantiator<Gate0>"
+		case .gate1, .pole, .cupOfHouse, .titleOfHouse, .cupOfPole: "Instantiator<Gate0>"
 		}
 		let cup = "@Instantiated let cup: Cup"
 		let madeByHouse = switch self {
-		case .gate0, .gate1, .gate0BesideGateHeldItself, .pole: [String]()
+		case .gate0, .gate1, .gate0BesideGateHeldItself, .pole, .cupOfPole: [String]()
 		case .cupOfHouse: [cup]
 		case .titleOfHouse: ["@Instantiated let title: Title"]
 		}
