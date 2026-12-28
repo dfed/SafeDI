@@ -1324,6 +1324,22 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
+	/// The receiver, a type that a declaration can fulfill, without the module before its outermost name where that is one of
+	/// `moduleNames` (`Social.Badge` becomes `Badge`), or `nil` where no module stands there. Each member of a composition
+	/// loses its own. A declaration fulfills a protocol by its name alone, never as `any`.
+	public func removingModuleName(among moduleNames: Set<String>) -> TypeDescription? {
+		switch self {
+		case let .nested(name, .simple(moduleName, _), generics) where moduleNames.contains(moduleName):
+			.simple(name: name, generics: generics)
+		case let .nested(name, parentType, generics):
+			parentType.removingModuleName(among: moduleNames).map { .nested(name: name, parentType: $0, generics: generics) }
+		case let .composition(types):
+			Array(types).replacingElementsIfAny { $0.removingModuleName(among: moduleNames) }.map { .composition(UnorderedEquatingCollection($0)) }
+		case .any, .array, .attributed, .closure, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .simple, .some, .tuple, .unknown, .variadic, .void:
+			nil
+		}
+	}
+
 	/// The generic argument that a type which instantiates another builds, or `nil` when the type named `name` with
 	/// `generics` is not such a type.
 	private static func builtGeneric(inGenerics generics: [TypeDescription], ofTypeNamed name: String) -> BuiltGeneric? {
@@ -1834,7 +1850,7 @@ extension TypeSpecifierListSyntax {
 extension Array {
 	/// This array with each element that `replacement` returns a value for replaced by that value, or `nil` when it
 	/// returns `nil` for every element, so that a caller keeps the array without copying it.
-	fileprivate func replacingElementsIfAny(_ replacement: (Element) -> Element?) -> [Element]? {
+	func replacingElementsIfAny(_ replacement: (Element) -> Element?) -> [Element]? {
 		var replacedElements: [Element]?
 		for index in indices {
 			if let replacedElement = replacement(self[index]) {

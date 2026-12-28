@@ -485,6 +485,8 @@ Receiving a property [only if available](#conditionally-receiving-dependencies) 
 
 SafeDI ignores `any` when it matches types: `any SessionsApi` and `SessionsApi` are one type, also in [renames](#renaming-and-retyping-dependencies) and `fulfillingAdditionalTypes`.
 
+Two modules can each declare a type of one name, such as a protocol `Hall`. A library’s `Hall` is then fulfilled by a type that lists the library’s, spelled with its module: `(any Doors.Hall).self`. Where none does, a type listed for its own module’s `Hall` fulfills it, and Swift reports an error in the generated code if that type doesn’t conform to the library’s too.
+
 A `@Received` property can also receive a dependency only when it is available, as [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes, or under another name and type, as [Renaming and retyping dependencies](#renaming-and-retyping-dependencies) describes.
 
 ### #SafeDIConfiguration
@@ -2069,6 +2071,8 @@ The files SafeDI generates import the modules that your files declaring `@Instan
 
 - the module of a type it builds through a [`fulfilledByType`](#making-protocols-instantiable) string or a `fulfillingAdditionalTypes` entry;
 - in a generated mock, the module of a type a flat `mock()` parameter defaults to, of the type an `additionalMocksToGenerate` entry names, and of a `mockOnly` declaration whose hand-written mock it calls.
+
+A generated file whose functions take a value of another module’s type can also import that type by itself, as `import class Alerts.Notification` beside `import Alerts`. The name then means that type, though another module the file imports, such as Foundation, has a `Notification` too.
 
 An added import spells an access level, chosen as described below, when another file of your module imports that module below `public`, even a file with no SafeDI content. It is `@_implementationOnly` when another file’s import of that module is. SafeDI adds no import when your module declares a type of the same name that other files can see, since that is the type the generated code finds.
 

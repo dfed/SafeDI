@@ -953,13 +953,20 @@ actor ScopeGenerator: Sendable {
 		// Every initializer carries the attributes a root's generated `init()` carries: a caller can reach any of them,
 		// and each calls another.
 		let attributesPrefix = instantiable.generatedInitializerAttributes.isEmpty ? "" : "\(instantiable.generatedInitializerAttributes) "
+		// The alias in the seam's extension of what each builder's places build. The initializers' own parameter types spell it
+		// too, so that a deprecated type is named once.
+		let enumsByKey = Dictionary(signature.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let builtTypeAliasByEnumKey: [SeamSignature.ScopeEnum.Key: (name: String, builtType: TypeDescription, levelType: TypeDescription)] = Dictionary(signature.builders.compactMap { builder in
+			guard let scopeEnum = enumsByKey[builder.enumKey], scopeEnum.seamTypeAliasName != nil, let name = ReservedName.builtTypeAliasName(ofRootEnumNamed: scopeEnum.typeName), let builtType = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last else { return nil }
+			return (builder.enumKey, (name, builtType, ReservedName.levelType(ofEnum: .simple(name: scopeEnum.typeName, generics: []), built: .simple(name: name, generics: []))))
+		}, uniquingKeysWith: { first, _ in first })
 		// Every tier takes every builder, after its parameters: a hole is required. Each tier takes a builder under its own
 		// label (`SeamSignature.Builder.narrowerTierLabels`). An initializer people call declares no underscored name, which
 		// would keep it out of the module's symbol graph.
 		func generatedOnlyBuilderParameters(inTierAt tier: AccessLevel) -> [String] {
 			signature.builders.map { builder in
 				let label = builder.generatedOnlyArgumentLabel(inTierAt: tier)
-				return "\(builder.internalName == label ? builder.internalName : "\(label) \(builder.internalName)"): \(builder.parameterType.asSource)"
+				return "\(builder.internalName == label ? builder.internalName : "\(label) \(builder.internalName)"): \((builtTypeAliasByEnumKey[builder.enumKey]?.levelType ?? builder.parameterType).asSource)"
 			}
 		}
 		// No parameter has a default: every call writes every argument, so a hand-written call fails to compile when the
@@ -1147,12 +1154,20 @@ actor ScopeGenerator: Sendable {
 			namesForwardedTypes: signature.tiers.first == .public,
 			declaresLevelsWithoutScope: false,
 		)
+		// As visible as the initializers whose callers spell it, which are no wider than the seam's type.
+		let typeAliasLines = signature.scopeEnums.first { $0.key.seamType == signature.seamType }?.seamTypeAliasName.flatMap { aliasName in
+			signature.tiers.first.map { ["\($0.spelledOnGeneratedDeclaration) typealias \(aliasName) = \(typeName)", ""] }
+		} ?? []
+		var namesOfBuiltTypes = Set<String>()
+		let builtTypeAliases: [String] = signature.builders.sorted { $1.tierAccess < $0.tierAccess }.compactMap { builder in
+			guard let alias = builtTypeAliasByEnumKey[builder.enumKey], namesOfBuiltTypes.insert(alias.name).inserted else { return nil }
+			return "\(Self.standardIndent)\(builder.tierAccess.spelledOnGeneratedDeclaration) typealias \(alias.name) = \(alias.builtType.asSource)"
+		}
 		// One blank line between two declarations: the lines of a declaration, then an empty one.
-		let declarations = scopeTypes.map { [$0] } + initializers
+		let declarations = (builtTypeAliases + scopeTypes).map { [$0] } + initializers
+		let linesOfExtension = declarations.enumerated().flatMap { index, lines in index == 0 ? lines : [""] + lines }
 		return String(
-			joining: ["extension \(typeName) {"]
-				+ declarations.enumerated().flatMap { index, lines in index == 0 ? lines : [""] + lines }
-				+ ["}", "", Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName)],
+			joining: ["extension \(typeName) {"] + linesOfExtension + ["}", ""] + typeAliasLines + [Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName)],
 			separator: "\n",
 		)
 	}

@@ -683,6 +683,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					conformanceListNamesSendable: conformanceListNamesSendable,
 					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 					attributesNameMainActor: attributesNameMainActor,
+					refusesTypeAlias: refusesTypeAlias,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 				)]
 			} else {
@@ -765,6 +766,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var conformanceListNamesUncheckedSendable = false
 	/// See `Instantiable.attributesNameMainActor`.
 	private var attributesNameMainActor = false
+	/// See `Instantiable.refusesTypeAlias`.
+	private var refusesTypeAlias = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -959,6 +962,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
 		attributesNameMainActor = node.attributes.namesMainActor
+		refusesTypeAlias = Self.refusesTypeAlias(of: node)
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {
@@ -1118,6 +1122,16 @@ extension InstantiableVisitor {
 }
 
 extension InstantiableVisitor {
+	/// Whether what `declaration` spells, or what a declaration around it spells, makes a type alias of the type a warning or
+	/// an error (`Instantiable.refusesTypeAlias`).
+	static func refusesTypeAlias(of declaration: some SyntaxProtocol) -> Bool {
+		sequence(first: Syntax(declaration), next: \.parent).contains {
+			// Every declaration that can be generic can have attributes. Each cast of a node takes time.
+			guard let declaration = $0.asProtocol((any WithAttributesSyntax).self) else { return false }
+			return declaration.attributes.limitUse || declaration.asProtocol((any WithGenericParametersSyntax).self)?.genericParameterClause != nil
+		}
+	}
+
 	/// Whether `conformance`, an entry of a declaration’s conformance list, is `Sendable` as the compiler checks it.
 	fileprivate static func isSendable(_ conformance: TypeDescription) -> Bool {
 		conformance == .simple(name: "Sendable") || conformance == .nested(name: "Sendable", parentType: .simple(name: "Swift"))
