@@ -1385,6 +1385,17 @@ extension MockLibraryTypesApplication {
 		case typeBeneath
 		/// A type that the mocked type builds, where the type that nothing provides is built beneath a candle labeled `lamp`.
 		case typeBeneathBesidePlaceUnderCandle
+		/// A type that the mocked type builds, where another requires a builder of the lamp too, so nothing refuses the mock for
+		/// `lamp`. It is refused for a second label, `wick`, which the mocked type receives in another form too.
+		case typeBeneathBesideSecondLabel
+
+		/// The value that the error names.
+		var missingValue: String {
+			switch self {
+			case .none, .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "lamp: LazilyInstantiated<Lamp>"
+			case .typeBeneathBesideSecondLabel: "wick: Wick"
+			}
+		}
 	}
 
 	/// A type beneath the mocked type requires a lazy lamp that may be missing, beside a type that nothing provides. The mocked
@@ -1394,15 +1405,16 @@ extension MockLibraryTypesApplication {
 		let room = "room: Room"
 		let nook = "nook: Nook"
 		let cellar = "cellar: Cellar"
-		let (lamp, instantiated) = switch reader {
-		case .none: ("lamp: Instantiator<Lamp>?", [motor, room])
-		case .mockedType: ("lamp: Lamp?", [motor, room])
-		case .typeBeneath: ("lamp: Instantiator<Lamp>?", [motor, room, nook])
-		case .typeBeneathBesidePlaceUnderCandle: ("lamp: Instantiator<Lamp>?", [room, nook, cellar])
+		let (received, instantiated) = switch reader {
+		case .none: (["lamp: Instantiator<Lamp>?"], [motor, room])
+		case .mockedType: (["lamp: Lamp?"], [motor, room])
+		case .typeBeneath: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
+		case .typeBeneathBesidePlaceUnderCandle: (["lamp: Instantiator<Lamp>?"], [room, nook, cellar])
+		case .typeBeneathBesideSecondLabel: (["lamp: Candle?", "wick: Candle?"], [motor, room, "hall: Hall", nook])
 		}
-		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: String?, instantiating instantiated: [String]) -> String {
-			let dependencies = (received.map { ["@Received(onlyIfAvailable: true) let \($0)"] } ?? []) + instantiated.map { "@Instantiated let \($0)" }
-			let parameters = (received.map { [$0] } ?? []) + instantiated
+		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: [String], instantiating instantiated: [String]) -> String {
+			let dependencies = received.map { "@Received(onlyIfAvailable: true) let \($0)" } + instantiated.map { "@Instantiated let \($0)" }
+			let parameters = received + instantiated
 			return """
 			\(attribute)
 			public final class \(name): Instantiable {
@@ -1428,7 +1440,7 @@ extension MockLibraryTypesApplication {
 				    public init() {}
 				}
 
-				\(declaration(of: "Porch", attribute: "@Instantiable(generateMock: .public)", receiving: lamp, instantiating: instantiated))
+				\(declaration(of: "Porch", attribute: "@Instantiable(generateMock: .public)", receiving: received, instantiating: instantiated))
 
 				@Instantiable
 				public final class Room: Instantiable {
@@ -1438,9 +1450,24 @@ extension MockLibraryTypesApplication {
 				    @Received let lamp: LazilyInstantiated<Lamp>?
 				}
 
-				\(declaration(of: "Nook", receiving: "lamp: Lamp?", instantiating: []))
+				\(declaration(of: "Nook", receiving: ["lamp: Lamp?"], instantiating: []))
 
-				\(declaration(of: "Cellar", receiving: nil, instantiating: ["lamp: Candle", motor]))
+				\(declaration(of: "Cellar", receiving: [], instantiating: ["lamp: Candle", motor]))
+
+				@Instantiable
+				public final class Hall: Instantiable {
+				    init(lamp: Instantiator<Lamp>?, wick: Wick?) {
+				        self.lamp = lamp
+				        self.wick = wick
+				    }
+				    @Received let lamp: Instantiator<Lamp>?
+				    @Received let wick: Wick?
+				}
+
+				@Instantiable
+				public final class Wick: Instantiable {
+				    public init() {}
+				}
 				"""),
 			],
 			program: { _ in "" },

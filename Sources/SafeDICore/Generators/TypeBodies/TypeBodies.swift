@@ -921,6 +921,9 @@ struct TypeBodies: Sendable {
 		let propertiesOfChildren = bindsForTypesBeneath
 			? Set(children.compactMap { declarations.graph.nodes[$0.declaration].property })
 			: []
+		// The instance of a lazy value that may be missing can’t be read by value (`form(of:givenBy:)`), so a type that reads it
+		// only if available silently gets `nil`. A mock that holds one keeps its error rather than building with that `nil`.
+		let handsOnLazyValueThatMayBeMissing = propertiesOfChildren.contains { $0.typeDescription.isOptional && $0.propertyType.isLazilyInstantiated }
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		if !closuresOfTakenValues.isEmpty || !buildersOfFillPlaces.isEmpty, !body.isRoot {
@@ -986,12 +989,8 @@ struct TypeBodies: Sendable {
 				// A place is handed what the mock builds for the types beneath it as the value it always is, and what a type builds
 				// again for itself, only if available, alike: a level's field names the value's type, not the type's own property.
 				let isBuiltOnlyIfAvailable = declarations.forMockGeneration && property.propertyType.isConstant && labeled.map { instantiable.dependencies[Int($0)].isInstantiatedOnlyIfAvailable } ?? false
-				// The mocked type may receive the label in another form, only if available, which declares no value. Beside that form,
-				// a lazy value that may be missing stays one: its instance can’t be read by value (`form(of:givenBy:)`), so a type
-				// that reads the instance only if available would silently get `nil` in a mock that is refused this way.
-				let isBuiltForTypesBeneath = bindsForTypesBeneath && labeled.map {
-					!instantiable.dependencies[Int($0)].declares(property) && !(property.typeDescription.isOptional && property.propertyType.isLazilyInstantiated)
-				} ?? true
+				// The mocked type may receive the label in another form, only if available, which declares no value.
+				let isBuiltForTypesBeneath = bindsForTypesBeneath && labeled.map { !handsOnLazyValueThatMayBeMissing && !instantiable.dependencies[Int($0)].declares(property) } ?? true
 				item.isNeverNil = body.library != nil && (isBuiltForTypesBeneath || isBuiltOnlyIfAvailable)
 				body.items.append(item)
 				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike. In a
