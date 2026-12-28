@@ -458,6 +458,19 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func seamSmokeSeeds_judgeReadsOfLevelStructsMembers_inAtLeastTenGraphs() async throws {
+		// The carrier member check reads the generated text, so a spelling it can’t resolve would leave it nothing to judge
+		// while every graph passes.
+		let judgedGraphCount = try await seamSmokeResults.value.count { result in
+			guard case let .accepted(generatedFiles, _) = result.outcome else { return false }
+			return GraphFuzzerCarrierMembers.judgedReadCount(in: generatedFiles, ofLevelStructsOnly: true) > 0
+		}
+
+		#expect(judgedGraphCount >= Self.gatingDrawJudgedGraphFloor)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func seamSmokeSeeds_reportGeneratedLineCounts_forEverySeedTheToolAccepts() async throws {
 		// One `seam-smoke-lines` line per smoke seed, in seed order: the lines of every file the tool generated for the
 		// graph, and of its mock files alone. Train heads compare these with their base's
