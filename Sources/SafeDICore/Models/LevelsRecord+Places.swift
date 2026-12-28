@@ -79,8 +79,8 @@ private struct LevelsRecordReader {
 				labels.append(label)
 			}
 		}
-		for (index, level) in record.levels.enumerated() {
-			labelsWithheldByLevel[index].sorted().forEach(number)
+		for level in record.levels {
+			level.labelsWithheld.forEach(number)
 			for member in level.members {
 				member.values?.labelsBoundLater.forEach(number)
 				member.values?.fields.forEach { number($0.property.label) }

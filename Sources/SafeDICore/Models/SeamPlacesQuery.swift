@@ -56,7 +56,8 @@ extension SeamSignature.Places {
 				reason = declaration.reason
 				builtAfter = declaration.builtAfter
 			case let .boundOutsideSendableFunction(level, index, functionLevel):
-				declaration = places.declaration(level: level, declaration: index)
+				// Bound before the next property, so all that is read of it here is the same before every next property.
+				declaration = places.declarationsBeforeAnyNextProperty(ofLevel: level)[index]
 				declaringLevel = level
 				let function = sendableFunction(functionLevel)
 				reason = .boundOutsideSendableFunction(functionProperty: function.property, function: function.function, isForwarded: declaration.isForwarded, cycleParameter: declaration.cycleParameterOrigin, alias: declaration.alias)
@@ -73,7 +74,7 @@ extension SeamSignature.Places {
 			)
 			if let buildability = declaration.buildability {
 				uncarried.isBuildableAboveSeam = true
-				uncarried.labelsHeldAboveSeam = Set(buildability.labelsHeldAboveSeam)
+				uncarried.labelsHeldAboveSeam = buildability.labelsHeldAboveSeam
 			}
 			return (uncarried, declaration, declaringLevel)
 		}
