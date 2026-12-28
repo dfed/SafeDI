@@ -173,9 +173,9 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	/// `Door` hands what leads to each room it opens the pass it is forwarded, so the guest that fills the room’s place inside
 	/// `Frame`’s panel reads that one, and never `Frame`’s.
 	@Test(arguments: [
-		ForwardedPassApp(forwarded: .room, isDoorAtRoot: false, isDoorBeneathGate: false, isGuestLazy: true, isDoorInModuleBetween: false, readsPassOnlyIfAvailable: false),
-		ForwardedPassApp(forwarded: .hall, isDoorAtRoot: true, isDoorBeneathGate: true, isGuestLazy: false, isDoorInModuleBetween: true, readsPassOnlyIfAvailable: true),
-		ForwardedPassApp(forwarded: .attic, isDoorAtRoot: true, isDoorBeneathGate: false, isGuestLazy: true, isDoorInModuleBetween: false, readsPassOnlyIfAvailable: false),
+		ForwardedPassApp(forwarded: .room, isDoorAtRoot: false, isDoorBeneathGate: false, isGuestLazy: true, isDoorInModuleBetween: false),
+		ForwardedPassApp(forwarded: .hall, isDoorAtRoot: true, isDoorBeneathGate: true, isGuestLazy: false, isDoorInModuleBetween: true),
+		ForwardedPassApp(forwarded: .attic, isDoorAtRoot: true, isDoorBeneathGate: false, isGuestLazy: true, isDoorInModuleBetween: false),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillInsideSendableFillThePassItsRoomIsForwarded_whenLibraryAroundTheOuterFillBuildsAnother(forwardedPass: ForwardedPassApp, reversed: Bool) async throws {
@@ -271,17 +271,15 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		let isDoorBeneathGate: Bool
 		let isGuestLazy: Bool
 		let isDoorInModuleBetween: Bool
-		/// Whether the guest receives the pass as a `Pass?`, only if available.
-		let readsPassOnlyIfAvailable: Bool
 
 		static let allCases = Forwarded.allCases.flatMap { forwarded in
-			(0..<32).map { bits in
-				ForwardedPassApp(forwarded: forwarded, isDoorAtRoot: bits & 1 != 0, isDoorBeneathGate: bits & 2 != 0, isGuestLazy: bits & 4 != 0, isDoorInModuleBetween: bits & 8 != 0, readsPassOnlyIfAvailable: bits & 16 != 0)
+			(0..<16).map { bits in
+				ForwardedPassApp(forwarded: forwarded, isDoorAtRoot: bits & 1 != 0, isDoorBeneathGate: bits & 2 != 0, isGuestLazy: bits & 4 != 0, isDoorInModuleBetween: bits & 8 != 0)
 			}
 		}
 
 		var testDescription: String {
-			"\(forwarded.rawValue)\(isDoorAtRoot ? ", door at the root" : "")\(isDoorBeneathGate ? ", gate" : "")\(isGuestLazy ? ", lazy" : "")\(isDoorInModuleBetween ? ", module between" : "")\(readsPassOnlyIfAvailable ? ", only if available" : "")"
+			"\(forwarded.rawValue)\(isDoorAtRoot ? ", door at the root" : "")\(isDoorBeneathGate ? ", gate" : "")\(isGuestLazy ? ", lazy" : "")\(isDoorInModuleBetween ? ", module between" : "")"
 		}
 
 		fileprivate var openedValues: String {
@@ -389,12 +387,12 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 			@Instantiable(fulfillingAdditionalTypes: [Guest.self])
 			public final class LiveGuest: Instantiable, Guest, @unchecked Sendable {
-			    public init(pass: Pass\(readsPassOnlyIfAvailable ? "?" : ""), frame: Frame) {
+			    public init(pass: Pass, frame: Frame) {
 			        self.pass = pass
 			        self.frame = frame
 			    }
 
-			    \(readsPassOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Received") public let pass: Pass\(readsPassOnlyIfAvailable ? "?" : "")
+			    @Received public let pass: Pass
 			    @Instantiated public let frame: Frame
 			}
 
