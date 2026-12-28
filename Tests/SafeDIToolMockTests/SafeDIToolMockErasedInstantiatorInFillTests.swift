@@ -98,6 +98,84 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 		await expectError("App", "\(owner).swift", Self.message(of: .otherType, property: "gear", owner: owner, built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: app))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatch_whenMocksBesideDoNotReachIt() async {
+		let app = Self.appWithMocksBeside(["Attic", "Zoo"], overChainOf: 1)
+		await expectError("App", "Filler.swift", Self.message(of: .otherType, property: "gear", owner: "Filler", built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: app))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchDeclaredFirst_whenFillReceivesSiblingOfCallThatHoldsOneToo() async {
+		// `House` builds `shed` first, since what fills `lamp` receives it, but declares `lamp` first.
+		let instantiator = Self.instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")
+		let app = Self.gear(forwarding: Mismatch.otherType.forwarded) + [
+			Self.filler([instantiator, "@Received let shed: Shed"]),
+			Self.type("Shed", [instantiator]),
+			Self.type("House", arguments: "generateMock: true", ["@Instantiated let lamp: Lamp", "@Instantiated let shed: Shed"]),
+		]
+		await expectError("App", "Filler.swift", Self.message(of: .otherType, property: "gear", owner: "Filler", built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: app))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchOfLoop_whenMockEntersLoopAtTypeThatHoldsNone() async {
+		await expectError("App", "Link3.swift", Self.message(of: .otherType, property: "gear", owner: "Link3", built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: Self.appWithLoop(ofMocks: 3)))
+	}
+
+	// MARK: Accepted
+
+	/// `place` spells the type with the module it comes from.
+	@Test(arguments: [(place: "Kit.Token", forwarded: "Token"), (place: "Token", forwarded: "Kit.Token"), (place: "Swift.Int", forwarded: "Int"), (place: "Int", forwarded: "Swift.Int")], ["generateMock: .public", "generateDependencyTree: true, generateMock: .public"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_forwardsValueToTypeThatFillsPlace_whenEitherSpellingNamesModuleOfForwardedType(_ spelling: (place: String, forwarded: String), lamp: String) async throws {
+		let modules = Self.modules(lamp: lamp, place: #"@Instantiated(fulfilledByType: "Oil") public let oil: ErasedInstantiator<\#(spelling.place), any Oil>"#, app: [
+			Self.filler(["@Forwarded let amount: \(spelling.forwarded)"]),
+			Self.type("House", arguments: "generateMock: true", ["@Instantiated let lamp: Lamp"]),
+		])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: "print((House.mock().lamp.oil.instantiate(7) as? Filler)?.amount ?? 0)",
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == "7\n")
+	}
+
+	// MARK: Growth
+
+	// `executeSafeDIToolMultiModuleTest` generates `App` three times, so each count is three times what one run reads.
+
+	/// Each mock builds the next, and only the last holds a mismatch. A mock is read as a root and beneath the one that
+	/// builds it: 2N - 1 edges for N mocks.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachMockOnce_whenLastOfChainOfMocksHoldsMismatch() async throws {
+		let counts = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithChain(ofMocks: $0) })
+		#expect(counts == [57, 117, 237])
+	}
+
+	/// Each mock enters the loop at another type, and only the last type of the loop holds a mismatch.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachTypeOfLoopAFixedNumberOfTimes_whenEachIsMockAndLastHoldsMismatch() async throws {
+		let counts = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithLoop(ofMocks: $0) })
+		#expect(counts == [117, 237, 477])
+	}
+
+	/// M mocks beside share a chain of N types, which is read once for all of them: M + N + 2 edges.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsSharedTypesOnce_whenMocksThatShareThemStandBesideOneThatHoldsMismatch() async throws {
+		let counts = try await countsOfReadEdges(in: [(4, 8), (8, 8), (4, 16), (8, 16)].map { mockCount, typeCount in
+			Self.appWithMocksBeside((1...mockCount).map { "Attic\($0)" }, overChainOf: typeCount)
+		})
+		#expect(counts == [42, 54, 66, 78])
+	}
+
 	// MARK: Mismatches
 
 	/// What an erased instantiator forwards against what the type it builds takes.
@@ -188,6 +266,22 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 		await expectError("Kit", "Lamp.swift", Self.message(of: mismatch, property: "oil", owner: "Lamp", built: "Filler", existential: "any Oil", wrapper: wrapper), modules: Self.modules(lamp: lamp, place: place, app: app), sourceLocation: sourceLocation)
 	}
 
+	/// How many edges `generate` reads to find the first mismatch beneath each mock of each of `apps`, which all hold one.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countsOfReadEdges(in apps: [[String]]) async throws -> [Int] {
+		var counts = [Int]()
+		for app in apps {
+			let work = GenerationWorkCount(of: [.readingMockRootBuiltNodes])
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: app), integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+			counts.append(work.elementCount)
+		}
+		return counts
+	}
+
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectError(_ module: String, _ file: String, _ message: String, modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async {
 		// The first property stands beneath the attribute, the type and its initializer, and in `App` beneath the import too.
@@ -208,6 +302,7 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
 				"public protocol Oil {}",
 				"public typealias Count = Int",
+				"public struct Token: ExpressibleByIntegerLiteral, CustomStringConvertible { public init(integerLiteral: Int) { description = \"\\(integerLiteral)\" }\n    public let description: String }",
 				"open class Base { public init() {} }",
 				"public final class Sub: Base { override public init() { super.init() } }",
 				type("Wick", access: "package"),
@@ -215,6 +310,32 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 			]),
 			ModuleFixture(name: "App", packageName: "Store", swiftFileContent: app.map { "import Kit\n\n\($0)" }, dependencies: ["Kit"]),
 		]
+	}
+
+	/// `House`, whose call of `Lamp` is filled by a type that holds a mismatch, beside `mocks`, each over the same chain of
+	/// `typeCount` types that hold none.
+	private static func appWithMocksBeside(_ mocks: [String], overChainOf typeCount: Int) -> [String] {
+		gear(forwarding: Mismatch.otherType.forwarded) + [
+			filler([instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")]),
+			type("House", arguments: "generateMock: true", ["@Instantiated let lamp: Lamp"]),
+		] + mocks.map { type($0, arguments: "generateMock: true", ["@Instantiated let step1: Step1"]) } + (1...typeCount).map { index in
+			type("Step\(index)", index < typeCount ? ["@Instantiated let step\(index + 1): Step\(index + 1)"] : [])
+		}
+	}
+
+	/// A chain of `mockCount` mocks, each building the next, whose last holds a mismatch.
+	private static func appWithChain(ofMocks mockCount: Int) -> [String] {
+		gear(forwarding: Mismatch.otherType.forwarded) + (1...mockCount).map { index in
+			type("Link\(index)", arguments: "generateMock: true", [index < mockCount ? "@Instantiated let link\(index + 1): Link\(index + 1)" : instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")])
+		}
+	}
+
+	/// A loop of `mockCount` mocks, each opening the next, whose last holds a mismatch and opens the first.
+	private static func appWithLoop(ofMocks mockCount: Int) -> [String] {
+		gear(forwarding: Mismatch.otherType.forwarded) + (1...mockCount).map { index in
+			let next = index % mockCount + 1
+			return type("Link\(index)", arguments: "generateMock: true", (index < mockCount ? [] : [instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")]) + ["@Instantiated let link\(next)Builder: Instantiator<Link\(next)>"])
+		}
 	}
 
 	/// The type an erased instantiator of `any Cog` builds, which forwards `forwarded`.
