@@ -129,7 +129,20 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for length in [8, 16, 32] {
 			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.chainBeneathLoopWithSendableWay(length: length)))
 		}
-		#expect(visits == [105, 169, 297])
+		#expect(visits == [130, 210, 370])
+	}
+
+	/// One type fills 4, 8 and 16 places of the public mock of `Shelf`, which builds each plainly and in a `@Sendable` function,
+	/// and builds as many types itself. Its calls are read once, however many places it fills: twice the places and twice the
+	/// calls together are about twice the work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsCallsOfFillOnce_whenItFillsManyPlacesBuiltPlainlyAndSendably() async throws {
+		var visits = [Int]()
+		for count in [4, 8, 16] {
+			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.oneFillOfPlacesBuiltBothWays(placeCount: count, callCount: count)))
+		}
+		#expect(visits == [123, 235, 459])
 	}
 
 	/// Each of 4, 8 and 16 roots with a mock builds a `Log` and calls a public mock that it forwards one, whose fill is the
@@ -343,20 +356,46 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 	/// one `Kit`’s `Shelf`.
 	private static func chainBeneathLoopWithSendableWay(length: Int) -> [ModuleFixture] {
 		let shared = mocksOverSharedFill(mockCount: 0, chainLength: 1)
+		var files = shared[1].swiftFileContent
+		files.append(type("Home", building: [("room", "Room")], mock: "generateMock: true"))
+		files.append(type("Room", building: [("hallBuilder", "SendableInstantiator<Hall>"), ("link", "Link00")]))
+		files.append(type("Hall", building: [("roomBuilder", "Instantiator<Room>")]))
+		for number in 0..<length {
+			files.append(type("Link\(padded(number))", building: number + 1 == length ? [("shelf", "Shelf")] : [("next", "Link\(padded(number + 1))")], importing: ["Kit"]))
+		}
 		return [
 			shared[0],
 			ModuleFixture(
 				name: "Feature",
 				packageName: "Shop",
-				swiftFileContent: shared[1].swiftFileContent + [
-					type("Home", building: [("room", "Room")], mock: "generateMock: true"),
-					type("Room", building: [("hallBuilder", "SendableInstantiator<Hall>"), ("link", "Link00")]),
-					type("Hall", building: [("roomBuilder", "Instantiator<Room>")]),
-				] + (0..<length).map { number in
-					type("Link\(padded(number))", building: number + 1 == length ? [("shelf", "Shelf")] : [("next", "Link\(padded(number + 1))")], importing: ["Kit"])
-				},
+				swiftFileContent: files,
 				dependencies: ["Kit"],
 			),
+		]
+	}
+
+	/// `Kit`’s `Shelf` has a public mock, and builds a `Board` as a value and one through a `Sendable` builder. The `Board` has
+	/// `placeCount` places, each of a protocol of its own, and `Feature`’s `Filler` fills them all and builds `callCount` types.
+	private static func oneFillOfPlacesBuiltBothWays(placeCount: Int, callCount: Int) -> [ModuleFixture] {
+		let protocols = (0..<placeCount).map { "Place\(padded($0))" }
+		let parts = (0..<callCount).map { "Part\(padded($0))" }
+		var kit = protocols.map { "public protocol \($0) {}" }
+		kit.append(type("Board", building: protocols.map { ($0.lowercased(), "any \($0)") }, initializerAccess: ""))
+		kit.append(type("Shelf", building: [("board", "Board"), ("spareBoardBuilder", "SendableInstantiator<Board>")], mock: "generateMock: .public", initializerAccess: ""))
+		var feature = parts.map { type($0, building: []) }
+		feature.append("""
+		import Kit
+
+		@Instantiable(fulfillingAdditionalTypes: [\(protocols.map { "\($0).self" }.joined(separator: ", "))])
+		public final class Filler: Instantiable, \(protocols.joined(separator: ", ")) {
+		    public init(\(parts.map { "\($0.lowercased()): \($0)" }.joined(separator: ", "))) { \(parts.map { "self.\($0.lowercased()) = \($0.lowercased())" }.joined(separator: "; ")) }
+		    \(parts.map { "@Instantiated let \($0.lowercased()): \($0)" }.joined(separator: "\n    "))
+		}
+		""")
+		feature.append(type("Home", building: [("shelf", "Shelf")], importing: ["Kit"], mock: "generateMock: true"))
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: kit),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature, dependencies: ["Kit"]),
 		]
 	}
 
