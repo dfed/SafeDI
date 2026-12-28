@@ -276,6 +276,30 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		#expect(encoded.count == Self.encoded(Array(reasons.prefix(2))).count + 2 + 2)
 	}
 
+	/// A `.safedi` lists such a declaration for each value that a place's fill can't read, so a byte more for each would show.
+	@Test
+	func binaryWriter_writesNoByteMore_whenUncarriedDeclarationIsHandedOn() throws {
+		let declaration = try SeamSignature.Hole.UncarriedDeclaration.sample(isDistinct: true)
+		let sizes = [false, true].map { isHandedOn in
+			Self.encoded(SeamSignature.Hole.UncarriedDeclaration(
+				storing: declaration.property,
+				declaringType: declaration.declaringType,
+				declarationLocation: declaration.declarationLocation,
+				parameterTakingType: declaration.parameterTakingType,
+				builtAfter: declaration.builtAfter,
+				reason: declaration.reason,
+				isBoundFromCallersArgument: declaration.isBoundFromCallersArgument,
+				isBuildableAboveSeam: declaration.isBuildableAboveSeam,
+				labelsHeldAboveSeam: declaration.labelsHeldAboveSeam,
+				placesInTree: declaration.placesInTree,
+				holdsPlaceFilledElsewhere: declaration.holdsPlaceFilledElsewhere,
+				isHandedOn: isHandedOn,
+			)).count
+		}
+
+		#expect(sizes[0] == sizes[1])
+	}
+
 	@Test
 	func binaryWriter_writesEachStringOnce_whenManyStringsRepeatInTheirOwnStorageAndInAnother() throws {
 		// Short strings, held as their bytes, and long ones, held in storage: each is written a second time from the same
