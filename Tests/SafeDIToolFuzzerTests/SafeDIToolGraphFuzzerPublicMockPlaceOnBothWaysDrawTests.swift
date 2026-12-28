@@ -36,6 +36,21 @@ struct SafeDIToolGraphFuzzerPublicMockPlaceOnBothWaysDrawTests {
 		}
 	}
 
+	/// `Window`'s mock holds the functions that nothing calls in these cells too. Their lamp is optional, so the `nil` that one of
+	/// them returns compiles. `cells` judges only half of them as the plugin runs SafeDI.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_forEachCellWithAnOptionalLampAndNoOuterUnderThePlugin() async throws {
+		let cells = GraphFuzzerPublicMockPlaceOnBothWaysDraw.cells.filter { cell in
+			cell.outerForm == nil && cell.readerForm == .onlyIfAvailable
+		}
+		#expect(cells.map(\.number) == [12, 13, 14, 15, 44, 45, 46, 47])
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerPublicMockPlaceOnBothWaysDraw.graphUnderThePlugin(of:)))
+		for (cell, outcome) in zip(cells, outcomes) {
+			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
+		}
+	}
+
 	/// The fault is SafeDI's, and its repair is still to come. A cell that passes fails this test, and then belongs to `cells` under
 	/// the plugin's integration too.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))

@@ -43,7 +43,7 @@ import Testing
 ///   `Outer` and `Reader`.
 /// - Type spelling: `Lamp` as a class, and as a protocol, `any Lamp`, in cells 36 to 51.
 /// - Integrations: both, by the bits of the cell's number, the SwiftPM plugin's in cells 4, 7 and 8 and the module-info one in
-///   cells 5, 6 and 9. The 12 cells of `cellsWithAFaultUnderThePlugin` are judged in both.
+///   cells 5, 6 and 9. The 20 cells without an `Outer` are judged in both or in the plugin's alone.
 ///
 /// Cells not drawn, each with its reason:
 /// - A calling mock that is public itself: it hands every place it doesn't fill up in enums of its own and takes both builders,
@@ -212,7 +212,7 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		graph(of: cell, integration: integration(of: cell))
 	}
 
-	/// The graph of a cell of `cellsWithAFaultUnderThePlugin` as the SwiftPM plugin runs SafeDI.
+	/// The graph of a cell as the SwiftPM plugin runs SafeDI, whichever integration `cells` judges it in.
 	static func graphUnderThePlugin(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
 		graph(of: cell, integration: .swiftPackagePlugin)
 	}
