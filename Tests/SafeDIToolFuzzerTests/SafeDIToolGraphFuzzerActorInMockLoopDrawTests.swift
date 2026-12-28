@@ -49,6 +49,7 @@ struct SafeDIToolGraphFuzzerActorInMockLoopDrawTests {
 			#expect(draws.count { $0.buildsHelper == isTrue } >= Self.floor, "helper \(isTrue)")
 			#expect(draws.count { $0.rootMockIsPublic == isTrue } >= Self.floor, "public mock \(isTrue)")
 			#expect(draws.count { $0.isReversed == isTrue } >= Self.floor, "reversed \(isTrue)")
+			#expect(draws.count { $0.bannerReadsHint == isTrue } >= Self.floor, "a hint read only if available \(isTrue)")
 		}
 	}
 

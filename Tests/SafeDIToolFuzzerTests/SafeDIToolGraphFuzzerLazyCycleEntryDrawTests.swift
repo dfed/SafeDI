@@ -23,6 +23,16 @@ import Testing
 
 /// The draw of a library type that enters a cycle lazily and by value under one label, and once more under another
 /// (`GraphFuzzerLazyCycleEntryDraw`), judged by the order each room’s values are created in (`GraphFuzzerTemplateOracle`).
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`: `outcomes_pass_inTheFloorsSeeds` expects every seed of the floor to
+///   pass, so each one is accepted and judged.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
+/// - `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`: the seeds that find the fault again, 1, 6 and 7,
+///   are among the floor’s, which are all judged.
+/// - `outcomes_sayNoProbes…`, `isJudged_isFalse…`, `outcomes_sayGeneratedCodeDoesNotCompile…`,
+///   `outcomes_sayGeneratedCodeDrawsWarning…` and `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the
+///   template’s own, in `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerLazyCycleEntryDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -48,6 +58,7 @@ struct SafeDIToolGraphFuzzerLazyCycleEntryDrawTests {
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.roomBuilderIsSendable == isDrawn }, "a Sendable builder of the room \(isDrawn)")
 			#expect(draws.contains { $0.shadeReceivesValue == isDrawn }, "a shade that receives a value \(isDrawn)")
+			#expect(draws.contains { $0.shadeReceivesValue && $0.shadeReadsValueOnlyIfAvailable == isDrawn }, "a shade that receives a value only if available \(isDrawn)")
 			#expect(draws.contains { $0.hasCloset == isDrawn }, "a closet \(isDrawn)")
 		}
 	}

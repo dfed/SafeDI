@@ -27,8 +27,11 @@ import Testing
 /// The template's tests this suite does without:
 /// - `isAccepted_accepts…` and `knownIssues_…`: `outcomes_pass_inTheFloorsSeeds` expects SafeDI to accept every seed, and the
 ///   draw has no known issue.
-/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`, `outcomes_sayNoProbes…` and
-///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+/// - `outcomes_failOnlyAsKnownIssues…`, `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`:
+///   `outcomes_pass_inTheFloorsSeeds` expects every seed of the floor to pass, so each one is judged, and no list of seeds that
+///   find a fault again stands apart from the floor.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`, `outcomes_sayNoProbes…`,
+///   `outcomes_sayValuesWereNotJudged…` and `isJudged_isFalse…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerBothBuildersOfOnePlaceDrawTests {
 	@Test

@@ -22,11 +22,30 @@ import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// `GraphFuzzerPublicMockPlaceInLoopDraw`’s floors and judge. The tests of the draw template that it leaves out are those that
-/// `SafeDIToolGraphFuzzerPublicMockValueInLoopDrawTests` leaves out, for the same reasons: the draw has no acceptance step and no
-/// known issue, and every seed is judged. While the loop’s function counted what `Kiosk` hands its place as `Kiosk`’s own read, the
-/// seeds of `draw_drawsKioskWhosePlaceLostItsValue_…` read none in the place from the second round on.
+/// `GraphFuzzerPublicMockPlaceInLoopDraw`’s floors and judge. While the loop’s function counted what `Kiosk` hands its place as
+/// `Kiosk`’s own read, the seeds of `draw_drawsKioskWhosePlaceLostItsValue_…` read none in the place from the second round on.
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`: `outcomes_pass_forEverySeed` expects every seed to pass, so each one is
+///   accepted and judged.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
+/// - `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`: the seeds that find a fault again are picked by their shape, in the two tests
+///   of `draw_draws…`, and are among those that `outcomes_pass_forEverySeed` judges.
+/// - `outcomes_sayNoProbes…`, `isJudged_isFalse…`, `outcomes_sayGeneratedCodeDoesNotCompile…`,
+///   `outcomes_sayGeneratedCodeDrawsWarning…`, `outcomes_sayValuesWereNotJudged…`: those outcomes belong to
+///   `GraphFuzzerNilMockArgumentsOracle`, which `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
 struct SafeDIToolGraphFuzzerPublicMockPlaceInLoopDrawTests {
+	@Test
+	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
+		for seed in Self.seeds {
+			let first = GraphFuzzerPublicMockPlaceInLoopDraw.draw(seed: seed)
+			let second = GraphFuzzerPublicMockPlaceInLoopDraw.draw(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerPublicMockPlaceInLoopDraw.modules(of: first).map(\.swiftFileContentByFilePath) == GraphFuzzerPublicMockPlaceInLoopDraw.modules(of: second).map(\.swiftFileContentByFilePath), "Seed \(seed)")
+			#expect(GraphFuzzerPublicMockPlaceInLoopDraw.probePaths(of: first) == GraphFuzzerPublicMockPlaceInLoopDraw.probePaths(of: second), "Seed \(seed)")
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func draw_choosesEveryValue_atLeastAsOftenAsTheFloor() {
