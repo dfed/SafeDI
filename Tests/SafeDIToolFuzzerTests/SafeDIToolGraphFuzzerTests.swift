@@ -11278,9 +11278,20 @@ struct SafeDIToolGraphFuzzerTests {
 	try await GraphFuzzerOracle.results(forSeeds: SafeDIToolGraphFuzzerTests.smokeSeeds, isolatingValueGraphsOf: SafeDIToolGraphFuzzerTests.baseCorpus.isolatedValueGraphSeeds)
 }
 
-/// The seam smoke batch's results, drawn with the `generateDependencyTree` feature, computed once per process.
+/// The seam smoke batch's results, drawn with the `generateDependencyTree` feature, computed once per process, by ascending seed
+/// as `seamSmokeSeeds` lists them.
+///
+/// Every test that reads them reads all of the seeds, so the batch is cut into four parts that compile and compare side by side:
+/// one batch's steps wait for one another, and the graphs compared on their own do too. Each part takes every fourth seed, which
+/// puts the seeds of `seamSmokeSeedsTraversingPastTheBatchBudget` in parts of their own.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private let seamSmokeResults = SharedTestWork {
-	try await GraphFuzzerOracle.results(forSeeds: SafeDIToolGraphFuzzerTests.seamSmokeSeeds, features: [.generateDependencyTree], isolatingValueGraphsOf: Dictionary(uniqueKeysWithValues: SafeDIToolGraphFuzzerTests.seamSmokeSeedsTraversingPastTheBatchBudget.map { ($0, DifferentialValueLimits.isolatedFuzzerGraph) }))
+	let partCount = 4
+	let parts = (0..<partCount).map { part in
+		SafeDIToolGraphFuzzerTests.seamSmokeSeeds.enumerated().filter { $0.offset % partCount == part }.map(\.element)
+	}
+	return try await GraphFuzzerOracle.valuesInOrder(of: parts, concurrent: partCount) { seeds in
+		try await GraphFuzzerOracle.results(forSeeds: seeds, features: [.generateDependencyTree], isolatingValueGraphsOf: Dictionary(uniqueKeysWithValues: SafeDIToolGraphFuzzerTests.seamSmokeSeedsTraversingPastTheBatchBudget.map { ($0, DifferentialValueLimits.isolatedFuzzerGraph) }))
+	}.flatMap(\.self).sorted { $0.fixture.seed < $1.fixture.seed }
 }
 
 extension GraphFuzzerToolRuns {
