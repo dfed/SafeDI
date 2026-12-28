@@ -268,6 +268,30 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		])
 	}
 
+	/// Each `Hall` leads back to the one before it, so what the last one lacks needs a pass for each of them to reach the first.
+	/// Only the types that were handed something new take part in a pass, so all passes together take steps in proportion to the
+	/// types. A walk that looked at every type in each pass took steps in proportion to their square.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateInProportionToTypes_whenEachTypeLeadsBackToTheOneBefore() async throws {
+		var steps = [Int]()
+		for halls in [8, 16, 32] {
+			try await steps.append(stepsOfValuesMadeAnew(in: .typesLeadingBackToTheOneBefore(count: halls)))
+		}
+		#expect(steps == [686, 1_294, 2_510])
+	}
+
+	/// More than 64 labels take a second word of each type’s set, and the values of every `Hall` are still followed together.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeLateInProportionToTypes_whenMoreThanSixtyFourValuesAreMadeLate() async {
+		var steps = [Int]()
+		for halls in [66, 132] {
+			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: 65)))
+		}
+		#expect(steps == [8_855, 16_445])
+	}
+
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func stepsOfValuesMadeAnew(in app: App) async throws -> Int {
 		let ownTree = LibraryOwnTreeApp(name: "long-loop-place-hands-label", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
@@ -547,6 +571,28 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 					("House", nil, ["@Instantiated let hall: Instantiator<Hall0>", lamp] + valuesMadeToo),
 				] + loop + beneathTheLoop,
 				addedPlaces: kindsOfPlace - 1,
+			)
+		}
+
+		/// `count` types that each build the next one and lead back to the one before. The last opens `Room`, which builds it again
+		/// before it makes its `Lamp`, and the first holds the place’s owner.
+		static func typesLeadingBackToTheOneBefore(count: Int) -> App {
+			App(
+				testDescription: "\(count) types that each lead back to the one before",
+				types: [
+					("Passage", nil, [windowOnlyIfAvailable]),
+					("Room", nil, ["@Instantiated let hall: Hall\(count - 1)", lamp]),
+					("House", nil, ["@Instantiated let hall: Instantiator<Hall0>", lamp]),
+				] + (0..<count).map { hall in
+					(
+						"Hall\(hall)",
+						nil,
+						[
+							hall == count - 1 ? "@Instantiated let room: Instantiator<Room>" : "@Instantiated let next: Hall\(hall + 1)",
+							hall == 0 ? "@Instantiated let passage: Passage" : "@Instantiated let previous: Instantiator<Hall\(hall - 1)>",
+						],
+					)
+				},
 			)
 		}
 
