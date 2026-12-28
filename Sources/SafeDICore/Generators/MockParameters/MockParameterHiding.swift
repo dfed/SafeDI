@@ -288,8 +288,23 @@ struct MockParameterHiding {
 
 		/// By type, whether some way from it comes to a declarer of `question` that is no end before it passes an end: from any
 		/// other type, a way through a declarer to that end passes the end twice.
+		///
+		/// The way to the nearest declarers answers for every type but those whose way passes all the ends. Those cost a walk
+		/// for each end, so where the question has more ends than declarers they count as able, and the declarers are asked.
 		private func canReachDeclarerAheadOfEnd(of question: Question) -> [Bool] {
+			let isEnd = positions(question.ends)
 			var canReach = [Bool](repeating: false, count: targets.count)
+			// By type a walk back from the declarers has entered, the ends on its way to one of them.
+			var endsOnWay = [Int?](repeating: nil, count: targets.count)
+			for type in walk(from: question.declarers.map(Int.init), along: sources, avoiding: canReach) {
+				let endsPassed = (targets[type].compactMap { endsOnWay[Int($0)] }.min() ?? 0) + (isEnd[type] ? 1 : 0)
+				endsOnWay[type] = endsPassed
+				canReach[type] = endsPassed < question.ends.count
+			}
+			guard canReach.contains(false) else { return canReach }
+			guard question.ends.count <= question.declarers.count else {
+				return [Bool](repeating: true, count: targets.count)
+			}
 			for end in question.ends where canReach.contains(false) {
 				var isAvoided = [Bool](repeating: false, count: targets.count)
 				isAvoided[Int(end)] = true
