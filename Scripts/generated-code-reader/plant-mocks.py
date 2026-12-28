@@ -82,4 +82,4 @@ for mode in ('1', 'passed', 'required'):
             noticed.setdefault(int(row['id'][:64]), []).append(f"{row['id'][65:]} {row['verdict']} {(row['all'] or [row['reason']])[0]}")
 for number, name in enumerate(V):
     print(name, '->', noticed[number][0] if number in noticed else 'nothing noticed')
-sys.exit(0 not in noticed and len(noticed) == len(V) - 1 and 0 or 1)
+sys.exit(0 in noticed or len(noticed) != len(V) - 1)
