@@ -45,6 +45,9 @@ struct SafeDIToolGraphFuzzerMockLoopEnteredTwiceDrawTests {
 		}
 		#expect(draws.count(where: { $0.spareDoorEdge != nil }) >= Self.floor)
 		#expect(draws.count(where: \.isReversed) >= Self.floor)
+		#expect(draws.count(where: { $0.hasPlainWayRound && $0.readerEdge == nil }) >= Self.floor)
+		#expect(draws.count(where: { $0.hasPlainWayRound && $0.readerEdge != nil }) >= Self.floor)
+		#expect(draws.count(where: { !$0.hasPlainWayRound && $0.readerEdge != nil }) >= Self.floor)
 		#expect(draws.count(where: \.entersLoopAtBothTypesPlainly) >= Self.floor)
 	}
 

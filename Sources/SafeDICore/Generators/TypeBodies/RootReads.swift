@@ -82,6 +82,10 @@ struct RootReads {
 			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
 		}
 
+		/// Whether some call hands a value that a `@Sendable` function or an `actor` beneath may take too
+		/// (`isHandedToPlainFunctionsAlone(_:handedBy:of:)`).
+		var isForEveryFunction = false
+
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
 		/// The item of the function that would bind the captured value again, under the same name and type: it is not written, and
@@ -426,15 +430,29 @@ struct RootReads {
 		}
 	}
 
-	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
-	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root. A call that only the
-	/// first round makes hands the value, so that no override a test sets is lost there, unless a `@Sendable` function beneath
-	/// would capture it or an `actor` would take it, one beneath or one that holds what the caller builds: SafeDI doesn’t know
-	/// whether the value is `Sendable`, and Swift refuses both for one that isn’t.
+	/// Whether `call`, of the function `caller`, hands `nil` although the caller has a value for the row: one that only plain
+	/// functions may take, where the call would hand it to a `@Sendable` function or to an `actor`, or where a loop makes a
+	/// type again that an `actor` holds. SafeDI doesn’t know whether the value is `Sendable`, and Swift refuses each of these
+	/// for one that isn’t.
 	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
+		let called = bodies[Int(call.body)]
+		guard called.isSendable || call.isInSendableFunction || called.scope.instantiable.declarationType == .actorType || call.isRepeatedInSendableFunction && bodies[functions[caller].body].isHeldByActor else { return false }
+		return isHandedToPlainFunctionsAlone(row, handedBy: call, of: caller)
+	}
+
+	/// Whether the value that `call`, of the function `caller`, hands is one that no `@Sendable` function and no `actor` may
+	/// take: an override of what nothing provides, for a type that a `@Sendable` function makes again in a later round
+	/// (`TypeBody.Call.isRepeatedInSendableFunction`) and that gets `nil` there under this root. Every plain function gets the
+	/// override, so none that a test sets is lost there, and so do those that such a function hands it on to.
+	private func isHandedToPlainFunctionsAlone(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
+		let indexAbove: Int? = switch call.answers[row] {
+		case let .row(row): index(ofRow: row, in: caller)
+		case let .handed(call, row): index(ofRow: row, handedByCallAt: call, of: caller)
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet: nil
+		}
+		if let indexAbove, rows[indexAbove].exists, !rows[indexAbove].isForEveryFunction { return true }
 		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
-		guard call.isMadeInEveryRound || held.isCaptured || held.isTakenByActor || bodies[functions[caller].body].isHeldByActor else { return false }
 		let value = values[Int(held.value)]
 		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
 	}
@@ -518,7 +536,7 @@ struct RootReads {
 		return body.origin(of: answer) != .overrideOfOnlyIfAvailable || body.overridesReadUnderRename.contains(value.property)
 	}
 
-	/// Joins, for each row, the forms its calls' values are in.
+	/// Joins, for each row, the forms its calls' values are in, and whether every function may take one of them.
 	private mutating func answerRows() {
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
@@ -526,8 +544,10 @@ struct RootReads {
 			guard !value.isUnprovidedInSendableFunction || reads.handsUnprovided(value, answeredBy: call.answers[row], in: caller) else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
-			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
+			let isForEveryFunction = form.contains(.exists) && !reads.isHandedToPlainFunctionsAlone(row, handedBy: call, of: caller)
+			guard !reads.rows[called].form.isSuperset(of: form) || isForEveryFunction && !reads.rows[called].isForEveryFunction else { return false }
 			reads.rows[called].form.formUnion(form)
+			reads.rows[called].isForEveryFunction = reads.rows[called].isForEveryFunction || isForEveryFunction
 			return true
 		}
 		// A parameter read only if available is declared optional, so what it hands on may be `nil`.

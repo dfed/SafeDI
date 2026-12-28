@@ -33,8 +33,9 @@ import Foundation
 /// `mark` set. They end with the number of default values that ran. Each round holds what the first does, and a type that
 /// instantiates `mark` only if available hides it from the types beneath.
 ///
-/// SafeDI 2.4.6 reads the same, with three exceptions. `Glance` gets the value that `mock()` takes for `Ring` although `Panel`,
-/// which stands between them, declares its own; an app gives both the same value. Where no function is thread-safe and `Panel`
+/// SafeDI 2.4.6 reads the same, with four exceptions. `Glance` gets the value that `mock()` takes for `Ring` although `Panel`,
+/// which stands between them, declares its own; an app gives both the same value. Where `Panel` declares `mark` and the loop is
+/// thread-safe, the first `Panel` gets `nil` for the value that a test sets, though plain functions make it. Where no function is thread-safe and `Panel`
 /// alone declares `mark`, `Panel` and the types beneath it get `nil` for the value that a test sets. And 2.4.6’s own code for
 /// some graphs that hold a `Glance` doesn’t compile.
 ///
@@ -93,10 +94,18 @@ enum GraphFuzzerValueInMockLoopDraw {
 		/// Whether every type’s declaration order is reversed.
 		let isReversed: Bool
 
-		/// Whether `Panel` and the types beneath it get `nil` for a value that a test sets. They do where `Panel` declares the
-		/// value, which it can’t build, and a thread-safe function makes `Panel`.
+		/// Whether `Panel` and the types beneath it get `nil` for a value that a test sets, in every round or in all but the
+		/// first (`firstPanelReadsValue`). They do where `Panel` declares the value, which it can’t build, and a thread-safe
+		/// function makes `Panel`.
 		var panelHidesValue: Bool {
 			panelDeclaresValue && (entryEdge.isThreadSafe || isLoopThreadSafe)
+		}
+
+		/// Whether the first `Panel`, and what it builds itself, get the value that a test sets though a later one gets `nil`:
+		/// plain functions make the first. What the mock makes for a type that requires it reaches no `Panel` that declares the
+		/// value.
+		var firstPanelReadsValue: Bool {
+			!entryEdge.isThreadSafe && source != .notes
 		}
 
 		/// Whether a thread-safe loop that a plain wrapper enters holds a value that a test sets both above `Panel` and in it.
@@ -207,8 +216,9 @@ enum GraphFuzzerValueInMockLoopDraw {
 		case .nowhere, .hall, .notes: false
 		case .keeper, .ring: true
 		}
-		/// `value` is what the types above `Panel` read, and `beneathPanel` what `Panel` and the types beneath it do.
-		func probe(_ name: String, overrides: [String], value: String, beneathPanel: String, isTypeSet: Bool) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
+		/// `value` is what the types above `Panel` read, `inFirstPanel` what the first `Panel` and the types it builds itself do,
+		/// and `beneathPanel` what every other type does.
+		func probe(_ name: String, overrides: [String], value: String, inFirstPanel: String? = nil, beneathPanel: String, isTypeSet: Bool) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
 			let takenLabel = draw.source == .ring && draw.panelDeclaresValue ? "mark_\(prefix)Mark" : "mark"
 			let arguments = (isTaken ? ["\(takenLabel): \(prefix)Mark(\"given\")"] : []) + (overrides.isEmpty ? [] : ["safeDIOverrides: .init(\(overrides.joined(separator: ", ")))"])
 			var statements = [
@@ -248,11 +258,12 @@ enum GraphFuzzerValueInMockLoopDraw {
 				} else {
 					statements.append("let \(panel) = \(ring).panel\(draw.panelEdge.step)")
 				}
+				let valueInPanel = round == 0 ? inFirstPanel ?? beneathPanel : beneathPanel
 				if draw.panelDeclaresValue {
-					readValue("\(panel).mark", expecting: beneathPanel)
+					readValue("\(panel).mark", expecting: valueInPanel)
 				}
 				if draw.hasRename {
-					readValue("\(panel).glance.seen", expecting: beneathPanel)
+					readValue("\(panel).glance.seen", expecting: valueInPanel)
 				}
 			}
 			// A thread-safe function reads the default value each time it builds a `Clip`. A mock without one reads it once.
@@ -270,7 +281,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 		return [
 			probe("nothing set", overrides: [], value: unset, beneathPanel: unsetBeneathPanel, isTypeSet: false),
 			probe("types set", overrides: ["ring: .init(\((draw.isReversed ? typeOverrides.reversed() : typeOverrides).joined(separator: ", ")))"], value: unset, beneathPanel: unsetBeneathPanel, isTypeSet: true),
-		] + (isTaken ? [] : [probe("value set", overrides: [draw.source == .notes ? "mark: { \(prefix)Mark(\"set\") }" : "mark: \(prefix)Mark(\"set\")"], value: "set", beneathPanel: draw.panelHidesValue ? "nil" : "set", isTypeSet: false)])
+		] + (isTaken ? [] : [probe("value set", overrides: [draw.source == .notes ? "mark: { \(prefix)Mark(\"set\") }" : "mark: \(prefix)Mark(\"set\")"], value: "set", inFirstPanel: draw.firstPanelReadsValue ? "set" : nil, beneathPanel: draw.panelHidesValue ? "nil" : "set", isTypeSet: false)])
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

@@ -307,7 +307,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markCaptures()
 		if forMockGeneration {
-			markValuesTakenByActors()
+			markFunctionsHeldByActors()
 		}
 		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
@@ -2894,8 +2894,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Marks each call of a plain function that a loop of types goes on around through a `Sendable` wrapper and makes again, for
-	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`), and which of them a later
-	/// round makes too, by the same plain function (`TypeBody.Call.isMadeInEveryRound`).
+	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
 	///
 	/// A loop that another module's library type closes, since the module's types fill its place, is none here: what the mock
 	/// builds before that library type stands outside each round, so it gets what a test passes for the value.
@@ -2903,7 +2902,7 @@ struct TypeBodies: Sendable {
 	/// The work grows with the bodies and their calls, in a module where a type declares a value that nothing provides.
 	private mutating func markCallsRepeatedInSendableFunctions() {
 		guard bodies.contains(where: \.declaresUnprovidedValue), bodies.contains(where: \.isSendable) else { return }
-		GenerationWork.record(bodies.reduce(bodies.count) { $0 + 4 * $1.calls.count }, by: .answeringReadsFromAbove)
+		GenerationWork.record(bodies.reduce(bodies.count) { $0 + 3 * $1.calls.count }, by: .answeringReadsFromAbove)
 		var typesByIdentity = [ObjectIdentifier: Int]()
 		let typeByBody = bodies.map { body in
 			let type = typesByIdentity[ObjectIdentifier(body.scope.identity)] ?? typesByIdentity.count
@@ -2925,13 +2924,8 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		let isSendable = bodies.map(\.isSendable)
-		let loopByPlainBody = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { body in
-			body.isSendable ? [] : Set(body.calls.map { Int($0.body) }.filter { !isSendable[$0] })
-		})
 		for (index, body) in bodies.enumerated() where !body.isSendable {
 			for (call, called) in body.calls.enumerated() where !bodies[Int(called.body)].isSendable {
-				bodies[index].calls[call].isMadeInEveryRound = loopByPlainBody[index] == loopByPlainBody[Int(called.body)]
 				let type = typeByBody[Int(called.body)]
 				bodies[index].calls[call].isRepeatedInSendableFunction = loopsEnteringSendableFunctions.contains(loopByType[type])
 					&& callsInSendableFunctions.contains(CallOnLoop(of: called, from: body, building: type))
@@ -3959,42 +3953,18 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks what an `actor` takes of the values that a mock hands on: each function whose objects the `actor` holds, itself or
-	/// through any number of classes, builders and lazy values that aren’t `Sendable` (`TypeBody.isHeldByActor`), and each row
-	/// whose value it takes (`TypeBody.Row.isTakenByActor`): every row of an `actor`’s body, and each row above that answers one.
+	/// Marks each function whose objects an `actor` holds in a mock, itself or through any number of classes, builders and lazy
+	/// values that aren’t `Sendable` (`TypeBody.isHeldByActor`).
 	///
-	/// It visits each function at most once and its calls once, and then each row at most once from each call of its body, in a
-	/// module where a type declares a value that nothing provides.
-	private mutating func markValuesTakenByActors() {
+	/// It visits each function at most once and its calls once, in a module where a type declares a value that nothing provides.
+	private mutating func markFunctionsHeldByActors() {
 		guard bodies.contains(where: \.declaresUnprovidedValue) else { return }
-		let actors = bodies.indices.filter { bodies[$0].scope.instantiable.declarationType == .actorType }
-		guard !actors.isEmpty else { return }
-		var bodiesToVisit = actors
+		var bodiesToVisit = bodies.indices.filter { bodies[$0].scope.instantiable.declarationType == .actorType }
 		while let index = bodiesToVisit.popLast() {
 			guard !bodies[index].isHeldByActor else { continue }
 			bodies[index].isHeldByActor = true
 			GenerationWork.record(1 + bodies[index].calls.count, by: .answeringReadsFromAbove)
 			bodiesToVisit += bodies[index].calls.map { Int($0.body) }.filter { !bodies[$0].isSendable }
-		}
-		var toVisit = actors.flatMap { index in
-			bodies[index].rows.indices.map { RowOfBody(body: index, row: $0) }
-		}
-		for taken in toVisit {
-			bodies[taken.body].rows[taken.row].isTakenByActor = true
-		}
-		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
-		for index in bodies.indices {
-			for (call, called) in bodies[index].calls.enumerated() {
-				callers[Int(called.body)].append((index, call))
-			}
-		}
-		while let taken = toVisit.popLast() {
-			GenerationWork.record(1 + callers[taken.body].count, by: .answeringReadsFromAbove)
-			for (caller, call) in callers[taken.body] {
-				guard let above = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller), !bodies[above.body].rows[above.row].isTakenByActor else { continue }
-				bodies[above.body].rows[above.row].isTakenByActor = true
-				toVisit.append(above)
-			}
 		}
 	}
 
