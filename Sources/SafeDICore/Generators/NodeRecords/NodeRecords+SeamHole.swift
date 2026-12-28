@@ -558,7 +558,7 @@ extension NodeRecords {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)
 		let edgeIndex = edges.indices.first { edges[$0] == declaration && isEdge($0 - edges.startIndex) } ?? edges.startIndex
-		let fillOrdinal = edgeIndex - edges.startIndex - scope.propertiesToGenerate.count
+		let fillOrdinal = edgeIndex - edges.startIndex - scope.propertyToGenerateCount
 		var filledHoles = [SeamSignature.Hole]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledHoles.append(hole)

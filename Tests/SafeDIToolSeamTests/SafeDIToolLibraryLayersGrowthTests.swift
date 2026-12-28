@@ -361,6 +361,43 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `Room` makes many lamps above a place of its own, and a loop leads back to it through the fill of another library’s place.
+	/// Each lamp is looked up by its label wherever the loop is walked. A walk that listed all that `Room` declares, or went
+	/// through its labels one by one, for each of them took steps in proportion to the square of the lamps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLamps_whenLoopThroughFillLeadsBackToTheTypeThatMakesThem() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for lamps in [32, 64, 128] {
+			let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}"] + (0..<lamps).map { seamFixtureType(named: "Lamp\($0)", isFinalClass: true, declarations: []) } + [
+					seamFixtureType(named: "Room", isFinalClass: true, declarations: (0..<lamps).map { "@Instantiated let lamp\($0): Lamp\($0)" } + ["@Instantiated let atticBuilder: SendableInstantiator<Attic>", window]),
+					"import Porches\n\n" + seamFixtureType(named: "Attic", isFinalClass: true, declarations: [window, "@Instantiated let porchBuilder: SendableInstantiator<Porch>"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
+		}
+		#expect(work.allSatisfy { $0[.makingStatesInsideFills, default: 0] > 0 }, "No fill opens a type again, so the growth shows nothing.")
+		for step in GenerationWork.Step.allCases {
+			let counts = work.map { $0[step, default: 0] }
+			#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
+		}
+	}
+
 	/// `Room` opens gates, library types of another module that each lead to the place of one more, `Shed`. What `House` fills
 	/// that place with opens `Room` again, so inside each gate’s fill `Room` leads into every gate once more: the places grow
 	/// with the square of the gates, and so may the visits of the walk. Before a gate’s fill told only what its calls ask, the

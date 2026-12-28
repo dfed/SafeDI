@@ -66,9 +66,8 @@ extension SeamSignature.Places {
 					indices = indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
 				}
 				for index in indices {
-					let declaration = declarations[index]
-					let label = declaration.field.property.label
-					if !declaration.isCycleParameter || !positionsOfLaterRounds.contains(position) {
+					let label = declarations[index].field.property.label
+					if !declarations[index].isCycleParameter || !positionsOfLaterRounds.contains(position) {
 						positionBoundAt[label] = position
 					}
 					nearest[label] = (position, index)
@@ -94,7 +93,8 @@ extension SeamSignature.Places {
 					uncarried.append(.uncarried(level: level, declaration: index))
 					continue
 				}
-				let declaration = places.declaration(level: level, declaration: index)
+				// The field, and what it hides, are the same before every next property.
+				let declaration = places.declarationsBeforeAnyNextProperty(ofLevel: level)[index]
 				let isBoundOutsideFillsFunction = fillEntriesOpenedByClosingCalls[position].map { !$0.contains(label) } ?? false
 				let innermostFunction: Int? = if siteOpensSendableFunction {
 					Answer.siteFunction
