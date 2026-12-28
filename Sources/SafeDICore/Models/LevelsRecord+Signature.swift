@@ -245,6 +245,22 @@ extension StoredPublicMockPlan {
 		)
 	}
 
+	/// The plan as a module reads it from the file of the module that declares the mock. A module that is given that module's
+	/// source computes the plan itself, whose places then stand in the order of the mock's tree, and the names in the code
+	/// that calls the mock follow the order of the places.
+	func asItsModulesFileHoldsIt() -> Self {
+		Self(
+			mockedType: mockedType,
+			parameters: parameters,
+			noTierParameters: noTierParameters,
+			tiers: tiers,
+			guardTypeName: guardTypeName,
+			levelsRecord: levelsRecord,
+			receivers: receivers,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+		)
+	}
+
 	/// What a module info file holds of the plan's builders.
 	public var levelsRecord: LevelsRecord {
 		recordInFile ?? LevelsRecord(of: self)

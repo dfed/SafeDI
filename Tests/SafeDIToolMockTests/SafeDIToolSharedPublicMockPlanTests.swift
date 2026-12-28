@@ -224,6 +224,74 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		#expect(recordsRead == 12)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeOfPlansEachModuleStored_whenNearestPlaceOfMockIsNotFirstInItsTree(isLibraryHeldByBuilder: Bool) async throws {
+		// `Screen`'s tree reaches `Row`'s place for a `Header` first, and `Panel`'s for a `Footer` is nearer to the builders.
+		// The names of the function that calls `Screen`'s mock follow one order of the two.
+		let shared = ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: ["""
+		import SafeDI
+
+		public protocol Header: Sendable {}
+		public protocol Footer: Sendable {}
+
+		@Instantiable
+		public final class Cell: Instantiable, Sendable {
+		    init(header: any Header) {
+		        self.header = header
+		    }
+
+		    @Instantiated let header: any Header
+		}
+
+		@Instantiable
+		public final class Row: Instantiable, Sendable {
+		    init(cell: Cell) {
+		        self.cell = cell
+		    }
+
+		    @Instantiated let cell: Cell
+		}
+
+		@Instantiable
+		public final class Panel: Instantiable, Sendable {
+		    init(footer: any Footer, header: any Header) {
+		        self.footer = footer
+		        self.header = header
+		    }
+
+		    @Instantiated let footer: any Footer
+		    @Instantiated let header: any Header
+		}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Screen: Instantiable, Sendable {
+		    init(row: Row, panel: Panel) {
+		        self.row = row
+		        self.panel = panel
+		    }
+
+		    @Instantiated let row: Row
+		    @Instantiated let panel: Panel
+		}
+		"""])
+		let screen = isLibraryHeldByBuilder ? (label: "screenBuilder", type: "SendableInstantiator<Screen>") : (label: "screen", type: "Screen")
+		let library = ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: ["""
+		import SafeDI
+		import Shared
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Window: Instantiable, Sendable {
+		    init(\(screen.label): \(screen.type)) {
+		        self.\(screen.label) = \(screen.label)
+		    }
+
+		    @Instantiated let \(screen.label): \(screen.type)
+		}
+		"""], dependencies: ["Shared"])
+		try await expectSameCodeFromStoredAndComputedPlans(of: [shared, library])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeOfPlansEachModuleStored_whenPlansOfStackedLibrariesWithInternalTypesAreHandedOn() async throws {
