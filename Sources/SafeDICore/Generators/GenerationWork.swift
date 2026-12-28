@@ -372,7 +372,8 @@ public struct GenerationWork: Sendable {
 		case listingPlacesInTrees
 		/// Making the declarations that a seam's own places can't be handed (`SeamSiteWalk.ownSites`): each one, and each once more
 		/// with every other list of the places in its tree. The ways to the places share them, so it grows with what the
-		/// seam's levels declare, never with the ways times that.
+		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
+		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
 		case makingDeclarationsPlacesLack
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same

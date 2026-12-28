@@ -149,15 +149,12 @@ extension SeamSignature.Places {
 	/// What the loops of a tree ask of a route to a place (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): the part
 	/// of its answers that outlives the walk.
 	struct BoundOnRoute {
-		/// Holds each value of `other`, another place's that the same route leads to, where `answers` give an equal one.
+		/// Holds the value of `other`, another place's that the same route leads to, where `answers` give an equal one.
 		init(_ answers: RouteAnswers, sharing other: BoundOnRoute?) {
 			positionBoundAt = other.flatMap { $0.positionBoundAt == answers.positionBoundAt ? $0.positionBoundAt : nil } ?? answers.positionBoundAt
-			labelsBoundOutsideSendableFunction = other.flatMap { $0.labelsBoundOutsideSendableFunction == answers.labelsBoundOutsideSendableFunction ? $0.labelsBoundOutsideSendableFunction : nil } ?? answers.labelsBoundOutsideSendableFunction
 		}
 
 		/// `RouteAnswers.positionBoundAt`.
 		let positionBoundAt: [String: Int]
-		/// `RouteAnswers.labelsBoundOutsideSendableFunction`.
-		let labelsBoundOutsideSendableFunction: Set<String>
 	}
 }

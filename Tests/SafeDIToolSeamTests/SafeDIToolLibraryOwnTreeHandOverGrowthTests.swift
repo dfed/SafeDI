@@ -190,6 +190,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [362, 1_178, 4_154])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
+		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [82, 210, 658])
 	}
 
 	/// Each place of `Row` that `Home`’s module fills gives `Row`’s level in `Home`’s tree one member at the place of the list.
@@ -242,6 +243,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [236, 436, 1_028] : [156, 272, 600]))
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
+		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [88, 296, 1_096])
 	}
 
 	/// The library’s own code and `.safedi` hold no name that grows with the places.

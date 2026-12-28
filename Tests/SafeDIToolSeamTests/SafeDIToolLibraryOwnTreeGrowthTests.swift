@@ -221,6 +221,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
 		#expect(work.map { $0[.listingLabelsOutOfReach, default: 0] } == [840, 3_280, 12_960])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [840, 3_280, 12_960])
+		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [1_004, 3_604, 13_604])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
