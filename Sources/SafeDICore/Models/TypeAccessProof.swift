@@ -1332,7 +1332,8 @@ extension TypeAccessProof {
 		/// What a mention of `type` in `mentioningModule` means, as `PlainTypeDeclarations.meaning(of:mentionedFrom:)` finds
 		/// it for the proof too.
 		public func meaning(of type: TypeDescription, mentionedFrom mentioningModule: MentioningModule) -> MentionMeaning {
-			declarations.meaning(of: type, mentionedFrom: mentioningModule)
+			GenerationWork.record(1 + declarations.countOfDeclarations(spelledAs: type), by: .readingMentionedDeclarations)
+			return declarations.meaning(of: type, mentionedFrom: mentioningModule)
 		}
 
 		private let declarations: PlainTypeDeclarations
@@ -1405,6 +1406,11 @@ extension TypeAccessProof {
 				undeterminedModuleNames: undeterminedModuleNames,
 				mayMeanDeclarationOfUnknownModule: declarations.contains { $0.moduleName == nil },
 			)
+		}
+
+		/// How many declarations of the run, in any module, declare a type of the name `type` is spelled with.
+		func countOfDeclarations(spelledAs type: TypeDescription) -> Int {
+			declarationsByType[type.plainDeclarationKey]?.count ?? 0
 		}
 
 		/// The plain declarations a mention of `type` in a declaration of the module of `mentioning` names by its name, in
