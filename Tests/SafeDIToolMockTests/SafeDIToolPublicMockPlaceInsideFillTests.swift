@@ -2124,6 +2124,36 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsTwinsErrorForTheWayThatLosesValue_whenFillReadsValueThatOneOfItsTwoWaysHands() async {
+		// `DefaultService` is built in `Screen`, whose own `session` a value of its level could hand on, and by `Inner`'s
+		// `serviceBuilder`, whose `@Sendable` function takes no `session` from `Inner`. `Root`'s `session` is never the answer.
+		let diagnostics = { (fixtures: [String: FixturePaths]) in
+			"""
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `session: Session`, which `Inner` declares outside the `@Sendable` function that builds `serviceBuilder: SendableInstantiator<any Service>`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Inner.swift"]):11:5: note: `Inner` declares `session: Session` here.
+			"""
+		}
+		await expectTwinsError(
+			feature: [
+				"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated public let service: any Service", "@Instantiated public let session: Session"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let screenBuilder: SendableInstantiator<Screen>", "@Instantiated public let serviceBuilder: SendableInstantiator<any Service>", "@Instantiated public let session: Session"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let session: Session"], conformances: ", Sendable"),
+				Self.mockedRoot(declarations: ["@Instantiated public let session: Session", "@Instantiated public let outer: Outer"]),
+			],
+			diagnostics: diagnostics,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_nestsEachTypeInsideFillByType_whenPublicMocksPlaceIsTwoTypesDeepInsideFill() async throws {
 		// `DefaultService` builds `Widget`, which binds `tool` before its `gadget`: `DefaultService_Scope` holds
 		// `Widget_Scope`, whose level carries `tool`.
