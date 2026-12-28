@@ -444,12 +444,26 @@ struct RootReads {
 	}
 
 	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
-	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
+	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root, or because a
+	/// `@Sendable` function would capture a property that `caller` binds to `nil`. SafeDI doesn’t know whether that property’s
+	/// type is `Sendable`, and where it isn’t, Swift 6.2 reports "capture of 'onTap' with non-Sendable type '(() -> Void)?' in a
+	/// '@Sendable' closure".
 	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
-		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
+		let isReadInSendableFunction = held.isCaptured || bodies[Int(call.body)].isSendable
+		guard !isReadInSendableFunction || !isBoundToNil(call.answers[row], in: caller) else { return true }
+		guard call.isRepeatedInSendableFunction else { return false }
 		let value = values[Int(held.value)]
 		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
+	}
+
+	/// Whether `answer` finds a property of the function `caller` that nothing provides, so the function binds it to `nil`.
+	private func isBoundToNil(_ answer: TypeBody.Answer, in caller: Int) -> Bool {
+		if case let .item(item) = answer, case .unavailable = bodies[functions[caller].body].items[Int(item)].kind {
+			true
+		} else {
+			false
+		}
 	}
 
 	/// Whether a `@Sendable` function gets `value`, which nothing provides, where `answer` finds it in the function `caller`:
