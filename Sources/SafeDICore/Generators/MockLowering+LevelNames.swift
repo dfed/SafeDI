@@ -65,7 +65,7 @@ extension MockLowering {
 		let receiverBindingLines: [String]
 		/// The properties `receiverBindingLines` bind.
 		let receivesBoundAgain: [Property]
-		/// The names of what `mock()` takes, offers or wraps that nothing it builds reads (`TypeBody.namesOfValuesUnread`). The
+		/// The names of what `mock()` takes, offers or wraps that nothing it builds reads (`RootReads.namesUnreadByRoot`). The
 		/// mock binds no override, and no wrapper around one, under such a name, since the compiler warns of a value nothing reads.
 		var namesOfValuesUnread = Set<String>()
 	}
