@@ -176,12 +176,16 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 	/// Reads, two ways into the loop, whether each place holds what the test builds and each `Twin` the `Token` it passes, and that no `Badge` holds one.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
+		// The mock can't build an `any Coin` itself. Where `Twin` requires one, the test passes it as the mock's first argument, and no
+		// `Token` of the mock's own takes the plain builder of its place.
+		let tokenIsRequired = cell.tokenIsErased && !cell.twinReadsTokenOnlyIfAvailable
 		// A place that only `@Sendable` functions build takes a `@Sendable` builder alone.
 		let builders = [("Engine", "Builder")]
 			+ (cell.hasSendableBuilder ? [("Engine", "SendableBuilder")] : [])
-			+ (cell.hasSendableBuilder && cell.twinReadsTokenOnlyIfAvailable ? [] : [("Gear", "Builder")])
+			+ (cell.hasSendableBuilder && (cell.twinReadsTokenOnlyIfAvailable || tokenIsRequired) ? [] : [("Gear", "Builder")])
 			+ (cell.hasSendableBuilder ? [("Gear", "SendableBuilder")] : [])
-		let arguments = builders.map { name, suffix in "v\(cell.number)_\(name)\(suffix): { \(prefix)\(name)(\"set\") }" } + ["token: token"]
+		let builderArguments = builders.map { name, suffix in "v\(cell.number)_\(name)\(suffix): { \(prefix)\(name)(\"set\") }" }
+		let arguments = tokenIsRequired ? ["token: token"] + builderArguments : builderArguments + ["token: token"]
 		let statements = [
 			"let token = \(prefix)Token(gear: \(prefix)Gear(\"own\")\(cell.tokenHoldsReader ? ", badge: \(prefix)Badge(token: nil)" : ""))",
 			"let page = \(prefix)Page.mock(\(arguments.joined(separator: ", ")))",
