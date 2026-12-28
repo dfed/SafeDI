@@ -379,7 +379,37 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		}
 	}
 
+	/// `Corner` is forwarded a `lamp` of its own, and `View`, which fills its place, calls `Hall`’s mock, whose place `Town` fills
+	/// as well where it calls `Hall` itself. The mock gave `Picture` the `lamp` of `Root` there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsForwardedLampSendableBuilderLeavesOut_whenMockFillsTheSamePlaceBesideIt(declaresPlacesFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which `Corner` forwards outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `View` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Rooms"]!["RoomsTypes.swift"]):\(declaresPlacesFirst ? 12 : 11):5: note: `Corner` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampForwardedOutsideSendableBuilderModules(isRemedied: false, declaresPlacesFirst: declaresPlacesFirst), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – each error’s remedies work for the calling mock
+
+	/// What the error of `generate_throwsFillReadsForwardedLampSendableBuilderLeavesOut_whenMockFillsTheSamePlaceBesideIt` advises,
+	/// and then the error that follows it: `View` stands in `Rooms`, and `Hall` and `Town` receive the `lamp`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheForwardedLamp_whenLibraryFillsSendableBuilderAsErrorSays(declaresPlacesFirst: Bool) async throws {
+		let modules = Self.lampForwardedOutsideSendableBuilderModules(isRemedied: true, declaresPlacesFirst: declaresPlacesFirst)
+		try await expectValuesEqualInline(
+			mock: modules,
+			inline: Self.inlineModules(of: modules),
+			caller: .public,
+			handWrittenCall: "func callMock() {\n    _ = Root.mock()\n}\n",
+			probes: [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")],
+		)
+	}
 
 	/// Follows the first advice of the error of
 	/// `generate_throwsFillReadsLampThatNothingHandsOn_whenTypesFurtherOutBuildAnotherLamp`: `Hall` receives the `lamp`.
@@ -6800,6 +6830,86 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 				}
 				""",
 			], dependencies: ["Core", "Towns"]),
+		]
+	}
+
+	/// `Town` holds a `House`, whose place `Room` fills, with the `Corner` that is forwarded a `lamp`, and a `Hall` of its own. The
+	/// `View` in the `Corner` holds another `Hall`. `isRemedied` follows the error’s advice.
+	private static func lampForwardedOutsideSendableBuilderModules(isRemedied: Bool, declaresPlacesFirst: Bool) -> [ModuleFixture] {
+		func type(_ name: String, _ arguments: String, _ properties: [(attribute: String, label: String, type: String)], initializerAccess: String = "", fulfills: String? = nil) -> String {
+			"""
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable\(fulfills.map { ", \($0)" } ?? ""), @unchecked Sendable {
+			    \(initializerAccess)init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			        \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "\n        "))
+			    }
+
+			    \((declaresPlacesFirst ? properties.reversed() : properties).map { "\($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n    "))
+			}
+			"""
+		}
+		let isMocked = "(generateMock: .public)"
+		let receivedLamp = isRemedied ? [(attribute: "@Received", label: "lamp", type: "Lamp")] : []
+		let viewBuilder = "SendableErasedInstantiator<(), any Viewing>"
+		let view = type("View", "(fulfillingAdditionalTypes: [Viewing.self]\(isRemedied ? ", generateMock: .public" : ""))", [("@Instantiated", "hall", "Hall")], initializerAccess: "public ", fulfills: "Viewing")
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+				"CoreTypes.swift": """
+				import SafeDI
+
+				public protocol Viewing: AnyObject, Sendable {}
+				public protocol Hanging: AnyObject, Sendable {}
+				public protocol Resting: AnyObject, Sendable {}
+
+				@Instantiable
+				public final class Lamp: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				\(type("Hall", isMocked, receivedLamp + [("@Instantiated", "wall", "any Hanging")]))
+
+				\(type("Nook", "", [("@Instantiated", "den", "any Resting")]))
+
+				\(type("House", isMocked, [("@Instantiated", "nook", "Nook")]))
+				""",
+			]),
+			ModuleFixture(name: "Rooms", packageName: "Rooms", swiftFileContentByFilePath: [
+				"RoomsTypes.swift": """
+				import Core
+				import SafeDI
+
+				\(type("Corner", isMocked, [("@Forwarded", "lamp", "Lamp"), ("@Instantiated(fulfilledByType: \"View\")", "viewBuilder", viewBuilder)]))
+
+				\(type("Shelf", "", [("@Instantiated", "cornerBuilder", "Instantiator<Corner>")]))
+
+				\(type("Room", "(fulfillingAdditionalTypes: [Resting.self], generateMock: .public)", [("@Instantiated", "shelf", "Shelf")], fulfills: "Resting"))
+
+				\(isRemedied ? view : "")
+				""",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "Towns", packageName: "Towns", swiftFileContentByFilePath: [
+				"TownsTypes.swift": """
+				import Core
+				import Rooms
+				import SafeDI
+
+				\(type("Town", isMocked, receivedLamp + [("@Instantiated", "house", "House"), ("@Instantiated", "hall", "Hall")]))
+				""",
+			], dependencies: ["Core", "Rooms"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Core
+				import Rooms
+				import SafeDI
+				import Towns
+
+				\(type("Picture", "(fulfillingAdditionalTypes: [Hanging.self])", [("@Received", "lamp", "Lamp")], initializerAccess: "public ", fulfills: "Hanging"))
+
+				\(isRemedied ? "" : view)
+
+				\(type("Root", isMocked, [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "town", "Town")], initializerAccess: "public "))
+				""",
+			], dependencies: ["Core", "Rooms", "Towns"]),
 		]
 	}
 

@@ -1100,9 +1100,9 @@ enum FillFindingsFromFacts {
 		}
 
 		/// `reads`, what the judge reads of the tree of the fill whose node is `fill`, with what the fills that calls inside the
-		/// tree take again receive of the values that `hole`'s place leaves out. Where each call makes its own fills, a fill that a
-		/// call in the tree makes again reads the nearest declaration above that call, as the tree's own types do. So it can't
-		/// be handed what the place leaves out either, and would silently read a value of the same label from further out.
+		/// tree take again receive of the values that `hole`'s place leaves out. A fill that a call in the tree takes again reads
+		/// the nearest declaration above that call, as the tree's own types do, also in a mock root's own tree. So it can't be
+		/// handed what the place leaves out either, and would silently read a value of the same label from further out.
 		///
 		/// The trees are read whole only where one of those fills receives such a value (`DeclaredByFillsMemo.reads(_:beneath:in:)`),
 		/// which is an error of the place, unless the place's own case hands the label, or a level on the way hands the value
@@ -1116,7 +1116,7 @@ enum FillFindingsFromFacts {
 			in world: some FillJudgeWorld,
 			work: inout Int,
 		) -> DependencyTreeGenerator.FillTreeReads {
-			guard world.makesFillsAtEveryCall, declaredByFills.readsFillsMadeAgain else { return reads }
+			guard declaredByFills.readsFillsMadeAgain else { return reads }
 			// A field of an optional value gives nothing to a type that requires the value, whatever their label.
 			let propertiesOfFields = Set(hole.fields.map(\.property))
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
