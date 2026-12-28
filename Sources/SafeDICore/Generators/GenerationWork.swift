@@ -812,7 +812,8 @@ public struct GenerationWork: Sendable {
 		case findingLoopsEnteredWithSendableWay
 		/// Telling apart two levels that a body asks its callers for around one innermost level
 		/// (`TypeBodies.LevelAskedForInVain`): each key of each level that a library publishes, once, and of each level asked for,
-		/// from its innermost one as far as a library publishes them. No step where no body asks for two.
+		/// from its innermost one as far as a library publishes them. No step where no body asks for two. A chain of libraries whose
+		/// levels are asked for in two orders publishes as many keys as the square of its length.
 		case comparingLevelsAskedFor
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop

@@ -43,7 +43,9 @@ struct TypeBodies: Sendable {
 		let levelsInManyOrders = levelsAskedForInManyOrders
 		if !levelsLacking.isEmpty || !levelsInManyOrders.isEmpty {
 			// Each order of the library types on a loop would be a parameter of the loop's functions. The types of the loop are handed
-			// the innermost level alone then, and form the levels around it themselves.
+			// the innermost level alone then, and form the levels around it themselves. No root lacks a level for the first time then:
+			// a type asks for the innermost level only where it asked for one around it before, which a way into the loop made from
+			// that innermost one.
 			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: [], formingInLoops: levelsInManyOrders)
 			// A level that no type made, as it would leave out a value, and that no way into the loop hands either would be an empty
 			// one, with `nil` for every place beneath it. The bodies are then made a last time, with the types making those levels.

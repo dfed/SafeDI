@@ -102,6 +102,45 @@ struct SafeDIToolLibraryLoopEnteredBeneathItsTypeTests: ~Copyable {
 		)
 	}
 
+	/// Every type from `House` to `Passage` makes a `mat` of its own, and `Hatch` opens `Passage` through a builder. Once the types of
+	/// the loop make the levels that they are handed none of, one more level is still handed on by none, so they make that one too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsMat_whenEveryTypeOnTheLoopMakesOne(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let mat = "@Instantiated let mat: Mat"
+		let yard = "@Instantiated let yard: Yard"
+		try await compareWithOneModule(
+			LibraryOwnTreeApp(
+				name: "Every type on the loop makes a mat",
+				text: """
+				// module: Doors package: shop
+				public protocol Hall: AnyObject, Sendable {}
+				\(type.type("Door", isLibraryType: true, ["@Instantiated let hall: any Hall"]))
+				// module: Homes package: shop
+				import Doors
+				public protocol Window: AnyObject, Sendable {}
+				\(type.type("Mat", []))
+				\(type.type("Passage", [mat, "@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let door: Instantiator<Door>"]))
+				\(type.type("Foyer", conformance: "Hall", fulfilling: "Hall", [mat, yard]))
+				\(type.type("Yard", [mat, "@Instantiated let hatch: Hatch"]))
+				\(type.type("Hatch", [mat, "@Instantiated let passage: Instantiator<Passage>"]))
+				\(type.type("House", isLibraryType: true, [mat, yard, "@Instantiated let foyerBuilder: Instantiator<Foyer>"]))
+				// module: App package: shop
+				import Doors
+				import Homes
+				\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received let mat: Mat"]))
+				\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+				""",
+				openAsWrittenUntil: nil,
+				openReversedUntil: nil,
+				rejection: nil,
+				reversedRejection: nil,
+			),
+			reversed: reversed,
+		)
+	}
+
 	// MARK: Entrance
 
 	struct Entrance: CustomTestStringConvertible, Sendable {
