@@ -1229,6 +1229,11 @@ public struct GenerationWork: Sendable {
 		/// others (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:entersLoopWithSendableWay:)`): each variant of a group,
 		/// once each time the calls are walked.
 		case sharingMarksOfOneFunction
+		/// Finding the types of a library type’s tree that every way hands a value which a call beneath a fill took into a
+		/// `@Sendable` function (`SeamValuesTakenIntoFills`), for each label that a place of the tree misses for such a function:
+		/// each edge of the tree, once for each state its parent is met in, eight at most. Before the first label, each edge is
+		/// read once for the types that stand above it on every way.
+		case findingValuesTakenIntoFills
 	}
 
 	/// The step that did the work.
