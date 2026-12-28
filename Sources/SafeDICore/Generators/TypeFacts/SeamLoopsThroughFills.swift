@@ -902,14 +902,15 @@ struct SeamLoopsThroughFills {
 	/// type that never leads back to it. A type on the way that binds a label anew hands on its own. The label alone decides, since
 	/// a nearer declaration of it hides each farther one, whatever its type or form.
 	///
-	/// All labels are followed at once, as one set for each type. Each pass takes the types from the root down
-	/// (`fromTheRootDown(_:)`), so what one lacks reaches all beneath it in the same pass, and only the step that closes a loop
-	/// needs another. The passes grow with how many loops lie within one another, not with the types or the labels; joining two
-	/// sets takes one step for each 64 labels.
+	/// All labels are followed at once, as one set for each type. Each pass takes the types that were handed something new, from
+	/// the root down (`fromTheRootDown(_:)`), so what one lacks reaches all beneath it in the same pass, and only the step that
+	/// closes a loop needs another. Where each type leads back to the one before, there are as many passes as types, each with
+	/// the few types that wait (`PartsWaiting`). Joining two sets takes one step for each 64 labels.
 	mutating func labelsLacking(in labels: LabelsOfEarlierRounds) -> LabelsLackingByType {
 		var steps = 0
+		let labelsBoundLater = labels.partsWithoutLabelBoundLater.sorted { $0.key < $1.key }
 		var positionByLabel = [String: Int]()
-		for (position, label) in labels.partsWithoutLabelBoundLater.keys.sorted().enumerated() {
+		for (position, (label, _)) in labelsBoundLater.enumerated() {
 			positionByLabel[label] = position
 		}
 		let wordCount = (positionByLabel.count + 63) / 64
@@ -922,38 +923,35 @@ struct SeamLoopsThroughFills {
 		let beneath = partsInOrder.map { part in labels.partsLeadingToPlace.beneath[part, default: []].compactMap { positionByPart[$0] } }
 		steps += labels.partsLeadingToPlace.count
 		var lacking = [UInt64](repeating: 0, count: partsInOrder.count * wordCount)
-		for (label, partsWithoutLabel) in labels.partsWithoutLabelBoundLater {
-			guard let position = positionByLabel[label] else { continue }
+		var waiting = PartsWaiting(partCount: partsInOrder.count)
+		for (position, (_, partsWithoutLabel)) in labelsBoundLater.enumerated() {
 			steps += partsWithoutLabel.count
 			for part in partsWithoutLabel.compactMap({ positionByPart[$0] }) {
 				lacking[part * wordCount + position / 64] |= 1 << UInt64(position % 64)
+				waiting.insert(part, handedBy: nil)
 			}
 		}
-		var isWaiting = partsInOrder.indices.map { part in (0..<wordCount).contains { lacking[part * wordCount + $0] != 0 } }
 		var handedOn = [UInt64](repeating: 0, count: wordCount)
-		while isWaiting.contains(true) {
-			steps += partsInOrder.count
-			for part in partsInOrder.indices where isWaiting[part] {
-				isWaiting[part] = false
-				for word in 0..<wordCount {
-					handedOn[word] = lacking[part * wordCount + word]
+		while let part = waiting.popFirst() {
+			for word in 0..<wordCount {
+				handedOn[word] = lacking[part * wordCount + word]
+			}
+			let bound = bound(byPart: partsInOrder[part])
+			steps += bound.count + wordCount
+			for bound in bound {
+				if let position = positionByLabel[bound.property.label] {
+					handedOn[position / 64] &= ~(1 << UInt64(position % 64))
 				}
-				let bound = bound(byPart: partsInOrder[part])
-				steps += bound.count + wordCount
-				for bound in bound {
-					if let position = positionByLabel[bound.property.label] {
-						handedOn[position / 64] &= ~(1 << UInt64(position % 64))
-					}
-				}
-				for target in beneath[part] {
-					steps += wordCount
-					for word in 0..<wordCount where handedOn[word] & ~lacking[target * wordCount + word] != 0 {
-						lacking[target * wordCount + word] |= handedOn[word]
-						isWaiting[target] = true
-					}
+			}
+			for target in beneath[part] {
+				steps += wordCount
+				for word in 0..<wordCount where handedOn[word] & ~lacking[target * wordCount + word] != 0 {
+					lacking[target * wordCount + word] |= handedOn[word]
+					waiting.insert(target, handedBy: part)
 				}
 			}
 		}
+		steps += partsInOrder.count * wordCount
 		var lackingByType = [TypeDescription: [UInt64]]()
 		for part in partsInOrder.indices {
 			for word in 0..<wordCount where lacking[part * wordCount + word] != 0 {
@@ -963,6 +961,54 @@ struct SeamLoopsThroughFills {
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
 		return LabelsLackingByType(positionByLabel: positionByLabel, lackingByType: lackingByType)
+	}
+
+	/// The parts whose levels were handed something that they have not handed on, by their numbers from the root down. The least
+	/// one of a pass comes first, and a part that a later one hands something waits for the next pass. It is a heap: taking a
+	/// part costs the logarithm of how many wait.
+	private struct PartsWaiting {
+		init(partCount: Int) {
+			isWaiting = [Bool](repeating: false, count: partCount)
+		}
+
+		/// Has `part` wait, in the pass of the part that hands it something where that one comes before it.
+		mutating func insert(_ part: Int, handedBy source: Int?) {
+			guard !isWaiting[part] else { return }
+			isWaiting[part] = true
+			if let source, part <= source {
+				turns.append((pass + 1) * isWaiting.count + part)
+			} else {
+				turns.append(pass * isWaiting.count + part)
+			}
+			var child = turns.count - 1
+			while child > 0, turns[child] < turns[(child - 1) / 2] {
+				turns.swapAt(child, (child - 1) / 2)
+				child = (child - 1) / 2
+			}
+		}
+
+		mutating func popFirst() -> Int? {
+			guard let turn = turns.first else { return nil }
+			turns.swapAt(0, turns.count - 1)
+			turns.removeLast()
+			var parent = 0
+			while parent * 2 + 1 < turns.count {
+				let left = parent * 2 + 1
+				let least = left + 1 < turns.count && turns[left + 1] < turns[left] ? left + 1 : left
+				guard turns[least] < turns[parent] else { break }
+				turns.swapAt(least, parent)
+				parent = least
+			}
+			pass = turn / isWaiting.count
+			isWaiting[turn % isWaiting.count] = false
+			return turn % isWaiting.count
+		}
+
+		private var isWaiting: [Bool]
+		private var pass = 0
+		/// Each waiting part’s pass and number as one, `pass * partCount + part`, none before its parent, which stands at half its
+		/// position.
+		private var turns = [Int]()
 	}
 
 	/// `partsLeadingToPlace`, each before those that it leads to, but for the step that closes a loop.
@@ -991,8 +1037,8 @@ struct SeamLoopsThroughFills {
 	/// The labels that the levels of a tree’s types lack (`labelsLacking(in:)`).
 	struct LabelsLackingByType {
 		/// Each label that some type’s level lacks, by its bit.
-		fileprivate var positionByLabel = [String: Int]()
-		fileprivate var lackingByType = [TypeDescription: [UInt64]]()
+		fileprivate let positionByLabel: [String: Int]
+		fileprivate let lackingByType: [TypeDescription: [UInt64]]
 
 		/// Whether the level of `type` lacks `label`.
 		func isLacking(_ label: String, in type: TypeDescription) -> Bool {
