@@ -2040,11 +2040,11 @@ extension DependencyTreeGenerator {
 				guard !call.isPublicMockCall, handsWhatSendableFunctionsBind else { return false }
 				return levelsHandingInsideFunction.hand(property.label, to: hole, inside: uncarriedDeclarationsOfLabel.compactMap(\.reason.functionBoundOutsideOf))
 			}
-			// Where a `@Sendable` function builds the place that a call fills again, no round hands that builder what the call's own
+			// Where a `@Sendable` function builds a place that a call fills again, no round hands that builder what the call's own
 			// round makes, nor what stands outside the function. The reader is then told of the declaration outside, which it misses
 			// from the first round on.
 			func missesDeclarationOutsideSendableFunction(besides reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration]) -> Bool {
-				reenteringCallDeclarations.allSatisfy { $0.reenteredPlace.isBuiltBySendableBuilder || $0.reenteredPlace.property.propertyType.isSendable }
+				reenteringCallDeclarations.contains { $0.reenteredPlace.isBuiltBySendableBuilder || $0.reenteredPlace.property.propertyType.isSendable }
 					&& sameLabelFields.isEmpty && handsWhatSendableFunctionsBind && !placeIsHandedLabel && !isHandedLabelInsideFunctions()
 			}
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
