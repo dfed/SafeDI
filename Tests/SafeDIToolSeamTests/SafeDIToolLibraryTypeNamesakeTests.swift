@@ -325,6 +325,24 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
+	/// `Walls` declares a protocol of the name and lists its type for the library's under the library's name. Nothing in the app
+	/// mentions the app's own protocol of the name, so SafeDI doesn't know of it, and the app's mocks, which build `Page` themselves,
+	/// find what the code of `Walls` finds.
+	@Test(arguments: UnmentionedProtocolOfTheName.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenTypeIsListedUnderTheLibrarysNameAndNothingMentionsTheAppsProtocolOfTheName(appsProtocol: UnmentionedProtocolOfTheName, reversed: Bool) async throws {
+		for isOptional in [false, true] {
+			for isMocked in [false, true] {
+				try await expectSameValuesAsOneModule(
+					{ Self.appWithUnmentionedProtocol(appsProtocol, isOptional: isOptional, isMocked: isMocked, named: $0) },
+					namesake: "Hall",
+					spellingRemovedInOneModule: "Doors.",
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
 	/// Only the app says that `Passage` conforms to the library's protocol, which SafeDI doesn’t read.
 	@Test
 	mutating func generate_saysWhyTypeFillsPlace_whenItIsListedForAnotherModulesProtocolOfTheName() async throws {
@@ -1055,6 +1073,60 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		public final class Root: Instantiable {
 			public init(\(rootHoldsItsOwn ? "hall: any \(name), " : "")door: Door) { \(rootHoldsItsOwn ? "self.hall = hall; " : "")self.door = door }
 			\(rootHoldsItsOwn ? "@Instantiated public let hall: any \(name)" : "")
+			@Instantiated public let door: Door
+		}
+		""")
+	}
+
+	/// The app's own protocol of the name of the library's, which no `@Instantiable` declaration mentions.
+	enum UnmentionedProtocolOfTheName: CaseIterable {
+		case none
+		case refiningTheLibrarys
+		case unrelated
+	}
+
+	private static func appWithUnmentionedProtocol(_ appsProtocol: UnmentionedProtocolOfTheName, isOptional: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
+		let placeType = isOptional ? "(any Hall)?" : "any Hall"
+		let nameInApp = name == "Hall" ? name : "Apps\(name)"
+		let appsDeclaration = switch appsProtocol {
+		case .none: ""
+		case .refiningTheLibrarys: "public protocol \(nameInApp): Doors.Hall {}"
+		case .unrelated: "public protocol \(nameInApp) {}"
+		}
+		return app("unmentioned-protocol-of-the-name", openedValues: isMocked ? "Root.mock()" : nil, """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable
+		public final class Desk: Instantiable {
+			public init(hall: \(placeType)) { self.hall = hall }
+			@Received\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(placeType)
+		}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(hall: \(placeType), desk: Desk) { self.hall = hall; self.desk = desk }
+			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(placeType)
+			@Instantiated public let desk: Desk
+		}
+		// module: Walls package: Shop
+		import Doors
+		public protocol \(name) {}
+		@Instantiable(fulfillingAdditionalTypes: [(any Doors.Hall).self])
+		public final class Passage: Instantiable, Doors.Hall {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(door: Door) { self.door = door }
+			@Instantiated public let door: Door
+		}
+		// module: App package: Shop
+		import Doors
+		import Walls
+		\(appsDeclaration)
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(page: Page, door: Door) { self.page = page; self.door = door }
+			@Instantiated public let page: Page
 			@Instantiated public let door: Door
 		}
 		""")
