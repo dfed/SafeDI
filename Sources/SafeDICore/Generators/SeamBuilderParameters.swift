@@ -3377,8 +3377,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// instead receive it only if available, as the seam then does.
 				let seamBuiltAgain = "`\(reenteredPlace.seamType.asSource)`"
 				let receiveOnlyIfAvailable = "@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true)"
-				// A value the seam built again receives doesn't get past a `@Sendable` function, which takes no value: only filling
-				// the builder in the seam's module helps.
+				// A value the seam built again receives doesn't get past a `@Sendable` function, which takes no value.
 				let isBuiltInSendableFunction = (places + [reenteredPlace]).contains { $0.isBuiltBySendableBuilder || $0.property.propertyType.isSendable }
 				var remedies = if isBuiltInSendableFunction {
 					[String]()
@@ -3391,13 +3390,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					]
 				}
 				remedies.append(fulfillRemedies)
+				let canBeDeclaredBeforeCalls = clauses.allSatisfy(\.declaration.canBeDeclaredBeforeCall)
 				// A call hands on what its type built before it. Moving one declaration helps only where every call could then hand its
 				// value on.
-				if !isBuiltInSendableFunction, clauses.allSatisfy(\.declaration.canBeDeclaredBeforeCall) {
+				if canBeDeclaredBeforeCalls {
 					let moves = clauses.map { "`\($0.declaration.property.label)` before `\($0.declaration.callProperty.label)` in `\($0.declaration.declaringType.asSource)`" }
 					remedies.insert("declare \(listed(moves)), so \(callsAreSeveral ? "those calls hand" : "that call hands") it to the builder", at: 0)
 				}
-				let joinedRemedies = if isBuiltInSendableFunction {
+				let joinedRemedies = if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls {
 					"SafeDI hands \(namedBuilders) only what a `@Sendable` function binds, so no value \(seamBuiltAgain) receives reaches \(builderPronoun): \(fulfillRemedies)."
 				} else {
 					SeamAccessExplanation.joined(remedies)
