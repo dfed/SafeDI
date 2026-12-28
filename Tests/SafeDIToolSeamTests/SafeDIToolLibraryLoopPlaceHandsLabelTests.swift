@@ -278,7 +278,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [8, 16, 32] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .typesLeadingBackToTheOneBefore(count: halls)))
 		}
-		#expect(steps == [686, 1_294, 2_510])
+		#expect(steps == [614, 1_158, 2_246])
 	}
 
 	/// More than 64 labels take a second word of each type’s set, and the values of every `Hall` are still followed together.
@@ -289,7 +289,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [66, 132] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: 65)))
 		}
-		#expect(steps == [8_855, 16_445])
+		#expect(steps == [8_860, 16_450])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

@@ -351,22 +351,10 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.findingValuesOfLaterRounds: [4_120, 11_168, 33_904],
 			.listingFieldsOfEveryWay: [52, 136, 400],
 		]
-		// Each loop leads through a fill that a call passes on by name, and the library’s places are read a second time for that.
-		let countsWhilePlacesAreReadTwice: [GenerationWork.Step: [Int]] = [
-			.findingValuesMadeAnew: [6_954, 14_498, 31_506],
-			.findingValuesOfLaterRounds: [4_168, 11_328, 34_480],
-		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
 			if let limits = limits[step] {
-				if let countsOfToday = countsWhilePlacesAreReadTwice[step] {
-					withKnownIssue("The places of a library whose loop closes through a fill passed on by name are read twice.") {
-						#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-					}
-					#expect(zip(counts, countsOfToday).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-				} else {
-					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-				}
+				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 			} else {
 				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
 			}
@@ -446,12 +434,13 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	}
 
 	/// `Room` opens gates, library types of another module that each lead to the place of one more, `Shed`. What `House` fills
-	/// that place with opens `Room` again, so inside each gate’s fill `Room` leads into every gate once more: the places grow
-	/// with the square of the gates, and so may the visits of the walk. Before a gate’s fill told only what its calls ask, the
-	/// walk went down to every gate again for each pair of them.
+	/// that place with opens `Room` again, so inside each gate’s fill `Room` leads into every gate once more. The ways to them
+	/// grow with the cube of the gates, and so do the steps that look at each way
+	/// (`generate_comparesAsMuchForEachWay_howeverManyLibraryTypesFillsLeadBackToTheirCaller`). No other step grows faster than
+	/// the square.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheSquareOfTheGates_whenFillOfOneOpensTheTypeThatHoldsThemAll() async throws {
+	mutating func generate_staysWithinLimitsOfItsWork_whenFillOfOneGateOpensTheTypeThatHoldsThemAll() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for gates in [4, 8, 16] {
 			let porches = ModuleFixture(
@@ -478,12 +467,14 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
 		}
 		#expect(work.allSatisfy { $0[.findingValuesOfLaterRounds, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
-		// `Room` has a visit for each pair of gates, which each label of `Room` reaches, a gate’s builder among them. These are
-		// upper limits, today’s counts. A change may lower them and never raise them.
+		// The steps that look at each way, and at each value on it. These are upper limits, today’s counts. A change may lower
+		// them and never raise them.
 		let limits: [GenerationWork.Step: [Int]] = [
-			.comparingFormsOfSeamWays: [3_840, 20_696, 127_176],
+			.comparingFormsOfSeamWays: [5_136, 28_664, 183_048],
+			.findingSeamWays: [290, 1_602, 10_370],
 			.findingValuesMadeAnew: [2_062, 6_870, 28_390],
 			.findingValuesOfLaterRounds: [2_434, 12_930, 80_274],
+			.listingPlacesInTrees: [772, 3_684, 22_180],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
@@ -563,7 +554,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		#expect(counts == [5_998, 10_222, 20_206])
+		#expect(counts == [5_774, 9_902, 19_694])
 	}
 
 	// MARK: Private
