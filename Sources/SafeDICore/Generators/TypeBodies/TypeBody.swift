@@ -1413,7 +1413,8 @@ struct TypeBody: Sendable {
 		// Of a value that an override stands in front of, the initializer reads that binding, and not the override’s own.
 		let valuesBehindOverrides = Set(forwarded.indices.lazy.filter { origin(ofForwarded: Int32($0)) == .declaredByTypeBehindOverride }.map { forwarded[$0] })
 		let readByInitializer = forwarded.indices.lazy.filter { position in
-			labelsReceived.contains(forwarded[position].label) && !(origin(ofForwarded: Int32(position)) == .overrideOfOnlyIfAvailable && valuesBehindOverrides.contains(forwarded[position]))
+			guard labelsReceived.contains(forwarded[position].label), !isMadeAroundInstance(Int32(position)) else { return false }
+			return !(origin(ofForwarded: Int32(position)) == .overrideOfOnlyIfAvailable && valuesBehindOverrides.contains(forwarded[position]))
 		}
 		var read = Set(readByInitializer.map(boundName(ofForwarded:)))
 		func readName(of answer: Answer) {

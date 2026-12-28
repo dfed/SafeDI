@@ -3134,7 +3134,13 @@ struct TypeBodies: Sendable {
 		case let .item(item): body.items[Int(item)].property
 		case let .forwarded(position): body.forwarded[Int(position)]
 		}
-		return Set([property, property.asUnwrappedProperty] + (property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []))
+		let instance = property.typeDescription.lazilyInstantiatedInstanceType.map { Property(label: property.label, typeDescription: $0) }
+		let given = Set([property, property.asUnwrappedProperty] + (instance.map { [$0] } ?? []))
+		return if case let .forwarded(position) = binding, let instance, body.isMadeAroundInstance(position) {
+			given.union([instance.asUnwrappedProperty])
+		} else {
+			given
+		}
 	}
 
 	/// The reads and the rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a
@@ -3353,7 +3359,7 @@ struct TypeBodies: Sendable {
 	/// The form that `body` gives `value` in by what it is forwarded at `position`, or `nil` where that does not give it.
 	static func form(of value: TypeBody.ReadValue, givenByForwarded position: Int32, in body: TypeBody) -> ReadForm? {
 		let property = body.forwarded[Int(position)]
-		return (body.labelsOfMemos.contains(property.label) ? form(of: value, givenByInstanceOf: property) : nil) ?? form(of: value, givenBy: property)
+		return (body.isMadeAroundInstance(position) || body.labelsOfMemos.contains(property.label) ? form(of: value, givenByInstanceOf: property) : nil) ?? form(of: value, givenBy: property)
 	}
 
 	/// Lists, for each row of the body, the calls that hand it on, in build order, and the reads it answers.

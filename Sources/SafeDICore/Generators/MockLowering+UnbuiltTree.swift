@@ -763,6 +763,10 @@ extension ScopeGenerator {
 		bindingLines += signature.overridesBound(among: overridesRead, leavingOut: unreadNames).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
+		bindingLines += overridesRead.compactMap { override in
+			guard let name = override.nameOfWrapperAroundInstance, let wrapper = override.typeOfWrapperAroundInstance, !layout.bindings.namesOfValuesUnread.contains(name) else { return nil }
+			return "\(bodyIndent)let \(name) = \(wrapper.asSource) { \(override.name)?.\(Dependency.lazilyInstantiatedInstancePropertyName) }"
+		}
 		bindingLines += unavailableDependencyOverrides.map { override in
 			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}

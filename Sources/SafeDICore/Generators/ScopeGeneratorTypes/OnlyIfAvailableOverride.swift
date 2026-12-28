@@ -40,4 +40,15 @@ struct OnlyIfAvailableOverride {
 	/// field holds and nothing else. A type beneath that declares the value itself, where nothing builds it, reads that one, as
 	/// what the mocked type forwards isn’t its value.
 	var nameBesideForwardedValue: String?
+
+	/// Where a public mock takes the lazy wrapper itself, which may be `nil`: the name of the wrapper that `mock()` makes around
+	/// what may be its instance, which each type that receives the instance only if available reads.
+	var nameOfWrapperAroundInstance: String?
+
+	/// The type of the wrapper named `nameOfWrapperAroundInstance`; `nil` where the override is no lazy wrapper.
+	var typeOfWrapperAroundInstance: TypeDescription? {
+		let wrapper = typeDescription.unwrapped
+		guard let instance = wrapper.lazilyInstantiatedInstanceType else { return nil }
+		return .simple(name: wrapper.propertyType.isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [.optional(instance)])
+	}
 }

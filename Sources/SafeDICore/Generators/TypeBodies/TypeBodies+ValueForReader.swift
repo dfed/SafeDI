@@ -88,6 +88,14 @@ extension TypeBody {
 		originsOfValuesOfRoot.isEmpty ? .declaredByType : originsOfValuesOfRoot[Int(position)]
 	}
 
+	/// Whether the value `forwarded` holds at `position` is a wrapper that `mock()` makes around what may be the instance of one it
+	/// takes (`ScopeGenerator.OnlyIfAvailableOverride.nameOfWrapperAroundInstance`). An override that a type declares as a wrapper
+	/// may be `nil` itself.
+	func isMadeAroundInstance(_ position: Int32) -> Bool {
+		let type = forwarded[Int(position)].typeDescription
+		return origin(ofForwarded: position) == .overrideOfOnlyIfAvailable && !type.isOptional && type.lazilyInstantiatedInstanceType?.isOptional == true
+	}
+
 	/// Where the value that `answer` names comes from, where the body binds it.
 	func origin(of answer: Answer) -> ValueOrigin? {
 		switch answer {

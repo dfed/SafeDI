@@ -26,7 +26,8 @@ import Testing
 ///
 /// `Reader` reads the lamp from above, and `Shelf` stands beneath `Vault` and reads `Vault`’s. Where a test sets the entry,
 /// each of them and `Vault` holds the test’s lamp. Where no test does, `Vault` and `Shelf` hold `nil`, as in an app, and the
-/// others hold what `Screen` was forwarded, if anything. SafeDI 2.4.6 leaves `Vault` without the test’s lamp.
+/// others hold what `Screen` was forwarded, if anything. SafeDI 2.4.6 leaves `Vault` without the test’s lamp. A public mock
+/// takes a parameter for the lamp from above and a builder for `Vault`’s, so there the entry stands for the first alone.
 ///
 /// Every type’s name starts with `E<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerTemplateOracle` judges. No corpus graph changes with this draw.
@@ -34,7 +35,8 @@ import Testing
 /// The axes, all crossed with one another:
 /// - What `Screen` does with the lamp from above: nothing, receives it only if available, or is forwarded it by value or as a
 ///   `LazilyInstantiated`. Where it is forwarded one, `Reader` receives it under another name, without which the mock offers
-///   no entry.
+///   no entry. The mock of a `Screen` that is forwarded the lazy lamp is internal or public. A public one’s `Screen` may also
+///   receive the lazy lamp only if available, where `Reader` reads what that lamp makes.
 /// - How `Vault` is built: by value, by a builder or lazily.
 /// - Whether `Screen` builds `Vault` itself or a type between them does.
 /// - Whether `Shelf` receives the lamp under its own label or another.
@@ -55,6 +57,8 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 		case received
 		case forwarded
 		case forwardedLazily
+		case forwardedLazilyInPublicMock
+		case receivedLazilyInPublicMock
 	}
 
 	/// How a type builds `Vault`.
@@ -76,6 +80,13 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 
 		var typePrefix: String {
 			"E\(number)_"
+		}
+
+		var isPublicMock: Bool {
+			switch outside {
+			case .unread, .received, .forwarded, .forwardedLazily: false
+			case .forwardedLazilyInPublicMock, .receivedLazilyInPublicMock: true
+			}
 		}
 	}
 
@@ -122,12 +133,13 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 		case .unread: []
 		case .received: [receivedLamp]
 		case .forwarded: [("@Forwarded", "lamp", "\(lamp)?")]
-		case .forwardedLazily: [("@Forwarded", "lamp", "LazilyInstantiated<\(lamp)>?")]
+		case .forwardedLazily, .forwardedLazilyInPublicMock: [("@Forwarded", "lamp", "LazilyInstantiated<\(lamp)>?")]
+		case .receivedLazilyInPublicMock: [("@Received(onlyIfAvailable: true)", "lamp", "LazilyInstantiated<\(lamp)>?")]
 		}
 		let readersLamp: Member = switch cell.outside {
 		case .unread, .received: receivedLamp
-		case .forwarded: renamedLamp
-		case .forwardedLazily: ("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: LazilyInstantiated<\(lamp)>.self, onlyIfAvailable: true)", "ownLamp", "LazilyInstantiated<\(lamp)>?")
+		case .forwarded, .receivedLazilyInPublicMock: renamedLamp
+		case .forwardedLazily, .forwardedLazilyInPublicMock: ("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: LazilyInstantiated<\(lamp)>.self, onlyIfAvailable: true)", "ownLamp", "LazilyInstantiated<\(lamp)>?")
 		}
 		let declarations = [
 			"""
@@ -139,7 +151,7 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 			}
 
 			""",
-			declaration("Screen", macro: "@Instantiable(generateMock: true)", screensLamp + [
+			declaration("Screen", macro: "@Instantiable(generateMock: \(cell.isPublicMock ? ".public" : "true"))", screensLamp + [
 				("@Instantiated", "reader", "\(prefix)Reader"),
 				cell.isBeneathHall ? ("@Instantiated", "hall", "\(prefix)Hall") : vault,
 			]),
@@ -160,7 +172,8 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 		case .unread: (nil, "lamp", ["screen.reader.lamp?"], "nil", "set")
 		case .received: (nil, "lamp", ["screen.lamp?", "screen.reader.lamp?"], "nil nil", "set set")
 		case .forwarded: ("lamp: \(prefix)Lamp(\"forwarded\")", "lamp_\(prefix)Lamp", ["screen.lamp?", "screen.reader.ownLamp?"], "forwarded forwarded", "forwarded set")
-		case .forwardedLazily: ("lamp: LazilyInstantiated { \(prefix)Lamp(\"forwarded\") }", "lamp_\(prefix)Lamp", ["screen.lamp?.instance", "screen.reader.ownLamp?.instance"], "forwarded forwarded", "set set")
+		case .forwardedLazily, .forwardedLazilyInPublicMock: ("lamp: LazilyInstantiated { \(prefix)Lamp(\"forwarded\") }", "lamp_\(prefix)Lamp", ["screen.lamp?.instance", "screen.reader.ownLamp?.instance"], "forwarded forwarded", "set set")
+		case .receivedLazilyInPublicMock: (nil, "lamp", ["screen.lamp?.instance", "screen.reader.ownLamp?"], "nil nil", "set set")
 		}
 		let vault = switch cell.vault {
 		case .value: "vault"
@@ -170,7 +183,7 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 		let reads = (choices.reads + ["vault.lamp?", "vault.shelf.\(cell.shelfRenamesLamp ? "ownLamp" : "lamp")?"]).map { "\($0).name ?? \"nil\"" }
 		return [
 			(name: "no lamp set", override: nil, expected: "\(choices.unset) nil nil"),
-			(name: "lamp set", override: "safeDIOverrides: .init(\(choices.entry): \(prefix)Lamp(\"set\"))", expected: "\(choices.set) set set"),
+			(name: "lamp set", override: cell.isPublicMock ? "\(choices.entry): LazilyInstantiated { \(prefix)Lamp(\"set\") }" : "safeDIOverrides: .init(\(choices.entry): \(prefix)Lamp(\"set\"))", expected: "\(choices.set) \(cell.isPublicMock ? "nil nil" : "set set")"),
 		].map { name, override, expected in
 			.init(
 				name: name,

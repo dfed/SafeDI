@@ -502,7 +502,7 @@ extension ScopeGenerator {
 			flatReceivedNames = parameterNames.flatReceivedNames
 			onlyIfAvailableOverrides = parameterNames.onlyIfAvailableOverrides.map { override in
 				guard let wrapper = wrapperParameterByInstance[override.receivedProperty] else { return override }
-				return OnlyIfAvailableOverride(receivedProperty: wrapper, typeDescription: wrapper.typeDescription, name: override.name)
+				return OnlyIfAvailableOverride(receivedProperty: wrapper, typeDescription: .optional(wrapper.typeDescription.unwrapped), name: override.name)
 			}
 		} else {
 			parameterNames = MockRootParameterNames(
@@ -619,6 +619,21 @@ extension ScopeGenerator {
 			}
 		}
 		// A type beneath can’t receive the instance of a wrapper that the mocked type forwards.
+		let wrappersTaken = onlyIfAvailableOverrides.indices.filter { index in
+			let received = onlyIfAvailableOverrides[index].receivedProperty
+			return wrappersTakenAsParameters.contains(received.asUnwrappedProperty) && !propertiesForwarded.contains(received.asUnwrappedProperty.asOptionalProperty)
+		}
+		if !wrappersTaken.isEmpty {
+			let names = ScopeGenerator.namesApart(
+				preferredNames: wrappersTaken.map { "\(onlyIfAvailableOverrides[$0].name)_instance".spelledAsJoinedIdentifier },
+				typeDescriptions: wrappersTaken.map { onlyIfAvailableOverrides[$0].typeDescription },
+				namesInScope: namesTaken.union(lazilyInstantiatedBindings.map(\.name)).union(signature.onlyIfAvailableOverrides.compactMap(\.nameBesideForwardedValue)),
+				reservedNames: namesDeclaredInBuilderFunctions,
+			)
+			for (index, name) in zip(wrappersTaken, names) {
+				signature.onlyIfAvailableOverrides[index].nameOfWrapperAroundInstance = name
+			}
+		}
 		// The overrides' bindings, and the receives of parameters and overrides named apart, are
 		// `mock()`'s and the walk's (`lowerMockRootWithTree(of:context:)`).
 		return signature
