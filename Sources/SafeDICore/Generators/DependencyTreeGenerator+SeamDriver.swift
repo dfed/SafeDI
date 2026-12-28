@@ -2581,7 +2581,11 @@ extension DependencyTreeGenerator {
 	/// its kind, a by-value property its optional form, and an optional wrapper nothing but itself. Two parameters under one
 	/// label are `parametersShareLabel`. `nil` when the signature would equal the seam's own initializer's.
 	private static func seamParameters(of seam: Instantiable, reads: SeamTreeReads, parameterReads makeParameterReads: () -> ParameterReads, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable]) throws -> SeamParameters? {
-		let ownParameters = ownParameters(of: seam, proof: proof)
+		let requiredTrial = reads.requiredReceivedProperties
+		let ownParameters = ownParameters(of: seam, proof: proof).map { parameter in
+			guard parameter.isOnlyIfAvailable, parameter.property.typeDescription.isOptional, requiredTrial.contains(parameter.property.asUnwrappedProperty) else { return parameter }
+			return ownParameter(parameter.property.asUnwrappedProperty, of: seam, typeLevel: parameterAccess(seam.effectiveTypeAccess), isOnlyIfAvailable: false, proof: proof)
+		}
 		// The seam's own properties are parameters as declared, and provide forms as any parameter does.
 		var ownLabels = Set<String>()
 		var providedByOwnProperties = Set<Property>()
@@ -2590,6 +2594,9 @@ extension DependencyTreeGenerator {
 			case .received, .forwarded:
 				ownLabels.insert(dependency.property.label)
 				providedByOwnProperties.formUnion(Self.formsProvided(by: dependency.property))
+				if case .received(onlyIfAvailable: true) = dependency.source, dependency.property.typeDescription.isOptional, requiredTrial.contains(dependency.property.asUnwrappedProperty) {
+					providedByOwnProperties.formUnion(Self.formsProvided(by: dependency.property.asUnwrappedProperty))
+				}
 			case .instantiated, .aliased:
 				continue
 			}
