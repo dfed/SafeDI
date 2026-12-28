@@ -525,6 +525,7 @@ enum SeamDeclarationGraph {
 					reachPlainOutsideSendable(place.source)
 				}
 				while let node = nodesOutsideSendable.popLast() {
+					declarationsRead += 1 + predecessorsByLeftEdges[node].count
 					reachPlain(node)
 					// A `@Sendable` function of a cycle that code outside every wrapper builds too has an edge for its plain copy.
 					for predecessor in predecessorsByLeftEdges[node] where !predecessor.crossesSendableWrapper && !SeamDeclarationGraph.buildsInSendableFunction(predecessor.kind) {
