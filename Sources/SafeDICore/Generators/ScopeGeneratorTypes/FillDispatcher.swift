@@ -352,9 +352,9 @@ struct FillDispatcher: Sendable {
 		}
 		let keys = [fillKey] + dispatchers.map(\.key)
 		var handedMemos = HandedMemos()
-		// A seam has one parameter of a label, so its seam names each memo's parameter.
-		var memoOriginBySeamType = [TypeDescription: SeamSignature.Hole.Field.SeamParameterOrigin]()
-		for label in labelsHandedAsMemo {
+		for label in labelsHandedAsMemo.sorted() {
+			// A seam has one parameter of a label, so its seam names each memo's parameter.
+			var memoOriginBySeamType = [TypeDescription: SeamSignature.Hole.Field.SeamParameterOrigin]()
 			// What the levels between a case and its target hand on, which the call's dispatchers never change.
 			let handedThroughByKey = carriedLevels?.handedThrough(ofLabel: label, memoOriginBySeamType: &memoOriginBySeamType) ?? [:]
 			// What the routes to each node hand so far, which only grows.
