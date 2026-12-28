@@ -505,6 +505,8 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		case libraryWhoseTypesHaveOtherNames
 		case libraryOpenedInsideHolderOfFill
 		case publicMocksThatOpenEachOther
+		/// The mock of `Screen` finds the places of its `Panel` first through the `Screen` it opens again.
+		case panelFoundBehindLoopFirst
 		case libraryThatOpensItself
 		case twoLibrariesAndLoopInsideFill
 
@@ -583,6 +585,20 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 						.init(name: "Provider0", fulfills: "Need0", properties: ["@Instantiated holderBuilder: Instantiator<Holder>"]),
 						.init(name: "Provider1", fulfills: "Need1", properties: ["@Instantiated rowBuilder: SendableInstantiator<Row>"]),
 						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated rowOtherLazy: LazilyInstantiated<Row>"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .panelFoundBehindLoopFirst:
+				[
+					Self.module("Shared", protocols: ["Need0", "Need1"], types: [
+						.init(name: "Cell", properties: ["@Instantiated need0Lazy: LazilyInstantiated<any Need0>"]),
+						.init(name: "Row", properties: ["@Instantiated cellBuilder: Instantiator<Cell>"]),
+						.init(name: "Panel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>", "@Instantiated need0Lazy: LazilyInstantiated<any Need0>"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated row: Row", "@Instantiated screenAgainBuilder: Instantiator<Screen>", "@Instantiated panel: Panel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Shared"], types: [
+						.init(name: "Provider0", fulfills: "Need0"),
+						.init(name: "Provider1", fulfills: "Need1"),
+						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>"]),
 					], reversesProperties: reversesProperties),
 				]
 			case .libraryThatOpensItself:
