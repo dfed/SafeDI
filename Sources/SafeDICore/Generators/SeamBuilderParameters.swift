@@ -2028,7 +2028,11 @@ extension DependencyTreeGenerator {
 			// A type inside those functions can hand on what it receives, which is nearer the place than what stands outside.
 			func isHandedLabelInsideFunctions() -> Bool {
 				guard !call.isPublicMockCall, handsWhatSendableFunctionsBind else { return false }
-				return levelsHandingInsideFunction.hand(property.label, to: hole, taking: caseValuesByLabel[property.label, default: []], inside: uncarriedDeclarationsOfLabel.compactMap(\.reason.functionBoundOutsideOf))
+				var functions = [SeamSignature.Hole.UncarriedDeclaration.SendableFunction]()
+				for case let .boundOutsideSendableFunction(_, function, _, _, _) in uncarriedDeclarationsOfLabel.map(\.reason) {
+					functions.append(function)
+				}
+				return levelsHandingInsideFunction.hand(property.label, to: hole, taking: caseValuesByLabel[property.label, default: []], inside: functions)
 			}
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
@@ -2337,6 +2341,8 @@ extension DependencyTreeGenerator {
 		/// The type whose scope makes the call.
 		let callingType: TypeDescription
 		let callProperty: Property
+		/// Whether that type declares the value itself, after `callProperty`, and could declare it before, for the call to hand on.
+		let canBeDeclaredBeforeCall: Bool
 		let calledSeam: TypeDescription
 
 		/// The declaration as a fill of a place inside the fill of `hole`, the place built again, cannot read it, where
@@ -2349,6 +2355,7 @@ extension DependencyTreeGenerator {
 				pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole),
 				callingType: callingType,
 				callProperty: callProperty,
+				canBeDeclaredBeforeCall: canBeDeclaredBeforeCall,
 				calledSeam: calledSeam,
 				reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
 				reenteredSeamModule: hole.scopeSeamModule,
@@ -3347,13 +3354,24 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// instead receive it only if available, as the seam then does.
 				let seamBuiltAgain = "`\(reenteredPlace.seamType.asSource)`"
 				let receiveOnlyIfAvailable = "@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true)"
-				let remedies = if readsOnlyIfAvailable {
-					"Declare `\(receiveOnlyIfAvailable) let \(reader.property.asSource)` on \(seamBuiltAgain), so SafeDI hands it to the builder, or \(fulfillRemedies)."
+				var remedies = if readsOnlyIfAvailable {
+					["declare `\(receiveOnlyIfAvailable) let \(reader.property.asSource)` on \(seamBuiltAgain), so SafeDI hands it to the builder"]
 				} else {
-					"Declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on \(seamBuiltAgain), with `\(reader.property.label)` declared above every \(seamBuiltAgain), so SafeDI hands it to the builder; receive it only if available on \(seamBuiltAgain) and `\(reader.type.asSource)`, with `\(receiveOnlyIfAvailable) let \(reader.property.asOptionalProperty.asSource)`; or \(fulfillRemedies)."
+					[
+						"declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on \(seamBuiltAgain), with `\(reader.property.label)` declared above every \(seamBuiltAgain), so SafeDI hands it to the builder",
+						"receive it only if available on \(seamBuiltAgain) and `\(reader.type.asSource)`, with `\(receiveOnlyIfAvailable) let \(reader.property.asOptionalProperty.asSource)`",
+					]
 				}
+				remedies.append(fulfillRemedies)
+				// A call hands on what its type built before it. Moving one declaration helps only where every call could then hand its
+				// value on.
+				if clauses.allSatisfy(\.declaration.canBeDeclaredBeforeCall) {
+					let moves = clauses.map { "`\($0.declaration.property.label)` before `\($0.declaration.callProperty.label)` in `\($0.declaration.declaringType.asSource)`" }
+					remedies.insert("declare \(listed(moves)), so \(callsAreSeveral ? "those calls hand" : "that call hands") it to the builder", at: 0)
+				}
+				let joinedRemedies = SeamAccessExplanation.joined(remedies)
 				return [
-					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which \(listed(clauseTexts)), but \(callsAreSeveral ? "those calls pass" : "that call passes") the builder on as \(module(fillingModule)) fills it, which cannot hand it \(declaringTypes) values. \(remedies)"),
+					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which \(listed(clauseTexts)), but \(callsAreSeveral ? "those calls pass" : "that call passes") the builder on as \(module(fillingModule)) fills it, which cannot hand it \(declaringTypes) values. \(joinedRemedies)"),
 				] + notes
 			case let .fieldOfReenteringPlace(reader, isOnlyIfAvailable, carried, reenteredPlace, fillingModule, seamModule):
 				// Every place whose fill reopens the seam, every type that declares what those places carry, and every call: which
@@ -3753,15 +3771,6 @@ extension DependencyTreeGenerator {
 }
 
 extension SeamSignature.Hole.UncarriedDeclaration.Reason {
-	/// The `@Sendable` function that a value is bound outside of, or `nil` for every other reason.
-	var functionBoundOutsideOf: SeamSignature.Hole.UncarriedDeclaration.SendableFunction? {
-		if case let .boundOutsideSendableFunction(_, function, _, _, _) = self {
-			function
-		} else {
-			nil
-		}
-	}
-
 	var isBoundOutsideSendableFunction: Bool {
 		if case .boundOutsideSendableFunction = self {
 			true

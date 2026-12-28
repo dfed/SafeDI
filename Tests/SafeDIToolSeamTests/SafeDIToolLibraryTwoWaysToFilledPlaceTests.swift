@@ -46,11 +46,11 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenPageMakesTheBadgeOfTheWayWithoutOneTooLate(isRequired: Bool, listsNewsFirst: Bool) async {
 		let modules = TabsApp(isRequired: isRequired, listsNewsFirst: listsNewsFirst, listsBadgeFirst: false).app.modules(reversed: false)
 		let (badge, receivingOnTabs) = isRequired
-			? ("badge: Badge", "Declare `@Received let badge: Badge` on `Tabs`, with `badge` declared above every `Tabs`, so SafeDI hands it to the builder; receive it only if available on `Tabs` and `BadgeLabel`, with `@Received(onlyIfAvailable: true) let badge: Badge?`;")
-			: ("badge: Badge?", "Declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder,")
+			? ("badge: Badge", "declare `@Received let badge: Badge` on `Tabs`, with `badge` declared above every `Tabs`, so SafeDI hands it to the builder; receive it only if available on `Tabs` and `BadgeLabel`, with `@Received(onlyIfAvailable: true) let badge: Badge?`;")
+			: ("badge: Badge?", "declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder;")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `\(badge)`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. \(receivingOnTabs) or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `\(badge)`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `badge` before `tabs` in `Page`, so that call hands it to the builder; \(receivingOnTabs) or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Pages"]!["Pages.swift"]):18:2: note: `Page` declares `badge: Badge` here.
 			"""
 		}) {
@@ -65,7 +65,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		let modules = TabsApp(listsNewsFirst: listsNewsFirst, listsBadgeFirst: false, newsOpensRow: true).app.modules(reversed: false)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `badge` before `tabs` in `Page`, so that call hands it to the builder; declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder; or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Pages"]!["Pages.swift"]):18:2: note: `Page` declares `badge: Badge` here.
 			"""
 		}) {

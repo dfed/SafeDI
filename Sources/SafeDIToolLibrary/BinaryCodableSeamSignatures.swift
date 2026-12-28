@@ -688,6 +688,7 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: BinarySchemaMember {
 				BinaryLayoutField("pathPlace", \.pathPlace),
 				BinaryLayoutField("callingType", \.callingType),
 				BinaryLayoutField("callProperty", \.callProperty),
+				BinaryLayoutField("canBeDeclaredBeforeCall", \.canBeDeclaredBeforeCall),
 				BinaryLayoutField("calledSeam", \.calledSeam),
 				BinaryLayoutField("reenteredPlace", \.reenteredPlace),
 				BinaryLayoutField("reenteredSeamModule", \.reenteredSeamModule),
@@ -705,6 +706,7 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: BinarySchemaMember {
 			pathPlace: reader.read(),
 			callingType: reader.read(),
 			callProperty: reader.read(),
+			canBeDeclaredBeforeCall: reader.read(),
 			calledSeam: reader.read(),
 			reenteredPlace: reader.read(),
 			reenteredSeamModule: reader.read(),
@@ -719,6 +721,7 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: BinarySchemaMember {
 		writer.write(pathPlace)
 		writer.write(callingType)
 		writer.write(callProperty)
+		writer.write(canBeDeclaredBeforeCall)
 		writer.write(calledSeam)
 		writer.write(reenteredPlace)
 		writer.write(reenteredSeamModule)

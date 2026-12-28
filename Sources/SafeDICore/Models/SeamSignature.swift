@@ -687,13 +687,14 @@ public struct SeamSignature: Sendable {
 		/// seam call does not lift it, a deliberate loss of a shape inline builds correctly, until each route is handed its own
 		/// value.
 		public struct ReenteringCallDeclaration: Codable, Hashable, Sendable {
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, pathPlace: UncarriedDeclaration.PresentedPlace, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription, reenteredPlace: UncarriedDeclaration.PresentedPlace, reenteredSeamModule: ModuleIdentity, fillingModule: ModuleIdentity) {
+			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, pathPlace: UncarriedDeclaration.PresentedPlace, callingType: TypeDescription, callProperty: Property, canBeDeclaredBeforeCall: Bool, calledSeam: TypeDescription, reenteredPlace: UncarriedDeclaration.PresentedPlace, reenteredSeamModule: ModuleIdentity, fillingModule: ModuleIdentity) {
 				self.property = property
 				self.declaringType = declaringType
 				self.declarationLocation = declarationLocation
 				self.pathPlace = pathPlace
 				self.callingType = callingType
 				self.callProperty = callProperty
+				self.canBeDeclaredBeforeCall = canBeDeclaredBeforeCall
 				self.calledSeam = calledSeam
 				self.reenteredPlace = reenteredPlace
 				self.reenteredSeamModule = reenteredSeamModule
@@ -710,6 +711,9 @@ public struct SeamSignature: Sendable {
 			/// or a seam that builds it again, such as one that passes its place up, which the message names as written.
 			public let callingType: TypeDescription
 			public let callProperty: Property
+			/// Whether the calling type declares the value itself, after `callProperty`, and could declare it before, for the call to
+			/// hand on.
+			public let canBeDeclaredBeforeCall: Bool
 			public let calledSeam: TypeDescription
 			/// The place of the fill the call is passed, which holds this place, and the module of its seam.
 			public let reenteredPlace: UncarriedDeclaration.PresentedPlace

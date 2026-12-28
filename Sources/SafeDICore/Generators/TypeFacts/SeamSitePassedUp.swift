@@ -388,7 +388,7 @@ extension SeamSiteWalk {
 			for path in paths {
 				if let callingType = path.callingType {
 					for declaration in path.declarations {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam))
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, canBeDeclaredBeforeCall: false, calledSeam: path.calledSeam))
 					}
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
