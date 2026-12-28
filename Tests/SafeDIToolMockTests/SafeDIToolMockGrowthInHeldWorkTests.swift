@@ -91,6 +91,8 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 		/// A loop of types that each call a public mock, which receives as many values only if available that no
 		/// type of the loop declares.
 		case loopThatCallsPublicMockOfUndeclaredValues
+		/// The same loop, each type of which declares one of the values.
+		case loopThatCallsPublicMockOfDeclaredValues
 		/// Mocked types that each build one chain of as many shared types, each held in a builder whose label ends in `Builder`.
 		case mocksOverChainWithBuilderLabels
 		/// Public mocks that each build one shared type, beneath which as many types each receive a value of their own.
@@ -123,6 +125,8 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 				[:]
 			case .loopThatCallsPublicMockOfUndeclaredValues:
 				[.findingReceivesHandedOnInLoops: [88, 268, 928], .settlingReadsOfMock: [233, 863, 3_323]]
+			case .loopThatCallsPublicMockOfDeclaredValues:
+				[.findingReceivesHandedOnInLoops: [140, 470, 1_730], .settlingReadsOfMock: [202, 852, 3_502]]
 			case .mocksOverChainWithBuilderLabels:
 				[:]
 			case .publicMocksOverTypesThatReceiveValues:
@@ -206,14 +210,16 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 						Self.type("Home\(number)", .mock, [("@Instantiated", "reader", "Reader\(number)"), ("@Instantiated", "lazy", "Lazy\(number)")]),
 					]
 				})]
-			case .loopThatCallsPublicMockOfUndeclaredValues:
+			case .loopThatCallsPublicMockOfUndeclaredValues, .loopThatCallsPublicMockOfDeclaredValues:
 				let values = numbers.map { ("@Received(onlyIfAvailable: true)", "value\($0)", "Value\($0)?") }
+				let declaresValues = self == .loopThatCallsPublicMockOfDeclaredValues
 				return [
-					Self.module("Kit", numbers.map { "public struct Value\($0) { public init() {} }" } + [
+					Self.module("Kit", numbers.map { declaresValues ? Self.type("Value\($0)", .plain, []) : "public struct Value\($0) { public init() {} }" } + [
 						Self.type("Shelf", .publicMock, values).replacingOccurrences(of: "public init(", with: "init("),
 					]),
 					Self.module("App", numbers.map { number in
-						Self.type("Link\(number)", number == 0 ? .mock : .plain, [("@Instantiated", "shelf", "Shelf"), number + 1 < size ? ("@Instantiated", "next", "Link\(number + 1)") : ("@Instantiated", "firstBuilder", "Instantiator<Link0>")])
+						let ownValue = declaresValues ? [("@Instantiated", "value\(number)", "Value\(number)")] : []
+						return Self.type("Link\(number)", number == 0 ? .mock : .plain, ownValue + [("@Instantiated", "shelf", "Shelf"), number + 1 < size ? ("@Instantiated", "next", "Link\(number + 1)") : ("@Instantiated", "firstBuilder", "Instantiator<Link0>")])
 					}, importing: ["Kit"]),
 				]
 			case .mocksOverChainWithBuilderLabels:
