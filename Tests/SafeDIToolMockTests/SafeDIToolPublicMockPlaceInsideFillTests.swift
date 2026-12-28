@@ -989,6 +989,170 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 	}
 
+	/// `Feed`’s mock builds `Feed` again beneath the call, and so does what fills `spare`, where only `Home`’s lazy wrapper of
+	/// the `Log` that `LiveApi` reads is at hand. `Home`’s mock takes both builders, whichever way the module learns of
+	/// `Feed`’s mock: its stored plan lists `api` by the shortest way alone.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_requiresBuildersOfCalledMock_whenItBuildsItselfAgainAndOnlyOneFillReadsLazyValue(integration: MultiModuleIntegration) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+					"""
+					public protocol Api: AnyObject {}
+					public protocol Spare: AnyObject {}
+					@Instantiable
+					public final class Archive: Instantiable {
+					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: .public)
+					public final class Feed: Instantiable {
+					    init(api: any Api, spare: any Spare, archive: Archive) { self.api = api; self.spare = spare; self.archive = archive }
+					    @Instantiated public let api: any Api
+					    @Instantiated public let spare: any Spare
+					    @Instantiated public let archive: Archive
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+					"""
+					import Kit
+					@Instantiable
+					public final class Log: Instantiable { public init() {} }
+					@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+					public final class LiveApi: Api, Instantiable {
+					    public init(log: Log) { self.log = log }
+					    @Received public let log: Log
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Spare).self])
+					public final class LiveSpare: Spare, Instantiable {
+					    public init(innerBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder }
+					    @Instantiated public let innerBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
+					    @Instantiated let log: LazilyInstantiated<Log>
+					    @Instantiated let feed: Feed
+					}
+					""",
+				], dependencies: ["Kit"]),
+			],
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		let fileName = switch integration {
+		case .moduleInfo:
+			"App.swift"
+		case .swiftPackagePlugin:
+			"Home+SafeDIMock.swift"
+		}
+		let generatedFile = try #require(output.modules["App"]?.generatedFiles[fileName])
+		#expect(generatedFile == generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            log: (() -> Log)? = nil,
+		            feed: Feed.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                log: log,
+		                feed: feed
+		            )
+		        }
+
+		        var log: (() -> Log)? { __safeDI_storage.log }
+		        var feed: Feed.SafeDIOverrides { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                log: (() -> Log)?,
+		                feed: Feed.SafeDIOverrides
+		            ) {
+		                self.log = log
+		                self.feed = feed
+		            }
+
+		            let log: (() -> Log)?
+		            let feed: Feed.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: @escaping () -> any Api,
+		        spareBuilder: @escaping () -> any Spare,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let __safeDI_apiBuilder = apiBuilder
+		        let __safeDI_spareBuilder = spareBuilder
+		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
+		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
+		        }
+		        let log = LazilyInstantiated<Log> {
+		            __safeDI_log(safeDIBuilder: safeDIOverrides.log)
+		        }
+		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIOverrides) -> Feed {
+		            _ = Feed.__safeDI_Feed_mock_BDF6B466085E250F.self\(integration.seamCallComment(type: "Feed", declaringModule: "Kit"))
+		            return Feed.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiBuilder), spareBuilder: .init(__safeDI_noScope: __safeDI_spareBuilder), safeDIOverrides: safeDIOverrides)
+		        }
+		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
+		        return Home(log: log, feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// Each `Archive` builds the called type again, so the called mock’s file holds a level more for it. The levels are read once
+	/// for the module, however many of its mocks make the call.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLevelsOfCalledMockOnceForModule_whenManyMocksCallTypeThatIsBuiltAgain() async throws {
+		var stepsFound = [Int]()
+		for (archives, homes) in [(4, 1), (8, 1), (16, 1), (4, 8)] {
+			let modules = Self.modules(
+				feature: [
+					"public protocol Api {}",
+					"public protocol Spare {}",
+					Self.publicMockType(named: "Feed", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let spare: any Spare"] + (0..<archives).map { "@Instantiated public let archive\($0): Archive\($0)" }),
+				] + (0..<archives).map { seamFixtureType(named: "Archive\($0)", isFinalClass: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]) },
+				middle: ["public enum Unused {}"],
+				app: [
+					seamFixtureType(named: "Log", isFinalClass: true, declarations: []),
+					Self.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received public let log: Log"]),
+					Self.fulfillingType(named: "LiveSpare", fulfilling: "Spare", declarations: ["@Instantiated public let innerBuilder: Instantiator<Feed>"]),
+				] + (0..<homes).map { """
+				@Instantiable(generateMock: true)
+				public final class Home\($0): Instantiable {
+				    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
+				    @Instantiated let log: LazilyInstantiated<Log>
+				    @Instantiated let feed: Feed
+				}
+				""" },
+			)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			stepsFound.append(work.recorded.filter { $0.step == .findingFulfillersOfPlaces }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(stepsFound[1] > stepsFound[0])
+		#expect(stepsFound[2] - stepsFound[1] == 2 * (stepsFound[1] - stepsFound[0]))
+		#expect(stepsFound[3] == stepsFound[0])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
