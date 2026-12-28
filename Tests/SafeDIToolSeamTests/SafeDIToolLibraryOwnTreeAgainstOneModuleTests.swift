@@ -403,7 +403,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])
-		#expect(comparison.retentionDifferences == [])
+		// An issue for each, whose comment names it: what an expectation’s issue says of its operands differs between versions of
+		// Swift Testing (Swift 6.2’s spells them, Swift 6.4’s doesn’t), so a known issue can’t be matched by them.
+		for retentionDifference in comparison.retentionDifferences {
+			Issue.record("\(retentionDifference)")
+		}
 	}
 
 	/// The messages `generate` fails with for `modules`, each without the place it points at, or `nil` where it succeeds.
