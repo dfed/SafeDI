@@ -604,34 +604,6 @@ struct TypeBody: Sendable {
 			}
 		}
 
-		/// By the hole type of a place, the labels whose readers the signature has refused among what fills it: those that it lists for
-		/// some place of the hole type as bound outside a `@Sendable` function, or made anew on the way round a loop.
-		///
-		/// Each place is read once.
-		func labelsRefusedByHoleType() -> [SeamSignature.HoleType: Set<String>] {
-			var labelsByHoleType = [SeamSignature.HoleType: Set<String>]()
-			var steps = 0
-			func note(_ uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], _ cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration], at holeType: SeamSignature.HoleType) {
-				steps += 1 + uncarriedDeclarations.count + cycleReentryDeclarations.count
-				for declaration in uncarriedDeclarations {
-					if case .boundOutsideSendableFunction = declaration.reason {
-						labelsByHoleType[holeType, default: []].insert(declaration.property.label)
-					}
-				}
-				for declaration in cycleReentryDeclarations {
-					labelsByHoleType[holeType, default: []].insert(declaration.property.label)
-				}
-			}
-			for hole in holes {
-				note(hole.uncarriedDeclarations, hole.cycleReentryDeclarations, at: hole.holeType)
-				for facts in hole.factsOfOtherWays {
-					note(facts.uncarriedDeclarations, facts.cycleReentryDeclarations, at: hole.holeType)
-				}
-			}
-			GenerationWork.record(steps, by: .answeringReadsFromAbove)
-			return labelsByHoleType
-		}
-
 		let type: TypeDescription
 		/// The names under which the library's generated initializer reads its parameters, which none of its functions takes.
 		let parameterNames: Set<String>
@@ -722,13 +694,9 @@ struct TypeBody: Sendable {
 			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
 		}
 
-		/// What each case of the library’s plain levels binds, by the hole type of the places that the levels lead to, for
-		/// `plainLevels(readingFromAbove:among:)` to ask of each label. The work is the cases and the values they take.
-		func casesOfPlainLevels() -> [SeamSignature.HoleType: [PlainCase]] {
-			Self.casesOfPlainLevels(of: scopeEnums) { $0.labelsBoundLater.union($0.fields.map(\.property.label)) }
-		}
-
-		/// The same of the plain levels among `scopeEnums`, where `labels` says which labels a case’s values bind.
+		/// What each case of the plain levels among `scopeEnums` binds, by the hole type of the places that the levels lead to, for
+		/// `plainLevels(readingFromAbove:among:)` to ask of each label; `labels` says which labels a case’s values bind. The work
+		/// is the cases and the values they take.
 		static func casesOfPlainLevels(of scopeEnums: [SeamSignature.ScopeEnum], binding labels: (SeamSignature.ScopeEnum.Values) -> Set<String>) -> [SeamSignature.HoleType: [PlainCase]] {
 			var cases = [SeamSignature.HoleType: [PlainCase]]()
 			var steps = 0
