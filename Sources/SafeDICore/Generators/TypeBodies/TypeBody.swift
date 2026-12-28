@@ -386,6 +386,8 @@ struct TypeBody: Sendable {
 		/// goes on around from here through a `Sendable` wrapper: a mock gives the types beneath the same of what nothing
 		/// provides in both.
 		var isRepeatedInSendableFunction = false
+		/// Whether the call is on a loop of plain functions, so that the first round and the later ones make it alike.
+		var isMadeInEveryRound = false
 	}
 
 	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
