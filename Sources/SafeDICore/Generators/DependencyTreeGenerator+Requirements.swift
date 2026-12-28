@@ -114,11 +114,11 @@ extension DependencyTreeGenerator {
 			let facts = MockParameterFacts(roots: roots.map(\.promoted.worldRoot), recordFacts: &recordFacts)
 			let publicFacts = roots.contains(where: \.generatesPublicMock) ? PublicMockParameterFacts(facts: facts, context: makePublicMockContext(proof: ownAccessProof().proof)) : nil
 			let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: roots.map(\.promoted.worldRoot), asks: roots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
-			let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
+			let erasedInstantiatorErrorByRoot = facts.firstErasedInstantiatorErrorByRoot(declaredTypeNames: declaredTypeNames)
 			var worldAnswersFold = TypeFactsWorldAnswersFold()
 			for (position, root) in roots.enumerated() {
 				do {
-					results[root.index] = try .success(requirements(of: root, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, mockScopes: mockScopes, worldAnswersFold: &worldAnswersFold))
+					results[root.index] = try .success(requirements(of: root, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorError: erasedInstantiatorErrorByRoot[position], mockScopes: mockScopes, worldAnswersFold: &worldAnswersFold))
 				} catch {
 					failure = (root.index, error)
 					break
@@ -192,7 +192,7 @@ extension DependencyTreeGenerator {
 		facts: MockParameterFacts,
 		publicFacts: PublicMockParameterFacts?,
 		mayHoldUnpassableCycleLabel: Bool,
-		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
+		erasedInstantiatorError: ErasedInstantiatorForwardedPropertiesMismatchError?,
 		mockScopes: MockScopes,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> TypeRequirements {
@@ -204,8 +204,8 @@ extension DependencyTreeGenerator {
 		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
-		if let error = facts.firstErasedInstantiatorError(ofRoot: position, among: erasedInstantiatorErrors) {
-			throw error
+		if let erasedInstantiatorError {
+			throw erasedInstantiatorError
 		}
 		let treeNodes = facts.builtNodes(ofRoot: position)
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: promoted.surfacedByPublicMockCalls)
