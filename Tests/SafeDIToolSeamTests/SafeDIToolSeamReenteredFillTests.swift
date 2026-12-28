@@ -1603,9 +1603,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        nonisolated public struct top_secondBuilder_Values {}
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct subB_secondBuilder_Values {
-		                public let gear: any Gear
-		            }
+		            nonisolated public struct subB_secondBuilder_Values {}
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1646,7 +1644,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        nonisolated public struct top_firstBuilder_Values {}
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct gear_Values {}
+		            nonisolated public struct gear_Values {
+		                public let subB: SubB
+		            }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1678,8 +1678,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(first: { __safeDI_first(up: up.first(), up_above: up_above.first()) })
 		        }
 		        @inline(never) func __safeDI_first(up: SafeDIScope_Gear.DefaultFirst_Scope.__safeDI_Builder<any Gear>, up_above: SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>) -> DefaultFirst {
-		            let gear: any Gear = up.gear(SafeDIScope_Gear.DefaultFirst_Scope.gear_Values())
-		            let subB: SubB = __safeDI_subB(up: up_above.subB_secondBuilder(SafeDIScope_Gadget.DefaultFirst_Scope.subB_secondBuilder_Values(gear: gear)))
+		            let subB: SubB = __safeDI_subB(up: up_above.subB_secondBuilder(SafeDIScope_Gadget.DefaultFirst_Scope.subB_secondBuilder_Values()))
+		            let gear: any Gear = up.gear(SafeDIScope_Gear.DefaultFirst_Scope.gear_Values(subB: subB))
 		            return DefaultFirst(gear: gear, subB: subB)
 		        }
 		        @inline(never) func __safeDI_subB(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB {
@@ -1706,7 +1706,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		extension Host {
-		    public enum __safeDI_Host_9576559C626AF639 {}
+		    public enum __safeDI_Host_B039814C158DBFA7 {}
 		}
 		"""])
 		try await expectValuesEqualVisibleBuild(output, fixture)
@@ -1869,6 +1869,16 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	mutating func generate_buildsInlineValues_whenTypeDeclaresTheValueBesideTheCallThatBuildsTheSeamAgain(fixture: Fixture) async throws {
 		// Each type of the fill of `first` hands its own level on, so the gadget reads the `x` of the route it is on, as inline,
 		// whether the type declares `x` before or after the call.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture)
+	}
+
+	@Test(arguments: GearFixture.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPlaceTheSeamItsTypeBuildsAgain_whenTypeDeclaresPlaceBesideThatCall(gearFixture: GearFixture, reversed: Bool) async throws {
+		// `DefaultFirst` builds `SubB` again beside its place `gear`, whose fill in `App` reads that `SubB`. The call leads to a
+		// place too, but only through the fill of `second`, so `SubB` is there before `gear` in either order.
+		let fixture = gearFixture.fixture(reversed: reversed)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
@@ -5243,7 +5253,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        nonisolated public struct top_firstBuilder_Values {}
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct gadget_Values {}
+		            nonisolated public struct gadget_Values {
+		                public let mid: Mid
+		            }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -5358,8 +5370,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(first: { __safeDI_first(up: up.first(), up_above: up_above) })
 		        }
 		        @inline(never) func __safeDI_first(up: SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>) -> DefaultFirst {
-		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultFirst_Scope.gadget_Values())
 		            let mid: Mid = __safeDI_mid(up: up_above.mid_Sendable(SafeDISendableScope_Gadget.DefaultFirst_Scope.mid_Sendable_Values()))
+		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultFirst_Scope.gadget_Values(mid: mid))
 		            return DefaultFirst(gadget: gadget, mid: mid)
 		        }
 		        @inline(never) func __safeDI_mid(up: SafeDISendableScope_Gadget.Mid_Scope.__safeDI_Builder<any Gadget>) -> Mid {
@@ -5411,7 +5423,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 
 		extension Host {
-		    public enum __safeDI_Host_4864EF669745FCBA {}
+		    public enum __safeDI_Host_D066F3AF9E8314BF {}
 		}
 		"""])
 		try await expectValuesEqualVisibleBuild(output, fixture)
@@ -6748,6 +6760,45 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 	/// depends on it; with `upperTypes`, `Upper` (package `Up`), which depends on both; and `App` (package `Other`), which
 	/// depends on every module before it. Each type of the graph conforms to `Sendable` when
 	/// `isSendable`. `X` is a final class when `xIsFinalClass`, so the value comparison tells two instances apart.
+	/// What the fill of `gear`, a place that `DefaultFirst` declares beside its call of `SubB`, reads of that call.
+	enum GearFixture: CaseIterable {
+		case seam
+		case seamOnlyIfAvailable
+		case builderOfSeam
+		case typeThatBuildsSeam
+		case seamFromLazilyInstantiatedPlace
+		case seamAndTypeThatBuildsSeamFromTwoPlaces
+
+		func fixture(reversed: Bool) -> Fixture {
+			let gear = "@Instantiated let gear: any Gear"
+			let subB = "@Instantiated let subB: SubB"
+			let mid = "@Instantiated let mid: Mid"
+			let midType = seamFixtureType(named: "Mid", isFinalClass: true, declarations: [subB])
+			return switch self {
+			case .seam:
+				Self.fixture(defaultFirst: [gear, subB], reversed: reversed, fills: [("Gear", ["@Received let subB: SubB"])])
+			case .seamOnlyIfAvailable:
+				Self.fixture(defaultFirst: [gear, subB], reversed: reversed, fills: [("Gear", ["@Received(onlyIfAvailable: true) let subB: SubB?"])])
+			case .builderOfSeam:
+				Self.fixture(defaultFirst: [gear, "@Instantiated let subBBuilder: Instantiator<SubB>"], reversed: reversed, fills: [("Gear", ["@Received let subBBuilder: Instantiator<SubB>"])])
+			case .typeThatBuildsSeam:
+				Self.fixture(middleTypes: [midType], defaultFirst: [gear, mid], reversed: reversed, fills: [("Gear", ["@Received let mid: Mid"])])
+			case .seamFromLazilyInstantiatedPlace:
+				Self.fixture(defaultFirst: ["@Instantiated let gear: LazilyInstantiated<any Gear>", subB], reversed: reversed, fills: [("Gear", ["@Received let subB: SubB"])])
+			case .seamAndTypeThatBuildsSeamFromTwoPlaces:
+				Self.fixture(middleTypes: [midType], defaultFirst: [gear, "@Instantiated let cog: any Cog", subB, mid], reversed: reversed, fills: [("Gear", ["@Received let subB: SubB"]), ("Cog", ["@Received let mid: Mid"])])
+			}
+		}
+
+		private static func fixture(middleTypes: [String] = [], defaultFirst: [String], reversed: Bool, fills: [(place: String, declarations: [String])]) -> Fixture {
+			Fixture(
+				middleTypes: fills.map { "public protocol \($0.place) {}" } + middleTypes,
+				defaultFirstDeclarations: reversed ? defaultFirst.reversed() : defaultFirst,
+				appTypes: fills.map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Default\($0.place)", fulfilling: $0.place, declarations: $0.declarations) },
+			)
+		}
+	}
+
 	struct Fixture {
 		init(
 			isSendable: Bool = false,
