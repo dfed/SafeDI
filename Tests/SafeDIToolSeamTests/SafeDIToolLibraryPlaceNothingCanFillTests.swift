@@ -369,8 +369,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false]", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
-	/// The `Shelf` of `Pane1` is a library type with an open place that no loop leads through, reads the lamp under another name,
-	/// or is built with a value forwarded to it. Each still reads the lamp that the other pane’s place isn’t handed.
+	/// The `Shelf` of `Pane1` is a library type with an open place that no loop leads through, reads the lamp only if available or
+	/// under another name, or is built with a value forwarded to it. Each still reads the lamp that the other pane’s place isn’t handed.
 	@Test(arguments: FormOfShelf.allCases.filter { $0 != .plain }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesBothPlacesNil_whenAnotherFormOfTypeReadsLampBeneathPane(formOfShelf: FormOfShelf, reversed: Bool) async throws {
@@ -1271,10 +1271,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "\(app.name)-\(caller.rawValue)", text: app.text.components(separatedBy: "// module: App")[0] + modules.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// In which form the `Lamp` that `House` builds is read on the way to the `Pane`, and by it.
+	/// How the `Shelf` beneath a pane reads the lamp that the pane’s place isn’t handed.
 	enum FormOfShelf: String, CaseIterable, CustomTestStringConvertible {
 		case plain
 		case libraryType
+		case readsLampOnlyIfAvailable
 		case readsLampUnderAnotherName
 		case takesForwardedValue
 
@@ -1283,6 +1284,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// In which form the `Lamp` that `House` builds is read on the way to the `Pane`, and by it.
 	enum FormOfLamp: String, CaseIterable, CustomTestStringConvertible {
 		/// The `Room` receives it only if available, and the `Pane` requires it.
 		case onlyIfAvailableByRoom
@@ -1387,6 +1389,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let shelf = switch formOfShelf {
 			case .plain: type("Shelf\(number)", readsOfLamps)
 			case .libraryType: type("Shelf\(number)", isLibraryType: true, readsOfLamps + ["@Instantiated(onlyIfAvailable: true) public let sign: (any Sign)?"]) + "\npublic protocol Sign: Sendable {}"
+			case .readsLampOnlyIfAvailable: type("Shelf\(number)", lamps.map { "@Received(onlyIfAvailable: true) public let lamp\($0): Lamp\($0)?" })
 			case .readsLampUnderAnotherName: type("Shelf\(number)", lamps.map { "@Received(fulfilledByDependencyNamed: \"lamp\($0)\", ofType: Lamp\($0).self) public let light\($0): Lamp\($0)" })
 			case .takesForwardedValue: type("Shelf\(number)", readsOfLamps + ["@Forwarded public let note: String"])
 			}
