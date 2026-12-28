@@ -29,4 +29,4 @@ It can’t see races, crashes of an actor check, or whether Swift accepts the co
 
 `sum.py` adds a result up, `plant.py` plants mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.
 
-Values that a builder is opened with are compared by where they come from: each opening gets values of its own, and what a page forwards has to be those. `forwarded-values.swift` is an app that forwards a string, a struct, a closure and a builder, and `plant-forwarded.py` plants an older one of each in every form that hands it on, 19 in all.
+Values that a builder is opened with are compared by where they come from: each opening gets values of its own, and what a page forwards has to be those. `forwarded-values.txt` is an app that forwards a string, a struct, a closure and a builder, and `plant-forwarded.py` plants an older one of each in every form that hands it on, 19 in all.
