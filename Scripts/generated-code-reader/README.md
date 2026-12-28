@@ -28,7 +28,7 @@ With `FORMS=run-forms.txt` a row also gets `newForms`: statements, calls, closur
 
 It can’t see races, crashes of an actor check, or whether Swift accepts the code. With `MOCKS=1` it passes made-up values for required parameters and leaves the others at their defaults; `MOCKS=passed` and `MOCKS=required` say whether a given parameter arrives. Where two required parameters share a label and a type, it only sees that each arrives somewhere. It doesn’t follow what `safeDIOverrides` puts in.
 
-`sum.py` adds a result up, `plant.py` and, for mocks, `plant-mocks.py` plant mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.
+`sum.py` adds a result up, `plant.py` and, for mocks, `plant-mocks.py` and `plant-loops.py` plant mistakes in right code to see which ones are found (`plant-loops.py` loses a passed value from the second round of a loop on), and `land.py` compares a new version with older ones.
 
 What a root’s caller hands in is read twice: first every value and place is handed in, then every optional one is left out. A place that only the caller can fill has to hold what the caller hands in at every depth, or it reads as `WINDOW`; `(nil)` behind a root’s name marks the second reading. `plant-callers.py` plants a lost optional protocol, array and closure. A way of more than 1,000 steps ends as `NOT-READ`: values that hold the last round’s value inside them never repeat.
 

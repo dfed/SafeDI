@@ -114,6 +114,8 @@ final class Walk {
 	private var reading = Reading()
 	private var queue: [Edge] = []
 	private var seen: Set<Fingerprint> = []
+	/// The builders that stand in the queue or have been opened. Whoever only holds one of them doesn’t look into it again: what comes of it is found where it’s opened.
+	private var opened: Set<Int> = []
 	private var met: Set<ObjectIdentifier> = []
 	private let stateLimit: Int
 	private let findingsLimit = 40
@@ -440,6 +442,13 @@ final class Walk {
 		if hasLoosePassed, reading.counts["arrived"] == nil, reading.isWhole, let passing {
 			found("IGNORED", Way(mock.name, nil), "\(mock.nominal.name).\(passing.name)", in: nothing, found: "nothing that the test passes", expected: "it or what it makes, somewhere")
 		}
+	}
+
+	private func enqueue(_ edge: Edge) {
+		if edge.property.isBuilder, case let .builder(builder) = edge.value {
+			opened.insert(builder.identifier)
+		}
+		queue.append(edge)
 	}
 
 	/// Opens what stands in the queue and what comes by that; false where there was no end.
@@ -769,7 +778,7 @@ final class Walk {
 					if let made = self.object(value) {
 						try enter(made, outermost, Way(property.label + "^", way))
 					} else if case .token = value {} else if property.isBuilder || property.isLazy {
-						queue.append(Edge(property: property, value: value, home: outermost, way: Way(property.label + "^", way)))
+						enqueue(Edge(property: property, value: value, home: outermost, way: Way(property.label + "^", way)))
 					}
 					continue
 				}
@@ -813,7 +822,7 @@ final class Walk {
 			}
 			if property.isBuilder {
 				if !nearest.isForeign {
-					queue.append(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
+					enqueue(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
 					count("builders")
 				} else {
 					// A builder from outside the app is told by what it gives.
@@ -825,7 +834,7 @@ final class Walk {
 						isWrong = true
 					case nil where isMock:
 						// One that the mock makes itself is followed from where the mock stands.
-						queue.append(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
+						enqueue(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
 						count("builders")
 					case nil:
 						count("foreign")
@@ -874,10 +883,10 @@ final class Walk {
 				continue
 			}
 			if property.isBuilder {
-				queue.append(Edge(property: property, value: value, home: here, way: next))
+				enqueue(Edge(property: property, value: value, home: here, way: next))
 			} else {
 				if case .lazy = value {
-					queue.append(Edge(property: property, value: value, home: here, way: next)); continue
+					enqueue(Edge(property: property, value: value, home: here, way: next)); continue
 				}
 				if let made = self.object(value), made.nominal.kind == .reference, isMadeBySafeDI(made) {
 					if let owner = made.owner {
@@ -1084,11 +1093,11 @@ final class Walk {
 
 	/// The place an edge leads to: the code that runs, what it holds and what it should hold, with objects numbered in the order they're come by.
 	private func fingerprint(_ edge: Edge) throws -> Fingerprint {
-		var state = State(rules: rules, interpreter: interpreter, promoted: promoted)
+		var state = State(rules: rules, interpreter: interpreter, promoted: promoted, followed: loosePassed, opened: opened)
 		state.print.add(edge.property.isBuilder ? 1 : 2)
 		state.text(edge.property.key)
 		if edge.property.isBuilder {
-			state.visit(edge.value)
+			state.visitOpening(edge.value)
 		} else {
 			state.visitMade(edge.value)
 		}
@@ -1106,13 +1115,19 @@ final class Walk {
 		let rules: Rules
 		let interpreter: Interpreter
 		let promoted: [String: Surroundings.Entry]
+		/// What stands for the one parameter that a test gives: elsewhere the same place may hold another value.
+		let followed: Set<Int>
+		let opened: Set<Int>
 		var print = Fingerprint()
+		private static let overridesEntered: Set = ["__safeDI_Entered", "__safeDI_SendableEntered", "__safeDI_Place", "__safeDI_SendablePlace", "__safeDI_Made", "__safeDI_SendableMade", "__safeDI_Configured", "__safeDI_SendableConfigured"]
 		private var numbers: [Int: Int] = [:]
 		private var places: [String: Int] = [:]
 		private var functions: [Int: [Int: Int]] = [:]
 
-		init(rules: Rules, interpreter: Interpreter, promoted: [String: Surroundings.Entry]) {
+		init(rules: Rules, interpreter: Interpreter, promoted: [String: Surroundings.Entry], followed: Set<Int>, opened: Set<Int>) {
+			self.opened = opened
 			self.promoted = promoted
+			self.followed = followed
 			self.rules = rules
 			self.interpreter = interpreter
 		}
@@ -1131,7 +1146,7 @@ final class Walk {
 				return false
 			}
 			numbers[identifier] = numbers.count
-			print.add(-2)
+			print.add(followed.contains(identifier) ? -3 : -2)
 			return true
 		}
 
@@ -1159,6 +1174,14 @@ final class Walk {
 			}
 		}
 
+		/// The builder that is opened next: here its content counts.
+		mutating func visitOpening(_ value: Value) {
+			guard case let .builder(builder) = value else { visit(value); return }
+			print.add(-20)
+			_ = isNew(builder.identifier)
+			visit(builder.closure)
+		}
+
 		mutating func visit(_ value: Value) {
 			switch value {
 			case .none: print.add(-10)
@@ -1170,6 +1193,10 @@ final class Walk {
 			case let .token(token): print.add(-17); _ = isNew(token.identifier)
 			case let .object(object):
 				print.add(-18)
+				// Which overrides are the nearest: the reader never sets one, so they are the same everywhere.
+				if Self.overridesEntered.contains(object.nominal.name) {
+					return
+				}
 				guard isNew(object.identifier) else { return }
 				text(object.nominal.name)
 				// Generated code hands an app's own objects on without looking inside.
@@ -1187,7 +1214,11 @@ final class Walk {
 				case let .closure(closure): visit(closure)
 				}
 			case let .builder(builder): print.add(-20); if isNew(builder.identifier) {
-					visit(builder.closure)
+					if opened.contains(builder.identifier) {
+						print.add(-60)
+					} else {
+						visit(builder.closure)
+					}
 				}
 			case let .lazy(lazy):
 				print.add(-21)
