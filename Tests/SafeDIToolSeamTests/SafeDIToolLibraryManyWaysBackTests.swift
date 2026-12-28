@@ -109,6 +109,10 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		case loopsInsideTheWayBack
 
 		/// The reads of 5, 7 and 9 layers. The order of the properties decides which way round a loop is read first.
+		///
+		/// All but the first case count 4 to 10% more than while each way was compared with every other: a way is looked up in one table
+		/// now, whose reads count too. What that adds is a smaller share the more layers there are (8.1, 6.8 and 5.4% for two types per
+		/// layer), so it doesn’t grow faster than the rest.
 		func reads(reversed: Bool) -> [Int] {
 			switch self {
 			case .oneTypePerLayer: [78, 94, 110]
