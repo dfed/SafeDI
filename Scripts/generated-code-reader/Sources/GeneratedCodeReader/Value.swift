@@ -53,9 +53,12 @@ final class Token {
 	let name: String
 	/// What reading the made-up value gives, the same each time.
 	var members: [String: Value] = [:]
-	init(identifier: Int, name: String) {
+	/// The made-up value this one was read, called or wrapped from.
+	let source: Token?
+	init(identifier: Int, name: String, source: Token? = nil) {
 		self.identifier = identifier
 		self.name = name
+		self.source = source
 	}
 }
 

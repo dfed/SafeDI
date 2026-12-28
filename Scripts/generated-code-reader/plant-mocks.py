@@ -1,4 +1,4 @@
-"""Plants 13 mistakes in the generated mock of a small app and says which ones the reader notices.
+"""Plants 14 mistakes in the generated mock of a small app and says which ones the reader notices.
 
 Usage: plant-mocks.py READER TOOL
 """
@@ -70,6 +70,7 @@ V={
 'own Int ignored':rep('let count = count ?? (3)','let count = 3'),
 'own array ignored':rep('let names = names ?? ([])','let names: [String] = []'),
 'own closure ignored':rep('let onClose = onClose ?? ({})','let onClose: () -> Void = {}'),
+'own array handed only to a wrapper that nobody reads':rep('let names = names ?? ([])','_ = __safeDI_Wrapper(value: names)\n        let names: [String] = []')+'\nstruct __safeDI_Wrapper {\n    let value: [String]?\n    init(value: [String]?) { self.value = value }\n}\n',
 }
 rows = []
 for number, (name, code) in enumerate(V.items()):

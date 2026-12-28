@@ -358,7 +358,7 @@ final class Walk {
 
 	private func identifiers(_ value: Value) -> [Int] {
 		switch value {
-		case let .token(token): [token.identifier]
+		case let .token(token): [token.identifier] + (token.source.map { identifiers(.token($0)) } ?? [])
 		case let .closure(closure): [closure.identifier]
 		case let .lazy(lazy): [lazy.identifier, lazy.closure.identifier]
 		case let .builder(builder): [builder.identifier, builder.closure.identifier]

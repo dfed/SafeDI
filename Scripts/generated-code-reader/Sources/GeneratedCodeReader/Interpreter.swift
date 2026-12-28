@@ -27,8 +27,8 @@ final class Interpreter {
 		return identifiers
 	}
 
-	func token(_ name: String) -> Value {
-		.token(Token(identifier: next(), name: name))
+	func token(_ name: String, madeFrom source: Token? = nil) -> Value {
+		.token(Token(identifier: next(), name: name, source: source))
 	}
 
 	private enum Exit: Error { case chainIsNone }
@@ -312,7 +312,7 @@ final class Interpreter {
 			if let known = token.members["()"] {
 				return known
 			}
-			let made = self.token(token.name + "()")
+			let made = self.token(token.name + "()", madeFrom: token)
 			token.members["()"] = made
 			return made
 		case .none: throw Crash("a call of nil")
@@ -477,7 +477,8 @@ final class Interpreter {
 					inside.slots[parameter.slot] = try argument(initial, for: type, isAutoclosure: parameter.isAutoclosure, inside, code)
 				}
 			}
-			if let watch {
+			// SafeDI's own wrappers only carry a value on, so one that ends in a wrapper has reached nobody.
+			if let watch, !nominal.name.hasPrefix("__safeDI_") {
 				for parameter in code.parameters {
 					if let value = inside.slots[parameter.slot] {
 						watch(value)
@@ -538,8 +539,8 @@ final class Interpreter {
 		let function = returned.map { $0.with(.function([], $0.expression)) }
 		let value = try evaluate(arguments[0].value, frame, caller, expected: function)
 		guard case let .closure(closure) = value else {
-			if case .token = value {
-				return token(name)
+			if case let .token(source) = value {
+				return token(name, madeFrom: source)
 			}
 			throw NotRead("\(name) made of something that isn't a closure")
 		}
@@ -1135,7 +1136,7 @@ final class Interpreter {
 			if let known = token.members[name] {
 				return known
 			}
-			let made = self.token(token.name + "." + name)
+			let made = self.token(token.name + "." + name, madeFrom: token)
 			token.members[name] = made
 			return made
 		case let .metatype(nominal, types, _):
