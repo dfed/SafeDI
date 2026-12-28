@@ -1696,6 +1696,7 @@ extension DependencyTreeGenerator {
 					treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
 					proof: proof,
 					instantiables: instantiables,
+					declaredTypeNames: declaredTypeNames,
 					ownScopeEnums: ownScopeEnums,
 					holeTypesLeftNil: Set(placesLeftNil.compactMap(\.holeTypeNamedBefore)),
 				)
