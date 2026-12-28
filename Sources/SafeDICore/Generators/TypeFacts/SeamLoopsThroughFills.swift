@@ -554,7 +554,7 @@ struct SeamLoopsThroughFills {
 	/// through their plain level. A type without a plain level of its own takes the one of the type it leads on to.
 	///
 	/// Each step of the loops is taken once at most for a level.
-	mutating func canMakeLevelsAnew(before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Bool {
+	mutating func canMakeLevelsAnew(before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, levelsMakingPlainLevels: inout [TypeDescription: Set<SeamSignature.ScopeEnum.Key>]) -> Bool {
 		struct Level: Hashable {
 			/// The type that takes the level.
 			let taker: TypeDescription
@@ -568,15 +568,22 @@ struct SeamLoopsThroughFills {
 		var steps = 0
 		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
 		while let level = toVisit.popLast() {
+			let levelsMakingIt: Set<SeamSignature.ScopeEnum.Key>?
+			if levels.hasPlainLevel(level.type, leadingTo: holeType) {
+				levelsMakingIt = levelsMakingPlainLevels[level.type] ?? levels.levelsMakingPlainLevel(of: level.type, leadingTo: holeType)
+				levelsMakingPlainLevels[level.type] = levelsMakingIt
+			} else {
+				levelsMakingIt = nil
+			}
 			for step in loopsByType[level.taker]?.reenteringSteps ?? [] {
 				steps += 1
 				if loopsByType[level.taker]?.stepsInSendableFunctions.contains(step) != true {
-					guard !levels.hasSendableLevel(for: step, leadingTo: holeType) else { continue }
+					guard !levels.hasSendableLevel(for: step, amongThoseMakingPlainLevel: levelsMakingIt, leadingTo: holeType) else { continue }
 					let before = Level(taker: step.type, type: levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
 					if visited.insert(before).inserted {
 						toVisit.append(before)
 					}
-				} else if !levels.canMakeLevelAnew(of: level.type, leadingTo: holeType, at: step) {
+				} else if !levels.canMakeLevelAnew(of: level.type, among: levelsMakingIt, leadingTo: holeType, at: step) {
 					return false
 				}
 			}

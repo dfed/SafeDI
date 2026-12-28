@@ -147,6 +147,7 @@ struct SeamLevelsOfSteps {
 		var levelsReadInSendableFunctions = [LeveledType: [SeamSignature.ScopeEnum.Key]]()
 		var levelsByCase = [LevelCase: [SeamSignature.ScopeEnum.Key]]()
 		var stepsToPlainLevels = [SeamSignature.HoleType: Set<Step>]()
+		var levelsHoldingWithoutValues = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
 		while let key = toVisit.popLast() {
 			guard let scopeEnum = enumsByKey[key] else { continue }
 			let type = key.describedType ?? key.seamType
@@ -158,6 +159,11 @@ struct SeamLevelsOfSteps {
 					stepsToPlainLevels[key.holeType, default: []].insert(Step(type: type, property: property, fill: held.fill))
 				}
 				let heldKeys = Self.heldKeys(of: enumCase)
+				if enumCase.values?.fields.isEmpty ?? true {
+					for held in heldKeys {
+						levelsHoldingWithoutValues[held, default: []].append(key)
+					}
+				}
 				if let property {
 					levelsByCase[LevelCase(level: key, property: property), default: []] += heldKeys
 				}
@@ -179,6 +185,7 @@ struct SeamLevelsOfSteps {
 		self.levelsMadeFromRoot = levelsMadeFromRoot
 		self.levelsReadInSendableFunctions = levelsReadInSendableFunctions
 		self.levelsByCase = levelsByCase
+		self.levelsHoldingWithoutValues = levelsHoldingWithoutValues
 		stepsToPlainLevelsInSendableFunctions = stepsToPlainLevels
 		self.steps = steps
 		self.stepsOfPlainLevels = stepsOfPlainLevels
@@ -338,20 +345,42 @@ struct SeamLevelsOfSteps {
 	}
 
 	/// Whether a function that builds `type` for `step` with a level made anew finds one: a `Sendable` level of the type taking the
-	/// step holds it, the seam's root can make it with no value at hand, or `type` has no level that isn't `Sendable`.
-	func canMakeLevelAnew(of type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, at step: Step) -> Bool {
-		typesWithPlainLevel[holeType]?.contains(type) != true
+	/// step holds it or one of `levelsMakingIt`, the seam's root can make it with no value at hand, or `type` has no level that isn't
+	/// `Sendable`, for which `levelsMakingIt` is `nil`.
+	func canMakeLevelAnew(of type: TypeDescription, among levelsMakingIt: Set<SeamSignature.ScopeEnum.Key>?, leadingTo holeType: SeamSignature.HoleType, at step: Step) -> Bool {
+		levelsMakingIt == nil
 			|| levelsMadeFromRoot.contains(SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: false, describedType: type))
 			|| levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: step).held.contains { !$0.isSendable }
+			|| hasSendableLevel(for: step, amongThoseMakingPlainLevel: levelsMakingIt, leadingTo: holeType)
 	}
 
-	/// Whether a `Sendable` level of the type taking `step` has a case for it, so that the type finds the way on to the place in a
-	/// `@Sendable` function too, where it captures that level. For one kind of place a type has at most two levels, a `Sendable` one
-	/// and another, for each library type whose tree holds it.
-	func hasSendableLevel(for step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+	/// Whether a `Sendable` level of the type taking `step` holds, for what the step builds, the level of `type` that isn’t
+	/// `Sendable`, or one of `levelsMakingIt` (`levelsMakingPlainLevel(of:leadingTo:)`), so that a `@Sendable` function, which
+	/// captures that `Sendable` level, finds the way on to the place. For one kind of place a type has at most two levels, a
+	/// `Sendable` one and another, for each library type whose tree holds it. Where `type` has no plain level, any level leads on, and
+	/// `levelsMakingIt` is `nil`.
+	func hasSendableLevel(for step: Step, amongThoseMakingPlainLevel levelsMakingIt: Set<SeamSignature.ScopeEnum.Key>?, leadingTo holeType: SeamSignature.HoleType) -> Bool {
 		levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: step.type), default: []].contains { level in
-			level.isSendable && levelsByCase[LevelCase(level: level, property: step.property)] != nil
+			guard level.isSendable, let levelsHeld = levelsByCase[LevelCase(level: level, property: step.property)] else { return false }
+			return levelsMakingIt.map { levelsMakingIt in
+				levelsHeld.contains { $0.seamType == seamType && !$0.isSendable || levelsMakingIt.contains($0) }
+			} ?? true
 		}
+	}
+
+	/// The levels from which the one of `type` that isn’t `Sendable` can be made with no value at hand: that level, and each with
+	/// a case that takes no value and holds one of these.
+	func levelsMakingPlainLevel(of type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Set<SeamSignature.ScopeEnum.Key> {
+		var toVisit = [SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: false, describedType: type)]
+		var levels = Set(toVisit)
+		var steps = 0
+		while let level = toVisit.popLast() {
+			let holding = levelsHoldingWithoutValues[level, default: []]
+			steps += 1 + holding.count
+			toVisit += holding.filter { levels.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		return levels
 	}
 
 	/// Whether `type` has a level that isn’t `Sendable`, which a `@Sendable` function can capture none of.
@@ -393,6 +422,8 @@ struct SeamLevelsOfSteps {
 	private let levelsReadInSendableFunctions: [LeveledType: [SeamSignature.ScopeEnum.Key]]
 	/// What each case of those levels holds: nothing where the case is a place.
 	private let levelsByCase: [LevelCase: [SeamSignature.ScopeEnum.Key]]
+	/// The levels among those with a case that takes no value and holds a level, by the level held.
+	private let levelsHoldingWithoutValues: [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]
 	/// The steps for which one of those levels leads to one that isn’t `Sendable`.
 	private let stepsToPlainLevelsInSendableFunctions: [SeamSignature.HoleType: Set<Step>]
 	private let firstPlaceWithSameWays: [SeamSignature.HoleType: SeamSignature.HoleType]
