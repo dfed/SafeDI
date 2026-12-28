@@ -3196,6 +3196,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					let plainPlaces = places.filter { !$0.isBuiltBySendableBuilder }
 					if !sendablePlaces.isEmpty {
 						message += " Instantiate `\(declaration.property.label)` outside `\(seam.asSource)` and declare `@\(Dependency.Source.receivedRawValue) let \(declaration.property.asSource)` on `\(seam.asSource)`, so the \(buildersPossessive) caller reads its own, or \(fulfillRemedy(of: sendablePlaces))."
+						// A plain builder in the place of a `Sendable` one takes the value from the parameter of the type that holds it,
+						// also where that value is forwarded or received on the way, which leaves nothing to instantiate elsewhere.
+						// A lazy wrapper has no such form to advise: a plain one there is another place.
+						let plainProperties = sendablePlaces.compactMap { place in
+							place.property.typeDescription.plainTwinOfSendableInstantiator.map { "`\(place.property.label): \($0.asSource)` on `\(place.ownerType.asSource)`" }
+						}
+						if plainProperties.count == sendablePlaces.count {
+							message += " Or, if \(namesSeveralBuilders ? "those builders don’t" : "that builder doesn’t") have to be `Sendable`, declare \(listed(plainProperties)) and `\(reader.receiveSpelling)` on \(listed(seamsInPlaceOrder(sendablePlaces))), so SafeDI hands it to the builder\(namesSeveralBuilders ? "s" : "")."
+						}
 					}
 					if !plainPlaces.isEmpty {
 						// The called seam receives the value as the reader does: a required receive of an optional there is

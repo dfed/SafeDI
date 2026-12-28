@@ -767,6 +767,18 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
+	/// This `Sendable` instantiator's plain twin with the same generic arguments, the other direction of
+	/// ``sendableTwinOfWrapper``. `nil` for any other type.
+	var plainTwinOfSendableInstantiator: TypeDescription? {
+		if case let .simple(name, generics) = self, name == Dependency.sendableInstantiatorType {
+			.simple(name: Dependency.instantiatorType, generics: generics)
+		} else if case let .simple(name, generics) = self, name == Dependency.sendableErasedInstantiatorType {
+			.simple(name: Dependency.erasedInstantiatorType, generics: generics)
+		} else {
+			nil
+		}
+	}
+
 	/// This builder type, a builder a public mock's call passes up as the builder a person writes for it
 	/// (`DependencyTreeGenerator.readableBuilderType(of:returning:isSendable:)`, without `@escaping`), `@Sendable`, as a
 	/// parameter of a function generated code declares. A nested type is an instantiator's `Builder`, the only nested type
