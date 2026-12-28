@@ -103,6 +103,16 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		#expect(work == [.foldingOnlyIfAvailableCallContexts: [34, 66, 130]])
 	}
 
+	/// The type that fills the place holds more places of its own, which the calling public mock publishes, and builds as many
+	/// values. A step that listed them all again for each place would grow with their square.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsPlacesOfFillOncePerPlace_whenCallingPublicMockPublishesThem() async throws {
+		let work = try await countedWork(ofSizes: [8, 16, 32], in: Self.mockWhoseFillHoldsPlaces, by: [.workingOutMockParameters])
+
+		#expect(work == [.workingOutMockParameters: [338, 594, 1_106]])
+	}
+
 	/// 4, 8 and 16 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: Shape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -238,6 +248,22 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				fulfillingType("LiveApi", fulfilling: "Api", declaring: ["@Received let session: Session"]),
 				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let session: Session"] + (0..<count).map { "@Instantiated let seam\($0): Seam" })),
 			],
+		)
+	}
+
+	/// A public mock that calls another module’s public mock, whose place `Filler` fills, where a type beneath `Filler`
+	/// holds `count` places, which the calling mock publishes, and builds `count` values.
+	private static func mockWhoseFillHoldsPlaces(count: Int) -> [ModuleFixture] {
+		let numbers = 0..<count
+		return SafeDIToolSeamBuilderParameterTests.modules(
+			feature: ["public protocol Api {}", publiclyMocked(seamFixtureType(named: "Seam", isSeam: true, declarations: ["@Instantiated let api: any Api"]))],
+			app: numbers.map { "public protocol Part\($0) {}" }
+				+ numbers.map { seamFixtureType(named: "Value\($0)", declarations: []) }
+				+ [
+					seamFixtureType(named: "Holder", declarations: numbers.flatMap { ["@Instantiated let part\($0): any Part\($0)", "@Instantiated let value\($0): Value\($0)"] }),
+					fulfillingType("Filler", fulfilling: "Api", declaring: ["@Instantiated let holder: Holder"]),
+					publiclyMocked(seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let seam: Seam"])),
+				],
 		)
 	}
 

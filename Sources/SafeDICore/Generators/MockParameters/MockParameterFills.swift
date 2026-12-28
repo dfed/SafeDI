@@ -78,8 +78,10 @@ struct MockParameterFills {
 			let fillsBuilders = declaration.key.leaf == .none && declaration.scope.publicMockCall != nil && edges.contains { edgeIsFill[$0] }
 			let passesUpBuilders = declaration.key.leaf == .none && declaration.scope.publicMockCall?.passedUpBuilders.isEmpty == false
 			var ownNames = [declaration.property?.label].compactMap(\.self)
-			if !isCall, declaration.key.leaf != .alias {
-				let builtLabels = Set(edges.compactMap { graph.nodes[Int(graph.edgeTargets[$0])].property?.label })
+			// A place that a public mock of the module publishes is a leaf with the scope of the type that holds it, so that type
+			// alone lists its places. One instantiated only if available is `nil` there, as where no public mock publishes it.
+			if !isCall, declaration.key.leaf == .none {
+				let builtLabels = Set(edges.map { graph.nodes[Int(graph.edgeTargets[$0])] }.filter { $0.key.leaf != .hole || $0.property?.typeDescription.isOptional == true }.compactMap { $0.property?.label })
 				for dependency in declaration.scope.instantiable.dependencies {
 					ownNames.append(dependency.property.label)
 					if dependency.source.isInstantiated, !builtLabels.contains(dependency.property.label), DependencyTreeGenerator.canBeHole(dependency) {
@@ -110,6 +112,7 @@ struct MockParameterFills {
 				}
 			}
 		}
+		GenerationWork.record(ownItems.reduce(0) { $0 + $1.count }, by: .workingOutMockParameters)
 		let states = MockParameterStates(targets: targets)
 		self.places = places
 		boundNames = NamesBoundInMockTree.Table(names: labels.values, ownNames: ownLabels, states: states)
