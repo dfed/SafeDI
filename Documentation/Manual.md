@@ -2044,6 +2044,8 @@ A builder keeps alive no more than the same tree keeps when it is built inline i
 
 A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A place that another seam in its tree leaves open doesn’t count: a property that leads only to such places keeps its declared order. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
 
+A seam also builds a property before the ones declared above it in one kind of cycle. There, a `Sendable` instantiator builds a type of the cycle again, and that type has an optional hole. The `Sendable` instantiator can’t reach what the types on the way to the hole built earlier, so an app could fill the hole only if each of them built the property that leads there first. The seam therefore builds that property first, in whichever order they are declared. The objects and the values SafeDI passes are the same as inline, only their order differs. To build another property before it, have the property’s type receive that one. The seam then can’t reach the hole, and `generate` fails if the app fills it.
+
 In a dependency cycle, the order also depends on where the seam enters the cycle. Say a page shows a badge that the app provides, and a screen that opens a page again:
 
 ```swift

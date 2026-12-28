@@ -49,8 +49,8 @@ struct SeamRoot: Sendable {
 	var plainKeysServedBySendableBuilder = Set<SeamSignature.ScopeEnum.Key>()
 	/// The places the tree gives `nil` because the seam's widest initializer can't take a builder for them.
 	var placesLeftNil = [DependencyTreeGenerator.PlaceLeftNil]()
-	/// The properties of each type of the seam's own tree that start after their siblings, as the signature's values were listed
-	/// (`TypeFactsGraph.propertiesStartingLast(in:)`). The bodies of the tree build in this order, so a value that the signature
+	/// The properties of each type of the seam's own tree that start after their siblings, or before them, as the signature's
+	/// values were listed (`TypeFactsGraph.propertiesStartingLast(in:)`). The bodies of the tree build in this order, so a value that the signature
 	/// lists for a place is made before the place. Empty for a seam of another module, whose tree this run doesn't write.
 	var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
 

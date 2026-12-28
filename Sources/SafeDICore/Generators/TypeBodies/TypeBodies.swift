@@ -798,7 +798,7 @@ struct TypeBodies: Sendable {
 			var handedTooEarly = Set<Property>()
 			for child in children {
 				guard let property = declarations.graph.nodes[child.declaration].property, child.filledHole == nil else { continue }
-				if labelsHandedBefore.contains(property.label), startingLast[property] != nil {
+				if labelsHandedBefore.contains(property.label), startingLast[property, default: .withSiblings] > .withSiblings {
 					handedTooEarly.insert(property)
 				}
 				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])

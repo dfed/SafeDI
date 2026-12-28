@@ -260,6 +260,9 @@ enum SiblingOrder {
 
 	/// When a child starts among its siblings.
 	enum Start: Int, Comparable, CaseIterable {
+		/// First, but for the siblings it waits on: a child of a library whose places a loop reaches only if nothing is bound
+		/// before it (`PropertiesBuiltFirst`).
+		case beforeSiblings
 		/// In the order declared, before every child that leads to a place.
 		case withSiblings
 		/// After those: a child whose tree meets a place only past the type that declares the child, built again further
@@ -350,7 +353,7 @@ enum SiblingOrder {
 		let listedStartIndices = children.indices.map { unitByIndex[$0] }
 		if children.contains(where: \.isCarrier) {
 			let carriers = children.indices.filter { children[$0].isCarrier }
-			let starts = children.indices.map { index in carriers.reduce(into: Start.withSiblings) { start, carrier in
+			let starts = children.indices.map { index in carriers.reduce(into: min(children[index].start, .withSiblings)) { start, carrier in
 				if children[carrier].start > start, reaches(unitByIndex[carrier], from: unitByIndex[index], dependencies) {
 					start = children[carrier].start
 				}

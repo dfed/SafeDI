@@ -108,7 +108,8 @@ struct TypeFactsModuleDeclarations {
 	}
 
 	/// The children of `declaration` in a library's own tree, in the order it builds them: those whose property `starts` names,
-	/// which hold an open place of the library or lead to one, start after their siblings, in the order of their `Start`.
+	/// which hold an open place of the library or lead to one, start after their siblings, or before them, in the order of their
+	/// `Start`.
 	func children(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> [Child] {
 		let children = graph.edgeIndices(from: declaration).map { Child(declaration: Int(graph.edgeTargets[$0]), loop: -1, filledHole: filledHoleByEdge[Int32($0)]) }
 		guard let orderColumns, !starts.isEmpty else { return self.children(of: declaration) }

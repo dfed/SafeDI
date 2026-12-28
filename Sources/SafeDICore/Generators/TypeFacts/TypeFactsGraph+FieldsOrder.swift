@@ -44,6 +44,7 @@ extension TypeFactsGraph {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
 		carrierEdges knownCarrierEdges: [Int: SiblingOrder.Start]? = nil,
+		propertiesBuiltFirst: PropertiesBuiltFirst = PropertiesBuiltFirst(),
 		forMockGeneration: Bool,
 		seeds: [Seed]?,
 		readsEveryRoot: Bool = false,
@@ -82,7 +83,7 @@ extension TypeFactsGraph {
 		).rows : BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in }
 		// A hole inside a fill is a place too, whose siblings in the fill's tree start before it.
 		let worldHoldsHoles = holesArePlaces && nodes.contains { $0.key.leaf == .hole }
-		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, forMockGeneration: forMockGeneration, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [:])
+		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, propertiesBuiltFirst: propertiesBuiltFirst, forMockGeneration: forMockGeneration, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [:])
 
 		let waitsByType = worldHoldsHoles && !forMockGeneration ? waitsByTypeOfScopesLeadingToPlaces(
 			of: graph,

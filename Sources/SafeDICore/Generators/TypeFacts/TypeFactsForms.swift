@@ -51,6 +51,7 @@ struct TypeFactsForms {
 			let nodes = walk.graph.nodes
 			let carrierEdges = TypeFactsGraph.carrierEdges(
 				of: walk.graph,
+				propertiesBuiltFirst: PropertiesBuiltFirst(),
 				forMockGeneration: true,
 				edgeIsFill: walk.edgeIsFill,
 				builtTypes: TypeFactsGraph.builtTypes(of: nodes, ids: &ids),

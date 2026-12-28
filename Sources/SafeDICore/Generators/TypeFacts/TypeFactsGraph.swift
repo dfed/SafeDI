@@ -265,8 +265,11 @@ struct TypeFactsGraph: Sendable {
 	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
 	///
 	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store (`TypeFactsRecordFacts.ByRecord`).
-	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
-		let walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+	///
+	/// `propertiesBuiltFirst` are the properties that a library's types build before their siblings.
+	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, propertiesBuiltFirst: PropertiesBuiltFirst = PropertiesBuiltFirst(), frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		var walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+		walk.propertiesBuiltFirst = propertiesBuiltFirst
 		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, recordFacts: &recordFacts)
 	}
 
@@ -455,7 +458,7 @@ struct TypeFactsGraph: Sendable {
 			placesLeftNil = receiveColumns.placesLeftNil
 
 			let moduleDeclarationIDs = ids.moduleDeclarationIDs(of: nodes)
-			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, carrierEdges: walk.carrierEdges, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
+			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, carrierEdges: walk.carrierEdges, propertiesBuiltFirst: walk.propertiesBuiltFirst, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
 			let holesArePlaces = buildOrder.holesArePlaces
 			let casesBeneath = buildOrder.casesBeneath
 			let rootLoopMembersReadOutsideTheirLoop = buildOrder.rootLoopMembersReadOutsideTheirLoop
@@ -816,7 +819,8 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.holdsFillCopies
 	}
 
-	/// The properties of each type of `tree` that start after their siblings: those that hold an open place or lead to one. The
+	/// The properties of each type of `tree` that start after their siblings: those that hold an open place or lead to one. With
+	/// them, those that such a type builds before its siblings (`PropertiesBuiltFirst`). The
 	/// values a library publishes are listed in the order this gives, so its bodies build in it too
 	/// (`ScopeGenerator.SeamRoot.propertiesStartingLast`).
 	func propertiesStartingLast(in tree: TypeFactsTree) -> [TypeDescription: [Property: SiblingOrder.Start]] {
@@ -3536,7 +3540,9 @@ struct TypeFactsGraph: Sendable {
 	/// it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
 	/// another's; where the graph holds the trees of several roots as one, a declaration of the type that leads to no hole is
 	/// another root's, and takes nothing of it.
-	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
+	///
+	/// Such a child that `propertiesBuiltFirst` holds starts before its siblings instead.
+	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, propertiesBuiltFirst: PropertiesBuiltFirst, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// In a mock, a fill a call above every route to it takes beneath one of its fills, marked once by the graph. In a library a
 		// child starts after its siblings where it leads to a place through such a fill too: the fill's function is called again
@@ -3633,7 +3639,11 @@ struct TypeFactsGraph: Sendable {
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where (isLeft[edge] || isClosingApart[edge]) && reachesHoleClosingApart[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleBeforeReentry[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
+				let start: SiblingOrder.Start = if propertiesBuiltFirst.contains(nodes[target].property, of: nodes[source].scope.instantiable) {
+					.beforeSiblings
+				} else {
+					isLeft[edge] && reachesHoleBeforeReentry[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
+				}
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}
@@ -5046,6 +5056,8 @@ struct TypeFactsWalk {
 	/// The edges whose children start after their siblings that hold no place, and when, where the walk was told them: an
 	/// answer for one root's tree, which a graph whose roots share declarations cannot find. `nil` where the graph finds them.
 	private(set) var carrierEdges: [Int: SiblingOrder.Start]?
+	/// The properties that a library's types build before their siblings.
+	fileprivate(set) var propertiesBuiltFirst = PropertiesBuiltFirst()
 }
 
 /// The arguments of each node's construction that are fields of its mock configuration, in a mock root's world

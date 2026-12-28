@@ -29,11 +29,11 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	}
 
 	/// `Bolt` builds a `Room` inside the `@Sendable` function of `Gate`. The only way to that `Room`’s plain level leads through
-	/// `Pole`, which fills the place of `Porch`. With every type’s properties in reverse, SafeDI still refuses the app.
-	@Test
+	/// `Pole`, which fills the place of `Porch`.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenTheWayToThePlaceLeadsThroughAnotherLibrary() async throws {
-		try await compareWithOneModule(Loop.throughAnotherLibrary.app, reversed: false)
+	mutating func generate_handsEveryRoundItsWindow_whenTheWayToThePlaceLeadsThroughAnotherLibrary(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.throughAnotherLibrary.app, reversed: reversed)
 	}
 
 	/// `House` holds the `Room` that the loop opens lazily, so one type stands under two declarations. A `Sendable` level of

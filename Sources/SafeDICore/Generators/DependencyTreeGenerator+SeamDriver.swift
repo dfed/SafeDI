@@ -1119,6 +1119,8 @@ extension DependencyTreeGenerator {
 		let passesOnWhatAnotherFills: Bool
 		/// The places that the levels before left `nil` to settle and that the component would fill.
 		let placesLeftNil: [PlaceOfCallLeftNil]
+		/// The properties that the component's types build before their siblings, where it is settled once more for them.
+		var propertiesBuiltFirst = PropertiesBuiltFirst()
 		/// What the component's passes go through: the types its trees reach, and the places of the library types they call. No
 		/// step takes less than one of either, and a component that reaches a hundred types counts as much as fifty that
 		/// reach two each.
@@ -1204,14 +1206,40 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Settles `inputs`, components of one level of `seamSignatures`, from the roots and enums of the seams each reaches.
+	///
+	/// Where a loop of a component leaves a place `nil` that it wouldn't if some type built another property first, the
+	/// component is settled once more with those properties first (`PropertiesBuiltFirst`), so that whether an app builds doesn't
+	/// follow the order in which a type declares its properties. Every other component keeps its order. A component that leaves
+	/// as many places `nil` either way keeps it too.
 	private static func settle(_ inputs: [SeamComponentInput], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
-		try groups(of: inputs, context: context).flatMap { group in
+		func settle(group: [SeamComponentInput]) throws -> [SettledSeamComponent] {
 			if isLoop(group[0], context: context) {
 				[try settleLoop(group[0], context: context, baseFrozenScopeMap: baseFrozenScopeMap)]
 			} else {
-				try settle(together: group, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
+				try Self.settle(together: group, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
 			}
 		}
+		return try groups(of: inputs, context: context).flatMap { group in
+			try zip(group, settle(group: group)).map { input, settled in
+				let countOfPlacesLeftNil = PropertiesBuiltFirst.countOfPlacesLeftNil(in: settled.seamRoots)
+				guard countOfPlacesLeftNil > 0, context.leavesNoPlaceNil || !settlesAgainLeavingNoPlaceNil(settled.seamRoots) else { return settled }
+				var input = input
+				input.propertiesBuiltFirst = PropertiesBuiltFirst(leavingFewerPlacesNilIn: settled.seamRoots, instantiables: context.instantiables)
+				guard !input.propertiesBuiltFirst.isEmpty else { return settled }
+				let settledAgain = try settle(group: [input])[0]
+				return if settledAgain.errors.isEmpty, PropertiesBuiltFirst.countOfPlacesLeftNil(in: settledAgain.seamRoots) < countOfPlacesLeftNil {
+					settledAgain
+				} else {
+					settled
+				}
+			}
+		}
+	}
+
+	/// Whether `seamSignatures` settles every component once more, leaving no place `nil`, for `seamRoots` alone, so that what
+	/// was settled is thrown away.
+	private static func settlesAgainLeavingNoPlaceNil(_ seamRoots: [(TypeDescription, ScopeGenerator.SeamRoot?)]) -> Bool {
+		seamRoots.contains { $0.1?.signature.hasRequiredPlaceBeneathFulfillersLevel == true } && seamRoots.contains { $0.1?.signature.hasPlaceThatCanStayNil == true }
 	}
 
 	/// Settles a component of seams that call one another.
@@ -1403,6 +1431,8 @@ extension DependencyTreeGenerator {
 					ownScopeEnums: ownScopeEnums,
 					leavingNil: reasonsLeftNil,
 					makingRefusedFills: makingRefusedFills,
+					// A component that is settled once more for them settles alone, and no other component has any.
+					propertiesBuiltFirst: inputs[0].propertiesBuiltFirst,
 					context: context,
 					baseFrozenScopeMap: baseFrozenScopeMap,
 					recordFacts: &passRecordFacts,
@@ -1562,6 +1592,7 @@ extension DependencyTreeGenerator {
 		ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
 		leavingNil placesLeftNil: PlacesLeftNilByType,
 		makingRefusedFills: Bool,
+		propertiesBuiltFirst: PropertiesBuiltFirst,
 		context: SeamComponentContext,
 		baseFrozenScopeMap: FrozenScopeMap,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
@@ -1622,7 +1653,7 @@ extension DependencyTreeGenerator {
 			let roots = undecided.enumerated().map { tree, index in
 				TypeFactsDeclaration(scope: readings[index].constructionScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false).inTree(Int32(tree))
 			}
-			let world = TypeFactsGraph(roots: roots, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(roots: roots, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, propertiesBuiltFirst: propertiesBuiltFirst, recordFacts: &recordFacts)
 			placesLeftNilByWorld = world.placesLeftNil
 			let readsFromAbove = ReadsOfSubtrees(of: world)
 			for (tree, index) in undecided.enumerated() {
