@@ -44,16 +44,18 @@ extension MockTypeConfigurations {
 					)
 				}
 			}
+			// Only a member without a configuration reads the builder's type, which grows with the called type's initializer.
+			let hasConfiguration = built.mockConstruction.hasConfiguration
 			return MockLowering.PublicConstructionRecord.ChildMember(
 				name: body.name(of: property),
 				propertyBeforePassedValue: propertyBeforePassedValue,
 				concreteType: instantiable.concreteInstantiable,
 				source: .built(
-					isConfigured: built.mockConstruction.hasConfiguration,
-					builderClosureType: MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: built.usesHandWrittenMock)
+					isConfigured: hasConfiguration,
+					builderClosureType: hasConfiguration ? "" : MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: built.usesHandWrittenMock)
 						.closureType(returning: property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource),
 					requiresSendable: body.requiresSendableOverride(at: Int32(call)),
-					accessTypes: (instantiable.initializer?.arguments ?? []).map(\.typeDescription) + [property.typeDescription.asInstantiatedType],
+					accessTypes: hasConfiguration ? [] : (instantiable.initializer?.arguments ?? []).map(\.typeDescription) + [property.typeDescription.asInstantiatedType],
 				),
 			)
 		}
