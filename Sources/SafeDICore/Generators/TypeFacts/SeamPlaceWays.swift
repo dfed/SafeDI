@@ -516,7 +516,8 @@ struct SeamPlaceWays {
 
 	/// The properties the public mock of `type` builds at its root for the types of its tree that receive them, by the cases
 	/// of its root enums among `scopeEnums` that no property the mocked type instantiates has, by label and type. A mock without such a case
-	/// has none. Work: each type of the mock's tree once.
+	/// has none. In the order the tree first receives them, never the order of their labels, since a way names the first of
+	/// several equally short ones. Work: each type of the mock's tree once.
 	private func stepsForReceivers(ofPublicMockOf type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum]) -> [Step] {
 		let root = Stop(type: type, seamType: type)
 		// The mocked type can instantiate a label as another type than a type of its tree receives it as.
@@ -538,9 +539,10 @@ struct SeamPlaceWays {
 		guard !builtTypesByLabel.isEmpty else { return [] }
 		var found = [Step]()
 		var foundProperties = Set<Property>()
-		var visited: Set = [root]
+		var visited = Set<Stop>()
 		var pending = [root]
 		while let stop = pending.popLast() {
+			guard visited.insert(stop).inserted else { continue }
 			let dependencies = instantiable(fulfilling: stop.type)?.dependencies ?? []
 			GenerationWork.record(dependencies.count, by: .findingPlaceWays)
 			var built = instantiatedSteps(from: stop, inTreeOf: type).filter { !$0.isPlace }.compactMap(\.stop)
@@ -555,9 +557,9 @@ struct SeamPlaceWays {
 					found.append(step)
 				}
 			}
-			pending += built.filter { visited.insert($0).inserted }
+			pending += built.reversed().filter { !visited.contains($0) }
 		}
-		return found.sorted { $0.property < $1.property }
+		return found
 	}
 
 	private static func propertyReceived(by dependency: Dependency) -> Property? {
