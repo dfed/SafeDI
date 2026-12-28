@@ -395,6 +395,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  LFL-library-fill-into-loop   `shape_library_fill_into_loop`: a library's place whose fill builds every type of a loop
+                               itself, with as many values as the loop has types. Its larger graph is twice its smaller
+                               one, so its limits are that doubling's.
+  LPD-loop-of-pages-with-doors `shape_loop_of_pages_with_doors`: a loop of pages, each with a place and a builder of a
+                               library type that builds the first page again. Its larger graph is twice its smaller one,
+                               so its limits are that doubling's.
   LPB-lifelike-chain-with-back-edges
                                LP's chain (`shape_lifelike_chain` with `back_edges`) in which a tenth of the screens
                                below a feature's first layer hold an `Instantiator` of a screen of a layer above,
@@ -1691,6 +1697,57 @@ def shape_loop_opened_at_every_type(types):
     ]
 
 
+def shape_library_fill_into_loop(types):
+    """Module `Core`: `Home`, a library type that holds `Screen`, which declares `types` values and builds `Step`, which reads
+    a place and builds `Screen` again. Module `App`: `Live`, which fills the place and builds each type of a loop of `types`
+    types. Every second one of these builds the values itself, the others hold a `Reader`, which receives them all; the
+    loop's last type builds `Home` again. Module `Main`: what the loop leaves open, and the root."""
+    indices = range(types)
+    caches = [("@Instantiated", f"cache{index}", f"Cache{index}") for index in indices]
+    final = "@Instantiable"
+    seam = "@Instantiable(generateDependencyTree: true)"
+    core = "import SafeDI\n\npublic protocol Api: AnyObject {}\n\n" + "".join(declaration(final, f"Cache{index}", []) for index in indices)
+    core += declaration(seam, "Home", [("@Instantiated", "screen", "Screen")])
+    core += declaration(final, "Screen", [*caches, ("@Instantiated", "stepBuilder", "Instantiator<Step>")])
+    core += declaration(final, "Step", [("@Instantiated", "api", "any Api"), ("@Instantiated", "screenBuilder", "Instantiator<Screen>")])
+    app = "import Core\nimport SafeDI\n\npublic protocol Open: AnyObject {}\n\n"
+    entries = [("@Instantiated", f"first{index}Builder", f"Instantiator<First{index}>") for index in indices]
+    second = ("@Instantiated", "secondBuilder", "Instantiator<Second>")
+    app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "Live", [*entries, second], conformances="Instantiable, Api")
+    for index in indices:
+        values = caches if index % 2 else [("@Instantiated", "reader", "Reader")]
+        app += declaration(final, f"First{index}", [*values, entries[index + 1] if index + 1 < types else second])
+    app += declaration(final, "Second", [*caches, ("@Instantiated", "thirdBuilder", "Instantiator<Third>"), ("@Instantiated", "open", "any Open")])
+    app += declaration(final, "Reader", [("@Received", label, type_) for _, label, type_ in caches])
+    app += declaration(final, "Third", [entries[0], ("@Instantiated", "homeBuilder", "Instantiator<Home>")])
+    app += declaration(seam, "Root", [("@Instantiated", "home", "Home")])
+    main = "import App\nimport Core\nimport SafeDI\n\n"
+    main += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Open).self])", "Leaf", [], conformances="Instantiable, Open")
+    main += declaration("@Instantiable(isRoot: true)", "Start", [("@Instantiated", "root", "Root")])
+    return [("Core", [], core), ("App", ["Core"], app), ("Main", ["Core", "App"], main)]
+
+
+def shape_loop_of_pages_with_doors(pages):
+    """Module `Base`: `Screen`, a library type with a place that `Page0` fills. Module `Lib`: `Shelf`, a library type that
+    builds `Page0` and `Screen`, and a chain of `pages` pages, each with a place of its own, a builder of the next page and
+    one of the library type `Door`, which builds `Page0` again. The last page builds `Screen`, so each page leads back to the
+    first in two ways."""
+    seam = "@Instantiable(generateDependencyTree: true)"
+    sendable = "Instantiable, @unchecked Sendable"
+    first = ("@Instantiated", "page0Builder", "SendableInstantiator<Page0>")
+    screen = ("@Instantiated", "screenBuilder", "SendableInstantiator<Screen>")
+    base = "import SafeDI\n\npublic protocol Content: AnyObject {}\n\n"
+    base += declaration(seam, "Screen", [('@Instantiated(fulfilledByType: "Page0")', "contentBuilder", "SendableErasedInstantiator<(), any Content>")], conformances=sendable)
+    library = "import Base\nimport SafeDI\n\npublic protocol Badge: AnyObject {}\n\n"
+    library += declaration(seam, "Shelf", [first, screen], conformances=sendable)
+    library += declaration(seam, "Door", [first], conformances=sendable)
+    for index in range(pages):
+        following = ("@Instantiated", f"page{index + 1}Builder", f"SendableInstantiator<Page{index + 1}>") if index + 1 < pages else screen
+        properties = [("@Instantiated", "badge", "any Badge"), following, ("@Instantiated", "doorBuilder", "SendableInstantiator<Door>")]
+        library += declaration("@Instantiable", f"Page{index}", properties, conformances="Instantiable, Content, @unchecked Sendable" if index == 0 else sendable)
+    return [("Base", [], base), ("Lib", ["Base"], library)]
+
+
 def shape_library_fills_filled_themselves(fills):
     """Module `Services`: a protocol per fill and `Glow`. One module per library: `Library0`, and `Library1` through
     `Library<fills>`, each fulfilling the place of the one before it and holding a place of its own for the next; the last
@@ -2398,6 +2455,14 @@ GROWTH_ROWS = {
     # since. A place is stored with the values bound on each way to it: 2.4.6's file is 35,944 and 134,101 bytes, this one's
     # 13,763 and 39,438.
     "LOE-loop-opened-at-every-type": (lambda types: shape_loop_opened_at_every_type(types), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up"}}, lambda types: "Home"),
+    # LFL: a library's fill leads into a loop that the type filling it enters at every one of its types, with as many values as
+    # types: listed debt, about the cube of the size. Release builds, Linux, processor time: 0.16 and 1.73 s (10.7), 48 and
+    # 63 MB, 39,789 and 90,797 bytes of code (2.28), 1.21 G and 13.1 G instructions (10.82). The published 2.4.6 refuses this graph, after 0.31 and 1.75 s.
+    "LFL-library-fill-into-loop": (lambda types: shape_library_fill_into_loop(types), (8, 16), {"time": 13.0, "code": 2.6, "instructions": 11.3}),
+    # LPD: a loop of pages that each also build a library type that leads back to the first page: listed debt, near the cube.
+    # Release builds, Linux, processor time: 0.56 and 3.71 s (6.6), 79 and 277 MB (3.5), files of 75,705 and 264,787 bytes
+    # (3.5), 3.90 G and 21.4 G instructions (5.48). The published 2.4.6 took 0.54 and 4.34 s, 55 and 184 MB, and wrote files of 313,203 and 3,684,766 bytes.
+    "LPD-loop-of-pages-with-doors": (lambda pages: shape_loop_of_pages_with_doors(pages), (10, 20), {"time": 8.0, "memory": 4.2, "size": 4.0, "instructions": 5.8}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The
