@@ -124,7 +124,7 @@ extension DependencyTreeGenerator {
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
 	///   - siteWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`), which the caller shapes the
 	///     seam's builders from too (`SeamFactsNode.root(of:walk:)`), so that the seam makes its tables once.
-	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
+	///   - passesPlacesUp: Whether a call of the seam's tree passes a place up, so that the facts walk the calls for those places.
 	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
 	///     enums and not in a public mock's.
 	///   - refusal: Why `seam`, or the public mock of it, is not laid out where its facts don't give its places.
@@ -138,7 +138,7 @@ extension DependencyTreeGenerator {
 		siteWalk: inout SeamSiteWalk,
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
-		callsSeam: Bool,
+		passesPlacesUp: Bool,
 		fulfillersHaveLevels: Bool,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
@@ -288,7 +288,7 @@ extension DependencyTreeGenerator {
 		// The calls that pass places up, in the order the tree's walk meets them, and what they present: the places passed up,
 		// and what they add to the own sites they present back.
 		let calls: [CallPassingUpPlaces]
-		if callsSeam {
+		if passesPlacesUp {
 			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, fulfillersHaveLevels: fulfillersHaveLevels) else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.passedUpPlacesNotReadFromFacts), root: seam) }
 			calls = callsFromFacts
 		} else {

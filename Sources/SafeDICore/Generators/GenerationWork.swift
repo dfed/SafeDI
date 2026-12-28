@@ -295,7 +295,8 @@ public struct GenerationWork: Sendable {
 		case findingSeamReentrySteps
 		/// Finding which values the places beneath a fill read in a round that enters the fill again, and which of them stand
 		/// outside the `@Sendable` function of that round (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`): the levels above each call that enters
-		/// a fill again, with each step of the route back to that fill, once per call; the values each place tells of, once per
+		/// a fill again, with each step of the route back to that fill, once per call; what each of those levels declares, once
+		/// per level and again for each call beneath it that can still tell of a value; the values each place tells of, once per
 		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
 		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value. Where a loop makes a
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
