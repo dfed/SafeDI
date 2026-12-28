@@ -212,6 +212,126 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		)
 	}
 
+	/// The types that the plain and the `@Sendable` builder of an oil forward, each spelled by another library type.
+	enum ForwardedGrades: CaseIterable {
+		case sameSpelling
+		case withAndWithoutModule
+		case withAndWithoutAny
+
+		var pistonsAndCans: (String, String) {
+			switch self {
+			case .sameSpelling: ("Int", "Int")
+			case .withAndWithoutModule: ("Int", "Swift.Int")
+			case .withAndWithoutAny: ("any Grade", "Grade")
+			}
+		}
+	}
+
+	@Test(arguments: ForwardedGrades.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEveryPlaceWhatSendableBuilderBuilds_whenBothBuildersForwardOneTypeInTwoSpellings(grades: ForwardedGrades, reversed: Bool) async throws {
+		// The initializer that takes only the `@Sendable` builder gives it to `Piston`’s place too, which takes the same value.
+		let (pistonForwards, canForwards) = grades.pistonsAndCans
+		let text = Self.garageText(pistonForwards: pistonForwards, canForwards: canForwards).replacingOccurrences(of: "public protocol Oil: AnyObject {}", with: """
+		public protocol Oil: AnyObject {}
+		public protocol Grade: Sendable {}
+		extension Int: Grade {}
+		""") + """
+
+		// module: App package: Shop
+		import Cars
+		import Garages
+		import Motors
+		@Instantiable(fulfillingAdditionalTypes: [Oil.self])
+		public final class ThinOil: Instantiable, Oil {
+			public init(grade: \(pistonForwards)) { self.grade = grade }
+			@Forwarded public let grade: \(pistonForwards)
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(garage: Garage) { self.garage = garage }
+			@Instantiated public let garage: Garage
+		}
+		"""
+		try await expect(
+			"""
+			{
+				let garage = Garage(thinOil_OilSendableBuilder: { ThinOil(grade: $0) })
+				return [garage.canBuilder.instantiate().oil.instantiate(1), ((garage.carBuilder.instantiate().drive as! Motor).engine as! Piston).oil.instantiate(2)]
+			}()
+			""",
+			toEqual: "[ThinOil(grade: 1) as any Oil, ThinOil(grade: 2) as any Oil]",
+			in: text,
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEveryPlaceWhatSendableBuilderBuilds_whenBothBuildersOfALoopForwardAValue(reversed: Bool) async throws {
+		// SafeDI 2.4.6 gave `Cottage` only the initializer that takes the `@Sendable` builder.
+		try await expect(
+			"""
+			{
+				let cottage = Cottage(glass_WindowSendableBuilder: { Glass(grade: $0) })
+				return [cottage.passage.window.instantiate(1), cottage.room.instantiate().passage.window.instantiate(2)]
+			}()
+			""",
+			toEqual: "[Glass(grade: 1) as any Window, Glass(grade: 2) as any Window]",
+			in: Self.cottageOfPassageAndRoomText(window: "@Instantiated(fulfilledByType: \"Glass\") public let window: ErasedInstantiator<Int, any Window>", glassIsForwardedGrade: true),
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesInitializerOfSendableBuilderAlone_whenItLeadsToEveryPlaceOfThePlainOne(opensShed: Bool) async throws {
+		// `Shed` stands outside the loop, so the `@Sendable` builder doesn’t lead to its window, and nor did it on SafeDI 2.4.6.
+		let text = Self.cottageOfPassageAndRoomText(window: "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?", glassIsForwardedGrade: false, opensShed: opensShed)
+		let app = LibraryOwnTreeApp(name: "sendable-builder-alone", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		let initializers = output.modules["Home"]?.generatedFiles["Home.swift"].map(Self.initializers)
+		let initializerOfBothBuilders = """
+		/// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
+		public convenience init(windowOptionalBuilder: @escaping () -> (any Window)?, windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) {
+		"""
+		let initializerOfLevels = """
+		/// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		/// From code you write, call the initializer above instead.
+		public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?>, __safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<(any Window)?>) {
+		"""
+		let initializerOfSendableBuilder = """
+		/// For code you write that gives no `windowOptionalBuilder`: `windowOptionalSendableBuilder` also builds what `windowOptionalBuilder` would.
+		/// To give it, call the initializer that takes it.
+		public convenience init(windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) {
+		"""
+		#expect(initializers == [initializerOfBothBuilders, initializerOfLevels] + (opensShed ? [] : [initializerOfSendableBuilder]))
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesCallToHandWrittenInitializer_whenItTakesSendableBuilderThatStandsForPlainOneToo(reversed: Bool) async throws {
+		// SafeDI would write an initializer with the same argument beside it, which Swift refuses. The call builds what the person
+		// who wrote the initializer gives: no window of the caller’s.
+		let text = Self.cottageOfPassageAndRoomText(window: "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?", glassIsForwardedGrade: false)
+		try await expect(
+			"""
+			{
+				let cottage = Cottage(windowOptionalSendableBuilder: { Glass() })
+				return [cottage.passage.window as Any, cottage.room.instantiate().passage.window as Any]
+			}()
+			""",
+			toEqual: "[Optional(Shutter() as any Window) as Any, Optional(Shutter() as any Window) as Any]",
+			in: text.replacingOccurrences(of: "public final class Cottage: Instantiable, @unchecked Sendable {", with: """
+			public final class Cottage: Instantiable, @unchecked Sendable {
+				public convenience init(windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) { self.init(windowOptionalBuilder: { Shutter() }, windowOptionalSendableBuilder: { Shutter() }) }
+			"""),
+			oneModuleOf: text,
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftBuilds_whenPlainAndSendableBuilderOfOneTypeForwardDifferentValues(plainOneForwards: Bool, reversed: Bool) async throws {
@@ -685,6 +805,15 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: "kept-initializer", modules: app(of: text).modules(reversed: reversed), oneModule: app(of: textOfOneModule ?? text).oneModule(reversed: reversed).map(Self.spelledAsOneModule), probe: expected, splitProbe: expression, filesToDelete: &files)
 	}
 
+	/// The first line of each convenience initializer in `generatedCode`, below the lines of its comment.
+	private static func initializers(in generatedCode: String) -> [String] {
+		let lines = generatedCode.split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+		return lines.indices.filter { lines[$0].hasPrefix("public convenience init(") }.map { index in
+			let comment = lines[..<index].reversed().prefix { $0.hasPrefix("///") }.reversed()
+			return (comment + [lines[index]]).joined(separator: "\n")
+		}
+	}
+
 	/// `module`, which joins every module of an app, without their configurations, of which one module declares at most one, and
 	/// without their names.
 	private static func spelledAsOneModule(_ module: ModuleFixture) -> ModuleFixture {
@@ -841,10 +970,80 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		"""
 	}
 
+	/// `Cottage` opens the loop of `Passage`, whose porch’s `Pole` leads back to it, in plain code and through a `Room` in a
+	/// `@Sendable` function. `window` is the place of `Passage`, and of a `Shed` where `Cottage` opens one too.
+	private static func cottageOfPassageAndRoomText(window: String, glassIsForwardedGrade: Bool, opensShed: Bool = false) -> String {
+		let windowType = window.components(separatedBy: " let window: ")[1]
+		let shed = """
+		@Instantiable
+		public final class Shed: Instantiable, @unchecked Sendable {
+			public init(window: \(windowType)) { self.window = window }
+			\(window)
+		}
+		"""
+		return """
+		// module: Core package: Shop
+		public protocol Post: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		public final class Shutter: Window { public init() {} }
+		@Instantiable(generateDependencyTree: true)
+		public final class Porch: Instantiable, @unchecked Sendable {
+			public init(post: any Post) { self.post = post }
+			@Instantiated public let post: any Post
+		}
+		// module: Home package: Shop
+		import Core
+		#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+		@Instantiable
+		public final class Passage: Instantiable, @unchecked Sendable {
+			public init(window: \(windowType), porch: Instantiator<Porch>) { self.window = window; self.porch = porch }
+			\(window)
+			@Instantiated public let porch: Instantiator<Porch>
+		}
+		@Instantiable
+		public final class Room: Instantiable, @unchecked Sendable {
+			public init(passage: Passage) { self.passage = passage }
+			@Instantiated public let passage: Passage
+		}
+		@Instantiable(fulfillingAdditionalTypes: [Post.self])
+		public final class Pole: Instantiable, Post, @unchecked Sendable {
+			public init(passage: Instantiator<Passage>) { self.passage = passage }
+			@Instantiated public let passage: Instantiator<Passage>
+		}
+		\(opensShed ? shed : "")
+		@Instantiable(generateDependencyTree: true)
+		public final class Cottage: Instantiable, @unchecked Sendable {
+			public init(\(opensShed ? "shed: Shed, " : "")passage: Passage, room: SendableInstantiator<Room>) { \(opensShed ? "self.shed = shed; " : "")self.passage = passage; self.room = room }
+			\(opensShed ? "@Instantiated public let shed: Shed" : "")
+			@Instantiated public let passage: Passage
+			@Instantiated public let room: SendableInstantiator<Room>
+		}
+		// module: App package: Shop
+		import Core
+		import Home
+		@Instantiable(fulfillingAdditionalTypes: [Window.self])
+		public final class Glass: Instantiable, Window, Sendable {
+			public init(\(glassIsForwardedGrade ? "grade: Int" : "")) { \(glassIsForwardedGrade ? "self.grade = grade" : "") }
+			\(glassIsForwardedGrade ? "@Forwarded public let grade: Int" : "")
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(cottage: Cottage) { self.cottage = cottage }
+			@Instantiated public let cottage: Cottage
+		}
+		"""
+	}
+
 	/// `Garage` leads to an `Oil` of `Piston`, beneath the level of `Motor`, and in a `@Sendable` function to one of `Can`. The
 	/// builder of one of them forwards a value.
 	private static func garageText(plainOneForwards: Bool) -> String {
-		let (pistonType, canType) = plainOneForwards ? ("ErasedInstantiator<Int, any Oil>", "any Oil") : ("any Oil", "SendableErasedInstantiator<Int, any Oil>")
+		plainOneForwards ? garageText(pistonForwards: "Int", canForwards: nil) : garageText(pistonForwards: nil, canForwards: "Int")
+	}
+
+	/// The same, where `Piston`’s builder forwards a value of `pistonForwards`, or none, and `Can`’s one of `canForwards`.
+	private static func garageText(pistonForwards: String?, canForwards: String?) -> String {
+		let pistonType = pistonForwards.map { "ErasedInstantiator<\($0), any Oil>" } ?? "any Oil"
+		let canType = canForwards.map { "SendableErasedInstantiator<\($0), any Oil>" } ?? "any Oil"
 		return """
 		// module: Cars package: Shop
 		public protocol Drive: AnyObject {}
@@ -869,12 +1068,12 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Engine.self])
 		public final class Piston: Instantiable, Engine {
 			public init(oil: \(pistonType)) { self.oil = oil }
-			@Instantiated\(plainOneForwards ? "(fulfilledByType: \"ThinOil\")" : "") public let oil: \(pistonType)
+			@Instantiated\(pistonForwards == nil ? "" : "(fulfilledByType: \"ThinOil\")") public let oil: \(pistonType)
 		}
 		@Instantiable
 		public final class Can: Instantiable, @unchecked Sendable {
 			public init(oil: \(canType)) { self.oil = oil }
-			@Instantiated\(plainOneForwards ? "" : "(fulfilledByType: \"ThinOil\")") public let oil: \(canType)
+			@Instantiated\(canForwards == nil ? "" : "(fulfilledByType: \"ThinOil\")") public let oil: \(canType)
 		}
 		@Instantiable(generateDependencyTree: true)
 		public final class Garage: Instantiable {
