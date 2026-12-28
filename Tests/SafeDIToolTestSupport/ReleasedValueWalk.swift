@@ -35,11 +35,13 @@ func releasedValueType(importing module: String? = nil, named name: String, attr
 /// properties holds: `nil`, `builder`, or an object by type and number (`Theme#1`), so that one object held at two places
 /// has one name there. The walk calls every builder that takes nothing, up to `laps` times for each property on the way
 /// to an object, and prints what each call built. It reads a lazy wrapper (`lazy#1`) last, so that reading it here builds
-/// nothing its readers would have built. `walk.passed(object)` names an object the program hands in itself.
+/// nothing its readers would have built. `walk.passed(object)` names an object the program hands in itself. With
+/// `optimized`, all code is compiled as a release build compiles it, which releases an object as early as it can.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func expectReleasedValues(
 	of types: [String],
 	laps: Int = 2,
+	optimized: Bool = false,
 	showing program: String,
 	printed expected: String,
 	filesToDelete: inout [URL],
@@ -50,6 +52,7 @@ func expectReleasedValues(
 	try await expectReleasedPrint(
 		of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation)),
 		laps: laps,
+		optimized: optimized,
 		showing: program,
 		printed: expected,
 		filesToDelete: &filesToDelete,
@@ -57,7 +60,7 @@ func expectReleasedValues(
 	)
 }
 
-/// As `expectReleasedValues(of:laps:showing:printed:filesToDelete:sourceLocation:)`, for `modules`, each listed after those
+/// As `expectReleasedValues(of:laps:optimized:showing:printed:filesToDelete:sourceLocation:)`, for `modules`, each listed after those
 /// it depends on.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func expectReleasedValues(
@@ -80,6 +83,7 @@ func expectReleasedValues(
 			)
 		}),
 		laps: laps,
+		optimized: false,
 		showing: program,
 		printed: expected,
 		filesToDelete: &filesToDelete,
@@ -91,12 +95,13 @@ func expectReleasedValues(
 private func expectReleasedPrint(
 	of path: DifferentialValuePath,
 	laps: Int,
+	optimized: Bool,
 	showing program: String,
 	printed expected: String,
 	filesToDelete: inout [URL],
 	sourceLocation: SourceLocation,
 ) async throws {
-	let printed = try await DifferentialValueOracle.output(of: path, running: "\(walkSource)\nlet walk = Walk(laps: \(laps))\n\(program)\n", filesToDelete: &filesToDelete)
+	let printed = try await DifferentialValueOracle.output(of: path, running: "\(walkSource)\nlet walk = Walk(laps: \(laps))\n\(program)\n", optimized: optimized, filesToDelete: &filesToDelete)
 	// Nothing is printed where compile verification is off.
 	guard let printed else { return }
 	#expect(printed == expected + "\n", sourceLocation: sourceLocation)
