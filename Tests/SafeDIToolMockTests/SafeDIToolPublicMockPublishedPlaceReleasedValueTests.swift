@@ -1094,7 +1094,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, MockLibraryTypesApplication.LampReader.allCases)
 	mutating func mock_throwsError_whenTypeBeneathRequiresLazyValueThatMayBeMissingBesidePlace(order: MockLibraryTypesApplication.PropertyOrder, reader: MockLibraryTypesApplication.LampReader) async {
 		await assertThrowsMultiModuleError(inModule: "Kit", diagnostics: { fixtures in
-			"\(fixtures["Kit"]!["Types.swift"]):14:1: error: SafeDI cannot yet generate code for `Porch`: mock value missing (`lamp: LazilyInstantiated<Lamp>` for `Porch`). Please file an issue with this graph."
+			"\(fixtures["Kit"]!["Types.swift"]):14:1: error: SafeDI cannot yet generate code for `Porch`: mock value missing (`\(reader.missingValue)` for `Porch`). Please file an issue with this graph."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
 				modules: MockLibraryTypesApplication.publishedPlaceBesideLazyValueThatMayBeMissing(readBy: reader).moduleFixtures(order: order),
