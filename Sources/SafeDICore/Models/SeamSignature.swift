@@ -2204,11 +2204,13 @@ public struct SeamSignature: Sendable {
 			/// Whether a seam's carrier holds the case's child carrier as a `let`: a nested level whose member is handed no value,
 			/// outside every loop of levels (`isIndirect`, which the cases carry once every seam of the module settles, loops
 			/// through other seams' carriers included), so forming it once where the parent is formed ends and captures
-			/// nothing; a `Sendable` carrier holds only a `Sendable` child.
+			/// nothing; a `Sendable` carrier holds only a `Sendable` child. A level that an actor keeps
+			/// (`isLevelSentToActor`) is formed for each call of the member: Swift 6.2.3 lets nobody hand an actor what a carrier
+			/// goes on holding ("sending '…' risks causing data races").
 			public func isLetChildOfCarrier(inSendableEnum: Bool) -> Bool {
 				switch kind {
 				case let .nested(enumKey, _, isIndirect), let .inner(enumKey, _, isIndirect):
-					!isIndirect && (values?.fields.isEmpty ?? true) && (!inSendableEnum || enumKey.isSendable)
+					!isIndirect && !isLevelSentToActor && (values?.fields.isEmpty ?? true) && (!inSendableEnum || enumKey.isSendable)
 				case .place, .fill:
 					false
 				}
