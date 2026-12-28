@@ -50,7 +50,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenOnlySendableLevelOfAnotherPlaceLeadsToTheTypesRead(reversed: Bool) async throws {
-		try await compareWithOneModule(Loop.comingBackThroughTwoPlaces.app, reversed: reversed)
+		try await compareWithOneModule(Loop.comingBackThroughTwoPlaces().app, reversed: reversed)
 	}
 
 	/// `Pole` opens `Attic` in a `@Sendable` function, and `House` opens the loop at `Room`. `Hall`, on the way from `Attic` back
@@ -265,6 +265,17 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			try await steps.append(stepsOfReadingPlaces(in: .leadingToTypeRead(cellarCount: cellarCount)))
 		}
 		#expect(steps == [316, 412, 604])
+	}
+
+	/// Whether a `@Sendable` function reads a level bound outside it is found in one walk of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLevelsBoundOutsideInProportionToTheTypes_whenLoopIsLong() async throws {
+		var steps = [Int]()
+		for cellarCount in [4, 8, 16] {
+			try await steps.append(stepsOfReadingPlaces(in: .comingBackThroughTwoPlaces(cellarCount: cellarCount)))
+		}
+		#expect(steps == [692, 948, 1_460])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -689,16 +700,21 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			pane: ["@Received let lamp: Lamp"],
 		)
 
-		static let comingBackThroughTwoPlaces = Loop(
-			testDescription: "the loop comes back through Pole and, from there, through Bolt",
-			types: [
-				("Bolt", [Self.window, "@Instantiated let room: Room"]),
-				("Pole", ["@Instantiated let attic: Attic", "@Instantiated let room: Room", "@Instantiated let gate: SendableInstantiator<Gate>"]),
-				("Room", ["@Instantiated let attic: Attic"]),
-				("Attic", [Self.window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
-				("House", ["@Instantiated let bolt: Bolt"]),
-			],
-		)
+		static func comingBackThroughTwoPlaces(cellarCount: Int = 0) -> Loop {
+			let cellars = (0..<cellarCount).map { index in
+				("Cellar\(index)", [index + 1 < cellarCount ? "@Instantiated let next: Cellar\(index + 1)" : "@Instantiated let attic: Attic"])
+			}
+			return Loop(
+				testDescription: "the loop comes back through Pole and, from there, through Bolt",
+				types: [
+					("Bolt", [window, "@Instantiated let room: Room"]),
+					("Pole", ["@Instantiated let attic: Attic", "@Instantiated let room: Room", "@Instantiated let gate: SendableInstantiator<Gate>"]),
+					("Room", ["@Instantiated let attic: Attic"] + (cellarCount == 0 ? [] : ["@Instantiated let next: Cellar0"])),
+					("Attic", [window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("House", ["@Instantiated let bolt: Bolt"]),
+				] + cellars,
+			)
+		}
 
 		static let withoutLevel = Loop(
 			testDescription: "only levels that take the lamp lead to Passage",
