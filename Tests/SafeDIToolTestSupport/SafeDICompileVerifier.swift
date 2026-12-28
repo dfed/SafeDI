@@ -611,11 +611,13 @@ enum SafeDIBuildArtifactLocator {
 }
 
 struct SwiftCompileResult {
-	let exitCode: Int32
+	var exitCode: Int32
 	let stdout: String
 	let stderr: String
 	/// The number of the signal that ended the process, which `exitCode` then holds too, or `nil` where it exited.
 	var terminatingSignal: Int32?
+	/// The CPU time the process and every process it waited for used (`ExitedProcess.cpuSeconds`).
+	var cpuSeconds = 0.0
 }
 
 /// Fixture and generated files written into a scratch directory the way the compiler will see them.
@@ -785,13 +787,20 @@ struct SwiftCompilerTimeLimitError: Error, CustomStringConvertible {
 /// waits without computing is not stopped.
 ///
 /// A shell sets the limits, which the compiler and every process it starts inherit, and then becomes the compiler. The
-/// system ends a process past its limit with `SIGXCPU`, which leaves no core file here.
+/// system ends a process past its limit with `SIGXCPU`, which leaves no core file here. The compiler may catch that signal
+/// and write a crash report instead. It then ends with signal 6 or exit status 1, and on macOS even with exit status 0, so
+/// the report tells, with the CPU time used, that the limit stopped it.
+///
+/// A compiler that writes a crash report has not finished, so its result is never a success: its exit status, where it is
+/// 0, is replaced by 1.
 /// - Parameters:
+///   - compiler: The compiler to run; a test hands a program that ends as a compiler can.
 ///   - subject: What is compiled, for the error of a compile past its limit.
 ///   - memoryLimitInMegabytes: The virtual memory each process may use on Linux (`ulimit -v`), or `nil` for no limit.
 ///     macOS does not enforce `ulimit -v`, so there it has no limit.
 /// - Throws: `SwiftCompilerTimeLimitError` when the compiler was stopped.
 func runSwiftCompiler(
+	_ compiler: URL = swiftCompilerCommand.executable,
 	arguments: [String],
 	compiling subject: String,
 	cpuTimeLimitInSeconds: Int = swiftCompilerCPUTimeLimitInSeconds,
@@ -803,16 +812,28 @@ func runSwiftCompiler(
 			limits.append("ulimit -v \(memoryLimitInMegabytes * 1_024)")
 		}
 	#endif
-	let result = try await runProcess(
+	var result = try await runProcess(
 		URL(fileURLWithPath: "/bin/sh"),
-		arguments: ["-c", (limits + ["exec \"$@\""]).joined(separator: " && "), "sh", swiftCompilerCommand.executable.path] + arguments,
+		arguments: ["-c", (limits + ["exec \"$@\""]).joined(separator: " && "), "sh", compiler.path] + arguments,
 	)
 	// The driver becomes the compiler's one process, or reports the signal that ended a process it started.
 	guard result.terminatingSignal != SIGXCPU, result.exitCode == 0 || !result.stderr.contains("due to signal \(SIGXCPU) ") else {
 		throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
 	}
+	if (result.stdout + result.stderr).contains(swiftCompilerCrashReportText) {
+		// The system checks the limit now and then and counts the time a little otherwise than `wait4` reports it.
+		guard result.cpuSeconds < 0.9 * Double(cpuTimeLimitInSeconds) else {
+			throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
+		}
+		if result.exitCode == 0 {
+			result.exitCode = 1
+		}
+	}
 	return result
 }
+
+/// What every crash report of the Swift compiler asks for, whichever of its processes crashed.
+let swiftCompilerCrashReportText = "Please submit a bug report"
 
 /// Runs `executableURL` with `arguments` to completion and returns its exit status and everything it wrote.
 ///
@@ -896,6 +917,7 @@ private func runProcessOnAThreadOfItsOwn(_ executableURL: URL, arguments: [Strin
 		stdout: (try? String(contentsOf: standardOutput, encoding: .utf8)) ?? "",
 		stderr: (try? String(contentsOf: standardError, encoding: .utf8)) ?? "",
 		terminatingSignal: exitedProcess.terminatingSignal,
+		cpuSeconds: exitedProcess.cpuSeconds,
 	)
 }
 
