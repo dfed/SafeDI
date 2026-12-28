@@ -1,5 +1,5 @@
 """One verdict per text from the reader's answers. python3 -I verdict.py DIR OUT
-Reads in, ov.out, m.{1,passed,required}, mm.{…}.{412,246}."""
+Reads in, ov.out, m.{1,passed,required}, mm.{…}.{412,246}, and for production code p and pp.{412,246}."""
 import json,os,re,sys,collections
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from override_differences import st,N
@@ -192,9 +192,25 @@ def verdict(r,M):
                 if b and b['verdict']=='WRONG' and (kind,p) in key(b): I.append((3,'WRONG, THE SAME ON 412',n,'passed',q,''))
                 elif b and b['verdict'] in('RIGHT','WRONG'): I.append((8,'WRONG VALUE',n,'passed' if mode!='1' else 'nothing',q,'412 right'+('; as on 2.4.6' if c and (kind,p) in key(c) else '')))
                 else: I.append((3 if c and (kind,p) in key(c) else 6,'WRONG BY ONE MODULE',n,'passed',q,'412 has no such mock'+('; as on 2.4.6' if c and (kind,p) in key(c) else '')))
+    I+=production(r['id'],M)
     top=max((i[0] for i in I),default=0)
     v='WRONG' if top>=6 else 'NOT-READ' if top==5 else 'DIFFERS' if top==4 else 'WRONG-AS-ON-412' if top in(2,3) else 'RIGHT'
     return v,sorted(I,key=lambda i:(-i[0],i[1:4]))
+def production(name,M):
+    """What the reading of the app's production code says. An app without a root or a library screen has nothing to read there."""
+    A,B,C=(M['p'+w].get(name,{}).get('') for w in('','4','2')); at='production code'
+    if A is None: return [(5,'PRODUCTION NOT READ',at,'','','no row for it')]
+    if A['verdict'] in('RIGHT','NO-ROOT'): return []
+    if A['verdict'] in('NOT-READ','NOT-COMPARED','CUT'): return [(5,'NOT-READ',at,'','',A['verdict']+' '+(A.get('reason') or ', '.join(A.get('uncompared') or [])))]
+    if A['verdict']=='CRASH': return [(3 if B and B['verdict']=='CRASH' else 9,'CRASH',at,'','',A.get('reason') or '')]
+    key=lambda q:(q.split(' ')[0],q.split(' ')[1].rstrip(',')); known=lambda r:{key(q) for q in (r or {}).get('all') or []}; I=[]
+    for q in sorted(A['all']):
+        if key(q)[0]=='WINDOW':
+            if B and B['verdict'] in('RIGHT','WRONG') and key(q) not in known(B): I.append((8,'EMPTY PLACE',at,'',q,'412 fills it'))
+            else: I.append((2,'EMPTY PLACE, NO LOSS SHOWN',at,'',q,'the same on 412' if key(q) in known(B) else '412 not read'))
+        elif key(q) in known(B): I.append((3,'WRONG, THE SAME ON 412',at,'',q,''))
+        else: I.append((8,'WRONG VALUE',at,'',q,'412 right' if B and B['verdict']=='RIGHT' else ''))
+    return I or [(8,'WRONG VALUE',at,'',', '.join((A.get('first') or {}).values()),'')]
 def on412(r,M):
     """What the comparison with 412 rests on, also where the verdict is RIGHT."""
     if '412' not in (r.get('others') or {}): return 'writes no code for it'
@@ -207,6 +223,7 @@ def on412(r,M):
     return ', '.join(kinds) or 'the same'
 if __name__=='__main__':
     M={m+w:load(f'{D}/{f}') for m in('1','passed','required') for w,f in(('',f'm.{m}'),('4',f'mm.{m}.{V4}'),('2',f'mm.{m}.{V2}'))}
+    for w,f in(('','p'),('4',f'pp.{V4}'),('2',f'pp.{V2}')): M['p'+w]=load(f'{D}/{f}')
     T={}
     for l in open(D+'/in'):
         r=json.loads(l); T[r['id']]=(r['text'],sorted(r.get('others') or {}))
