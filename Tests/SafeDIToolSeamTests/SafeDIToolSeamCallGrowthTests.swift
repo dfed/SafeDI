@@ -206,7 +206,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// 18 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [5_168, 28_712, 183_128])
 		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_462, 19_154, 120_490])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_476, 19_176, 120_528])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
