@@ -357,6 +357,8 @@ struct TypeBody: Sendable {
 		/// Whether another module's public mock, which the body calls, receives the value itself. A builder the call hands on
 		/// for a place of that mock is no such value.
 		var isReceivedByCalledMock = false
+		/// Whether the type reads the value only to hand it to the builder of a place, which may read it and may not.
+		var isHandedToPlace = false
 	}
 
 	/// A call of a type's body, for the item it builds.
