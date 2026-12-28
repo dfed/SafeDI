@@ -2535,6 +2535,62 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// No configuration reaches what a fill builds, so its own function’s default is what it gets, though its hand-written mock
+	/// declares another.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTypeInFillWithItsOwnDefaults_whenItsHandWrittenMockReturnsAnotherType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsBuildTypeWhoseMockReturnsAnotherType,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  cabinet: Cabinet 2
+			    label: Tag 3 name=tag
+			  label: Tag 4 name=mocked tag
+			  shelf: Shelf 5
+			    label: Tag 6 name=tag
+			    sign: Sign 7
+			      label: Tag 8 name=tag
+			"""#,
+		)
+	}
+
+	/// A value a mock can’t name shares its spelling with one that another type receives, which `mock()` takes under its label.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesValueUnderItsLabel_whenCalledMockOmitsValueOfTypeOfItsName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOmitsValueOfTypeNamedAsAnotherReadersType,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  lamp: Lamp 2 level=nil
+			  reader: Reader 3
+			    level: Level 4
+			"""#,
+		)
+	}
+
+	/// The builder `mock()` takes for a place nothing fills also builds that place inside a fill.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsUnfilledPlaceInsideFillWithItsBuilder_whenFillBuildsPublicMocksType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillBuildsPublicMockTypeWhosePlaceNothingFills,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      rack: Rack 4
+			        door: TestDoor 5
+			    rack: Rack 6
+			      door: TestDoor 7
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
