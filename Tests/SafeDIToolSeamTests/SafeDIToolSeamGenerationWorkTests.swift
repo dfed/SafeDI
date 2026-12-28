@@ -664,8 +664,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_gathersWhatFillsHideOncePerOwnPlace_whenHiddenLabelsAndPlacesOfFillGrow() async throws {
 		// `Outer`’s fill of `Inner`’s second place has N places of `Outer`’s own, and each is told of the N labels the fill of
-		// the first place declares. All places of the fill’s type share one list of them. That fill builds
-		// `Inner` again, a loop that leads through a fill, so the places are read twice (`SeamCycleReentryMemo.holdLoopThroughFill(from:in:)`).
+		// the first place declares. All places of the fill’s type share one list of them.
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
@@ -684,7 +683,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(ordered == [20, 36, 68, 132])
+		#expect(ordered == [10, 18, 34, 66])
 	}
 
 	@Test(arguments: [false, true])
@@ -715,10 +714,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			gathered.append(work[.gatheringHiddenValuesOfFills, default: 0])
 			kept.append(work[.keepingHiddenValuesOfPlaces, default: 0])
 		}
-		// The library type's places are read twice, since a loop leads through what fills them: the second time each is told what
-		// the levels that the loop hands on leave out.
-		#expect(gathered == [2 * 128, 2 * 448, 2 * 1_664])
-		#expect(kept == [2 * 36, 2 * 68, 2 * 132])
+		#expect(gathered == [128, 448, 1_664])
+		#expect(kept == [36, 68, 132])
 	}
 
 	@Test

@@ -2176,7 +2176,7 @@ extension DependencyTreeGenerator {
 				let handed = signature.placesHandedToCallers(onePlacePerCase: placeWays != nil)
 				var seamCall = SeamCall(
 					parameters: signature.parameters(ofTierAt: tier),
-					holes: SeamSignature.Hole.tellingLabelsOfTheirCases(handed.holes.map { $0.atTier(tier) }),
+					holes: handed.holes.map { $0.atTier(tier) },
 					builders: signature.builders.map { $0.atTier(tier) },
 					scopeEnums: handed.scopeEnums,
 					guardTypeName: signature.guardTypeName,
@@ -2210,12 +2210,17 @@ extension DependencyTreeGenerator {
 			if let seamCall = scope.seamCall {
 				// A call fills each builder with the type that fulfills the hole in these declarations, or, when none does,
 				// passes up the builder of the seam whose tree makes the call (a root's tree cannot: an error).
-				scope.holeArguments = seamCall.holes.map { hole in
-					if seamCall.reasonsLeftNil[hole.fillCaseKey] == nil,
-					   let fulfillingInstantiable = Self.fulfillingInstantiable(of: hole, in: instantiables),
-					   let fulfillingScope = typeDescriptionToScopeMap[fulfillingInstantiable.concreteInstantiable]
-					{
-						.fill(declarationsOnOtherWays?.telling(hole, filledBy: fulfillingInstantiable.concreteInstantiable) ?? hole, fulfillingScope)
+				let fulfillments = seamCall.holes.map { hole -> (type: TypeDescription, scope: Scope)? in
+					guard seamCall.reasonsLeftNil[hole.fillCaseKey] == nil,
+					      let fulfillingInstantiable = Self.fulfillingInstantiable(of: hole, in: instantiables),
+					      let fulfillingScope = typeDescriptionToScopeMap[fulfillingInstantiable.concreteInstantiable]
+					else { return nil }
+					return (fulfillingInstantiable.concreteInstantiable, fulfillingScope)
+				}
+				let holes = SeamSignature.Hole.tellingLabelsOfTheirCases(seamCall.holes) { fulfillments[$0] != nil }
+				scope.holeArguments = zip(holes, fulfillments).map { hole, fulfillment in
+					if let fulfillment {
+						.fill(declarationsOnOtherWays?.telling(hole, filledBy: fulfillment.type) ?? hole, fulfillment.scope)
 					} else {
 						.passUp(hole)
 					}

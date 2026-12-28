@@ -284,13 +284,15 @@ extension SeamSignature.Hole {
 		labelsToldByPlacesOfCase ?? labelsToldOnOwnWays
 	}
 
-	/// `holes`, a seam’s places, each told what the other places of its case tell of (`labelsToldByPlacesOfCase`). One look at the
-	/// labels of each place that shares its case.
-	static func tellingLabelsOfTheirCases(_ holes: [Self]) -> [Self] {
+	/// `holes`, a seam’s places, each that a fill fills told what the other places of its case tell of
+	/// (`labelsToldByPlacesOfCase`), which only the judge of a fill reads. One look at the labels of each such place that shares
+	/// its case.
+	/// - Parameter isFilled: Whether the caller fills the place at an index, which it does for each place of a case or for none.
+	static func tellingLabelsOfTheirCases(_ holes: [Self], isFilled: (Int) -> Bool) -> [Self] {
 		let indicesByCase = Dictionary(grouping: holes.indices) { holes[$0].fillCaseKey }
 		guard indicesByCase.count < holes.count else { return holes }
 		var holesTold = holes
-		for indices in indicesByCase.values where indices.count > 1 {
+		for indices in indicesByCase.values where indices.count > 1 && isFilled(indices[0]) {
 			var labelsTold = holes[indices[0]].labelsToldOnOwnWays
 			for index in indices.dropFirst() {
 				labelsTold.join(holes[index].labelsToldOnOwnWays)

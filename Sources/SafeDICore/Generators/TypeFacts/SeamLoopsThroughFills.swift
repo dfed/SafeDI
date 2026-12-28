@@ -1291,6 +1291,7 @@ struct SeamLoopsThroughFills {
 		var placesByDeclaration = [DeclarationID: [TypeDescription: Int]]()
 		/// What fills a place and isn’t itself another library type.
 		var fillingByDeclaration = [DeclarationID: Int]()
+		var firstPlaceByFill = [SeamLevelsOfSteps.Fill: Int]()
 		/// The number of the part `id`, for which `binders` bind too.
 		func part(_ id: PartID, of type: TypeDescription, isPlace: Bool, boundBy binders: [Binder]) -> Int {
 			let part = numberByPartID[id] ?? parts.count
@@ -1306,8 +1307,9 @@ struct SeamLoopsThroughFills {
 			steps += 1
 			return part
 		}
-		/// The number of the part that leads to `declaration`, which notes on the declaration's first read what it binds.
-		func part(of declaration: DeclarationID, filling hole: SeamSignature.Hole?) -> Int {
+		/// The number of the part that leads to `declaration`, which notes on the declaration's first read what it binds. A fill that
+		/// a call passes on by name (`isPassedOn`) is the one around that call, whose part leads to all beneath it already.
+		func part(of declaration: DeclarationID, filling hole: SeamSignature.Hole?, isPassedOn: Bool) -> Int {
 			if let hole, let filling = fillingByDeclaration[declaration], placesByDeclaration[declaration]?[hole.scopeSeamType] == nil {
 				// What fills this place fills one of another library type too.
 				let place = part(.place(declaration, of: hole.scopeSeamType), of: hole.scopeSeamType, isPlace: true, boundBy: [.place(hole, reenteringType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable)])
@@ -1321,8 +1323,13 @@ struct SeamLoopsThroughFills {
 				let type = scope.instantiable.concreteInstantiable
 				let isAnotherSeam = declaration != root && (scope.seamCall != nil || scope.publicMockCall != nil)
 				let binder: Binder = isAnotherSeam ? .callOfSeam(scope.instantiable) : .type(scope.instantiable)
+				let fill = hole.map { SeamLevelsOfSteps.Fill(calledType: $0.scopeSeamType, holeType: $0.holeType, isSendable: SeamSignature.ScopeEnum.rootKey(of: $0).isSendable, filledType: type) }
+				if isPassedOn, let hole, let around = fill.flatMap({ firstPlaceByFill[$0] }) {
+					placesByDeclaration[declaration, default: [:]][hole.scopeSeamType] = around
+					return around
+				}
 				toVisit.append(declaration)
-				guard let hole else {
+				guard let hole, let fill else {
 					let declared = part(.declared(world.cycle(of: declaration)), of: type, isPlace: false, boundBy: [binder])
 					partByDeclaration[declaration] = declared
 					return declared
@@ -1330,6 +1337,7 @@ struct SeamLoopsThroughFills {
 				let binderAbovePlace = Binder.place(hole, reenteringType: type)
 				let place = part(.place(declaration, of: hole.scopeSeamType), of: hole.scopeSeamType, isPlace: true, boundBy: isAnotherSeam ? [binder, binderAbovePlace] : [binderAbovePlace])
 				placesByDeclaration[declaration, default: [:]][hole.scopeSeamType] = place
+				firstPlaceByFill[fill] = firstPlaceByFill[fill] ?? place
 				if isAnotherSeam {
 					partByDeclaration[declaration] = place
 				} else {
@@ -1341,7 +1349,8 @@ struct SeamLoopsThroughFills {
 				return place
 			}
 		}
-		_ = part(of: root, filling: nil)
+		_ = part(of: root, filling: nil, isPassedOn: false)
+		var stepsRead = Set<Step>()
 		while let declaration = toVisit.popLast() {
 			guard let source = partByDeclaration[declaration] else { continue }
 			let targets = world.edges(from: declaration)
@@ -1357,8 +1366,11 @@ struct SeamLoopsThroughFills {
 				guard node.key.leaf == .none else { continue }
 				// The scope's fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
 				let hole = node.key.isFill ? world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil
-				let beneath = part(of: target, filling: hole)
-				parts[source].beneath.append(beneath)
+				let beneath = part(of: target, filling: hole, isPassedOn: world.isReenteredFill(from: declaration, edgeIndex: index))
+				// Several declarations of one part can lead to the same one beneath it.
+				if stepsRead.insert(Step(source: source, target: beneath)).inserted {
+					parts[source].beneath.append(beneath)
+				}
 				if isInSendableFunction {
 					stepsIntoSendableFunctions.insert(Step(source: source, target: beneath))
 				}
