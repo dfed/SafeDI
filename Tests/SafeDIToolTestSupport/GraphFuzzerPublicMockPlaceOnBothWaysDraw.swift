@@ -31,8 +31,8 @@ import Testing
 /// The rule the probes follow (`GraphFuzzerPublicMockBuildersInLoopDraw` states it): every lamp of the loop comes from the
 /// `Sendable` builder, and `Outer`'s own lamp, which stands outside the loop, from the plain one. Each probe passes exactly the
 /// builders that `Window.mock(…)` takes under that rule. All but an optional lamp's are required, so one more or one fewer doesn't
-/// compile. Where the calling mock takes the plain builder in place of the `Sendable` one, none of the 12 cells
-/// without an `Outer` compiles; SafeDI 2.4.6 fails 8 of them, those with a required lamp.
+/// compile. Where the calling mock takes the plain builder in place of the `Sendable` one, none of the 20 cells
+/// without an `Outer` compiles; SafeDI 2.4.6 fails 12 of them, those with a required lamp.
 ///
 /// Every type's name starts with `C<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
@@ -43,12 +43,9 @@ import Testing
 ///   `Outer` and `Reader`.
 /// - Type spelling: `Lamp` as a class, and as a protocol, `any Lamp`, in cells 36 to 51.
 /// - Integrations: both, by the bits of the cell's number, the SwiftPM plugin's in cells 4, 7 and 8 and the module-info one in
-///   cells 5, 6 and 9.
+///   cells 5, 6 and 9. The 12 cells of `cellsWithAFaultUnderThePlugin` are judged in both.
 ///
 /// Cells not drawn, each with its reason:
-/// - The SwiftPM plugin's integration for a required lamp without an `Outer`: SafeDI has a fault there. `Window`'s mock then holds
-///   functions that nothing calls, one of which returns `nil` for the lamp, and doesn't compile. SafeDI 2.4.6's mock of these 12
-///   cells doesn't compile either.
 /// - A calling mock that is public itself: it hands every place it doesn't fill up in enums of its own and takes both builders,
 ///   which `GraphFuzzerPublicMockBuildersInLoopDraw` judges where a test calls it.
 /// - `App` filling the lamp: `GraphFuzzerPublicMockPlaceInLoopDraw` draws it.
@@ -84,6 +81,11 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 	static let cells: [Cell] = classCells + classCells.filter { $0.readerForm != .instantiator && $0.outerForm != .instantiator }.enumerated().map { offset, cell in
 		Cell(number: classCells.count + offset, readerForm: cell.readerForm, outerForm: cell.outerForm, hasPanel: cell.hasPanel, lampIsProtocol: true, isReversed: cell.isReversed)
 	}
+
+	/// The cells with a required lamp and no `Outer`, whose app doesn't compile when the SwiftPM plugin runs SafeDI. `Window`'s mock
+	/// then holds functions that nothing calls, one of which returns `nil` for the lamp. SafeDI 2.4.6's mock of these cells doesn't
+	/// compile either.
+	static let cellsWithAFaultUnderThePlugin = cells.filter(hasAFaultUnderThePlugin)
 
 	/// The cells whose `Lamp` is a class.
 	private static let classCells: [Cell] = LampForm.allCases.flatMap { readerForm in
@@ -197,13 +199,25 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		]
 	}
 
-	/// See the list of cells not drawn for the cells that run under the module-info integration alone.
+	private static func hasAFaultUnderThePlugin(_ cell: Cell) -> Bool {
+		cell.outerForm == nil && cell.readerForm != .onlyIfAvailable
+	}
+
+	/// The integration `cells` judges `cell` in: the module-info one for each cell of `cellsWithAFaultUnderThePlugin`.
 	private static func integration(of cell: Cell) -> MultiModuleIntegration {
-		let hasFaultUnderPlugin = cell.outerForm == nil && cell.readerForm != .onlyIfAvailable
-		return hasFaultUnderPlugin || cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin
+		hasAFaultUnderThePlugin(cell) || cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin
 	}
 
 	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "called mock's place on a plain and a Sendable way, cell \(cell.number)", modules: modules(of: cell), integration: integration(of: cell), probePaths: probePaths(of: cell))
+		graph(of: cell, integration: integration(of: cell))
+	}
+
+	/// The graph of a cell of `cellsWithAFaultUnderThePlugin` as the SwiftPM plugin runs SafeDI.
+	static func graphUnderThePlugin(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
+		graph(of: cell, integration: .swiftPackagePlugin)
+	}
+
+	private static func graph(of cell: Cell, integration: MultiModuleIntegration) -> GraphFuzzerNilMockArgumentsOracle.Graph {
+		.init(name: "called mock's place on a plain and a Sendable way, cell \(cell.number)", modules: modules(of: cell), integration: integration, probePaths: probePaths(of: cell))
 	}
 }
