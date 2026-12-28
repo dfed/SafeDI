@@ -462,6 +462,14 @@ struct SeamSiteWays {
 			var brought = Set<Int>()
 		}
 
+		/// By scope of the graph, the nearest scopes beneath it that read what a route brings, itself where it does: those with a
+		/// place or with a call that enters a fill again. `nil` where a call beneath it does without leading to a place, and
+		/// where there are more than are told apart. Empty until a visit asks.
+		private var readersBeneath = [Set<Int>?]()
+		/// By scope, the children that `childrenThatOnlyPassOnWhatOthersDo(of:in:)` found, once asked.
+		private var childrenOnlyPassingOnByScope = [Int: [SeamRouteGraph.Child]]()
+		/// By scope, what `labelsBoundAnew(onTheWayTo:from:)` found for the children that only pass on what others do.
+		private var labelsBoundAnewByScope = [Int: Set<Int32>]()
 		private var childrenWithoutPlaceByScope = [Int: ChildrenWithoutPlace?]()
 		/// The scopes of the fills that the calls beneath a scope enter again, on one route each.
 		private var routesToFillsReentered = Numbered<[Int]>()
@@ -564,7 +572,8 @@ struct SeamSiteWays {
 			func follow(_ builder: inout Self, visitsFrom firstNewVisit: Int) {
 				for visit in builder.visits.indices[firstNewVisit...] {
 					builder.passByChildrenWithoutPlaceToldBefore(on: visit, in: &walk)
-					for child in builder.childrenByVisit[visit] {
+					let indicesPassedBy = builder.indicesOfChildrenThatOnlyPassOnWhatOthersDo(on: visit, in: &walk)
+					for child in builder.childrenByVisit[visit] where !indicesPassedBy.contains(child.index) {
 						while routesByScope.count <= child.scope {
 							routesByScope.append([])
 							isVisited.append(true)
@@ -623,6 +632,12 @@ struct SeamSiteWays {
 			/// A label as a call beneath the scope that enters a fill again tells it, by the scopes of those fills on the route.
 			case labelToldToCalls(Int32, form: Int32, scopesReentered: Int)
 		}
+
+		/// Up to how many scopes beneath a scope that read a route are told apart.
+		private static let mostReadersBeneath = 8
+
+		/// Up to how many children that only pass on what others do each visit of a scope goes down to.
+		private static let mostChildrenFollowedOnEachVisit = 4
 
 		/// How many fills entered again beneath one scope a route is asked for.
 		private static let mostFillsReentered = 8
@@ -719,6 +734,107 @@ struct SeamSiteWays {
 				children.brought.formUnion(brought)
 				childrenWithoutPlaceByScope[scope] = .some(children)
 			}
+		}
+
+		/// The indices of the children of the scope of `visit` that no route needs to go through on this visit. Many types that a
+		/// loop through a fill comes back to each make a visit of a scope that opens all of them, so a route from each such visit
+		/// to each such type would be one route for each pair. Where a visit differs from the scope's first only in the types that
+		/// loops come back to, and in labels that the scope binds anew, a child without anything of its own that reads a route
+		/// just passes those types on, and one child that leads to a reader tells it of them.
+		private mutating func indicesOfChildrenThatOnlyPassOnWhatOthersDo(on visit: Int, in walk: inout SeamSiteWalk) -> Set<Int> {
+			let later = visits[visit]
+			let scope = later.scope
+			let firstVisit = firstVisitByScope[scope]
+			guard visit != firstVisit, !graph.passesUpBuilders, !later.goesRoundNoLoop, graph.scopes.indices.contains(scope), graph.scopes[scope].key == later.key else { return [] }
+			let first = visits[firstVisit]
+			guard later.fills == first.fills else { return [] }
+			let children = childrenThatOnlyPassOnWhatOthersDo(of: scope, in: &walk)
+			guard !children.isEmpty else { return [] }
+			var labelsUnlike = Set<Int32>()
+			later.forms.forEachDifference(from: first.forms) { label, _ in labelsUnlike.insert(label) }
+			GenerationWork.record(later.forms.rows.count + children.count, by: .comparingFormsOfSeamWays)
+			guard labelsUnlike.isSubset(of: labelsBoundAnew(onTheWayTo: children, from: later)),
+			      cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove(scopeOf: visit)) == cycleParameterLabelsTaken(byScopeOf: firstVisit, beneath: declarationsAbove(scopeOf: firstVisit))
+			else { return [] }
+			return Set(children.map(\.index))
+		}
+
+		/// The children of `scope` that read nothing of a route themselves and lead to no reader that none of its other children
+		/// leads to; none where they are so few that each visit may as well go down to all of them.
+		private mutating func childrenThatOnlyPassOnWhatOthersDo(of scope: Int, in walk: inout SeamSiteWalk) -> [SeamRouteGraph.Child] {
+			if let known = childrenOnlyPassingOnByScope[scope] {
+				return known
+			} else {
+				if readersBeneath.isEmpty {
+					findReadersBeneath(in: &walk)
+				}
+				let children = graph.scopes[scope].children
+				var readersTold = Set<Int>()
+				var childrenPassingOn = [SeamRouteGraph.Child]()
+				for child in children {
+					if let readers = readersBeneath[child.scope], !readers.isEmpty, !readers.contains(child.scope) {
+						childrenPassingOn.append(child)
+					} else {
+						readersTold.formUnion(readersBeneath[child.scope] ?? [])
+					}
+				}
+				childrenPassingOn.removeAll { child in
+					let readers = readersBeneath[child.scope] ?? []
+					defer { readersTold.formUnion(readers) }
+					return !readers.isSubset(of: readersTold)
+				}
+				if childrenPassingOn.count <= Self.mostChildrenFollowedOnEachVisit {
+					childrenPassingOn = []
+				}
+				GenerationWork.record(children.count, by: .findingScopesOnSeveralRoutes)
+				childrenOnlyPassingOnByScope[scope] = childrenPassingOn
+				return childrenPassingOn
+			}
+		}
+
+		/// The labels that each level which `visit` steps to one of `children` from binds anew, in a form that nothing above the
+		/// scope changes. The same on every visit of the scope.
+		private mutating func labelsBoundAnew(onTheWayTo children: [SeamRouteGraph.Child], from visit: Visit) -> Set<Int32> {
+			if let known = labelsBoundAnewByScope[visit.scope] {
+				return known
+			} else {
+				var lists = Set<Int>()
+				var labelsBound: Set<Int32>?
+				for child in children {
+					guard let level = places.levels(of: [child.step.step(after: visit.step)])?.first else {
+						labelsBound = []
+						break
+					}
+					let list = places.places.levels[level].declarationList
+					guard lists.insert(list).inserted else { continue }
+					let labelsOfList = Set(declarations(ofList: list).filter { !$0.isCycleParameter && !$0.hides }.map { Int32(labels.number(of: $0.label)) })
+					labelsBound = labelsBound?.intersection(labelsOfList) ?? labelsOfList
+				}
+				labelsBoundAnewByScope[visit.scope] = labelsBound
+				return labelsBound ?? []
+			}
+		}
+
+		/// Finds the scopes beneath each scope that read what a route brings (`readersBeneath`).
+		private mutating func findReadersBeneath(in walk: inout SeamSiteWalk) {
+			readersBeneath = Array(repeating: nil, count: graph.scopes.count)
+			var stepCount = 0
+			for scope in graph.fromTheRootDown.reversed() {
+				let key = graph.scopes[scope].key
+				stepCount += 1 + graph.scopes[scope].children.count
+				if !graph.scopes[scope].leadsToPlace {
+					readersBeneath[scope] = fillsReentered[scope].flatMap { $0.isEmpty ? [] : nil }
+				} else if key.fillEdge >= 0 || !walk.reenteredFills(of: key).isEmpty || walk.children(of: key).contains(where: \.isHole) {
+					readersBeneath[scope] = [scope]
+				} else {
+					var readers: Set<Int>? = []
+					for child in graph.scopes[scope].children {
+						readers = readersBeneath[child.scope].flatMap { beneath in readers.map { $0.union(beneath) } }.flatMap { $0.count <= Self.mostReadersBeneath ? $0 : nil }
+					}
+					readersBeneath[scope] = readers
+				}
+			}
+			GenerationWork.record(stepCount, by: .findingScopesOnSeveralRoutes)
 		}
 
 		/// The children of `scope` that lead to no place, or `nil` where there is none, or where more is asked of a route to them
