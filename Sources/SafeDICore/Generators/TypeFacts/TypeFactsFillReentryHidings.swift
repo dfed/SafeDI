@@ -496,14 +496,17 @@ extension TypeFactsGraph {
 			if let known = states.entryIndicesOfEveryPlaceByDeclaration[declaration] {
 				return known
 			} else {
-				var isListed = Set<Int>()
-				var indices = [Int]()
+				// The places of a function mostly take the same parameters, so each is looked up by its label among those taken before.
+				var takenByLabel = [String: [TypeFactsVariantCycleParameters.Parameter]]()
+				var parametersOnce = [TypeFactsVariantCycleParameters.Parameter]()
 				for (_, parameters) in states.cycleParameters.placesByDeclaration[declaration, default: []] {
 					work += 1 + parameters.count
-					for index in entryIndices(of: parameters, takenBy: declaration) where isListed.insert(index).inserted {
-						indices.append(index)
+					for parameter in parameters where !takenByLabel[parameter.parameter.property.label, default: []].contains(where: { $0.receiver == parameter.receiver && $0.parameter.property == parameter.parameter.property }) {
+						takenByLabel[parameter.parameter.property.label, default: []].append(parameter)
+						parametersOnce.append(parameter)
 					}
 				}
+				let indices = entryIndices(of: parametersOnce, takenBy: declaration).uniqued()
 				states.entryIndicesOfEveryPlaceByDeclaration[declaration] = indices
 				return indices
 			}
