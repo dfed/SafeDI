@@ -200,8 +200,8 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
-			"__safeDI_gadgetBuilder() -> __safeDI_Lib_Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
-			"__safeDI_home_\((declaresSecondFirst ? second : first).lowercased())Builder() -> __safeDI_Lib_Host.SafeDIScope_Gadget.Live_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_gadgetBuilder() -> __safeDI_Session_Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_home_\((declaresSecondFirst ? second : first).lowercased())Builder() -> __safeDI_Session_Host.SafeDIScope_Gadget.Live_Scope.__safeDI_Builder<any Gadget>",
 			"__safeDI_host() -> Host",
 		])
 	}

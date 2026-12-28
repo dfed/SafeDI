@@ -3800,6 +3800,8 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    }
 			}
 
+			public typealias `__safeDI_Feature_My Inner` = `My Inner`
+
 			extension `My Inner` {
 			    public enum `__safeDI_My Inner_A1B351F30D3C02C7` {}
 			}

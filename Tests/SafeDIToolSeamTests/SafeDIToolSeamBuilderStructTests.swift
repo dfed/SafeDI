@@ -2269,6 +2269,8 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    }
 		}
 
+		public typealias `__safeDI_Feature_My Hub` = `My Hub`
+
 		extension `My Hub` {
 		    public enum `__safeDI_My Hub_FCDA760FC244EE71` {}
 		}
