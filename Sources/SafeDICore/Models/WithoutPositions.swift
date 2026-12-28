@@ -57,6 +57,7 @@ extension Instantiable {
 			packageName: packageName,
 		)
 		instantiable.sourceFilePath = sourceFilePath
+		instantiable.typeAliasAttributes = typeAliasAttributes
 		instantiable.conformanceListNamesSendable = conformanceListNamesSendable
 		instantiable.conformanceListNamesUncheckedSendable = conformanceListNamesUncheckedSendable
 		instantiable.attributesNameMainActor = attributesNameMainActor
