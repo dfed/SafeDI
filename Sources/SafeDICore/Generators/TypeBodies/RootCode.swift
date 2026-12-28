@@ -1290,17 +1290,13 @@ struct RootCode {
 		let parameters = (body.forwarded + rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		let instantiable = body.scope.instantiable
 		var arguments = body.arguments.map { argument in
-			switch argument {
-			case let .read(label, read):
-				TypeConstruction.Argument(label: label, value: source(ofRead: body.reads[Int(read)], in: index).value)
-			case let .levelWithoutScope(label, read):
-				Self.levelWithoutScope(labeled: label, calling: source(ofRead: body.reads[Int(read)], in: index).value)
-			case let .bound(label, value):
-				TypeConstruction.Argument(label: label, value: value)
+			Self.constructionArgument(argument) { read in
+				source(ofRead: body.reads[Int(read)], in: index)
 			}
 		}
-		let hasClosureInPlace = body.mockConstruction.override == .closureInPlaceOfCall
-		let argumentsByLabel = hasClosureInPlace ? Dictionary(arguments.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
+		let argumentsBesideBuilders = arguments
+		// Read only where a closure takes the call's place.
+		lazy var argumentsByLabel = Dictionary(argumentsBesideBuilders.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		for builder in body.builderArguments {
 			// A library this one calls and leaves places of open is handed the level its own caller hands this one.
 			let held = if case let .place(use) = body.items[Int(builder.spot)].kind {
@@ -1309,7 +1305,9 @@ struct RootCode {
 				try memberValue(at: Int(builder.spot), in: index)
 			}
 			let level = form.handed(held, for: builder, ofBody: function.body)
-			let valueInItsPlace = hasClosureInPlace ? handedToClosureInPlaceOfCall(for: builder, passing: argumentsByLabel, in: index) : nil
+			let valueInItsPlace = form.handedToClosureInPlaceOfCall(for: builder, ofBody: function.body) {
+				fillOfOnePlace(of: builder, passing: argumentsByLabel, in: index)
+			}
 			arguments.insert(TypeConstruction.Argument(label: builder.label, value: level, valueInItsPlace: valueInItsPlace), at: builder.position)
 		}
 		let target: ConstructionTarget = if let call = body.scope.publicMockCall {
@@ -1322,15 +1320,22 @@ struct RootCode {
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: isSendable(function: index), returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
 	}
 
-	/// The argument that hands a public mock `builder`, a closure `mock()` takes for the mock's places. A closure in place of
-	/// the call is handed it as it is.
-	private static func levelWithoutScope(labeled label: String, calling builder: String) -> TypeConstruction.Argument {
-		TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(builder))", valueInItsPlace: builder)
+	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
+	/// public mock's places is wrapped where the mock is called, and handed as it is to a closure in place of the call.
+	private static func constructionArgument(_ argument: TypeBody.ConstructionArgument, reading source: (_ read: Int32) -> Source) -> TypeConstruction.Argument {
+		switch argument {
+		case let .read(label, read):
+			TypeConstruction.Argument(label: label, value: source(read).value)
+		case let .levelWithoutScope(label, read):
+			TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
+		case let .bound(label, value):
+			TypeConstruction.Argument(label: label, value: value)
+		}
 	}
 
-	/// What the closure that takes the place of the library call `function` makes is handed for `builder`: a closure that
-	/// builds what the builder's one place holds, from the `arguments` the call passes the library.
-	private func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, passing arguments: [String: TypeConstruction.Argument], in function: Int) -> String? {
+	/// The call that builds what the one place of `builder` holds, a builder of the library call `function` makes, from the
+	/// `arguments` the call passes the library: what a closure that takes the call's place is handed calls it.
+	private func fillOfOnePlace(of builder: TypeBody.BuilderArgument, passing arguments: [String: TypeConstruction.Argument], in function: Int) -> (value: String, forwardsValue: Bool)? {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(level, levelCall, _) = body.items[Int(builder.spot)].kind,
 		      let item = module.bodies[Int(level)].items.first, case let .built(built, call, isErased) = item.kind
@@ -1371,7 +1376,7 @@ struct RootCode {
 			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
 			value = Expression.call(function: functionNames[called], arguments: (CallArgument.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
 		}
-		return form.handedToClosureInPlaceOfCall(value, for: builder, ofBody: reads.functions[function].body, forwardsValue: isForwarded)
+		return (value, isForwarded)
 	}
 
 	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
@@ -1898,14 +1903,7 @@ struct RootCode {
 			.initializer(instantiable.concreteInstantiable)
 		}
 		let arguments = body.arguments.map { argument in
-			switch argument {
-			case let .read(label, read):
-				TypeConstruction.Argument(label: label, value: source(read).value)
-			case let .levelWithoutScope(label, read):
-				Self.levelWithoutScope(labeled: label, calling: source(read).value)
-			case let .bound(label, value):
-				TypeConstruction.Argument(label: label, value: value)
-			}
+			Self.constructionArgument(argument, reading: source)
 		}
 		return TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
 	}

@@ -769,8 +769,8 @@ struct TypeBodies: Sendable {
 			let handsEveryValue = body.calls.allSatisfy { made in
 				let level = bodies[Int(made.body)]
 				steps += level.calls.reduce(1) { $0 + $1.answers.count }
-				let handsPublishedPlace = if case let .level(key) = level.kind {
-					key.isSendable
+				let handsPublishedPlace = if case let .level(key) = level.kind, key.isSendable {
+					true
 				} else {
 					false
 				}
@@ -785,14 +785,13 @@ struct TypeBodies: Sendable {
 						// give is none that the call's caller has.
 						let value = values[Int(level.rows[Int(row)].value)]
 						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || value.level != nil || value.isGivenOnlyByOverride || value.passesUnprovided
-					case .nothing:
-						return true
 					case let .level(use):
 						// A place that the mock publishes itself: a `@Sendable` fill reads the mock's own builder for it, as in
 						// 2.4.6, which hands a plain fill that builder at the call.
 						return handsPublishedPlace && level.levelUses[Int(use)].rowReadThroughMembersWithoutValues != nil
-					case .item, .made, .forwarded, .handed, .notBoundYet:
-						return false
+					case .nothing, .item, .made, .forwarded, .handed, .notBoundYet:
+						// A level binds nothing of its own by a label, so what it finds nowhere is `nil`.
+						return answer == .nothing
 					}
 				}
 			}
