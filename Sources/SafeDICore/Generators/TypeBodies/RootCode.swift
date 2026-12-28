@@ -80,6 +80,10 @@ struct RootCode {
 			let body = module.bodies[function.body]
 			return !body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
 		}
+		readsInstancesThroughClosures = reads.functions.indices.contains { function in
+			let body = module.bodies[reads.functions[function].body]
+			return body.isBeneathActor && body.items.indices.contains { Self.readsInstanceThroughClosure(at: $0, of: function, in: module, reads) }
+		}
 		sharerName = allocator.claim(InventedName(.sharer))
 		let takersNames: [Property: [String]] = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
 			let erasedCount = (reads.typesHandingValuesToActors[value] ?? []).lazy.filter { $0.eraser != nil }.count
@@ -156,6 +160,9 @@ struct RootCode {
 	private let sharerName: String
 	/// Whether an actor keeps an object that reads a value of the root's code.
 	private let sharesObjectsWithActors: Bool
+	/// Whether some such object reads the instance of a lazy value whose wrapper a closure returns
+	/// (`readsInstanceThroughClosure(at:of:in:_:)`).
+	private let readsInstancesThroughClosures: Bool
 	/// Whether a member of one of the root's own levels returns the level of an actor.
 	private let givesLevelsToActors: Bool
 	/// The names of the types of the children that take a value beside an actor, by the value, where there are several or one is
@@ -837,11 +844,17 @@ struct RootCode {
 	///
 	/// A member that returns the level of an actor may have to give it away, though a closure in the level holds such a value.
 	/// The last function gives the level as new: Swift has checked what the level's places hold where they are filled.
+	///
+	/// Where a function takes a closure that returns a lazy value’s wrapper, one more reads the instance for the check. Swift 6.2.3
+	/// takes what a call of the closure returns for new too, and so reports nothing of a value that isn’t `Sendable`. What a
+	/// function returns that the closure is handed to it ties to the closure.
 	private func linesSharingObjectsWithActors() -> [String] {
 		let prefix = "\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)"
 		return (sharesObjectsWithActors ? [
 			"\(prefix)<Read, Object: Sendable>(reading _: () -> Read, _ make: () -> Object) -> Object { make() }",
 			"\(prefix)<Read, Object>(reading _: () -> sending Read, _ make: () -> Object) -> Object { make() }",
+		] : []) + (readsInstancesThroughClosures ? [
+			"\(prefix)<Instance>(readingInstanceOf wrapper: () -> \(Dependency.lazilyInstantiatedType)<Instance>) -> Instance { wrapper().\(Dependency.lazilyInstantiatedInstancePropertyName) }",
 		] : []) + (givesLevelsToActors ? [lineGivingLevelsToActors] : [])
 	}
 
@@ -1393,6 +1406,18 @@ struct RootCode {
 		}
 	}
 
+	/// Whether what the item at `spot` of `function` is built by reads the instance of a lazy value whose wrapper the function
+	/// takes a closure for (`RootReads.Row.isWrapperReturnedByClosure`), and an actor can’t keep the wrapper.
+	private static func readsInstanceThroughClosure(at spot: Int, of function: Int, in module: TypeBodies, _ reads: RootReads) -> Bool {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .built(_, index, _) = body.items[spot].kind else { return false }
+		let call = body.calls[Int(index)]
+		return rowsShared(at: spot, of: function, in: module, reads).contains { row in
+			guard case let .row(taken) = call.answers[row] else { return false }
+			return reads.rows[reads.index(ofRow: taken, in: function)].isWrapperReturnedByClosure && !reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
+		}
+	}
+
 	/// What a closure returns to give away the object that `object` makes for the item at `spot`, in the eraser `eraser` where
 	/// there is one: that alone where `withActor` is `false` or the object reads nothing of the code around it, and else
 	/// after a statement in which Swift checks that what it reads may be shared (`linesSharingObjectsWithActors()`). The
@@ -1408,7 +1433,12 @@ struct RootCode {
 		// Swift checks what the object takes: the wrapper of a lazy value where the actor may keep that, and else the instance.
 		let read = Self.rowsShared(at: spot, of: function, in: module, reads).compactMap { row in
 			let source = source(of: call.answers[row], given: call.forms[row], in: function)
-			let read = reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function) ? source.expression : source.value
+			let keepsWrapper = reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
+			let read = if let closure = source.closureReturningWrapper {
+				keepsWrapper ? closure : "\(sharerName)(readingInstanceOf: \(closure))"
+			} else {
+				keepsWrapper ? source.expression : source.value
+			}
 			return source.exists && seen.insert(read).inserted ? read : nil
 		}
 		guard !read.isEmpty else { return erased(object) }
@@ -1823,10 +1853,25 @@ struct RootCode {
 		let taken = reads.rows[index]
 		guard taken.isParameter else { return nil }
 		let source = source()
-		let value = taken.form.contains(.isLazy)
-			? wrapped(source, of: module.spellings[Int(module.bodies[reads.functions[called].body].rows[row].spelling)].typeDescription, as: taken)
-			: source.value
+		let type = module.spellings[Int(module.bodies[reads.functions[called].body].rows[row].spelling)].typeDescription
+		guard !taken.isWrapperReturnedByClosure else {
+			return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: closureReturningWrapper(of: source, of: type, as: taken))
+		}
+		let value = taken.form.contains(.isLazy) ? wrapped(source, of: type, as: taken) : source.value
 		return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: taken.isReadByClosureForActor ? Self.closureReading(value) : value)
+	}
+
+	/// The closure that returns `source` as the lazy wrapper `taken` takes (`RootReads.Row.isWrapperReturnedByClosure`): the one
+	/// that the function is handed itself, where that returns the same wrapper. Of a struct of a level’s values it captures the
+	/// value alone.
+	private func closureReturningWrapper(of source: Source, of type: TypeDescription, as taken: RootReads.Row) -> String {
+		if let closure = source.closureReturningWrapper, taken.takesWrapperAsItIs(of: source.form) {
+			closure
+		} else if let name = source.nameInsideClosure {
+			"{ \(Self.closureParameters([], capturing: ["\(name) = \(source.expression)"]))\(wrapped(source.insideClosure, of: type, as: taken)) }"
+		} else {
+			Self.closureReading(wrapped(source, of: type, as: taken))
+		}
 	}
 
 	/// The closure that reads `value` when an actor’s initializer takes it (`TypeBody.Row.isReadByClosureForActor`). What the
@@ -1861,7 +1906,9 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return if taken.isReadByClosureForActor {
+		return if taken.isWrapperReturnedByClosure {
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+		} else if taken.isReadByClosureForActor {
 			// `sending` has Swift check in the closure that the level holds nothing the caller still reaches. Without it, Swift
 			// 6.2.3 lets the actor take a value that isn’t `Sendable` and that the caller keeps, with no diagnostic. In a loop that
 			// leads from the actor back through another library type, the level’s member doesn’t say it, so the closure doesn’t
@@ -1880,25 +1927,19 @@ struct RootCode {
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
-		.simple(name: isSendable(taken) ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
-	}
-
-	/// Whether the wrapper a row takes is the `Sendable` one: a `@Sendable` function captures it and no call has a plain one the
-	/// user declares, or every call that has a wrapper has a `Sendable` one.
-	private static func isSendable(_ taken: RootReads.Row) -> Bool {
-		taken.isCapturedAsSendable || !taken.form.contains(.isNotSendableWrapper)
+		.simple(name: taken.isSendableWrapper ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
 	}
 
 	/// `source` as the lazy wrapper `taken` takes: the wrapper that holds it where that is of the same type.
 	private func wrapped(_ source: Source, of type: TypeDescription, as taken: RootReads.Row) -> String {
-		if source.exists, source.form.contains(.isLazy), source.form.contains(.isNotSendableWrapper) != Self.isSendable(taken), source.form.contains(.mayBeNil) == taken.form.contains(.mayBeNil) {
+		if taken.takesWrapperAsItIs(of: source.form) {
 			source.expression
 		} else {
 			// A library's plain wrapper reaches a fill that hands a `@Sendable` wrapper on where another call of the fill
 			// gives one. That closure can't capture the plain wrapper, so it captures the instance, made here.
 			ScopeGenerator.wrapperClosure(
 				of: Self.wrapper(of: type, as: taken).asSource,
-				calling: source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) && Self.isSendable(taken)
+				calling: source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) && taken.isSendableWrapper
 					? "[handed = \(source.value)] in handed"
 					: "\(Self.closureParameters([], capturing: source.nameInsideClosure.map { ["\($0) = \(source.expression)"] } ?? []))\(source.insideClosure.value)",
 				onOneLine: true,
@@ -1915,6 +1956,9 @@ struct RootCode {
 		var nameInsideClosure: String?
 		/// What follows that name where the value is what the closure calls it for.
 		var callInsideClosure = ""
+		/// The closure that `expression` calls for the value’s wrapper, where the function takes one
+		/// (`RootReads.Row.isWrapperReturnedByClosure`).
+		var closureReturningWrapper: String?
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -1922,7 +1966,7 @@ struct RootCode {
 
 		/// What a closure that captures the value reads.
 		var insideClosure: Source {
-			Source(expression: nameInsideClosure.map { $0 + callInsideClosure } ?? expression, form: form)
+			Source(expression: nameInsideClosure.map { $0 + callInsideClosure } ?? expression, form: form, closureReturningWrapper: closureReturningWrapper)
 		}
 
 		/// The value, read out of the wrapper that holds it.
@@ -1933,7 +1977,7 @@ struct RootCode {
 
 	/// What reads the row of the index `row` in its own function: its name, or a call of the closure the function takes for it.
 	private func readOfRow(_ row: Int) -> String {
-		rowNames[row] + (reads.rows[row].isReadByClosureForActor ? "()" : "")
+		rowNames[row] + (reads.rows[row].isReadByClosureForActor || reads.rows[row].isWrapperReturnedByClosure ? "()" : "")
 	}
 
 	/// The name of the item of the index `item` in the body of `function`.
@@ -1944,7 +1988,7 @@ struct RootCode {
 
 	/// The row of the index `row`, which the code reads as `name`: nothing where no call hands it a value.
 	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
-		reads.rows[row].exists ? Source(expression: name, form: reads.form(of: answer, given: form, in: function)) : Source()
+		reads.rows[row].exists ? Source(expression: name, form: reads.form(of: answer, given: form, in: function), closureReturningWrapper: reads.rows[row].isWrapperReturnedByClosure ? rowNames[row] : nil) : Source()
 	}
 
 	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {

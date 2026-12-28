@@ -1342,6 +1342,13 @@ struct TypeBody: Sendable {
 		return level.cases[spot].isLevelSentToActor
 	}
 
+	/// Whether the member at `spot` of a level puts a level in the place of another library that an `actor` fills
+	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+	func putsLevelInPlaceTakenByActor(at spot: Int) -> Bool {
+		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
+		return level.cases[spot].isLevelInPlaceTakenByActor
+	}
+
 	/// Whether the body calls another module's library type, or one of its own module's as another module would.
 	var isLibraryCall: Bool {
 		switch kind {
