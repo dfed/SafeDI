@@ -24,7 +24,7 @@ struct Row: Codable {
 	var all: [String] = []
 	var closed: [String] = []
 	var states = 0, deepest = 0, steps = 0
-	var unreached: [String] = [], uncompared: [String] = [], passedOver: [String] = []
+	var unreached: [String] = [], uncompared: [String] = [], passedOver: [String] = [], unused: [String] = []
 	var findings: [Reading.Finding] = []
 	/// How often a builder from outside, or a value that a builder was opened with, couldn't be compared.
 	var foreign = 0, unforwarded = 0
@@ -52,6 +52,7 @@ struct Row: Codable {
 		deepest = reading.deepest
 		steps = reading.steps
 		unreached = reading.unreached
+		unused = reading.unused
 		uncompared = reading.uncompared.sorted()
 		passedOver = reading.passedOver.sorted()
 	}

@@ -124,6 +124,8 @@ final class Nominal {
 	var initializers: [Code] = []
 	/// An initializer in the type's own declaration takes the memberwise one away.
 	var hasOwnInitializer = false
+	/// What initializers that SafeDI wrote take and never name again, by parameter.
+	var unusedParameters: [String] = []
 	var cases: [String: [(label: String?, type: TypeExpression)]] = [:]
 	var rawCases: [String] = []
 	/// Built by SafeDI: the walk goes into it, and generated code passes it on unopened.

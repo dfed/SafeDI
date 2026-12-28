@@ -227,6 +227,11 @@ final class Program {
 				code.isGenerated = isGenerated
 				code.isWritten = !isGenerated
 				nominal.initializers.append(code)
+				if isGenerated {
+					let unused = UnusedParameters(viewMode: .sourceAccurate)
+					unused.walk(syntax)
+					nominal.unusedParameters += unused.found
+				}
 				if !isExtension {
 					nominal.hasOwnInitializer = true
 				}
@@ -524,5 +529,36 @@ final class Program {
 			use = next
 		}
 		return use
+	}
+}
+
+/// Finds the parameters that an initializer, or a function inside it, takes and never reads.
+private final class UnusedParameters: SyntaxVisitor {
+	private(set) var found: [String] = []
+
+	private func look(_ function: String, _ signature: FunctionSignatureSyntax, _ body: CodeBlockSyntax?) {
+		guard let body else { return }
+		let names = Names(viewMode: .sourceAccurate)
+		names.walk(body)
+		found += signature.parameterClause.parameters.map { ($0.secondName ?? $0.firstName).plain }.filter { $0 != "_" && !names.read.contains($0) }.map { "\(function)(\($0))" }
+	}
+
+	override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+		look("init", node.signature, node.body)
+		return .visitChildren
+	}
+
+	override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+		look(node.name.plain, node.signature, node.body)
+		return .visitChildren
+	}
+
+	private final class Names: SyntaxVisitor {
+		private(set) var read: Set<String> = []
+
+		override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
+			read.insert(node.baseName.plain)
+			return .visitChildren
+		}
 	}
 }

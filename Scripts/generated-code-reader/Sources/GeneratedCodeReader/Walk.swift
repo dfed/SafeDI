@@ -29,6 +29,8 @@ public struct Reading {
 	public var unreached: [String] = []
 	/// Received properties the walk came by but couldn't compare.
 	public var uncompared: Set<String> = []
+	/// What a generated initializer takes and doesn't use. What stands there may be lost on its way, or nothing beneath may ask for it.
+	public var unused: [String] = []
 	/// Statements of the app's own initializers that were passed over, because they set nothing and use something unknown.
 	public var passedOver: Set<String> = []
 	public init() {}
@@ -173,6 +175,7 @@ final class Walk {
 		reading.steps = interpreter.steps
 		reading.passedOver = interpreter.passedOver
 		reading.states = seenBefore + seen.count
+		reading.unused = program.instantiables.map(\.nominal).flatMap { nominal in nominal.unusedParameters.map { "\(nominal.name).\($0)" } }.sorted()
 		reading.unreached = rules.kinds.values.filter { !met.contains(ObjectIdentifier($0.nominal)) }.map(\.nominal.name).sorted()
 		// A wrong value found before the reader had to stop is wrong all the same.
 		if ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE", "IGNORED"].contains(where: { reading.counts[$0] != nil }) {
