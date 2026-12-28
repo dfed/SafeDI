@@ -121,20 +121,7 @@ struct RootCode {
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
-		levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, apartFrom: namesAround) }
-		for (function, names) in levelNames.enumerated() {
-			let body = module.bodies[reads.functions[function].body]
-			for (use, name) in names.enumerated() where !name.isEmpty {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
-			}
-		}
-		memberNames = reads.functions.indices.map { namesOfMembersReadFirst(in: $0, apartFrom: namesAround) }
-		for (function, names) in memberNames.enumerated() {
-			let body = module.bodies[reads.functions[function].body]
-			for (use, name) in names.enumerated() where !name.isEmpty {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
-			}
-		}
+		bindReadsFirst(apartFrom: namesAround)
 		capturedBuilderNames = reads.functions.indices.map { namesOfCapturedBuilders(in: $0) }
 		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
@@ -211,14 +198,61 @@ struct RootCode {
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
 	private var handedNames = [HandingCall: [String]]()
 
-	/// The name each function binds each of its uses of a level under before the closure that reads the level, by the use's
-	/// index; empty where the use is read in place.
-	private var levelNames = [[String]]()
-	/// The name each function binds the member of each of its uses of a level under before the closure that calls it, by the
-	/// use's index; empty where the closure captures the level.
-	private var memberNames = [[String]]()
-	/// The uses bound so before each item, in the order the body reads them.
-	private var levelsReadFirst = [Spot: [Int32]]()
+	/// What the functions bind before the closures that read a level.
+	private struct ReadsFirst {
+		/// The name each function binds each of its uses of a level under before the closure that reads the level, by the use's
+		/// index; empty where the use is read in place.
+		var levelNames = [[String]]()
+		/// The name each function binds the member of each of its uses of a level under before the closure that calls it, by the
+		/// use's index; empty where the closure captures the level.
+		var memberNames = [[String]]()
+		/// The uses bound so before each item, in the order the body reads them.
+		var levelsReadFirst = [Spot: [Int32]]()
+	}
+
+	/// What the functions bind first in the language mode whose lines are written: the Swift 6 mode's, which most items have in
+	/// common with the Swift 5 mode's.
+	private var readsFirst = ReadsFirst()
+	/// What the functions bind first in the Swift 5 mode: beside `readsFirst`, the levels that an actor's initializer takes.
+	private var readsFirstInSwift5Mode = ReadsFirst()
+	/// The items whose lines differ between the language modes, each the first of its loop where it is in one.
+	private var itemsWrittenPerLanguageMode = Set<Spot>()
+
+	/// Names what each function binds before its closures, in either language mode.
+	private mutating func bindReadsFirst(apartFrom namesAround: Set<String>) {
+		readsFirst.levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, sentToActors: false, apartFrom: namesAround) }
+		readsFirst.memberNames = reads.functions.indices.map { namesOfMembersReadFirst(in: $0, sentToActors: false, apartFrom: namesAround) }
+		for function in reads.functions.indices {
+			let body = module.bodies[reads.functions[function].body]
+			for names in [readsFirst.levelNames[function], readsFirst.memberNames[function]] {
+				for (use, name) in names.enumerated() where !name.isEmpty {
+					readsFirst.levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+				}
+			}
+		}
+		readsFirstInSwift5Mode = readsFirst
+		for function in reads.functions.indices {
+			let body = module.bodies[reads.functions[function].body]
+			guard body.levelUses.contains(where: \.isSentToActor) else { continue }
+			let levelNames = namesOfLevelsReadFirst(in: function, sentToActors: true, apartFrom: namesAround)
+			for (use, name) in levelNames.enumerated() where !name.isEmpty {
+				readsFirstInSwift5Mode.levelNames[function][use] = name
+				bindInSwift5Mode(use, in: function)
+			}
+			for (use, name) in namesOfMembersReadFirst(in: function, sentToActors: true, apartFrom: namesAround.union(levelNames)).enumerated() where !name.isEmpty && levelNames[use].isEmpty {
+				readsFirstInSwift5Mode.memberNames[function][use] = name
+				bindInSwift5Mode(use, in: function)
+			}
+		}
+	}
+
+	/// Binds the use `use` of a level by `function` before its item in the Swift 5 mode alone.
+	private mutating func bindInSwift5Mode(_ use: Int, in function: Int) {
+		let body = module.bodies[reads.functions[function].body]
+		let spot = body.levelUses[use].spot
+		readsFirstInSwift5Mode.levelsReadFirst[Spot(function: function, item: spot), default: []].append(Int32(use))
+		itemsWrittenPerLanguageMode.insert(Spot(function: function, item: Self.itemWritten(with: spot, in: body)))
+	}
 
 	/// The name the closure of each member of a level's function that is held in an instantiator captures the builder under
 	/// that the caller's own level returns there, by function and the index of the use that reads it; empty where none is.
@@ -242,8 +276,11 @@ struct RootCode {
 	}
 
 	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
-	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. What an actor's
-	/// initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
+	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
+	///
+	/// What an actor’s initializer takes (`TypeBody.LevelUse.isSentToActor`) is read so in the Swift 5 mode alone, and named only
+	/// with `sentToActors`: Swift 6.2 lets the initializer take no level that a closure captures (“sending 'up' risks causing
+	/// data races”), so in the Swift 6 mode the closure reads it each time and keeps the values alive (`itemLines(at:in:)`).
 	///
 	/// A member that takes no value stays in the closure, which then captures that member (`namesOfMembersReadFirst(in:apartFrom:)`),
 	/// unless it can be read first at no cost (`holdsMoreThanItReads(_:in:)`). The member is a closure the library's caller wrote, so it runs once
@@ -254,7 +291,7 @@ struct RootCode {
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
 	/// member of the closure's own loop of builders.
-	private func namesOfLevelsReadFirst(in function: Int, apartFrom namesAround: Set<String>) -> [String] {
+	private func namesOfLevelsReadFirst(in function: Int, sentToActors: Bool, apartFrom namesAround: Set<String>) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		switch body.kind {
 		case .type:
@@ -263,11 +300,12 @@ struct RootCode {
 			return []
 		}
 		guard !body.levelUses.isEmpty else { return [] }
+		let namesBoundInEitherMode = sentToActors ? readsFirst.levelNames[function] + readsFirst.memberNames[function] : []
 		let firstItemsReading = firstItemsReadingInstances(in: function)
-		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] }).union(namesBoundInEitherMode)
 		return body.levelUses.map { use in
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
+			guard let (scopeEnum, position) = use.member, use.isSentToActor == sentToActors, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			guard !body.constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
@@ -286,8 +324,8 @@ struct RootCode {
 	/// others: each is a closure, which holds only what its own call needs. A closure that captured the level itself would keep
 	/// alive what the others hold as long as the wrapper lives, such as a value that the caller handed on to a place beside it.
 	///
-	/// The member is still called once for each object the wrapper makes, unlike a level read first (`levelNames`).
-	private func namesOfMembersReadFirst(in function: Int, apartFrom namesAround: Set<String>) -> [String] {
+	/// The member is still called once for each object the wrapper makes, unlike a level read first (`ReadsFirst.levelNames`).
+	private func namesOfMembersReadFirst(in function: Int, sentToActors: Bool, apartFrom namesAround: Set<String>) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		switch body.kind {
 		case .type:
@@ -296,9 +334,12 @@ struct RootCode {
 			return []
 		}
 		guard !body.levelUses.isEmpty else { return [] }
-		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] }).union(levelNames[function])
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] }).union(readsFirst.levelNames[function])
+		if sentToActors {
+			taken.formUnion(readsFirst.memberNames[function])
+		}
 		return body.levelUses.enumerated().map { index, use in
-			guard levelNames[function][index].isEmpty, let step = Self.memberCalledByClosure(of: use),
+			guard readsFirst.levelNames[function][index].isEmpty, use.isSentToActor == sentToActors, let step = Self.memberCalledByClosure(of: use),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
 			else { return "" }
 			let handed = source(of: use.answer, given: [.exists], in: function).expression.prefix { $0 != "(" }
@@ -314,7 +355,7 @@ struct RootCode {
 		func isLet(_ step: TypeBody.LevelStep) -> Bool {
 			ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
 		}
-		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0, !use.isSentToActor, use.way.allSatisfy(isLet) else { return nil }
+		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0, use.way.allSatisfy(isLet) else { return nil }
 		let step = TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)
 		guard !isLet(step), (use.way + [step]).contains(where: { $0.scopeEnum.cases.count > 1 }) else { return nil }
 		return step
@@ -514,11 +555,11 @@ struct RootCode {
 	/// What binds, before the item at `spot`, the runs of values its members take (`bindRuns(in:apartFrom:)`), then the levels its closure
 	/// reads (`namesOfLevelsReadFirst(in:apartFrom:)`).
 	private func linesOfLevels(before spot: Int, in function: Int) -> [String] {
-		(linesOfRuns[Spot(function: function, item: Int32(spot))] ?? []) + (levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
-			if memberNames[function][Int(use)].isEmpty {
-				"let \(levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
+		(linesOfRuns[Spot(function: function, item: Int32(spot))] ?? []) + (readsFirst.levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
+			if readsFirst.memberNames[function][Int(use)].isEmpty {
+				"let \(readsFirst.levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
 			} else {
-				"let \(memberNames[function][Int(use)]) = \(levelReadBeforeFillersMember(use, in: function, callingMember: false))"
+				"let \(readsFirst.memberNames[function][Int(use)]) = \(levelReadBeforeFillersMember(use, in: function, callingMember: false))"
 			}
 		}
 	}
@@ -1534,7 +1575,38 @@ struct RootCode {
 
 	/// What binds the item at `spot`, or the loop of builders it is the first member of: a function that makes each member,
 	/// which any of them calls to have a mate made again, then the bindings.
+	///
+	/// A builder of an actor reads the level that the actor takes before its closure in the Swift 5 mode, as SafeDI 2.4.6’s code
+	/// did, which Swift 6 refuses (`namesOfLevelsReadFirst(in:sentToActors:apartFrom:)`). Read inside the closure, the level’s values
+	/// live as long as the builder, and a value that keeps the builder is never freed. So those lines are written once for each
+	/// mode. The library’s own language mode chooses, and what an app calls is the same in both.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
+		let lines = try linesOfItem(at: spot, in: function)
+		guard itemsWrittenPerLanguageMode.contains(Spot(function: function, item: Int32(spot))) else { return lines }
+		var inSwift5Mode = self
+		inSwift5Mode.readsFirst = readsFirstInSwift5Mode
+		let linesInSwift5Mode = try inSwift5Mode.linesOfItem(at: spot, in: function)
+		GenerationWork.record(linesInSwift5Mode.count, by: .writingFunctionLines)
+		return Self.linesPerLanguageMode(inSwift6Mode: lines, inSwift5Mode: linesInSwift5Mode)
+	}
+
+	/// The lines of both language modes, each written once that begins or ends both.
+	private static func linesPerLanguageMode(inSwift6Mode: [String], inSwift5Mode: [String]) -> [String] {
+		let first = zip(inSwift6Mode, inSwift5Mode).prefix { $0 == $1 }.count
+		let restInSwift6Mode = inSwift6Mode.dropFirst(first)
+		let restInSwift5Mode = inSwift5Mode.dropFirst(first)
+		let last = zip(restInSwift6Mode.reversed(), restInSwift5Mode.reversed()).prefix { $0 == $1 }.count
+		var lines = Array(inSwift6Mode.prefix(first))
+		lines.append("#if swift(>=6)")
+		lines += restInSwift6Mode.dropLast(last)
+		lines.append("#else")
+		lines += restInSwift5Mode.dropLast(last)
+		lines.append("#endif")
+		return lines + restInSwift6Mode.suffix(last)
+	}
+
+	/// The lines of the item at `spot` in the language mode that `readsFirst` holds for.
+	private func linesOfItem(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		guard !isStoodInFor(spot, of: body, in: function) else { return [] }
 		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
@@ -1899,7 +1971,7 @@ struct RootCode {
 	/// The level that the use `use` of a level by the body of `function` reads, of which the body may make another one.
 	private func levelHeld(_ use: Int32, in function: Int, callingMember: Bool = true) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		let memberName = memberNames.isEmpty || memberNames[function].isEmpty ? "" : memberNames[function][Int(use)]
+		let memberName = readsFirst.memberNames.isEmpty || readsFirst.memberNames[function].isEmpty ? "" : readsFirst.memberNames[function][Int(use)]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
@@ -2087,7 +2159,7 @@ struct RootCode {
 	private func levelSource(_ use: Int32, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		let nameInType = if case .type = body.kind {
-			levelNames[function][Int(use)]
+			readsFirst.levelNames[function][Int(use)]
 		} else {
 			""
 		}
