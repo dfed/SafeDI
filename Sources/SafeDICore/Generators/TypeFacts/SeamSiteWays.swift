@@ -31,6 +31,8 @@
 // A loop through what fills another library's place hands on what an earlier round was built with, so the walk goes down
 // again, too, on a way beneath a type that such a loop comes back to, where no way before stood beneath it.
 
+import Foundation
+
 /// A scope the walk enters, whichever types of a loop stand above it (`SeamRouteKey.cyclesAbove`).
 struct SeamRouteScope: Hashable, Sendable {
 	let variant: VariantID
@@ -780,7 +782,11 @@ struct SeamSiteWays {
 					if let reusedFills = keys[key].reusedFills {
 						let fills = fillsEnteredAgain(reusedFills, along: route, firstFillBuildingTheSame: firstFillBuildingTheSame)
 						let isNew = routesEnteringAgain.insert(RouteEnteringAgain(toldFromAbove: numberToldFromAbove(onVisit: route.parent), childIndex: route.child.index, key: key, fills: fills)).inserted
-						guard isNew || first == nil && firstRoute(route) else { continue }
+						guard isNew || first == nil && firstRoute(route) else {
+							FileHandle.standardError.write(Data("BENEATH route left out\n".utf8))
+							continue
+						}
+						FileHandle.standardError.write(Data("BENEATH route told by its fills\n".utf8))
 						fillsTold = fills
 					}
 				}
@@ -811,6 +817,7 @@ struct SeamSiteWays {
 			for candidate in candidates {
 				let fills = candidate.visit.fills
 				if let visitAlone = visitsAlone.removeValue(forKey: fills) {
+					FileHandle.standardError.write(Data("BENEATH visit alone met again\n".utf8))
 					broughtBefore.formUnion(broughtUnlike(firstVisit, by: visits[visitAlone], isAloneInFills: false, notIn: broughtBefore))
 				}
 				let isAloneInFills = fills != firstVisit.fills && routeCountByFills[fills] == 1 && !broughtBefore.contains(thingsBrought.number(of: .fills(fills)))
