@@ -1270,7 +1270,7 @@ struct RootReads {
 					continue
 				}
 				functionsForActors[plain] = SendableCopy(sendable: sendable)
-				toVisit += bodies[functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (self.function(ofBody: $0.body), plain) }
+				toVisit += bodies[functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (function(ofBody: $0.body), plain) }
 			}
 			if let caller {
 				functionsForActors[plain]?.callers.append(caller)
