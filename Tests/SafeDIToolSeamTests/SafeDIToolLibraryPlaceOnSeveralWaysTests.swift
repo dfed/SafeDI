@@ -341,6 +341,22 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// `Closet` hands `Shelf`’s place the title of its own round where it makes `Shelf`’s level, so it arrives also on the way
+	/// through `Page`, where a `@Sendable` function stands between the title and the place.
+	@Test(arguments: TitleRead.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsTitle_whenTheLevelAboveThePlaceTakesIt(titleRead: TitleRead, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.closetHandsTitle(titleRead), reversed: reversed)
+	}
+
+	/// `Passage` hands its lamp on where it calls `Door`, whose `@Sendable` function builds `Foyer`. The level that the call makes
+	/// holds the lamp, so the window behind the passage gets it, and the window of the first round has none above it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheLampOfThePassage_whenItsCallTakesItPastASendableFunction(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.passageCallsDoorWithLamp, reversed: reversed)
+	}
+
 	// MARK: Apps
 
 	enum MakerOfOlderLamp: String, CaseIterable, CustomTestStringConvertible {
@@ -592,6 +608,54 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 	}
+
+	enum TitleRead: String, CaseIterable {
+		case required = "@Received public let title: Title"
+		case onlyIfAvailable = "@Received(onlyIfAvailable: true) public let title: Title?"
+	}
+
+	private static func closetHandsTitle(_ titleRead: TitleRead) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Boards package: Port
+		public protocol Row: AnyObject, Sendable {}
+		\(type("Board", "generateDependencyTree: true", ["@Instantiated public let row: any Row"]))
+		// module: Houses package: Port
+		import Boards
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Title", "", []))
+		\(type("Shelf", "", ["@Instantiated public let window: any Window", "@Received public let title: Title", "@Instantiated public let passageBuilder: SendableInstantiator<Passage>"]))
+		\(type("Closet", "", ["@Instantiated public let shelf: Shelf"]))
+		\(type("Passage", "", ["@Instantiated public let title: Title", "@Instantiated public let closetBuilder: Instantiator<Closet>", "@Instantiated public let boardBuilder: SendableInstantiator<Board>"]))
+		\(type("Page", "fulfillingAdditionalTypes: [Row.self]", conformance: "Row", ["@Instantiated public let back: Passage"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let passage: Passage"]))
+		// module: App package: Port
+		import Boards
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", [titleRead.rawValue]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "closet-hands-title-\(titleRead)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static let passageCallsDoorWithLamp = LibraryOwnTreeApp(name: "passage-calls-door-with-lamp", text: """
+	// module: Doors package: Port
+	public protocol Hall: AnyObject, Sendable {}
+	\(type("Porch", "", ["@Instantiated public let hall: any Hall"]))
+	\(type("Gate", "", ["@Instantiated public let porchBuilder: Instantiator<Porch>"]))
+	\(type("Door", "generateDependencyTree: true", ["@Instantiated public let gateBuilder: SendableInstantiator<Gate>"]))
+	// module: Houses package: Port
+	import Doors
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	\(type("Passage", "", ["@Instantiated public let doorBuilder: Instantiator<Door>", "@Instantiated public let lamp: Lamp"]))
+	\(type("Foyer", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let window: any Window", "@Instantiated public let passageBuilder: SendableInstantiator<Passage>"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let doorBuilder: Instantiator<Door>"]))
+	// module: App package: Port
+	import Doors
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
 	private static func titleBesideThePlace(paneReadsTitle: Bool) -> LibraryOwnTreeApp {
 		let text = """
