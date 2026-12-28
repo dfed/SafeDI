@@ -4068,9 +4068,10 @@ struct TypeBodies: Sendable {
 	/// hand its parameter on to an actor’s initializer only where the parameter is `sending` (“sending 'up' risks causing data
 	/// races”), and a caller hand such a parameter only what nothing else holds. A level read from a member is made for the
 	/// read, so it may go to an actor however often its row is read. A level that a closure of the caller captures may not, nor
-	/// one that may hold a value which isn’t `Sendable`: the row that takes it stays as it is, and so does each row beneath it
-	/// that takes it on. So does the row of an actor that hands its level only to instances whose
-	/// declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the level then.
+	/// one that may hold a value which isn’t `Sendable`, nor one that a loop’s member is handed any value for: the row that
+	/// takes it stays as it is, and so does each row beneath it that takes it on. So does the row of an actor that hands its
+	/// level only to instances whose declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the
+	/// level then.
 	///
 	/// Where a caller can’t give its level away because the member that returns it is handed such a value, as in a loop whose
 	/// level takes the values of each round, and the actor’s initializer takes the level itself, the function that builds the
@@ -4125,6 +4126,10 @@ struct TypeBodies: Sendable {
 		func mayHoldBuilderOfTest(_ use: Int32, in index: Int) -> Bool {
 			forMockGeneration && bodies[index].levelUses[Int(use)].member?.scopeEnum.key.isSendable != true
 		}
+		/// Whether `use` reads a member of a loop that leads from an actor back through another library type.
+		func isLevelOfLoop(_ use: Int32, in index: Int) -> Bool {
+			bodies[index].levelUses[Int(use)].member.map { $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor } == true
+		}
 		/// The rows of a plain level that code which isn’t `@Sendable` may have made, or that is handed a value which may not be
 		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture and are handed nothing but
 		/// what is `Sendable`.
@@ -4133,6 +4138,12 @@ struct TypeBodies: Sendable {
 		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
 		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
+		///
+		/// It is no too for what a loop’s member returns that is handed any value, whether or not SafeDI knows that the value is
+		/// `Sendable`. A builder’s closure that made such a level at each call would keep the values of its round alive for as
+		/// long as someone keeps the builder; the function around reads the level once, before the builder. And a level that
+		/// takes its values in a struct doesn’t compile: the member doesn’t say that its result is `sending`, and Swift 6.2 takes
+		/// the level for one that holds the struct (“sending value of non-Sendable type … risks causing data races”).
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
 				return false
@@ -4140,6 +4151,7 @@ struct TypeBodies: Sendable {
 				guard !mayHoldBuilderOfTest(use, in: index) else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
+				guard fields.isEmpty || !isLevelOfLoop(use, in: index) else { return false }
 				return !fields.contains { field in
 					let read = bodies[index].reads[Int(field)]
 					let property = values[Int(read.value)].property
