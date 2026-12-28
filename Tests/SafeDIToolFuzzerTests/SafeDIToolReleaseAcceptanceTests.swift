@@ -635,9 +635,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleFills, .currentRejects, reason: refusesFillThatReadsEarlierRoundReason, seeds: [
 				52,
 			]),
-			openDefects(.crossModuleTypes, .valuesNotCompared, reason: testProgramCannotNameTypeReason, seeds: [
-				34,
-			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -723,8 +720,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let oneOrderWhereLastReleaseHasTwoReason = "the same objects and values, created in one order where 2.4.6’s order depends on which entry of a loop a library declares first"
 	/// The error names the cure. 2.4.6 builds the app and hands the fill an earlier round’s value from the second round on.
 	static let refusesFillThatReadsEarlierRoundReason = "refuses a fill whose value the library makes after it, where 2.4.6 silently hands it an earlier round’s"
-	/// The app’s types are named `S34_Box`, and the probes name `Box`. Compared by hand, the values are equal.
-	static let testProgramCannotNameTypeReason = "the test program can’t name `Box`; its values, compared by hand, are equal"
 	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
 	static let onlyIfAvailableGetsValueWhereLastReleasePassesNilReason = "a receive only if available gets a value where 2.4.6 passes nil"
 	/// A type an app fills a library's place with reads, under another name, the value a loop forwards through the library.
