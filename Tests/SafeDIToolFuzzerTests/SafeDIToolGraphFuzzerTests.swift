@@ -7417,20 +7417,105 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	/// The values of these seeds' mocks don't follow the name that chooses a cycle edge (`cycleEdgeChosenByNameReason`): the
-	/// value oracle passes each graph under its own names and under every renaming, each compiled and compared with its
-	/// production builds.
-	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles what it compares"), arguments: cycleEdgeChosenByNameSeeds)
+	/// value oracle passes every graph under its own names and under every renaming, each compiled storing every parameter and
+	/// compared with its production builds. Each naming is one batch, since the graphs' type names never clash.
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles what it compares"), arguments: [nil] + namingsOfTypesAndLabels.map(Optional.some))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func results_compareEqualValuesUnderEveryNaming_whenANameChoosesTheCycleEdge(seed: UInt64) async throws {
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed)
-		for renaming in [nil] + GraphFuzzerRenaming.all.map(Optional.some) {
-			let graph = renaming.map(fixture.renamed(by:)) ?? fixture
-			let runs = try await GraphFuzzerOracle.toolRuns(of: graph, renamings: [], multiModuleRenamings: [])
-			let result = try #require(try await GraphFuzzerOracle.results(of: [runs]).first)
-			let name = renaming?.description ?? "its own names"
-			#expect(result.isComparedByValueOracle, "\(name)")
-			#expect(result.failure == nil, "\(name)")
+	func results_compareEqualValuesUnderEveryNamingOfTypesAndLabels_whenANameChoosesTheCycleEdge(renaming: GraphFuzzerRenaming?) async throws {
+		var toolRuns = [GraphFuzzerToolRuns]()
+		for seed in Self.cycleEdgeChosenByNameSeeds {
+			try await toolRuns.append(GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed), underNamesOf: renaming, renamings: [], multiModuleRenamings: []))
 		}
+		let results = try await GraphFuzzerOracle.results(of: toolRuns)
+
+		#expect(results.map(\.isComparedByValueOracle) == [true, true, true])
+		#expect(results.compactMap(\.failure).isEmpty)
+	}
+
+	/// The value oracle skips most of these mocks, which take a value no production build of the graph makes. So each mock
+	/// whose code a renaming changes is compiled from both runs, under the graph's own names, and the two build equal values.
+	/// Seed 35 has none to compare: its two such mocks take an `S35_T6`, which forwards an `S35_T6` itself, so no program can
+	/// make one and call them.
+	@Test(.enabled(if: compileVerificationIsEnabled, "The comparator compiles what it compares"), arguments: [
+		(seed: 265, comparedTypeNames: ["S265_T3"]),
+		(seed: 2_553, comparedTypeNames: ["S2553_T0", "S2553_T2", "S2553_T4", "S2553_T7", "S2553_T8", "S2553_T9"]),
+	] as [(seed: UInt64, comparedTypeNames: [String])])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func compare_findsNoDifferenceBetweenAMocksCodeUnderTwoNamings_whenANameChoosesTheCycleEdge(seed: UInt64, comparedTypeNames: [String]) async throws {
+		let graphs = try await Self.graphsOfMocksCodeUnderEveryNaming(forSeed: seed)
+		var filesToDelete = [URL]()
+		defer { filesToDelete.forEach { try? FileManager.default.removeItem(at: $0) } }
+		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete))
+
+		for comparison in comparisons {
+			#expect(try comparison.result.get().differences.isEmpty, "\(comparison.name)")
+		}
+		#expect(Set(graphs.flatMap(\.probes).compactMap { $0.expression.components(separatedBy: ".mock(").first }).sorted() == comparedTypeNames)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles what it compares"), arguments: [
+		// The drawn `S2553_Ext` keeps nothing it is handed: only the graph drawn storing every parameter shows this one.
+		(original: "S2553_Ext.instantiate(isEnabled: __safeDI_entered.configuration.isEnabled)", replacement: "S2553_Ext.instantiate(isEnabled: !__safeDI_entered.configuration.isEnabled)"),
+		// Only the stamps of that graph's classes show that a screen's leaf is built after its later sibling `ext`.
+		(original: "S2553_T7(t5_S2553_T4: t5_S2553_T4,", replacement: "S2553_T7(t5_S2553_T4: S2553_Leaf(),"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func results_reportOtherValuesThanProduction_whenARenamedGraphsMockIsEdited(original: String, replacement: String) async throws {
+		let renaming = GraphFuzzerRenaming(reversesTypeNames: true, reversesLabels: false, reversesFileNames: false)
+		let runs = try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 2_553), underNamesOf: renaming, renamings: [], multiModuleRenamings: [])
+		// The root's mock is only in the value oracle's run, whose fixture asks for a mock of each root.
+		let valueOracle = try #require(runs.valueOracle)
+		guard case .accepted(var files, let warnings)? = valueOracle.outcome else { throw GraphFuzzerTestError.renamedGraphIsRejected }
+		let fileName = "S2553_Root9+SafeDIMock.swift"
+		let file = try #require(files[fileName])
+		try #require(file.contains(original))
+		files[fileName] = file.replacingOccurrences(of: original, with: replacement)
+		let editedRuns = GraphFuzzerToolRuns(
+			fixture: runs.fixture,
+			firstOutcome: runs.firstOutcome,
+			secondOutcome: runs.secondOutcome,
+			valueOracle: GraphFuzzerValueOracleRun(plan: valueOracle.plan, outcome: .accepted(generatedFiles: files, warnings: warnings)),
+		)
+
+		let result = try #require(try await GraphFuzzerOracle.results(of: [editedRuns]).first)
+		#expect(result.failure?.kind == .mockBuildsOtherValuesThanProduction)
+	}
+
+	/// The renamings of types and labels alone. A generated file is found by its type's name, so none names files anew.
+	private static let namingsOfTypesAndLabels = GraphFuzzerRenaming.all.filter { !$0.reversesFileNames } + [
+		GraphFuzzerRenaming(reversesTypeNames: true, reversesLabels: true, reversesFileNames: false),
+	]
+
+	/// For each renaming of types and labels that changes a mock's code, the graph storing every parameter with the code
+	/// generated under its own names and with the code generated under the renaming, restored to those names, and a call of
+	/// each mock whose code differs and whose required values can be made.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func graphsOfMocksCodeUnderEveryNaming(forSeed seed: UInt64) async throws -> [DifferentialValueGraph] {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed)
+		let storingFixture = GraphFuzzerGenerator.storingFixture(of: fixture)
+		let samples = GraphFuzzerSampleValues(fixture: storingFixture, model: GraphFuzzerMockMirrorModel(fixture: fixture))
+		let mockFileSuffix = "+SafeDIMock.swift"
+		guard case let .accepted(ownFiles, _) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else { throw GraphFuzzerTestError.renamedGraphIsRejected }
+		var graphs = [DifferentialValueGraph]()
+		for renaming in namingsOfTypesAndLabels {
+			let renamedOutcome = try await GraphFuzzerOracle.toolOutcome(of: fixture.renamed(by: renaming))
+			guard case let .accepted(renamedFiles, _) = renaming.restore(renamedOutcome, typeNamePrefix: fixture.typeNamePrefix) else { throw GraphFuzzerTestError.renamedGraphIsRejected }
+			let probes = ownFiles.keys.sorted().filter { $0.hasSuffix(mockFileSuffix) && ownFiles[$0] != renamedFiles[$0] }.compactMap { fileName -> DifferentialValueProbe? in
+				let arguments = GraphFuzzerMockOverrides.requiredParameters(ownFiles[fileName] ?? "").map { parameter in
+					samples.expression(ofType: parameter.type).map { "\(parameter.label): \($0)" }
+				}
+				guard arguments.allSatisfy({ $0 != nil }) else { return nil }
+				return DifferentialValueProbe("\(fileName.dropLast(mockFileSuffix.count)).mock(\(arguments.compactMap(\.self).joined(separator: ", ")))")
+			}
+			graphs.append(DifferentialValueGraph(
+				name: "seed \(seed), \(renaming)",
+				feature: DifferentialValuePath(fixture: storingFixture, generatedFiles: renamedFiles),
+				knownRight: DifferentialValuePath(fixture: storingFixture, generatedFiles: ownFiles),
+				probes: probes,
+				samples: samples.forwardedPropertiesSamples,
+			))
+		}
+		return graphs
 	}
 
 	// MARK: Reproducibility
@@ -11420,6 +11505,8 @@ private enum GraphFuzzerTestError: Error {
 	case noSmokeGraphPassesValueForOnlyIfAvailableParameter
 	/// Seed 1637 is no longer accepted with its hole, as its visible build and inline.
 	case cycleSeedIsNoLongerAcceptedEveryWay
+	/// The tool rejects a graph under other names, which it accepts under its own.
+	case renamedGraphIsRejected
 }
 
 /// Extensions a generated configuration file might hold, for the tests of how a renamed graph's files are compared.
