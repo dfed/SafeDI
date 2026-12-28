@@ -212,6 +212,8 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_App_Beta = Beta
+
 			extension Beta {
 			    public enum __safeDI_Beta_ECAC36E89623F930 {}
 			}

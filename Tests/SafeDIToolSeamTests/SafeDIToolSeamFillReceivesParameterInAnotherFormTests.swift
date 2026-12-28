@@ -287,6 +287,8 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Home = Home
+
 			extension Home {
 			    public enum __safeDI_Home_3246A33D3BB184B5 {}
 			}
@@ -304,7 +306,7 @@ struct SafeDIToolSeamFillReceivesParameterInAnotherFormTests: ~Copyable {
 			            Tag()
 			        }
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+			        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
 			            .init(service: { values_tag, values_reader in Impl(tag: tag) })
 			        }
 			        func __safeDI_home() -> Home {

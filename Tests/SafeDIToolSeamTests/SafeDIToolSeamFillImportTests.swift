@@ -74,10 +74,10 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_trackerBuilder() -> OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(innerSeam: __safeDI_innerSeam())
 		        }
-		        func __safeDI_innerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_innerSeam() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { TrackerImpl() })
 		        }
 		        func __safeDI_outerSeam() -> OuterSeam {
@@ -125,7 +125,7 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 		extension OuterSeam {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        @inline(never) func __safeDI_trackerBuilder() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        @inline(never) func __safeDI_trackerBuilder() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { TrackerImpl() })
 		        }
 		        @inline(never) func __safeDI_innerSeam() -> InnerSeam {
@@ -173,10 +173,10 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_trackerBuilder() -> OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(innerSeam: __safeDI_innerSeam())
 		        }
-		        func __safeDI_innerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_innerSeam() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { TrackerImpl() })
 		        }
 		        func __safeDI_outerSeam() -> OuterSeam {

@@ -117,6 +117,8 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_04EE2D5F328FE7B3 {}
 		}
@@ -128,10 +130,10 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_namedGadget_AnyGadgetBuilder() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		        func __safeDI_namedGadget_AnyGadgetBuilder() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
 		            .init(panel: __safeDI_panel())
 		        }
-		        func __safeDI_panel() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier_Panel<AnyGadget> {
+		        func __safeDI_panel() -> __safeDI_Feature_Host.__safeDI_NamedGadget_AnyGadgetCarrier_Panel<AnyGadget> {
 		            .init(maker: { values_scope in { AnyGadget(__safeDI_maker(name: $0, scope: values_scope)) } })
 		        }
 		        func __safeDI_maker(name: Name, scope: Value) -> NamedGadget {

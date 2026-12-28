@@ -121,6 +121,8 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_9EC4FFA6DC178BB7 {}
 		}
@@ -132,13 +134,13 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenABuilder: __safeDI_screenABuilder(), screenBBuilder: __safeDI_screenBBuilder())
 		        }
-		        func __safeDI_screenABuilder() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+		        func __safeDI_screenABuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_ScreenA<any Api> {
 		            .init(api: { values_id, values_screenBBuilder, values_mark in ApiImpl(id: values_id, mark: values_mark) })
 		        }
-		        func __safeDI_screenBBuilder() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+		        func __safeDI_screenBBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_ScreenB<any Api> {
 		            .init(api: { values_id, values_screenABuilder in ApiImpl(id: values_id, mark: nil) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -253,6 +255,8 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_6D4E0593FD00DAB3 {}
 		}
@@ -264,16 +268,16 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenABuilder: __safeDI_screenABuilder(), screenBBuilder: __safeDI_screenBBuilder(), screenCBuilder: __safeDI_screenCBuilder())
 		        }
-		        func __safeDI_screenABuilder() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+		        func __safeDI_screenABuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_ScreenA<any Api> {
 		            .init(api: { values_id, values_screenBBuilder in ApiImpl(id: values_id) })
 		        }
-		        func __safeDI_screenBBuilder() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+		        func __safeDI_screenBBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_ScreenB<any Api> {
 		            .init(api: { values_id, values_screenCBuilder in ApiImpl(id: values_id) })
 		        }
-		        func __safeDI_screenCBuilder() -> Home.__safeDI_ApiCarrier_ScreenC<any Api> {
+		        func __safeDI_screenCBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_ScreenC<any Api> {
 		            .init(api: { values_id, values_screenABuilder in ApiImpl(id: values_id) })
 		        }
 		        func __safeDI_home() -> Home {

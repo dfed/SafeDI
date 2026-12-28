@@ -76,6 +76,8 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Banner = Banner
+
 		extension Banner {
 		    public enum __safeDI_Banner_A99D80A9F942B3F9 {}
 		}

@@ -1003,6 +1003,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feat_F = F
+
 		extension F {
 		    public enum __safeDI_F_3674AAE4F944CA7B {}
 		}
@@ -1127,10 +1129,10 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		            Log()
 		        }
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a() })
 		        }
-		        func __safeDI_a() -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a() -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { Live(log: log) })
 		        }
 		        func __safeDI_f() -> F {
@@ -1319,6 +1321,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feat_F = F
+
 		extension F {
 		    public enum __safeDI_F_3674AAE4F944CA7B {}
 		}
@@ -1440,10 +1444,10 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let log = Log()
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a() })
 		        }
-		        func __safeDI_a() -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a() -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { Live(log: log) })
 		        }
 		        func __safeDI_f() -> F {
@@ -1631,6 +1635,8 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feat_F = F
+
 		extension F {
 		    public enum __safeDI_F_3674AAE4F944CA7B {}
 		}
@@ -1759,10 +1765,10 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		            _ = F.__safeDI_F_3674AAE4F944CA7B.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a() })
 		        }
-		        func __safeDI_a() -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a() -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> Live {

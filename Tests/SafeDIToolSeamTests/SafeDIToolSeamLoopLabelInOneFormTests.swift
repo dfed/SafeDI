@@ -342,10 +342,10 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let tag = Tag()
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(aBuilder: { __safeDI_aBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		        @Sendable nonisolated func __safeDI_aBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { values in LiveApi(tag: values.tag) })
 		        }
 		        func __safeDI_hub() -> Hub {
@@ -353,10 +353,10 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let hub: Hub = __safeDI_hub()
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> Upper.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> __safeDI_Outer_Upper.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(kept_Sendable: __safeDI_kept_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_kept_Sendable() -> Upper.__safeDI_ApiSendableCarrier_A<any Api> {
+		        @Sendable nonisolated func __safeDI_kept_Sendable() -> __safeDI_Outer_Upper.__safeDI_ApiSendableCarrier_A<any Api> {
 		            .init(hub_Sendable: __safeDI_apiSendableBuilder())
 		        }
 		        func __safeDI_upper() -> Upper {

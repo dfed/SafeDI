@@ -156,23 +156,23 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Streets
 		#endif
 
-		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Plans_Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
 		    .init(houseBuilder: { { _ in __safeDI_placeBuilder() } })
 		}
 
-		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> House.__safeDI_DenCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.__safeDI_DenCarrier<__safeDI_Built> {
 		    .init(den: { values_lamp in __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_windowOptionalBuilder<__safeDI_Built>() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built?> {
+		        func __safeDI_windowOptionalBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built?> {
 		            .init(block_house_HomeBuilder: { _ in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
 		        }
-		        func __safeDI_block_house_HomeBuilder<__safeDI_Built>() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built?> {
+		        func __safeDI_block_house_HomeBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built?> {
 		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
 		        }
-		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built>() -> Room.__safeDI_WindowOptionalCarrier<__safeDI_Built?> {
+		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built>() -> __safeDI_Rooms_Room.__safeDI_WindowOptionalCarrier<__safeDI_Built?> {
 		            // `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
 		            .init(window: { nil })
 		        }
@@ -1693,23 +1693,23 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Streets
 		#endif
 
-		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Plans_Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
 		    .init(houseBuilder: { { _ in __safeDI_placeBuilder() } })
 		}
 
-		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> House.__safeDI_DenCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.__safeDI_DenCarrier<__safeDI_Built> {
 		    .init(den: { values_lamp in __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    public convenience init() {
-		\(reversed ? "" : "        let tag = Tag()\n")        func __safeDI_windowOptionalBuilder<__safeDI_Built>() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built?> {
+		\(reversed ? "" : "        let tag = Tag()\n")        func __safeDI_windowOptionalBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built?> {
 		            .init(block_house_HomeBuilder: { values in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
 		        }
-		        func __safeDI_block_house_HomeBuilder<__safeDI_Built>() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built?> {
+		        func __safeDI_block_house_HomeBuilder<__safeDI_Built>() -> __safeDI_Streets_Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<__safeDI_Built?> {
 		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
 		        }
-		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built>() -> Room.__safeDI_WindowOptionalCarrier<__safeDI_Built?> {
+		        func __safeDI_houseBuilder_denBuilder<__safeDI_Built>() -> __safeDI_Rooms_Room.__safeDI_WindowOptionalCarrier<__safeDI_Built?> {
 		            \(comment)
 		            .init(window: { values_tag in nil })
 		        }
