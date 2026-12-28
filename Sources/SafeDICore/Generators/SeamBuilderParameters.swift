@@ -93,8 +93,17 @@ extension DependencyTreeGenerator {
 
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
 	/// when none does (`productionInstantiable(fulfilling:in:)`).
+	///
+	/// A class, a struct or an actor never fills a place of its own name that the seam spells `any Badge`: a type written
+	/// after `any` is a protocol, so the seam’s `Badge` is another module’s. The rule reads the two names and not which
+	/// types they mean, so it can't tell a place spelled `Badge` from the module’s own type.
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
-		productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)
+		guard let instantiable = productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables) else { return nil }
+		guard case .any = hole.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.unwrapped,
+		      hole.property.typeDescription.asInstantiatedType == hole.instantiatedType,
+		      instantiable.concreteInstantiable == hole.instantiatedType
+		else { return instantiable }
+		return nil
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills
@@ -1436,6 +1445,7 @@ extension DependencyTreeGenerator {
 								unlistedModuleNames: unlistedModuleNames,
 								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
 								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
+								isBesideTypeOfTheName: productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)?.concreteInstantiable == hole.instantiatedType,
 							))
 						}
 					}
@@ -1510,6 +1520,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// the whole fix.
 		let unreachedFulfillingType: TypeDescription?
 		let fulfilledByMockOnlyDeclaration: Bool
+		/// Whether the root's module sees an `@Instantiable` type that only shares the name of the hole's protocol
+		/// (`fulfillingInstantiable(of:in:)`).
+		let isBesideTypeOfTheName: Bool
 
 		var sourceDiagnostics: [SourceDiagnostic] {
 			let typeName = "`\(hole.instantiatedType.asSource)`"
@@ -1530,6 +1543,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				"`\(unreachedFulfillingType.asSource)` fulfills \(reference), but SafeDI cannot follow that chain, because \(callerModule) does not list \(unlistedModules). A module that declares a root lists every module beneath it: \(listRemedy)"
 			} else if fulfilledByMockOnlyDeclaration {
 				"No production @\(InstantiableVisitor.macroName) declaration that \(callerModule) can see fulfills \(reference). \(fill) A `mockOnly: true` declaration fulfills it, but is used only to generate mocks. Add a production @\(InstantiableVisitor.macroName) declaration that fulfills \(typeName)."
+			} else if isBesideTypeOfTheName {
+				"No @\(InstantiableVisitor.macroName) type or extension that \(callerModule) can see fulfills \(reference). \(fill) The @\(InstantiableVisitor.macroName) type \(typeName) that \(callerModule) can see only shares the protocol’s name. Rename that type, and list the protocol \(typeName) in the `fulfillingAdditionalTypes` of an @\(InstantiableVisitor.macroName) type that conforms to it."
 			} else {
 				"No @\(InstantiableVisitor.macroName) type or extension that \(callerModule) can see fulfills \(reference). \(fill) Decorate \(typeName), or an extension of it, with @\(InstantiableVisitor.macroName); list \(typeName) in the `fulfillingAdditionalTypes` of an @\(InstantiableVisitor.macroName) type that conforms to it; \(DependencyTreeGenerator.DependencyTreeGeneratorError.fulfillingDeclarationInAnotherModuleRemedy)"
 			}

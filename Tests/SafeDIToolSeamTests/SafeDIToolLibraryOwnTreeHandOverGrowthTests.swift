@@ -206,14 +206,14 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// Each place is handed the values of the places before it, and says of each value that is out of its reach that it is, so
 		// these grow with the pairs of the places of `Row`, and are held to the exact counts. The order that a library type’s values
 		// are listed in is read once for its bodies too, a step for each declaration and each of its children, which adds as much for
-		// each further place.
+		// each further place. So does asking of each call of a level whether the level gives a value.
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [524, 1_452, 4_652],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
 			.bindingTypeBodies: [236, 460, 1_100],
-			.comparingLibraryLevels: [26, 64, 188],
+			.comparingLibraryLevels: [32, 74, 206],
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],

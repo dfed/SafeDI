@@ -1,0 +1,343 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDICore
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// Apps that leave a library's only-if-available place empty while another type has the name of the place's type: one of the
+/// app’s own, or of another module that the app imports. SafeDI may know nothing of that type, so the app’s code doesn't name
+/// what an empty place would build. Each app is judged by what it builds, against the same types in one module, which can't
+/// hold two types of one name and so calls the other one something else.
+struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: Namesake.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppsOwnTypeHasTheNameOfThePlacesProtocol(namesake: Namesake, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithOpenPlace(namesake: namesake, named: $0) },
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: ["(any Badge)?", "Instantiator<Tab>", "SendableInstantiator<Tab>", "LazilyInstantiated<Tab>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAnotherModulesTypeHasTheNameOfThePlacesProtocol(held: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithOpenPlace(ofPublicTypeNamed: $0, held: held) },
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: Namesake.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppsOwnTypeHasTheNameOfPlaceBehindFillsOfTwoOtherLibraries(namesake: Namesake, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithPlaceBehindTwoFills(namesake: namesake, named: $0) },
+			reversed: reversed,
+		)
+	}
+
+	/// A type fulfills a protocol by listing it, whatever its own name.
+	@Test(arguments: [("Badge", ""), ("Medal", ""), ("Medal", "(any Badge).self")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOnlyWithListedType_whateverTheTypeIsNamed(type: (name: String, listed: String), reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithConformingType(named: type.name == "Badge" ? $0 : type.name, listing: type.listed) },
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: Namesake.allCases.filter { !$0.isInstantiable }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenPlaceNamesItsProtocolWithoutAny(namesake: Namesake, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithOpenPlace(namesake: namesake, held: "Badge?", named: $0) },
+			reversed: reversed,
+		)
+	}
+
+	/// The app’s `Medal` is meant for the place, but a list and a place meet only where they are written alike. The place stays
+	/// spelled then, so that the app stops in place of losing its medal without a word.
+	@Test(arguments: [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlaceUnderItsModulesNameBesideTypeOfTheName(reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.appWithTypeListedUnderModulesName,
+			message: "cannot convert value of type",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	mutating func generate_throwsUnfilledPlace_whenOnlyAnAppsClassOfTheProtocolsNameIsThere(integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "App.swift")).path):9:2: error: No @Instantiable type or extension that module `App` can see fulfills `Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. The @Instantiable type `Badge` that module `App` can see only shares the protocol’s name. Rename that type, and list the protocol `Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it.
+			\(NormalizedFilePath(fixtures["Social"]!.compilerPath(of: "Social.swift")).path):5:2: note: `Page` instantiates `badge: any Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.appWithOpenPlace(namesake: .instantiable, held: "any Badge", named: "Badge").modules(reversed: false),
+				integration: integration,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Judges the app whose other type is called `Badge` too against one module in which it is called something else.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: (_ namesake: String) -> LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let splitApp = app("Badge")
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: splitApp.modules(reversed: reversed), oneModule: app("Other").oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
+	}
+
+	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: app.modules(reversed: reversed),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "App")
+		#expect(failure.standardError.contains(message), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// What the app’s own type of the name is.
+	enum Namesake: CaseIterable {
+		case `class`
+		case structure
+		case enumeration
+		case `protocol`
+		case alias
+		case nestedInRoot
+		case instantiable
+		case instantiableStructure
+		case instantiableActor
+		case instantiableByExtension
+		/// Conforms to the library’s protocol, but doesn't list it.
+		case conformingInstantiable
+
+		var isInstantiable: Bool {
+			switch self {
+			case .class, .structure, .enumeration, .protocol, .alias, .nestedInRoot: false
+			case .instantiable, .instantiableStructure, .instantiableActor, .instantiableByExtension, .conformingInstantiable: true
+			}
+		}
+
+		/// The declaration at file scope. SafeDI records no plain type that no `@Instantiable` declaration mentions.
+		func declaration(named name: String) -> String {
+			switch self {
+			case .class: "final class \(name) {}"
+			case .structure: "struct \(name) {}"
+			case .enumeration: "enum \(name) {}"
+			case .protocol: "protocol \(name) {}"
+			case .alias: "typealias \(name) = Int"
+			case .nestedInRoot: ""
+			case .instantiable: "@Instantiable\nfinal class \(name): Instantiable {\n\tinit() {}\n}"
+			case .instantiableStructure: "@Instantiable\nstruct \(name): Instantiable {\n\tinit() {}\n}"
+			case .instantiableActor: "@Instantiable\nactor \(name): Instantiable {\n\tinit() {}\n}"
+			case .instantiableByExtension: "final class \(name) {}\n@Instantiable\nextension \(name): Instantiable {\n\tstatic func instantiate() -> \(name) {\n\t\t\(name)()\n\t}\n}"
+			case .conformingInstantiable: "@Instantiable\nfinal class \(name): Instantiable, \(name == "Badge" ? "Social.Badge" : "Badge") {\n\tinit() {}\n}"
+			}
+		}
+	}
+
+	private static func appWithOpenPlace(namesake: Namesake, held: String = "(any Badge)?", named name: String) -> LibraryOwnTreeApp {
+		let condition = held.hasSuffix("?") ? "(onlyIfAvailable: true)" : ""
+		return app("open-place", """
+		// module: Social package: Shop
+		public protocol Badge: Sendable {}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: \(held)) { self.badge = badge }
+			@Instantiated\(condition) public let badge: \(held)
+		}
+		// module: App package: Shop
+		import Social
+		\(namesake.declaration(named: name))
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+			\(namesake == .nestedInRoot ? "struct \(name) {}" : "")
+		}
+		""")
+	}
+
+	private static func appWithConformingType(named name: String, listing listed: String) -> LibraryOwnTreeApp {
+		app("conforming-type", """
+		// module: Social package: Shop
+		public protocol Badge: Sendable {}
+		@Instantiable
+		public final class Tag: Instantiable {
+			public init() {}
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?, tag: Tag) { self.badge = badge; self.tag = tag }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			@Instantiated public let tag: Tag
+		}
+		// module: App package: Shop
+		import Social
+		@Instantiable\(listed.isEmpty ? "" : "(fulfillingAdditionalTypes: [\(listed)])")
+		public final class \(name): Instantiable, \(name == "Badge" ? "Social.Badge" : "Badge") {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+		}
+		""")
+	}
+
+	private static func appWithOpenPlace(ofPublicTypeNamed name: String, held: String) -> LibraryOwnTreeApp {
+		let property = held.contains("Tab") ? "@Instantiated public let tab: \(held)" : "@Instantiated(onlyIfAvailable: true) public let badge: \(held)"
+		let label = held.contains("Tab") ? "tab" : "badge"
+		return app("open-place-beside-public-type", """
+		// module: Social package: Shop
+		public protocol Badge: Sendable {}
+		@Instantiable
+		public final class Tab: Instantiable, Sendable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(\(label): \(held)) { self.\(label) = \(label) }
+			\(property)
+		}
+		// module: Signs package: Shop
+		public final class \(name) {
+			public init() {}
+		}
+		@Instantiable
+		public final class Sign: Instantiable {
+			public init() {}
+		}
+		// module: App package: Shop
+		import Signs
+		import Social
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page, sign: Sign) { self.page = page; self.sign = sign }
+			@Instantiated public let page: Page
+			@Instantiated public let sign: Sign
+		}
+		""")
+	}
+
+	private static func appWithPlaceBehindTwoFills(namesake: Namesake, named name: String) -> LibraryOwnTreeApp {
+		app("place-behind-two-fills", """
+		// module: Lists package: Shop
+		public protocol Item {}
+		@Instantiable(generateDependencyTree: true)
+		public final class List: Instantiable {
+			public init(item: any Item) { self.item = item }
+			@Instantiated public let item: any Item
+		}
+		// module: Rows package: Shop
+		import Lists
+		public protocol Label {}
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Item).self])
+		public final class Row: Instantiable, Item {
+			public init(label: any Label) { self.label = label }
+			@Instantiated public let label: any Label
+		}
+		// module: Social package: Shop
+		import Lists
+		import Rows
+		public protocol Badge {}
+		@Instantiable(fulfillingAdditionalTypes: [(any Label).self])
+		public final class Tab: Instantiable, Label {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(list: List) { self.list = list }
+			@Instantiated public let list: List
+		}
+		// module: App package: Shop
+		import Lists
+		import Rows
+		import Social
+		\(namesake.declaration(named: name))
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page) { self.page = page }
+			@Instantiated public let page: Page
+			\(namesake == .nestedInRoot ? "struct \(name) {}" : "")
+		}
+		""")
+	}
+
+	private static let appWithTypeListedUnderModulesName = app("type-listed-under-modules-name", """
+	// module: Social package: Shop
+	public protocol Badge {}
+	@Instantiable(generateDependencyTree: true)
+	public final class Page: Instantiable {
+		public init(badge: (any Badge)?) { self.badge = badge }
+		@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+	}
+	// module: App package: Shop
+	import Social
+	protocol Badge {}
+	@Instantiable(fulfillingAdditionalTypes: [(any Social.Badge).self])
+	public final class Medal: Instantiable, Social.Badge {
+		public init() {}
+	}
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(page: Page) { self.page = page }
+		@Instantiated public let page: Page
+	}
+	""")
+}
