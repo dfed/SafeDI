@@ -67,33 +67,16 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		        nonisolated public struct room_Values {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct gate_postBuilder_Values {}
-
 		            nonisolated public struct blind_Values {
 		                public let gate: Gate
 		            }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let gate_postBuilder: (gate_postBuilder_Values) -> Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
 		                public let blind: (blind_Values) -> __safeDI_Built
 
-		                public init(gate_postBuilder: @escaping (gate_postBuilder_Values) -> Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, blind: @escaping (blind_Values) -> __safeDI_Built) {
-		                    self.gate_postBuilder = gate_postBuilder
+		                public init(blind: @escaping (blind_Values) -> __safeDI_Built) {
 		                    self.blind = blind
-		                }
-		            }
-		        }
-
-		        nonisolated public enum Pole_Scope {
-		            nonisolated public struct roomBuilder_Values {}
-
-		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let roomBuilder: (roomBuilder_Values) -> SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>
-
-		                public init(roomBuilder: @escaping (roomBuilder_Values) -> SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
-		                    self.roomBuilder = roomBuilder
 		                }
 		            }
 		        }
@@ -112,23 +95,28 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_blindOptionalBuilder: SafeDIScope_BlindOptional.__safeDI_Builder<(any Blind)?>) {
 		        @inline(never) func __safeDI_room(up: SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>) -> Room {
-		            let gate: Gate = __safeDI_gate(up: up.gate_postBuilder(SafeDIScope_BlindOptional.Room_Scope.gate_postBuilder_Values()))
+		            let gate: Gate = __safeDI_gate(up: {
+		                    @Sendable nonisolated func __safeDI_noScope_Gate_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Gate.__safeDI_PostCarrier<__safeDI_Built> {
+		                        .init(post: { __safeDI_builder() })
+		                    }
+		                    return __safeDI_noScope_Gate_SafeDICarrierScope_Post({ up })
+		                }())
 		            let blind: (any Blind)? = up.blind(SafeDIScope_BlindOptional.Room_Scope.blind_Values(gate: gate))
 		            return Room(gate: gate, blind: blind)
 		        }
-		        @inline(never) func __safeDI_gate(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate {
+		        @inline(never) func __safeDI_gate(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate {
 		            _ = Gate.__safeDI_Gate_F37C7C6A698EC024.self // If this line does not compile, add the SafeDI plugin to the target that declares Gate.
 		            return Gate(__safeDI_postBuilder: __safeDI_postBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_postBuilder(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate.__safeDI_PostCarrier<any Post> {
-		            .init(post: { __safeDI_post(up: up.post()) })
+		        @inline(never) func __safeDI_postBuilder(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate.__safeDI_PostCarrier<any Post> {
+		            .init(post: { __safeDI_post(up: { up.post() }) })
 		        }
-		        @inline(never) func __safeDI_post(up: SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>) -> Pole {
-		            let up_roomBuilder = up.roomBuilder(SafeDIScope_BlindOptional.Pole_Scope.roomBuilder_Values())
-		            let roomBuilder = Instantiator<Room> {
-		                __safeDI_room(up: up_roomBuilder)
+		        @inline(never) func __safeDI_post(up: @escaping () -> SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>) -> Pole {
+		            let up2 = up()
+		            let room = Instantiator<Room> {
+		                __safeDI_room(up: up2)
 		            }
-		            return Pole(roomBuilder: roomBuilder)
+		            return Pole(room: room)
 		        }
 		        let room = Instantiator<Room> {
 		            __safeDI_room(up: __safeDI_blindOptionalBuilder.room(SafeDIScope_BlindOptional.room_Values()))
@@ -138,7 +126,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		}
 
 		extension House {
-		    public enum __safeDI_House_F0E8D6FE1BD29718 {}
+		    public enum __safeDI_House_14D75AA82EF8A02D {}
 		}
 		""", "Unexpected output \(output.modules["Houses"]?.generatedFiles["Houses+SafeDI.swift"] ?? "")")
 	}
@@ -168,49 +156,26 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		        nonisolated public struct room_Values {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct blind_Values {}
-
-		            nonisolated public struct gate_postBuilder_Values {
-		                public let blind: (any Blind)?
-		            }
-
-		            nonisolated public struct gateBuilder_postBuilder_Values {
-		                public let blind: (any Blind)?
+		            nonisolated public struct blind_Values {
 		                public let gate: Gate
+		                public let gateBuilder: Instantiator<Gate>
 		            }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
 		                public let blind: (blind_Values) -> __safeDI_Built
-		                public let gate_postBuilder: (gate_postBuilder_Values) -> Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
-		                public let gateBuilder_postBuilder: (gateBuilder_postBuilder_Values) -> Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(blind: @escaping (blind_Values) -> __safeDI_Built, gate_postBuilder: @escaping (gate_postBuilder_Values) -> Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, gateBuilder_postBuilder: @escaping (gateBuilder_postBuilder_Values) -> Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(blind: @escaping (blind_Values) -> __safeDI_Built) {
 		                    self.blind = blind
-		                    self.gate_postBuilder = gate_postBuilder
-		                    self.gateBuilder_postBuilder = gateBuilder_postBuilder
-		                }
-		            }
-		        }
-
-		        nonisolated public enum Pole_Scope {
-		            nonisolated public struct roomBuilder_Values {}
-
-		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let roomBuilder: (roomBuilder_Values) -> sending SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>
-
-		                public init(roomBuilder: @escaping (roomBuilder_Values) -> sending SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
-		                    self.roomBuilder = roomBuilder
 		                }
 		            }
 		        }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let room: (room_Values) -> sending SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let room: (room_Values) -> SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>
 
-		            public init(room: @escaping (room_Values) -> sending SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
+		            public init(room: @escaping (room_Values) -> SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
 		                self.room = room
 		            }
 		        }
@@ -219,40 +184,56 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_blindOptionalBuilder: SafeDIScope_BlindOptional.__safeDI_Builder<(any Blind)?>) {
-		        @inline(never) func __safeDI_room(up: SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>) -> Room {
-		            let blind: (any Blind)? = up.blind(SafeDIScope_BlindOptional.Room_Scope.blind_Values())
-		            let gate: Gate = __safeDI_gate(up: up.gate_postBuilder(SafeDIScope_BlindOptional.Room_Scope.gate_postBuilder_Values(blind: blind)))
-		            let up_gateBuilder_postBuilder = up.gateBuilder_postBuilder(SafeDIScope_BlindOptional.Room_Scope.gateBuilder_postBuilder_Values(blind: blind, gate: gate))
+		        @inline(never) func __safeDI_room(up: @escaping () -> SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>) -> Room {
+		            let up2 = up()
+		            let gate: Gate = __safeDI_gate(up: {
+		                    @Sendable nonisolated func __safeDI_noScope_Gate_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Gate.__safeDI_PostCarrier<__safeDI_Built> {
+		                        .init(shed: __safeDI_noScope_Shed_SafeDICarrierScope_Post(__safeDI_builder))
+		                    }
+		                    @Sendable nonisolated func __safeDI_noScope_Shed_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Shed.__safeDI_PostCarrier<__safeDI_Built> {
+		                        .init(post: { __safeDI_builder() })
+		                    }
+		                    return __safeDI_noScope_Gate_SafeDICarrierScope_Post({ up() })
+		                }())
 		            let gateBuilder = Instantiator<Gate> {
-		                __safeDI_gate(up: up_gateBuilder_postBuilder)
+		                __safeDI_gate(up: {
+		                    @Sendable nonisolated func __safeDI_noScope_Gate_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Gate.__safeDI_PostCarrier<__safeDI_Built> {
+		                        .init(shed: __safeDI_noScope_Shed_SafeDICarrierScope_Post(__safeDI_builder))
+		                    }
+		                    @Sendable nonisolated func __safeDI_noScope_Shed_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Shed.__safeDI_PostCarrier<__safeDI_Built> {
+		                        .init(post: { __safeDI_builder() })
+		                    }
+		                    return __safeDI_noScope_Gate_SafeDICarrierScope_Post({ up2 })
+		                }())
 		            }
+		            let blind: (any Blind)? = up().blind(SafeDIScope_BlindOptional.Room_Scope.blind_Values(gate: gate, gateBuilder: gateBuilder))
 		            return Room(blind: blind, gate: gate, gateBuilder: gateBuilder)
 		        }
-		        @inline(never) func __safeDI_gate(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate {
+		        @inline(never) func __safeDI_gate(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate {
 		            _ = Gate.__safeDI_Gate_8EFEA6E4693417E3.self // If this line does not compile, add the SafeDI plugin to the target that declares Gate.
 		            return Gate(__safeDI_postBuilder: __safeDI_postBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_postBuilder(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate.__safeDI_PostCarrier<any Post> {
+		        @inline(never) func __safeDI_postBuilder(up: Gate.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>>) -> Gate.__safeDI_PostCarrier<any Post> {
 		            .init(shed: __safeDI_shed(up: up.shed))
 		        }
-		        @inline(never) func __safeDI_shed(up: Shed.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>>) -> Shed.__safeDI_PostCarrier<any Post> {
+		        @inline(never) func __safeDI_shed(up: Shed.__safeDI_PostCarrier<SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>>) -> Shed.__safeDI_PostCarrier<any Post> {
 		            .init(post: { __safeDI_post(up: up.post()) })
 		        }
-		        @inline(never) func __safeDI_post(up: SafeDIScope_BlindOptional.Pole_Scope.__safeDI_Builder<(any Blind)?>) -> Pole {
-		            let roomBuilder = Instantiator<Room> {
-		                __safeDI_room(up: up.roomBuilder(SafeDIScope_BlindOptional.Pole_Scope.roomBuilder_Values()))
+		        @inline(never) func __safeDI_post(up: SafeDIScope_BlindOptional.Room_Scope.__safeDI_Builder<(any Blind)?>) -> Pole {
+		            let room = Instantiator<Room> {
+		                __safeDI_room(up: { up })
 		            }
-		            return Pole(roomBuilder: roomBuilder)
+		            return Pole(room: room)
 		        }
 		        let room = Instantiator<Room> {
-		            __safeDI_room(up: __safeDI_blindOptionalBuilder.room(SafeDIScope_BlindOptional.room_Values()))
+		            __safeDI_room(up: { __safeDI_blindOptionalBuilder.room(SafeDIScope_BlindOptional.room_Values()) })
 		        }
 		        self.init(room: room)
 		    }
 		}
 
 		extension House {
-		    public enum __safeDI_House_A2192C2D35B6B8F4 {}
+		    public enum __safeDI_House_A8447B1D39C3B651 {}
 		}
 		""", "Unexpected output \(output.modules["Houses"]?.generatedFiles["Houses+SafeDI.swift"] ?? "")")
 	}
@@ -338,7 +319,8 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		}
 	}
 
-	/// A loop of `House`, `Room` and `Pole`.
+	/// A loop of `House`, `Room` and `Pole`. `House` and `Pole` both hold their `Room` as `room`, so the room’s function takes one
+	/// level from both, and it takes a closure for it where the loop holds an actor. Under two names it takes two levels.
 	struct Loop: CaseIterable, CustomTestStringConvertible {
 		/// How the room declares its place for a `Blind`, and whether the app fills it.
 		enum Blind: CaseIterable {
@@ -404,8 +386,8 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 			}
 			@Instantiable(fulfillingAdditionalTypes: [(any Post).self])
 			public \(pole.keyword) Pole: Instantiable, Post\(pole.conformance) {
-				public init(roomBuilder: Instantiator<Room>) { self.roomBuilder = roomBuilder }
-				@Instantiated \(pole.builderModifier)public let roomBuilder: Instantiator<Room>
+				public init(room: Instantiator<Room>) { self.room = room }
+				@Instantiated \(pole.builderModifier)public let room: Instantiator<Room>
 			}
 			@Instantiable(generateDependencyTree: true)
 			public final class House: Instantiable {
@@ -442,7 +424,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 				let root = Root()
 				var room = root.house.room\(loop.isHeldByHouse ? "" : ".instantiate()")
 				return (0..<3).map { _ in
-					let next = (room.gate.post as! Pole).roomBuilder.instantiate()
+					let next = (room.gate.post as! Pole).room.instantiate()
 					defer { room = next }
 					return [next !== room, \(loop.blind == .leftOpen ? "next.blind == nil" : "(next.blind as! Shade) !== (room.blind as! Shade)")\(sharesTally ? ", (next.blind as! Shade).tally === root.tally" : "")]
 				}
@@ -478,8 +460,8 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		}
 		@Instantiable(fulfillingAdditionalTypes: [(any Post).self])
 		public final class Pole: Instantiable, Post, @unchecked Sendable {
-			public init(roomBuilder: Instantiator<Room>) { self.roomBuilder = roomBuilder }
-			@Instantiated public let roomBuilder: Instantiator<Room>
+			public init(room: Instantiator<Room>) { self.room = room }
+			@Instantiated public let room: Instantiator<Room>
 		}
 		@Instantiable(generateDependencyTree: true)
 		public final class House: Instantiable {
@@ -507,7 +489,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		{
 			var room = Root().house.room.instantiate()
 			return (0..<3).map { _ in
-				let next = [room.gate, room.gateBuilder.instantiate()].map { ($0.shed.post as! Pole).roomBuilder.instantiate() }
+				let next = [room.gate, room.gateBuilder.instantiate()].map { ($0.shed.post as! Pole).room.instantiate() }
 				defer { room = next[1] }
 				return [next[0] !== next[1]] + next.map { ($0.blind as! Shade) !== (room.blind as! Shade) }
 			}
