@@ -155,6 +155,13 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 
 	// MARK: Private
 
+	/// `Pole` reads the gate that `Cabin` opens too, only if available, so `Room` makes that one before the other wherever it declares it.
+	@Test(arguments: [["window", "first", "second"], ["window", "second", "first"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPoleTheFirstGateOfItsRoom_whenAnotherLibraryTypeOpensThatGate(order: [String]) async throws {
+		try await compareWithOneModule(Self.roomWithTwoGates(declaring: order, poleReads: ["@Received(onlyIfAvailable: true) let first: Instantiator<FirstGate>?"]), reversed: false)
+	}
+
 	private static func roomWithTwoGates(declaring labels: [String], poleReads: [String] = []) -> LibraryOwnTreeApp {
 		let declarations = [
 			"window": "@Instantiated let window: any Window",
