@@ -303,6 +303,14 @@ extension DependencyTreeGenerator {
 		let builderLabels = Self.builderLabels(of: candidates, parameterLabels: Set(parameters.map(\.property.label)))
 		var builderInternalNames = BuilderInternalNames(builderLabels: builderLabels, builderFunctionNames: builderFunctionNames, parameters: parameters)
 		var scopeTypeNames = OwnSiteScopeTypeNames(of: ownSites)
+		/// The list of those of the calls' declarations inside the fills around a way to `site` whose label some loop binds while a step
+		/// of it hands on a level that no round opened. Only a place built only if available can be left `nil` in such a level.
+		func callDeclarationsOfLevelsNoRoundOpened(inside fills: UnreadableInsideFills, at site: OwnSite) -> Int {
+			let holeType = SeamSignature.Hole.holeType(of: site.property, declaredBy: site.dependency)
+			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn else { return ReenteringTables.emptyList }
+			let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world)
+			return reenterings.callDeclarations.list(fills.reenteringCallDeclarations, holdingOnly: labels, work: &workInOrder)
+		}
 		var holes = [SeamSignature.Hole]()
 		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
 			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
@@ -319,8 +327,14 @@ extension DependencyTreeGenerator {
 					additions: additions,
 					// A call inside the fills hands the place what its own round makes, as every type of the loop hands on its own
 					// level, but for the values that can't be handed on. Where a level can't be handed on, the site's own
-					// reentries list what the way round makes anew (`SeamLoopsThroughFills`).
-					reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(additions.reenteringCallDeclarations.adding(way.insideFills.reenteringCallDeclarationsNotHandedOn), work: &workInOrder),
+					// reentries list what the way round makes anew (`SeamLoopsThroughFills`). A level that no round opened leaves the
+					// place `nil`, so what a round would hand it there can't be handed on either.
+					reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(
+						additions.reenteringCallDeclarations
+							.adding(way.insideFills.reenteringCallDeclarationsNotHandedOn)
+							.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite)),
+						work: &workInOrder,
+					),
 					reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(way.insideFills.reenteringPlaceFields), work: &workInOrder),
 					seamTypeAccess: seamTypeAccess,
 					proof: proof,
@@ -1052,6 +1066,14 @@ extension DependencyTreeGenerator {
 			guard !labels.isDisjoint(with: labelsOfList) else { return list }
 			work += numbers.count
 			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
+		}
+
+		/// The number of the list of what the list `list` holds of `labels`.
+		mutating func list(_ list: Int, holdingOnly labels: Set<String>, work: inout Int) -> Int {
+			let (numbers, labelsOfList) = lists[list]
+			guard !labelsOfList.isSubset(of: labels) else { return list }
+			work += numbers.count
+			return self.list(of: numbers.filter { labels.contains(declarations[$0].declaration.label) })
 		}
 
 		/// What `lists` hold, each once, in the order of where each is declared, then of what tells two apart, so no walk's

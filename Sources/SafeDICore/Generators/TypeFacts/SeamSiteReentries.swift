@@ -59,6 +59,7 @@ struct SeamCycleReentryMemo {
 			typesLosingLabels = [:]
 			labelsLost = [:]
 			findsLevelsMadeAnew = [:]
+			labelsOfLevelsNoRoundOpened = [:]
 		}
 	}
 
@@ -68,6 +69,9 @@ struct SeamCycleReentryMemo {
 	private var labelsLost = [TypeAndPlace: LabelsLost]()
 	/// The answers of `canMakeLevelsAnew(before:leadingTo:levels:)`.
 	private var findsLevelsMadeAnew = [SeamSignature.HoleType: [TypeDescription: Bool]]()
+
+	/// The answers of `labelsOfLevelsNoRoundOpened(leadingTo:of:root:in:)`.
+	private var labelsOfLevelsNoRoundOpened = [TypeAndPlace: Set<String>]()
 
 	/// Whether some loop of the seam's tree, whose root is `root`, comes back through what fills another library type's place.
 	mutating func holdLoopThroughFill(from root: DeclarationID, in world: TypeFactsGraph) -> Bool {
@@ -284,6 +288,21 @@ struct SeamCycleReentryMemo {
 	}
 
 	private var levelsHandedInSendableFunctions = [LeveledType: Set<SeamLevelsOfSteps.LevelsHandedOn>]()
+
+	/// The labels that some loop leading to a place of `holeType`, which `owner` declares, binds while a step of it hands on a level that
+	/// no round opened (`SeamLoopsThroughFills.LabelsOfEarlierRounds.labelsOfLevelsNoRoundOpened`), so that the place is `nil` there:
+	/// none until the seam's levels are known. Each owner's loops are read once for each kind of place that it declares.
+	mutating func labelsOfLevelsNoRoundOpened(leadingTo holeType: SeamSignature.HoleType, of owner: TypeDescription, root: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		guard let levelsOfSteps else { return [] }
+		let key = TypeAndPlace(type: owner, holeType: holeType)
+		if let known = labelsOfLevelsNoRoundOpened[key] {
+			return known
+		} else {
+			let labels = loopsHandingSendableLevel.labelsBoundPastLevelOfEarlierRound(leadingTo: .init(holeType: holeType, handing: .plainLevel), of: [owner], root: root, levels: levelsOfSteps, in: world).labelsOfLevelsNoRoundOpened
+			labelsOfLevelsNoRoundOpened[key] = labels
+			return labels
+		}
+	}
 
 	/// Takes from `holes`, the places of the library type `seamType`, the declarations a cycle binds again whose label a level
 	/// on the way to the place hands, where every round opens its own level and so hands its own value. Where some round hands
