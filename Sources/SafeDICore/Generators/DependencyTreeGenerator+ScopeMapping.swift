@@ -147,8 +147,10 @@ extension DependencyTreeGenerator {
 	/// its module, and the type to look up what fulfills it by.
 	func spelledForThisModule(_ instantiable: Instantiable, isInMock: Bool, spelledType: (_ spelledType: TypeDescription, _ typeToFulfill: TypeDescription) -> Void) -> Instantiable {
 		guard isSpelledForThisModule(instantiable, isInMock: isInMock) else { return instantiable }
+		let labelsLeftOpen = isInMock ? [] : labelsLeftOpen(by: instantiable)
 		return instantiable.respellingDependencyTypes { property in
-			guard let (type, typeToFulfill) = typesSpelledForThisModule(of: property, declaredBy: instantiable, isInMock: isInMock),
+			guard !labelsLeftOpen.contains(property.label),
+			      let (type, typeToFulfill) = typesSpelledForThisModule(of: property, declaredBy: instantiable),
 			      !(isInMock ? propertiesKeepingTheirTypesInMocks : propertiesKeepingTheirTypesInProduction).contains(property, declaredBy: instantiable)
 			else { return nil }
 			spelledType(type, typeToFulfill)
@@ -190,6 +192,12 @@ extension DependencyTreeGenerator {
 			&& typeDescriptionToFulfillingInstantiableMap[typeToBuild(for: dependency, declaredBy: instantiable)] == nil
 	}
 
+	/// The labels of the dependencies of `instantiable` that `leavesOpen(_:declaredBy:)` tells, whose types stay as written.
+	private func labelsLeftOpen(by instantiable: Instantiable) -> Set<String> {
+		guard !generatedSeamTypes.isEmpty else { return [] }
+		return Set(instantiable.dependencies.filter { $0.isInstantiated && leavesOpen($0, declaredBy: instantiable) }.map(\.property.label))
+	}
+
 	/// Whether the types of the dependencies of `instantiable` are spelled for this module. A type of this module means its
 	/// names as this module does, and outside mocks a library type with a tree of its own keeps its types, since its signature
 	/// hands them on.
@@ -199,9 +207,8 @@ extension DependencyTreeGenerator {
 
 	/// The type of `property`, which `instantiable` declares, spelled for this module, and the type to look up what fulfills it
 	/// by, or `nil` where it stays as written.
-	private func typesSpelledForThisModule(of property: Property, declaredBy instantiable: Instantiable, isInMock: Bool) -> (type: TypeDescription, typeToFulfill: TypeDescription)? {
-		guard isInMock || !instantiable.dependencies.contains(where: { $0.isInstantiated && $0.property == property && leavesOpen($0, declaredBy: instantiable) }),
-		      let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
+	private func typesSpelledForThisModule(of property: Property, declaredBy instantiable: Instantiable) -> (type: TypeDescription, typeToFulfill: TypeDescription)? {
+		guard let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
 		      let typeToFulfill = typesOfLibraryPlaces.typeToFulfill(for: property.typeDescription.asInstantiatedType, writtenIn: instantiable.moduleName)
 		else { return nil }
 		return (type, typeToFulfill)
@@ -225,8 +232,9 @@ extension DependencyTreeGenerator {
 		let ownLibraryTypes = isInMock ? [] : generatedSeamTypes
 		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
 			let isSpelled = isSpelledForThisModule(instantiable, isInMock: isInMock)
+			let labelsLeftOpen = isSpelled && !isInMock ? labelsLeftOpen(by: instantiable) : []
 			for property in instantiable.dependencies.flatMap(\.propertiesHeldOrReceived) where typesOfLibraryPlaces.holdsNameOfSeveralModules(property.typeDescription) {
-				let modulesSpelled = isSpelled && typesSpelledForThisModule(of: property, declaredBy: instantiable, isInMock: isInMock) != nil
+				let modulesSpelled = isSpelled && !labelsLeftOpen.contains(property.label) && typesSpelledForThisModule(of: property, declaredBy: instantiable) != nil
 					? typesOfLibraryPlaces.modulesSpelled(in: property.typeDescription, writtenIn: instantiable.moduleName)
 					: [:]
 				var spelledProperty = PropertiesKeepingTheirTypes.SpelledProperty(declaringType: type, modulesByName: [:])
