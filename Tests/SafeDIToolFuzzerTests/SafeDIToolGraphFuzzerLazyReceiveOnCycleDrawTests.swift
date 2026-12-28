@@ -689,6 +689,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:49:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S31_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		38: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:36:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S38_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		// The same capture where release 2.4.6 compiles, because it creates the instance as soon as the cycle is entered again.
+		// With `Opener`'s `leaf` as a `SendableLazilyInstantiated` both graphs compile, and the instance is created at first read.
 		27: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature.swift:39:40: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S27_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:53:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 	]
