@@ -61,17 +61,20 @@ struct MockLoopsWithSendableWay: Sendable {
 		// A loop that closes only where a caller fills a place is none: the called mock decides when to run a fill.
 		loopByBody = Self.loopsWithSendableWay(among: children, sendableEdges: sendableEdges, types: types)
 		let loopWithFillsByBody = Self.loopsWithSendableWay(among: childrenWithFills, sendableEdges: sendableEdgesWithFills, types: types)
-		var waiting = module.bodies.indices.filter { [loopByBody] in
+		let bodiesOfLoops = module.bodies.indices.filter { [loopByBody] in
 			loopByBody[$0] != nil || module.bodies[$0].isBuiltInFill && loopWithFillsByBody[$0] != nil
 		}
-		waiting += Self.plainFillsOfPlacesBuiltBothWays(in: module, types: types)
-		bodiesBuiltBothWays = Set(waiting)
+		// One body can fill many places, and waits once for all of them.
+		var waiting = (bodiesOfLoops + Self.plainFillsOfPlacesBuiltBothWays(in: module, types: types)).filter { bodiesBuiltBothWays.insert($0).inserted }
+		var steps = module.bodies.count
 		while let index = waiting.popLast() {
-			for call in module.bodies[index].calls where bodiesBuiltBothWays.insert(Int(call.body)).inserted {
+			let calls = module.bodies[index].calls
+			steps += 1 + calls.count
+			for call in calls where bodiesBuiltBothWays.insert(Int(call.body)).inserted {
 				waiting.append(Int(call.body))
 			}
 		}
-		GenerationWork.record(module.bodies.count + bodiesBuiltBothWays.count, by: .findingInlinePlacesOfMockTypes)
+		GenerationWork.record(steps, by: .findingInlinePlacesOfMockTypes)
 	}
 
 	/// Whether one such loop holds the types of both bodies.
@@ -113,7 +116,7 @@ struct MockLoopsWithSendableWay: Sendable {
 	/// and those are two places (`Place`).
 	private static func plainFillsOfPlacesBuiltBothWays(in module: TypeBodies, types: [Int]) -> [Int] {
 		var plainFills = [(calledType: Int, place: Place, fill: Int)]()
-		var placesBuiltInSendableFunctions = [Int: Set<Place>]()
+		var placesBuiltInSendableFunctions = [Set<Place>](repeating: [], count: (types.max() ?? -1) + 1)
 		// The bodies that form a call's builders are of the called type, and lead from one to the next up to the fills.
 		var waiting = module.bodies.indices.filter { module.bodies[$0].scope.calledBuilders != nil && !module.bodies[$0].isSendable }
 		var reached = Set(waiting)
@@ -135,7 +138,7 @@ struct MockLoopsWithSendableWay: Sendable {
 				{
 					let place = Place(holdingType: hole.scopeSeamType, holdingModule: hole.scopeSeamModule, declaringType: hole.ownerType, property: body.items[Int(call.spot)].property)
 					if body.isSendable {
-						placesBuiltInSendableFunctions[types[index], default: []].insert(place)
+						placesBuiltInSendableFunctions[types[index]].insert(place)
 					} else {
 						plainFills.append((types[index], place, called))
 					}
@@ -143,7 +146,7 @@ struct MockLoopsWithSendableWay: Sendable {
 			}
 		}
 		GenerationWork.record(reached.count, by: .findingInlinePlacesOfMockTypes)
-		return plainFills.filter { placesBuiltInSendableFunctions[$0.calledType]?.contains($0.place) == true }.map(\.fill)
+		return plainFills.filter { placesBuiltInSendableFunctions[$0.calledType].contains($0.place) }.map(\.fill)
 	}
 
 	/// A place of a called mock: the property of the type that declares it, in the tree of the public mock whose extension
