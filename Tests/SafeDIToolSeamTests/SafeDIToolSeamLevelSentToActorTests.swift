@@ -85,9 +85,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_773117B1723F93FA.self
 		            return Screen(__safeDI_styleBuilder: up)
 		        }
+		        #if swift(>=6)
 		        let screenBuilder = Instantiator<Screen> {
 		            __safeDI_screenBuilder(up: __safeDI_styleBuilder.screenBuilder())
 		        }
+		        #else
+		        let __safeDI_styleBuilder_screenBuilder = __safeDI_styleBuilder.screenBuilder
+		        let screenBuilder = Instantiator<Screen> {
+		            __safeDI_screenBuilder(up: __safeDI_styleBuilder_screenBuilder())
+		        }
+		        #endif
 		        let style: any Style = __safeDI_styleBuilder.style(screenBuilder)
 		        self.init(style: style, screenBuilder: screenBuilder)
 		    }
@@ -144,9 +151,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Profile.__safeDI_Profile_4CE9A2A477326263.self
 		            return Profile(__safeDI_user: user, __safeDI_badgeBuilder: up)
 		        }
+		        #if swift(>=6)
 		        let friendBuilder = Instantiator<Profile> {
 		            __safeDI_friendBuilder(user: $0, up: __safeDI_badgeBuilder.friendBuilder())
 		        }
+		        #else
+		        let __safeDI_badgeBuilder_friendBuilder = __safeDI_badgeBuilder.friendBuilder
+		        let friendBuilder = Instantiator<Profile> {
+		            __safeDI_friendBuilder(user: $0, up: __safeDI_badgeBuilder_friendBuilder())
+		        }
+		        #endif
 		        let badge: any Badge = __safeDI_badgeBuilder.badge(user, friendBuilder)
 		        self.init(user: user, badge: badge, friendBuilder: friendBuilder)
 		    }
@@ -237,9 +251,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            return Frame(__safeDI_contentBuilder: __safeDI_contentBuilder(up: up))
 		        }
 		        let frame: Frame = __safeDI_frame(up: __safeDI_badgeBuilder.frame_contentBuilder(SafeDIScope_Badge.frame_contentBuilder_Values(user: user)))
+		        #if swift(>=6)
 		        let sheetBuilder = Instantiator<Sheet> {
 		            __safeDI_content(up: { __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user)) })
 		        }
+		        #else
+		        let __safeDI_badgeBuilder_sheetBuilder = __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user))
+		        let sheetBuilder = Instantiator<Sheet> {
+		            __safeDI_content(up: { __safeDI_badgeBuilder_sheetBuilder })
+		        }
+		        #endif
 		        self.init(user: user, frame: frame, sheetBuilder: sheetBuilder)
 		    }
 		}
@@ -490,10 +511,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			let app = Self.appWhoseSealStandsBeneathActor(PlaceBeneathActor(isOnlyIfAvailable: true, isInsideFillOfFrame: false, isInLoop: isInLoop), isListInBuilder: true, sharedWithActor: nil, swiftLanguageMode: swiftLanguageMode)
 			var files = [URL]()
 			defer { filesToDelete += files }
-			try await withKnownIssue("The builder of an actor keeps what its library offers the place alive, here `Home`’s clock.") {
+			try await withKnownIssue("In Swift 6, the builder of an actor keeps what its library offers the place alive, here `Home`’s clock.") {
 				try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 			} when: {
-				compileVerificationIsEnabled
+				compileVerificationIsEnabled && swiftLanguageMode == "6"
 			} matching: { issue in
 				issue.comments.contains { $0.rawValue.contains("keeps Clock alive holding home.listBuilder") }
 			}
@@ -637,6 +658,214 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}()
 		"""
 		try await expectSameValuesAsInOneModule(app, reversed: reversed)
+	}
+
+	/// Each page hands the router it is forwarded a closure that opens its actor, so the router holds the actor’s builder. A
+	/// builder that held the router in turn would never free either. In the Swift 5 mode the library reads the actor’s level once,
+	/// before the builder, which then holds nothing of the page; the library’s own mode decides, whatever the app’s is.
+	@Test(arguments: OpenedByRouter.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_releasesTheRouterOfEachPage_whenItOpensTheActorOfThePageAndLibraryIsCompiledInSwift5Mode(opened: OpenedByRouter, reversed: Bool) async throws {
+		let app = Self.appWhoseRouterOpensTheActorOfThePage(opened)
+		for appsLanguageMode in ["5", "6"] {
+			let library = app.modules(reversed: reversed, swiftLanguageMode: "5").dropLast()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: library + app.modules(reversed: reversed, swiftLanguageMode: appsLanguageMode).suffix(1), oneModule: app.oneModule(reversed: reversed, swiftLanguageMode: "5"), probe: app.probe, filesToDelete: &files)
+		}
+	}
+
+	/// The app keeps the builder of each page’s actor and nothing else of the page, which is no part of a loop.
+	@Test(arguments: [(UserOfPage.instantiable, 1), (.instantiable, 9), (.plainClass, 2), (.anyProtocol, 1)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_releasesTheUsersOfEachPage_whenOnlyTheBuildersOfItsActorAreKeptAndLibraryIsCompiledInSwift5Mode(usersOfPage: (kind: UserOfPage, count: Int), reversed: Bool) async throws {
+		var app = Self.appWhosePageIsForwardedUsers(usersOfPage.kind, count: usersOfPage.count, isInLoop: false, isReadByPin: false)
+		app.swiftLanguageMode = "5"
+		app.openedValues = """
+		{
+			let pageBuilder = Root().pageBuilder
+			var sheetBuilders = [Instantiator<Sheet>]()
+			var areReleased = [() -> Bool]()
+			for _ in 0..<3 {
+				let users = (0..<\(usersOfPage.count)).map { _ in User() }
+				areReleased += users.map { user in { [weak user] in user == nil } }
+				sheetBuilders.append(pageBuilder.instantiate(\(Self.usersHandedToPage(count: usersOfPage.count))).sheetBuilder)
+			}
+			let released = areReleased.map { $0() }
+			_ = sheetBuilders.map { $0.instantiate() }
+			return released
+		}()
+		"""
+		try await expectSameValuesAsInOneModule(app, reversed: reversed)
+	}
+
+	/// The lines that differ between the language modes are written once for each, and no others: a page with twice as many actors
+	/// is twice as long.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesLinesOfEachBuilderOfActorOncePerLanguageMode_whenPageHoldsMoreOfThem() async throws {
+		var linesWritten = [Int](), linesPerMode = [Int]()
+		for count in [8, 16, 32] {
+			let modules = Self.appWhosePageHoldsBuildersOfActors(count).modules(reversed: false)
+			let work = GenerationWorkTotals()
+			let output = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &filesToDelete)
+			}
+			let generated = try #require(output.modules["Pages"]?.generatedFiles.values.joined())
+			linesPerMode.append(generated.components(separatedBy: "#if swift(>=6)\n").count - 1)
+			linesWritten.append(work.recorded.filter { $0.step == .writingFunctionLines }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(linesPerMode == [8, 16, 32])
+		#expect(linesWritten == [48, 96, 192])
+	}
+
+	/// Actors that receive each other’s builders, or an actor that receives its own. The function that makes each builder calls the
+	/// others, and reads the actor’s level first in the Swift 5 mode alone. Swift 6 takes the loop where the builders are
+	/// `Sendable`; else it reports that an actor is handed a builder that the page holds on to, as in one module.
+	@Test(arguments: [("SendableInstantiator", true, ["5", "6"]), ("Instantiator", true, ["5"]), ("SendableInstantiator", false, ["5", "6"]), ("Instantiator", false, ["5"])], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSameValuesAsInOneModule_whenActorsWithPlacesAreInLoopOfBuilders(loop: (builder: String, hasTwoActors: Bool, swiftLanguageModes: [String]), reversed: Bool) async throws {
+		for swiftLanguageMode in loop.swiftLanguageModes {
+			var app = Self.appWhoseActorsAreInLoopOfBuilders(loop.builder, hasTwoActors: loop.hasTwoActors)
+			app.swiftLanguageMode = swiftLanguageMode
+			try await expectSameValuesAsInOneModule(app, reversed: reversed)
+		}
+	}
+
+	/// Each class has a function of its own, whose names for what it reads first are kept apart from the names around them. The
+	/// names of the whole initializer are looked up, not listed again for each function: twice as many classes take twice the steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsNamesOfEachFunctionOnce_whenMoreClassesOfPageHoldBuildersOfActors() async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32] {
+			let modules = Self.appWhosePageHoldsBuildersOfActors(count, areBeneathClasses: true).modules(reversed: false)
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &filesToDelete)
+			}
+			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
+		#expect(steps == [137, 273, 545])
+	}
+
+	/// A function that makes a member of a loop of builders goes whole into each branch of the `#if`, since Swift takes only whole
+	/// statements there. The members that read alike in both language modes are written once.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesWholeFunctionPerLanguageMode_whenBuilderOfActorIsInLoopOfBuilders() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWhoseRouterOpensTheActorOfThePage(OpenedByRouter(property: "Instantiator<Sheet>", closure: "sheet.instantiate()", isInLoopOfBuilders: true)).modules(reversed: false, swiftLanguageMode: "5"),
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Pages"]?.generatedFiles["Pages+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Desk {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
+		        public let sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+
+		        public init(sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		            self.sheet = sheet
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_panel panel: Instantiator<Panel>, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
+		        @inline(never) func __safeDI_sheet(up: sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
+		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up)
+		        }
+		        let sheet: Sheet = __safeDI_sheet(up: __safeDI_badgeBuilder.sheet)
+		        self.init(sheet: sheet)
+		    }
+		}
+
+		extension Desk {
+		    public enum __safeDI_Desk_1E26743F4BD094E3 {}
+		}
+
+		extension Page {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
+		        public let sheet: (Router) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+
+		        public init(sheet: @escaping (Router) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		            self.sheet = sheet
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_router router: Router, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
+		            let panel = __safeDI_make_panel()
+		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up())
+		        }
+		        @inline(never) func __safeDI_panel(sheet: Instantiator<Sheet>) -> Panel {
+		            Panel(sheet: sheet)
+		        }
+		        #if !swift(>=6)
+		        let __safeDI_badgeBuilder_sheet = __safeDI_badgeBuilder.sheet(router)
+		        #endif
+		        @inline(never) func __safeDI_make_panel() -> Instantiator<Panel> {
+		            Instantiator<Panel> {
+		                __safeDI_panel(sheet: __safeDI_make_sheet())
+		            }
+		        }
+		        #if swift(>=6)
+		        @inline(never) func __safeDI_make_sheet() -> Instantiator<Sheet> {
+		            Instantiator<Sheet> {
+		                __safeDI_sheet(up: { __safeDI_badgeBuilder.sheet(router) })
+		            }
+		        }
+		        #else
+		        @inline(never) func __safeDI_make_sheet() -> Instantiator<Sheet> {
+		            Instantiator<Sheet> {
+		                __safeDI_sheet(up: { __safeDI_badgeBuilder_sheet })
+		            }
+		        }
+		        #endif
+		        let panel = __safeDI_make_panel()
+		        let sheet = __safeDI_make_sheet()
+		        self.init(router: router, panel: panel, sheet: sheet)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_A71E057CD4E4FFE4 {}
+		}
+
+		extension Sheet {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
+		        public let badge: (Instantiator<Panel>) -> __safeDI_Built
+
+		        public init(badge: @escaping (Instantiator<Panel>) -> __safeDI_Built) {
+		            self.badge = badge
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_panel panel: Instantiator<Panel>, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
+		        let badge: any Badge = __safeDI_badgeBuilder.badge(panel)
+		        self.init(panel: panel, badge: badge)
+		    }
+		}
+
+		extension Sheet {
+		    public enum __safeDI_Sheet_AC1D189E97EFFDF0 {}
+		}
+		""")
 	}
 
 	/// The actor `Sheet` holds a `Tray`, a class that isn’t `Sendable`, whose place is read from the actor’s level, and leads back to
@@ -1132,7 +1361,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// The function that builds the actor takes a closure whose result is `sending`, and the caller reads the level inside it,
-	/// from a member that returns it as `sending` too.
+	/// from a member that returns it as `sending` too. In the Swift 5 mode the caller reads it once, before the builder.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsLevelInsideClosure_whenActorTakesLevelHandedValueOfPage() async throws {
@@ -1169,9 +1398,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Sheet.__safeDI_Sheet_C3D0BB439F1FDE58.self // If this line does not compile, add the SafeDI plugin to the target that declares Sheet.
 		            return Sheet(__safeDI_badgeBuilder: up())
 		        }
+		        #if swift(>=6)
 		        let sheet = Instantiator<Sheet> {
 		            __safeDI_sheet(up: { __safeDI_badgeBuilder.sheet(ledger) })
 		        }
+		        #else
+		        let __safeDI_badgeBuilder_sheet = __safeDI_badgeBuilder.sheet(ledger)
+		        let sheet = Instantiator<Sheet> {
+		            __safeDI_sheet(up: { __safeDI_badgeBuilder_sheet })
+		        }
+		        #endif
 		        self.init(ledger: ledger, sheet: sheet)
 		    }
 		}
@@ -2660,6 +2896,250 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				}
 			}()
 			""",
+		)
+	}
+
+	/// What the router of a page opens, and how the library declares it.
+	struct OpenedByRouter: CustomTestStringConvertible {
+		/// The type of the page’s property, and the type that it makes.
+		let property: String
+		var opened = "Sheet"
+		/// What the page’s initializer hands the router.
+		let closure: String
+		/// Whether the page opens a class that holds the actor.
+		var isActorBeneathClass = false
+		/// Whether the page opens an actor of another library, whose place `Sheet` fills.
+		var isActorOfAnotherLibrary = false
+		/// Whether the actor receives a builder of a panel, which receives the actor’s builder in turn.
+		var isInLoopOfBuilders = false
+		/// How many users the page is forwarded beside the router.
+		var userCount = 0
+
+		var testDescription: String {
+			"\(property)\(isActorBeneathClass ? ", a class that holds the actor" : "")\(isActorOfAnotherLibrary ? ", an actor of another library" : "")\(isInLoopOfBuilders ? ", in a loop of builders" : "")\(userCount > 0 ? ", \(userCount) users forwarded too" : ""): \(closure)"
+		}
+
+		static let all = [
+			OpenedByRouter(property: "Instantiator<Sheet>", closure: "sheet.instantiate()"),
+			OpenedByRouter(property: "SendableInstantiator<Sheet>", closure: "sheet.instantiate()"),
+			OpenedByRouter(property: "LazilyInstantiated<Sheet>", closure: "sheet.instance"),
+			OpenedByRouter(property: "ErasedInstantiator<(), any Opened>", closure: "sheet.instantiate()"),
+			OpenedByRouter(property: "Instantiator<Desk>", opened: "Desk", closure: "sheet.instantiate()", isActorBeneathClass: true),
+			OpenedByRouter(property: "Instantiator<Frame>", opened: "Frame", closure: "sheet.instantiate()", isActorOfAnotherLibrary: true),
+			OpenedByRouter(property: "Instantiator<Sheet>", closure: "sheet.instantiate()", isInLoopOfBuilders: true),
+			OpenedByRouter(property: "Instantiator<Sheet>", closure: "sheet.instantiate()", isInLoopOfBuilders: true, userCount: 9),
+			OpenedByRouter(property: "Instantiator<Sheet>", closure: "sheet.instantiate()", userCount: 9),
+		]
+	}
+
+	/// A library whose `Page` hands the router it is forwarded a closure that opens the actor `Sheet`, a `Desk` that holds one, or
+	/// the `Frame` of another library that a `Sheet` fills, and an app whose `Pin` fills the place of `Sheet` and reads nothing.
+	private static func appWhoseRouterOpensTheActorOfThePage(_ opened: OpenedByRouter) -> LibraryOwnTreeApp {
+		let instantiated = opened.property.hasPrefix("Erased") ? "@Instantiated(fulfilledByType: \"Sheet\")" : "@Instantiated"
+		let users = (0..<opened.userCount).map { "user\($0)" }
+		let forwarded = opened.userCount == 0 ? "router" : "(router: router, \(users.map { "\($0): User()" }.joined(separator: ", ")))"
+		let frames = """
+		// module: Frames package: Shop
+		public protocol Content {}
+		@Instantiable(generateDependencyTree: true)
+		public actor Frame: Instantiable {
+			public init(content: any Content) { self.content = content }
+			@Instantiated let content: any Content
+		}
+
+		"""
+		let importOfFrames = opened.isActorOfAnotherLibrary ? "import Frames" : ""
+		return LibraryOwnTreeApp(
+			name: "router-opens-actor-of-page",
+			text: (opened.isActorOfAnotherLibrary ? frames : "") + """
+			// module: Pages package: Shop
+			\(importOfFrames)
+			public protocol Badge: Sendable {}
+			public protocol Opened: Sendable {}
+			public final class Router {
+				public init() {}
+				public var open: (() -> Any)?
+			}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true\(opened.isActorOfAnotherLibrary ? ", fulfillingAdditionalTypes: [(any Content).self]" : ""))
+			public actor Sheet: Instantiable, Opened\(opened.isActorOfAnotherLibrary ? ", Content" : "") {
+				public init(\(opened.isInLoopOfBuilders ? "panel: Instantiator<Panel>, " : "")badge: any Badge) { \(opened.isInLoopOfBuilders ? "self.panel = panel; " : "")self.badge = badge }
+				\(opened.isInLoopOfBuilders ? "@Received let panel: Instantiator<Panel>" : "")
+				@Instantiated nonisolated public let badge: any Badge
+			}
+			\(opened.isInLoopOfBuilders ? """
+			@Instantiable
+			public final class Panel: Instantiable {
+				public init(sheet: Instantiator<Sheet>) { self.sheet = sheet }
+				@Received let sheet: Instantiator<Sheet>
+			}
+			""" : "")
+			@Instantiable(generateDependencyTree: true)
+			public final class Desk: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(router: Router, \(users.map { "\($0): User, " }.joined())\(opened.isInLoopOfBuilders ? "panel: Instantiator<Panel>, " : "")sheet: \(opened.property)) {
+					self.router = router
+					\(users.map { "self.\($0) = \($0)" }.joined(separator: "; "))
+					\(opened.isInLoopOfBuilders ? "self.panel = panel" : "")
+					self.sheet = sheet
+					router.open = { \(opened.closure) }
+				}
+				@Forwarded public let router: Router
+			\(users.map { "\t@Forwarded public let \($0): User" }.joined(separator: "\n"))
+				\(opened.isInLoopOfBuilders ? "@Instantiated public let panel: Instantiator<Panel>" : "")
+				\(instantiated) public let sheet: \(opened.property)
+			}
+			// module: App package: Shop
+			import Pages
+			\(importOfFrames)
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let pageBuilder = Root().pageBuilder
+				return (0..<3).map { _ in
+					weak var routerOfPage: Router?
+					let opensTheActor = {
+						let router = Router()
+						routerOfPage = router
+						_ = pageBuilder.instantiate(\(forwarded))
+						return router.open?() is \(opened.opened)
+					}()
+					return [opensTheActor, routerOfPage == nil]
+				}
+			}()
+			""",
+		)
+	}
+
+	/// A library whose `Page` is forwarded a user and holds the builder of `Alpha`, an actor with a place that receives that
+	/// builder itself, or the one of `Beta`, which receives `Alpha`’s. The app’s `Pin` fills their places and reads the user.
+	private static func appWhoseActorsAreInLoopOfBuilders(_ builder: String, hasTwoActors: Bool) -> LibraryOwnTreeApp {
+		func actor(_ name: String, receiving label: String, of received: String) -> String {
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public actor \(name): Instantiable {
+				public init(badge: any Badge, \(label): \(builder)<\(received)>) { self.badge = badge; self.\(label) = \(label) }
+				@Instantiated nonisolated public let badge: any Badge
+				@Received let \(label): \(builder)<\(received)>
+			}
+			"""
+		}
+		return LibraryOwnTreeApp(
+			name: "actors-in-loop-of-builders",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			\(hasTwoActors ? actor("Alpha", receiving: "betaBuilder", of: "Beta") : actor("Alpha", receiving: "alphaBuilder", of: "Alpha"))
+			\(hasTwoActors ? actor("Beta", receiving: "alphaBuilder", of: "Alpha") : "")
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(user: User, \(hasTwoActors ? "betaBuilder: \(builder)<Beta>, " : "")alphaBuilder: \(builder)<Alpha>) {
+					self.user = user
+					\(hasTwoActors ? "self.betaBuilder = betaBuilder" : "")
+					self.alphaBuilder = alphaBuilder
+				}
+				@Forwarded public let user: User
+				\(hasTwoActors ? "@Instantiated public let betaBuilder: \(builder)<Beta>" : "")
+				@Instantiated public let alphaBuilder: \(builder)<Alpha>
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let pageBuilder = Root().pageBuilder
+				return (0..<3).map { _ in
+					let user = User()
+					let page = pageBuilder.instantiate(user)
+					return [page.alphaBuilder.instantiate().badge, page.alphaBuilder.instantiate().badge\(hasTwoActors ? ", page.betaBuilder.instantiate().badge" : "")].map { ($0 as! Pin).user === user }
+				}
+			}()
+			""",
+		)
+	}
+
+	/// A library whose `Page` is forwarded a user and holds `count` builders, each of an actor of its own with a place, or as many
+	/// classes that hold one each.
+	private static func appWhosePageHoldsBuildersOfActors(_ count: Int, areBeneathClasses: Bool = false) -> LibraryOwnTreeApp {
+		let sheets = (1...count).map { (label: "sheet\($0)Builder", type: "Sheet\($0)") }
+		let properties = (1...count).map { areBeneathClasses ? (label: "desk\($0)", type: "Desk\($0)") : (label: "sheet\($0)Builder", type: "Instantiator<Sheet\($0)>") }
+		let desks = (1...count).map {
+			"""
+			@Instantiable
+			public final class Desk\($0): Instantiable {
+				public init(user: User, sheetBuilder: Instantiator<Sheet\($0)>) { self.user = user; self.sheetBuilder = sheetBuilder }
+				@Received public let user: User
+				@Instantiated public let sheetBuilder: Instantiator<Sheet\($0)>
+			}
+			"""
+		}
+		return LibraryOwnTreeApp(
+			name: "page-of-many-actors",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			\(sheets.map { """
+			@Instantiable(generateDependencyTree: true)
+			public actor \($0.type): Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated nonisolated public let badge: any Badge
+			}
+			""" }.joined(separator: "\n"))
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(user: User, \(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+					self.user = user
+			\(properties.map { "\t\tself.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+				}
+				@Forwarded public let user: User
+			\(properties.map { "\t@Instantiated public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			\(areBeneathClasses ? desks.joined(separator: "\n") : "")
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			root: "Page",
 		)
 	}
 
