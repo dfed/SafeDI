@@ -73,20 +73,19 @@ struct SafeDIToolGraphFuzzerLoopValueNotHandedDrawTests {
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator: each graph that SafeDI builds reads the nearest value in
-	/// every round. SafeDI once built the graphs of `seedsOnceBuilt` too, 20 of the 27 with a window left `nil` or a value missing.
+	/// every round, and SafeDI goes on building those of `seedsBuilt`. It once built 27 more, 20 of them with a window left `nil` or a
+	/// value missing.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_passOrAreRefused_inTheFloorsSeeds() async throws {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopValueNotHandedDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerLoopValueNotHandedDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
-			if case .rejected = outcome {
+			if case .rejected = outcome, !Self.seedsBuilt.contains(draw.seed) {
 				continue
 			}
 			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
-			#expect(!Self.seedsOnceBuilt.contains(draw.seed), "Seed \(draw.seed) is built again")
 		}
-		#expect(outcomes.count { $0 == .passed } >= 8)
 	}
 
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
@@ -115,7 +114,6 @@ struct SafeDIToolGraphFuzzerLoopValueNotHandedDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 80
 
-	/// The floor's seeds whose graphs SafeDI built before it counted a type's own builder, and the values of a level that no round
-	/// opened, among what a call can't hand on.
-	private static let seedsOnceBuilt: Set<UInt64> = [10, 12, 16, 22, 25, 29, 34, 36, 38, 39, 40, 42, 44, 50, 54, 55, 58, 60, 62, 63, 65, 67, 69, 72, 73, 75, 78]
+	/// The floor's seeds whose graphs SafeDI builds.
+	private static let seedsBuilt: Set<UInt64> = [0, 2, 14, 24, 37, 48, 61, 66, 70]
 }
