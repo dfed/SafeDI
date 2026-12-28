@@ -303,6 +303,71 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 		])
 	}
 
+	/// `Frame` hands the level of `Filler` a title, which nothing in the level reads.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsPlaceOfTypeThatFillsForwardingPlace_whenPlainInitializerTakesBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Frames", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			open class Panel: Instantiable {
+			    public typealias ForwardedProperties = String
+			    public init() {}
+			}
+			open class Slot {
+			    public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>) { self.panelBuilder = panelBuilder }
+			    @Instantiated public let panelBuilder: Instantiator<Panel>
+			}
+			"""]),
+			ModuleFixture(name: "Walls", packageName: "Shop", swiftFileContent: ["""
+			import Frames
+			import SafeDI
+
+			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+			@Instantiable(fulfillingAdditionalTypes: [Panel.self], conformsElsewhere: true)
+			public final class Filler: Panel {
+			    public init(title: String, slot: Slot) { self.title = title; self.slot = slot; super.init() }
+			    @Forwarded public let title: String
+			    @Instantiated public let slot: Slot
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Host: Instantiable {
+			    public init(frame: Frame) { self.frame = frame }
+			    @Instantiated public let frame: Frame
+			}
+			"""], dependencies: ["Frames"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Frames
+			import SafeDI
+			import Walls
+
+			@Instantiable(fulfillingAdditionalTypes: [Slot.self], conformsElsewhere: true)
+			public final class Peg: Slot, Instantiable {
+			    public override init() { super.init() }
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(host: Host) { self.host = host }
+			    @Instantiated public let host: Host
+			}
+			"""], dependencies: ["Frames", "Walls"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesAndRetentionEqualInlineBuild(
+			output,
+			modules: modules,
+			probes: [
+				DifferentialValueProbe(name: "Host", expression: "Host(slotBuilder: { Peg() })", knownRightExpression: "Root().host"),
+			],
+			samples: [DifferentialValueSample(type: "Panel.ForwardedProperties", expression: "\"title\"")],
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachLevelInALocalFunction_whenCallerFillsOptionalPlaceNothingFulfillsWithNil() async throws {
@@ -421,12 +486,13 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 
 	/// Expects `output`, the run of `modules`, to build the values the same graph built inline builds for each of
 	/// `probes`, and to keep alive no more of them than the inline build keeps once each is released, calling each
-	/// screen's instantiator with the `id` 7.
+	/// instantiator with its type's sample: a screen's with the `id` 7.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectValuesAndRetentionEqualInlineBuild(
 		_ output: MultiModuleTestOutput,
 		modules: [ModuleFixture],
 		probes: [DifferentialValueProbe],
+		samples: [DifferentialValueSample] = ["ScreenA", "ScreenB"].map { DifferentialValueSample(type: "\($0).ForwardedProperties", expression: "7") },
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -444,7 +510,7 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
 			probes: probes,
-			samples: ["ScreenA", "ScreenB"].map { DifferentialValueSample(type: "\($0).ForwardedProperties", expression: "7") },
+			samples: samples,
 			judgesRetention: true,
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get(), sourceLocation: sourceLocation)
