@@ -215,7 +215,7 @@ extension DependencyTreeGenerator {
 				if let known = hiddenByFill[fill] {
 					hiddenFromFill = known
 				} else {
-					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, on: siteWalk), fillingModule: seamModule)
+					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, filling: fillHole, on: siteWalk), fillingModule: seamModule)
 					hiddenByFill[fill] = hiddenFromFill
 				}
 				fillsAroundSite.append(fill)
@@ -915,11 +915,11 @@ extension DependencyTreeGenerator {
 		/// - Parameters:
 		///   - hidden: What the calls inside the fills of the seam call hide from the fill.
 		///   - hole: The hole it fills.
-		///   - labelsCarried: The labels that the call’s places filled alike carry on some way. The order in which a type declares what
-		///     leads to them decides which of the places comes first, and so none may be read alone.
+		///   - labelsCarried: The labels that the call’s places filled alike carry (`SeamSiteWalk.LabelsCarriedByFills`). One that a way
+		///     lacks is read as if no way had it, unless each call inside the fills hands its own round’s value on.
 		///   - fillingModule: The module of the seam whose call the fill is of.
-		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, labelsCarried: Set<String>, fillingModule: ModuleIdentity) {
-			var labelsReadElsewhere = labelsCarried.union(hole.fields.map(\.property.label))
+		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels, fillingModule: ModuleIdentity) {
+			var labelsReadElsewhere = labelsCarried.onEveryWay.union(labelsCarried.onSomeWay.lazy.filter(hidden.isHandedOnByEveryCall))
 			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
@@ -2367,6 +2367,14 @@ extension DependencyTreeGenerator {
 		/// again sits beneath that place, so a read of the label this fill makes from the caller's scope would find that
 		/// field. Every place's, since which a walk meets first follows the order of the files that declare them.
 		var fieldsOfReenteringPlaces = [String: [SeamSignature.Hole.FieldOfReenteringPlace]]()
+		/// The labels of those fields that some call doesn’t hand on: a `@Sendable` function, whose level takes no value, stands
+		/// between the place and the call.
+		var labelsOfReenteringPlacesNotHandedOn = Set<String>()
+
+		/// Whether each call that these hide `label` for hands the place opened again the value of its own round.
+		func isHandedOnByEveryCall(_ label: String) -> Bool {
+			calledCopyDeclarations[label] == nil && !labelsOfReenteringPlacesNotHandedOn.contains(label) && pathDeclarations[label, default: []].allSatisfy(\.isHandedOn)
+		}
 	}
 }
 
@@ -3625,7 +3633,7 @@ extension DependencyTreeGenerator {
 		let fillHole: SeamSignature.Hole
 		let declaredLabels: Set<String>
 		/// The labels that the places of the call’s fills which build the same carry (`SeamSiteWalk.LabelsCarriedByFills`).
-		let labelsCarried: Set<String>
+		let labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels
 		/// The position of `hidden` among those a walk of the seam's calls gathered, which tells that two contexts hold the same;
 		/// `nil` where the context is made for one place.
 		var hiddenPosition: Int?

@@ -559,31 +559,51 @@ struct SeamSiteWalk {
 		return nil
 	}
 
-	/// The labels that the places of a call’s fills carry on some way, read once for all the fills of the call that build the same:
-	/// one function builds them, and which of the places comes first follows from the order the called type’s tree declares them in.
+	/// The labels that the places of a call’s fills carry, read once for all the fills of the call that build the same. One function
+	/// builds them, and which of the places comes first follows from the order the called type’s tree declares them in: none is
+	/// read alone.
 	struct LabelsCarriedByFills {
-		/// - Parameter fill: The fill on a step of the walk’s route, -1 where the world holds none for the step.
-		mutating func labels(ofFillsBuildingTheSameAs fill: Int32, on walk: SeamSiteWalk) -> Set<String> {
-			let first = fill < 0 ? fill : walk.firstFillBuildingTheSame[Int(fill)]
+		struct Labels {
+			/// Those that each of the places carries on each way to it.
+			var onEveryWay: Set<String>
+			/// Those that some place carries on some way.
+			var onSomeWay: Set<String>
+
+			init(of hole: SeamSignature.Hole) {
+				onEveryWay = hole.labelsCarriedOnEveryWay
+				onSomeWay = Set(hole.fieldsOfEveryWay.map(\.property.label))
+			}
+		}
+
+		/// - Parameters:
+		///   - fill: The fill on a step of the walk’s route, -1 where the world holds none for the step.
+		///   - hole: The place it fills.
+		mutating func labels(ofFillsBuildingTheSameAs fill: Int32, filling hole: SeamSignature.Hole, on walk: SeamSiteWalk) -> Labels {
+			guard fill >= 0 else { return Labels(of: hole) }
+			let first = walk.firstFillBuildingTheSame[Int(fill)]
 			if let known = labelsByFirstFill[first] {
 				return known
 			} else {
-				let labels = walk.labelsCarried(byFillsBuildingTheSameAs: first)
+				let labels = walk.places(filledLike: first).reduce(into: Labels(of: hole)) { labels, hole in
+					let ofHole = Labels(of: hole)
+					labels.onEveryWay.formIntersection(ofHole.onEveryWay)
+					labels.onSomeWay.formUnion(ofHole.onSomeWay)
+				}
 				labelsByFirstFill[first] = labels
 				return labels
 			}
 		}
 
-		private var labelsByFirstFill = [Int32: Set<String>]()
+		private var labelsByFirstFill = [Int32: Labels]()
 	}
 
-	private func labelsCarried(byFillsBuildingTheSameAs first: Int32) -> Set<String> {
-		fillsBuildingTheSame[first, default: []].reduce(into: Set<String>()) { labels, fill in
+	/// The places of the fills that build the same as `first`, the first of them.
+	private func places(filledLike first: Int32) -> [SeamSignature.Hole] {
+		fillsBuildingTheSame[first, default: []].compactMap { fill in
 			let edge = Int(world.fills[Int(fill)].edge)
 			let call = world.graph.source(ofEdge: edge)
 			let edgeCount = world.edges(from: DeclarationID(call)).count
-			guard let hole = world.graph.nodes[call].scope.hole(ofFillBeforeLast: edgeCount - 1 - (edge - world.graph.edgeOffset(of: call))) else { return }
-			labels.formUnion(hole.fieldsOfEveryWay.map(\.property.label))
+			return world.graph.nodes[call].scope.hole(ofFillBeforeLast: edgeCount - 1 - (edge - world.graph.edgeOffset(of: call)))
 		}
 	}
 
