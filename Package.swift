@@ -112,7 +112,6 @@ let package = Package(
 			],
 		),
 
-
 		// Plugins
 		.plugin(
 			name: "MigrateSafeDIFromVersionOne",
@@ -293,7 +292,6 @@ let package = Package(
 		// they use. The plugin target has the same symlinks, so both
 		// targets share the source. The target also checks rules SafeDI's
 		// own sources follow, which it parses with SwiftSyntax.
-
 
 		// Core
 		.target(

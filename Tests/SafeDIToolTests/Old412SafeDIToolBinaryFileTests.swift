@@ -40,7 +40,6 @@ struct Old412SafeDIToolBinaryFileTests: ~Copyable {
 
 	// MARK: Round trip
 
-
 	/// The types a module info file writes only inside the signature of a seam, or the plan of a public mock, its module
 	/// declares.
 	private static let seamSignatureMembers: [any BinarySchemaMember.Type] = [

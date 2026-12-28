@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-
 @testable import SafeDIToolTestSupport
 
 actor Old412ModulesBox {
@@ -17,12 +16,16 @@ func executeSafeDIToolMultiModuleTest(modules: [ModuleFixture], integration: Mul
 	await Old412ModulesBox.current?.set(modules)
 	do {
 		let name = "\(Test.current?.name.prefix(150) ?? "x")".replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
-		let folder = URL(fileURLWithPath: "/root/rm/dump/\(name)/\(UInt.random(in: 0 ... 999_999))")
+		let folder = URL(fileURLWithPath: "/root/rm/dump/\(name)/\(UInt.random(in: 0...999_999))")
 		for (index, module) in modules.enumerated() {
 			let moduleFolder = folder.appendingPathComponent("\(index)_\(module.name)")
 			try FileManager.default.createDirectory(at: moduleFolder, withIntermediateDirectories: true)
-			for (file, text) in module.swiftFileContent.enumerated() { try Data(text.utf8).write(to: moduleFolder.appendingPathComponent("f\(file).swift")) }
-			for (file, text) in module.swiftFileContentByFilePath { try Data(text.utf8).write(to: moduleFolder.appendingPathComponent(file.replacingOccurrences(of: "/", with: "_"))) }
+			for (file, text) in module.swiftFileContent.enumerated() {
+				try Data(text.utf8).write(to: moduleFolder.appendingPathComponent("f\(file).swift"))
+			}
+			for (file, text) in module.swiftFileContentByFilePath {
+				try Data(text.utf8).write(to: moduleFolder.appendingPathComponent(file.replacingOccurrences(of: "/", with: "_")))
+			}
 			try Data(module.dependencies.joined(separator: ",").utf8).write(to: moduleFolder.appendingPathComponent("deps"))
 		}
 	}
@@ -64,16 +67,20 @@ func assertThrowsMultiModuleError(
 				feature: DifferentialValuePath(output: multiModuleOutput, modules: modules),
 				knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
 				probes: roots.map { DifferentialValueProbe("\($0)()") },
-				limits: DifferentialValueLimits(probeTimeLimitInSeconds: 120, traversalsPerProbe: 50000, traversalContextLength: 3, countsInstancesNotMet: true),
+				limits: DifferentialValueLimits(probeTimeLimitInSeconds: 120, traversalsPerProbe: 50_000, traversalContextLength: 3, countsInstancesNotMet: true),
 				filesToDelete: &filesToDelete,
 			)
 			guard let comparison else { print("VALUE \(test): NOT COMPARED, nil"); return }
 			let described = comparison.featureDescription
 			print("VALUE \(test): \(comparison.differences.isEmpty ? "EQUAL" : "DIFFERS") lines \(described.split(separator: "\n").count), not traversed \(described.components(separatedBy: "not traversed").count - 1)")
-			for difference in comparison.differences.prefix(4) { print("VALUE \(test):    \(difference)") }
-			if !comparison.differences.isEmpty { Issue.record("VALUES DIFFER", sourceLocation: sourceLocation) }
+			for difference in comparison.differences.prefix(4) {
+				print("VALUE \(test):    \(difference)")
+			}
+			if !comparison.differences.isEmpty {
+				Issue.record("VALUES DIFFER", sourceLocation: sourceLocation)
+			}
 		} catch {
-			print("VALUE \(test): COMPARISON FAILED \(String("\(error)".prefix(1500)))")
+			print("VALUE \(test): COMPARISON FAILED \(String("\(error)".prefix(1_500)))")
 		}
 	} catch let error as SafeDIToolMultiModuleTestError {
 		if error.moduleName == expectedModuleName {
