@@ -228,7 +228,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[836, 1_284, 2_180], [1_308, 1_916, 3_132], [2_636, 3_564, 5_420]])
+		#expect(steps == [[740, 1_180, 2_060], [1_004, 1_604, 2_804], [1_532, 2_452, 4_292]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -240,19 +240,20 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for lampCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
 		}
-		#expect(steps == [0, 0, 0])
+		#expect(steps == [1_672, 2_696, 4_744])
 	}
 
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
-	/// are walked once for all of these ways.
+	/// are walked once for all of these ways. Only the ways themselves are read one by one, and with twice the cellars they are
+	/// twice as many and twice as long.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForValuesMadeAnewInProportionToTypes_whenEachTypeOfChainOpensTheLoop() async throws {
+	mutating func generate_looksForValuesMadeAnewInProportionToTheWaysLengths_whenEachTypeOfChainOpensTheLoop() async throws {
 		var steps = [Int]()
 		for cellarCount in [8, 16, 32] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.openedByEachCellar(cellarCount: cellarCount).app.modules(reversed: false)))
 		}
-		#expect(steps == [0, 0, 0])
+		#expect(steps == [1_638, 3_766, 10_326])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -264,7 +265,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_196, 2_484, 5_396])
+		#expect(steps == [1_244, 2_596, 5_636])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -750,7 +751,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				testDescription: "\(cellarCount) cellars above the loop",
 				types: [
 					("Lamp", []),
-					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", Self.window]),
+					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", window]),
 					("Pole", ["@Instantiated let room: Instantiator<Room>"]),
 					("Bolt", []),
 				] + (0..<cellarCount).map { cellar in
@@ -765,8 +766,8 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				testDescription: "\(lampCount) lamps beside a place",
 				types: [
 					("Lamp", []),
-					("Room", (0..<lampCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let attic: SendableInstantiator<Attic>", Self.window]),
-					("Attic", [Self.window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Room", (0..<lampCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let attic: SendableInstantiator<Attic>", window]),
+					("Attic", [window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
 					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]),
 					("Bolt", []),
 					("House", ["@Instantiated let room: Room"]),

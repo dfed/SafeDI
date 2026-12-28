@@ -92,7 +92,7 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [499, 691, 1_075])
+		#expect(steps == [491, 683, 1_067])
 	}
 
 	// MARK: Apps

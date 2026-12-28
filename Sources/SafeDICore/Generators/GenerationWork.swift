@@ -839,6 +839,7 @@ public struct GenerationWork: Sendable {
 		/// kind of place: each step between the library's levels once, and once more those that hand the library's own level on.
 		/// For each type that neither these reach, nor a route leads through, nor the loop hands a level to, also the steps that
 		/// hand its level on, and the declarations of each route down to where the loop comes back.
+		/// Once for each type that a route leads through, each step of the tree that builds it (`stepsBuildingAgain(_:)`).
 		/// No step where a library fills no other's place.
 		case findingTypesWithLevel
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):

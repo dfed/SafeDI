@@ -68,6 +68,12 @@ struct SeamLevelsOfSteps {
 			building(inSendableFunction: false)
 		}
 
+		/// The step for the called library type’s place in the other of that type’s two functions, or the step itself where it
+		/// calls none.
+		var inOtherFunction: Step {
+			building(inSendableFunction: fill?.isSendable != true)
+		}
+
 		/// The step for the called library type’s place in a `@Sendable` function of that type, or in one that isn’t.
 		func building(inSendableFunction isSendable: Bool) -> Step {
 			guard let fill, fill.isSendable != isSendable else { return self }
@@ -92,6 +98,7 @@ struct SeamLevelsOfSteps {
 		var typesWithSendableLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var typesWithPlainLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var stepsOfPlainLevels = [SeamSignature.HoleType: Set<Step>]()
+		var stepsOfPlainLevelsByType = [LeveledType: [Step]]()
 		var labelsHandedToPlainLevels = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByCalledTypes = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
@@ -123,8 +130,8 @@ struct SeamLevelsOfSteps {
 					steps[place, default: []].insert(stepInItsFunction)
 					stepsBetweenLevels[key.holeType, default: []].append(SeamTypesWithLevel.Step(source: type, target: held.key.describedType ?? held.key.seamType, takesNoValue: enumCase.values?.fields.isEmpty ?? true))
 					if !held.key.isSendable {
-						if !key.isSendable {
-							stepsOfPlainLevels[key.holeType, default: []].insert(stepInItsFunction)
+						if !key.isSendable, stepsOfPlainLevels[key.holeType, default: []].insert(step).inserted {
+							stepsOfPlainLevelsByType[LeveledType(holeType: key.holeType, type: type), default: []].append(step)
 						}
 						if let fields = enumCase.values?.fields, !fields.isEmpty {
 							work += fields.count
@@ -185,6 +192,7 @@ struct SeamLevelsOfSteps {
 		self.steps = steps
 		self.stepsBetweenLevels = stepsBetweenLevels
 		self.stepsOfPlainLevels = stepsOfPlainLevels
+		self.stepsOfPlainLevelsByType = stepsOfPlainLevelsByType
 		self.labelsHandedToPlainLevels = labelsHandedToPlainLevels
 		self.labelsHandedByCalledTypes = labelsHandedByCalledTypes
 		self.labelsBoundLater = labelsBoundLater
@@ -371,7 +379,13 @@ struct SeamLevelsOfSteps {
 	/// Whether the plain level of the type taking `step` has a case for it, so that what the step builds is handed a level that
 	/// knows what this type binds.
 	func hasPlainLevel(for step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
-		stepsOfPlainLevels[holeType].map { $0.contains(step) || $0.contains(step.building(inSendableFunction: step.fill?.isSendable != true)) } == true
+		stepsOfPlainLevels[holeType]?.contains(step.inAnyFunction) == true
+	}
+
+	/// The steps that `type` takes for which its plain level has a case, in the order of the cases, whichever function of a called
+	/// library type builds the place (`Step.inAnyFunction`).
+	func stepsOfPlainLevel(of type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> [Step] {
+		stepsOfPlainLevelsByType[LeveledType(holeType: holeType, type: type), default: []]
 	}
 
 	/// Whether the plain level that the type taking `step` hands on for it holds the value that the type’s function has of `label`:
@@ -389,6 +403,7 @@ struct SeamLevelsOfSteps {
 	}
 
 	private let stepsOfPlainLevels: [SeamSignature.HoleType: Set<Step>]
+	private let stepsOfPlainLevelsByType: [LeveledType: [Step]]
 	/// The labels of the values that a level takes where it leads to a plain one, by the step that it does so for.
 	private let labelsHandedToPlainLevels: [SeamSignature.HoleType: [Step: Set<String>]]
 	/// What `labelsHandedByCalledType(at:leadingTo:)` answers.

@@ -126,7 +126,8 @@ struct SeamLoopsThroughFills {
 				steps += stepsBack.stepsFromOutsideLoop.count
 				for step in stepsBack.stepsFromOutsideLoop where firstFrameByType[step.type, default: types.count] > frame {
 					if typesWithLevelByHoleType[holeType]?.isLevel(of: step.type, handedOnBy: types[...frame], continuing: &searchesForLevel[TypeAndHoleType(type: step.type, holeType: holeType), default: SeamTypesWithLevel.Search()]) != true {
-						stepsWithoutLevel.insert(step)
+						// The type opens its level in neither function of a library type that it calls.
+						stepsWithoutLevel.formUnion([step, step.inOtherFunction])
 					}
 				}
 				let handed = handedAround(on: property, by: stepsBack, stepsWithoutLevel: stepsWithoutLevel, levels: levels, numbers: &numbers)
@@ -186,12 +187,8 @@ struct SeamLoopsThroughFills {
 			}
 			let typesWithLevel = typesWithLevelByHoleType.removeValue(forKey: holeType) ?? levels.typesWithLevel(leadingTo: holeType)
 			let steps = stepsToPlainLevels ?? levels.steps(to: type, leadingTo: place)
-			var stepsFromOutsideLoop = steps.filter { !typesWithLevel.isOnLoop($0.type, with: type) }
-			if !stepsFromOutsideLoop.isEmpty {
-				// A type that nothing beneath `type` builds stands on no way round, so whether it has a level changes none.
-				let typesBeneath = typesBuiltBeneath(type)
-				stepsFromOutsideLoop = stepsFromOutsideLoop.filter { typesBeneath.contains($0.type) }
-			}
+			// Whether any other type has a level says nothing about the ways round to `type`.
+			let stepsFromOutsideLoop = stepsBuildingAgain(type).filter { (steps.contains($0) || steps.contains($0.inOtherFunction)) && !typesWithLevel.isOnLoop($0.type, with: type) }
 			typesWithLevelByHoleType[holeType] = typesWithLevel
 			let stepsBack = StepsBack(
 				type: type,
@@ -206,27 +203,30 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
-	/// The types that the parts beneath those of `type` build, found once for each `type`.
-	private mutating func typesBuiltBeneath(_ type: TypeDescription) -> Set<TypeDescription> {
-		if let known = typesBeneathByType[type] {
+	/// The steps by which a loop builds `type` again, the ones that `comesBackWithoutLevel(from:to:stepsWithLevel:)` asks about on
+	/// a way round. They are found once for each type, in proportion to the steps that build it.
+	private mutating func stepsBuildingAgain(_ type: TypeDescription) -> Set<SeamLevelsOfSteps.Step> {
+		if let known = stepsBuildingAgainByType[type] {
 			return known
 		} else {
+			let loopByPart = findLoopsOfTypes().loopByPart
 			var steps = 0
-			var toVisit = partsByType[type, default: []]
-			var visited = Set(toVisit)
-			var types = Set<TypeDescription>()
-			while let part = toVisit.popLast() {
-				for target in parts[part].beneath {
-					steps += 1
-					if visited.insert(target).inserted {
-						types.insert(typeByPart[target] ?? parts[target].type)
-						toVisit.append(target)
+			var stepsBuildingAgain = Set<SeamLevelsOfSteps.Step>()
+			for part in partsByType[type, default: []] {
+				steps += partsAbove[part].count
+				for source in partsAbove[part] where loopByPart[source] == loopByPart[part] {
+					stepsBuildingAgain.formUnion(levelsByStep[Step(source: source, target: part), default: []])
+					if parts[source].isPlace {
+						steps += partsAbove[source].count
+						for call in partsAbove[source] {
+							stepsBuildingAgain.formUnion(levelsByStep[Step(source: call, target: source), default: []])
+						}
 					}
 				}
 			}
-			GenerationWork.record(steps, by: .findingValuesMadeAnew)
-			typesBeneathByType[type] = types
-			return types
+			GenerationWork.record(steps, by: .findingTypesWithLevel)
+			stepsBuildingAgainByType[type] = stepsBuildingAgain
+			return stepsBuildingAgain
 		}
 	}
 
@@ -242,7 +242,7 @@ struct SeamLoopsThroughFills {
 			if let known = boundOnWaysRound[boundKey] {
 				bound = known
 			} else {
-				bound = boundOnWaysRound(to: Set(partsByType[stepsBack.type, default: []]), stepsWithLevel: stepsBack.stepsWithLevel.subtracting(stepsWithoutLevel))
+				bound = boundOnWaysRound(to: Set(partsByType[stepsBack.type, default: []]), stepsWithLevel: stepsWithoutLevel.isEmpty ? stepsBack.stepsWithLevel : stepsBack.stepsWithLevel.subtracting(stepsWithoutLevel))
 				boundOnWaysRound[boundKey] = bound
 			}
 			let handed = HandedAround(
@@ -315,7 +315,7 @@ struct SeamLoopsThroughFills {
 	private var numberOfStepsBack = 0
 	private var handedAroundByStepsBack = [StepsBackOnRoute: HandedAround]()
 	private var typesWithLevelByHoleType = [SeamSignature.HoleType: SeamTypesWithLevel]()
-	private var typesBeneathByType = [TypeDescription: Set<TypeDescription>]()
+	private var stepsBuildingAgainByType = [TypeDescription: Set<SeamLevelsOfSteps.Step>]()
 
 	/// What the loops through a fill that come back to `declaration` can hand it from an earlier round, whichever steps have a level
 	/// of their own: what `loops(along:toPlacesOf:levels:in:)` tells of a route is among it. A walk that goes down only some
@@ -398,13 +398,12 @@ struct SeamLoopsThroughFills {
 
 	private var loopInSendableFunctionByDeclaration = [DeclarationID: LoopInSendableFunction?]()
 
-	/// The types that some loop with a fill comes back to. The parts that build one type are one here, since they lead to the
-	/// same.
-	private mutating func findLoopsByType() -> [TypeDescription: LoopsOfType] {
-		if let knownLoopsByType {
-			return knownLoopsByType
+	/// The loop that each part is on, where the parts that build one type are one, since they lead to the same: the first part of
+	/// each type stands for all of them. Found once, in proportion to the steps of the tree.
+	private mutating func findLoopsOfTypes() -> LoopsOfTypes {
+		if let knownLoopsOfTypes {
+			return knownLoopsOfTypes
 		} else {
-			// The first part of each type stands for all of them.
 			var firstPart = Array(parts.indices)
 			var typeByFirstPart = [Int: TypeDescription]()
 			for (type, sameType) in partsByType {
@@ -418,13 +417,40 @@ struct SeamLoopsThroughFills {
 			for (part, first) in firstPart.enumerated() {
 				beneath[first] += parts[part].beneath.map { firstPart[$0] }
 			}
+			GenerationWork.record(parts.reduce(parts.count) { $0 + $1.beneath.count }, by: .findingValuesMadeAnew)
 			let loops = OrderedGraph(root: 0) { beneath[$0] }
-			let componentByPart = firstPart.map { first in loops.index(of: first).map { loops.componentByNode[$0] } }
+			let loopsOfTypes = LoopsOfTypes(
+				firstPart: firstPart,
+				typeByFirstPart: typeByFirstPart,
+				loopByPart: firstPart.map { first in loops.index(of: first).map { loops.componentByNode[$0] } },
+			)
+			knownLoopsOfTypes = loopsOfTypes
+			return loopsOfTypes
+		}
+	}
+
+	private struct LoopsOfTypes {
+		/// For each part, the one that stands for all those of its type.
+		let firstPart: [Int]
+		let typeByFirstPart: [Int: TypeDescription]
+		/// Parts on one loop lead to each other. A part on none has a number of its own.
+		let loopByPart: [Int32?]
+	}
+
+	private var knownLoopsOfTypes: LoopsOfTypes?
+
+	/// The types that some loop with a fill comes back to. The parts that build one type are one here (`findLoopsOfTypes()`).
+	private mutating func findLoopsByType() -> [TypeDescription: LoopsOfType] {
+		if let knownLoopsByType {
+			return knownLoopsByType
+		} else {
+			let loopsOfTypes = findLoopsOfTypes()
+			let (firstPart, typeByFirstPart, componentByPart) = (loopsOfTypes.firstPart, loopsOfTypes.typeByFirstPart, loopsOfTypes.loopByPart)
 			let componentsThroughFills = Set(parts.indices.filter { parts[$0].isPlace }.compactMap { componentByPart[$0] })
 			let componentsThroughSendableFunctions = Set(stepsIntoSendableFunctions.compactMap { step in
 				componentByPart[step.source] == componentByPart[step.target] ? componentByPart[step.source] : nil
 			})
-			var steps = 2 * parts.reduce(parts.count) { $0 + $1.beneath.count } + stepsIntoSendableFunctions.count
+			var steps = parts.count + stepsIntoSendableFunctions.count
 			var labelsByComponent = [Int32: Set<String>]()
 			var labelsByFirstPart = [Int: Set<String>]()
 			for (part, component) in componentByPart.enumerated() {
@@ -447,6 +473,7 @@ struct SeamLoopsThroughFills {
 			}
 			for (source, part) in parts.enumerated() {
 				guard let component = componentByPart[source], componentsThroughFills.contains(component), componentsThroughSendableFunctions.contains(component) else { continue }
+				steps += part.beneath.count
 				for target in part.beneath where componentByPart[target] == component {
 					guard let type = typeByFirstPart[firstPart[target]] else { continue }
 					if loopsByType[type]?.reenteringType == nil {
@@ -600,33 +627,38 @@ struct SeamLoopsThroughFills {
 		var steps = 0
 		var toVisit = Array(typesLosing)
 		while let type = toVisit.popLast() {
-			let stepsBeneath = findStepsBeneathLoops(of: loopsByType)[type, default: []]
-			steps += stepsBeneath.count
-			for beneath in stepsBeneath where !typesLosing.contains(beneath.type) {
-				let (labelsBoundByType, declarationsRead) = labelsBound(byPart: beneath.source)
-				steps += declarationsRead
-				let isBoundByType = labelsBoundByType.contains(label)
-				if levels.hasPlainLevel(for: beneath.step, leadingTo: holeType), !levels.holdsLabel(label, handedOnAt: beneath.step, isBoundByType: isBoundByType, leadingTo: holeType) {
-					typesLosing.insert(beneath.type)
-					toVisit.append(beneath.type)
+			let stepsBeneathLoops = findStepsBeneathLoops(of: loopsByType)
+			guard stepsBeneathLoops.types.contains(type) else { continue }
+			for step in levels.stepsOfPlainLevel(of: type, leadingTo: holeType) {
+				let stepsBeneath = stepsBeneathLoops.byStep[step, default: []]
+				steps += 1 + stepsBeneath.count
+				for beneath in stepsBeneath where !typesLosing.contains(beneath.type) {
+					let (labelsBoundByType, declarationsRead) = labelsBound(byPart: beneath.source)
+					steps += declarationsRead
+					if !levels.holdsLabel(label, handedOnAt: step, isBoundByType: labelsBoundByType.contains(label), leadingTo: holeType) {
+						typesLosing.insert(beneath.type)
+						toVisit.append(beneath.type)
+					}
 				}
 			}
 		}
 		return steps
 	}
 
-	/// The steps of each type that lead to a place through a type beneath the loops, so that a value’s walk
-	/// (`typesLosing(_:leadingTo:levels:)`) passes over what a type builds for no place. Each edge of the tree is read once.
-	private mutating func findStepsBeneathLoops(of loopsByType: [TypeDescription: LoopsOfType]) -> [TypeDescription: [StepBeneathLoops]] {
+	/// What each step to a type beneath the loops builds. Each edge of the tree is read once.
+	private mutating func findStepsBeneathLoops(of loopsByType: [TypeDescription: LoopsOfType]) -> StepsBeneathLoops {
 		if let knownStepsBeneathLoops {
 			return knownStepsBeneathLoops
 		} else {
-			var stepsBeneathLoops = [TypeDescription: [StepBeneathLoops]]()
+			var stepsBeneathLoops = StepsBeneathLoops()
 			for (source, part) in parts.enumerated() {
-				guard let type = typeByPart[source] else { continue }
+				guard typeByPart[source] != nil else { continue }
 				for target in part.beneath {
 					guard let typeBeneath = typeByPart[target], loopsByType[typeBeneath] == nil else { continue }
-					stepsBeneathLoops[type, default: []] += levelsByStep[Step(source: source, target: target), default: []].map { StepBeneathLoops(source: source, step: $0, type: typeBeneath) }
+					for step in levelsByStep[Step(source: source, target: target), default: []] {
+						stepsBeneathLoops.byStep[step.inAnyFunction, default: []].append(StepBeneathLoops(source: source, type: typeBeneath))
+						stepsBeneathLoops.types.insert(step.type)
+					}
 				}
 			}
 			GenerationWork.record(parts.count + parts.reduce(0) { $0 + $1.beneath.count }, by: .findingValuesOfLaterRounds)
@@ -639,12 +671,17 @@ struct SeamLoopsThroughFills {
 	private struct StepBeneathLoops {
 		/// The part that takes the step.
 		let source: Int
-		let step: SeamLevelsOfSteps.Step
 		/// The type that the step builds.
 		let type: TypeDescription
 	}
 
-	private var knownStepsBeneathLoops: [TypeDescription: [StepBeneathLoops]]?
+	private struct StepsBeneathLoops {
+		var byStep = [SeamLevelsOfSteps.Step: [StepBeneathLoops]]()
+		/// The types that take one of these steps.
+		var types = Set<TypeDescription>()
+	}
+
+	private var knownStepsBeneathLoops: StepsBeneathLoops?
 
 	/// Whether every round of `type` finds the levels made anew that lead to it, its own and those of the types that lead on to it
 	/// through their plain level. A type without a plain level of its own takes the one of the type it leads on to.
@@ -1455,7 +1492,7 @@ struct SeamLoopsThroughFills {
 	private func opensLevelInOtherFunction(_ place: Int, stepsWithLevel: Set<SeamLevelsOfSteps.Step>) -> Bool {
 		parts[place].isPlace && partsAbove[place].allSatisfy { source in
 			levelsByStep[Step(source: source, target: place)]?.allSatisfy { step in
-				stepsWithLevel.contains(step) || stepsWithLevel.contains(step.building(inSendableFunction: step.fill?.isSendable != true))
+				stepsWithLevel.contains(step) || stepsWithLevel.contains(step.inOtherFunction)
 			} == true
 		}
 	}
