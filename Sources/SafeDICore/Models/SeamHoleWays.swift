@@ -312,9 +312,22 @@ extension SeamSignature.Hole {
 	/// what it reads takes them of its caller there.
 	var labelsSomeOtherWayLacks: Set<String> {
 		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
-		return ways.dropFirst().reduce(into: Set()) { labels, way in
-			labels.formUnion(Set(fields.map(\.property.label)).subtracting(way.fields.map(\.property.label)))
+		return labelsSomeWayLacks(of: Set(fields.map(\.property.label)), countingOwnWay: false)
+	}
+
+	/// Those of `labels` that some way of the hole hands nothing under, its own way included where `countingOwnWay` is set. A
+	/// way hands nothing under a label where the facts that tell the label otherwise hold no field, so the ways themselves
+	/// (`ways`), each of which holds every field, aren't made for this.
+	private func labelsSomeWayLacks(of labels: Set<String>, countingOwnWay: Bool) -> Set<String> {
+		GenerationWork.record(factsOfOtherWays.count, by: .findingSeamWays)
+		var lacking = countingOwnWay ? labels.subtracting(fields.map(\.property.label)) : []
+		for facts in factsOfOtherWays where facts.fields.isEmpty && labels.contains(facts.label) {
+			lacking.insert(facts.label)
 		}
+		for hole in waysFromOtherRoot {
+			lacking.formUnion(hole.labelsSomeWayLacks(of: labels, countingOwnWay: true))
+		}
+		return lacking
 	}
 
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.
