@@ -8,6 +8,8 @@
 --exclude Scripts/release-checks/written-calls
 # Graphs whose generated code a release candidate did not compile, kept as the files that were found.
 --exclude Scripts/compile-generated-mocks
+# Apps whose answers Scripts/shared-object-check.py has to give, kept as they were found.
+--exclude Scripts/shared-object-check/known-answers
 
 # format options
 --indent tab
