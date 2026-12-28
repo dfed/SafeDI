@@ -214,6 +214,46 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 	}
 
+	/// The app’s `Shade` opens a `Barn`, which binds a lock and calls the shop again, so SafeDI hands the shade’s own builder on
+	/// to a library type that doesn’t carry its lock to the place. The place is handed the lock of the room it stands in there
+	/// too, so the barn’s lock hides nothing, and the app is no error.
+	@Test(arguments: [("@Received", "Lock"), ("@Received(onlyIfAvailable: true)", "Lock?")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsPlaceOfFillItsOwnRoomsValue_whenCallInsideFillPassesItToLibraryThatBindsTheLabelToo(receive: (attribute: String, type: String), reversed: Bool) async throws {
+		func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, fulfilling: String? = nil, _ declarations: String...) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, fulfilling: fulfilling, declarations)
+		}
+		let receivedLock = "\(receive.attribute) let lock: \(receive.type)"
+		let app = LibraryOwnTreeApp(
+			name: "library-called-in-fill-binds-label",
+			text: """
+			// module: Feature package: shop
+			public protocol Light: Sendable {}
+			\(type("Lock"))
+			\(type("Room", "@Instantiated let lock: Lock", "@Instantiated(fulfilledByType: \"Lamp\") let light: any Light"))
+			\(type("House", isLibraryType: true, "@Instantiated let roomBuilder: Instantiator<Room>"))
+			// module: Store package: shop
+			import Feature
+			public protocol Shading: Sendable {}
+			\(type("Lamp", conformance: "Light", receivedLock, "@Instantiated let houseBuilder: Instantiator<House>", "@Instantiated let roomBuilder: SendableInstantiator<Room>", "@Instantiated let shade: any Shading"))
+			\(type("Shop", isLibraryType: true, "@Instantiated let houseBuilder: Instantiator<House>", "@Instantiated let roomBuilder: SendableInstantiator<Room>"))
+			\(type("Barn", isLibraryType: true, "@Instantiated let lock: Lock", "@Instantiated let shop: Shop"))
+			// module: App package: shop
+			import Feature
+			import Store
+			\(type("Shade", conformance: "Shading", fulfilling: "Shading", receivedLock, "@Instantiated let barnBuilder: Instantiator<Barn>"))
+			\(type("Root", isRoot: true, "@Instantiated let shop: Shop"))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// The shop holds a lamp of its own beside its `Sendable` builder of rooms. That lamp’s function is plain, and the lamps
 	/// that fill the rooms of its plain way back are built in it too. It has no room, so its shade reads no lock.
 	@Test(arguments: [false, true])
