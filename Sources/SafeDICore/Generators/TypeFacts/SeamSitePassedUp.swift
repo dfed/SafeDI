@@ -528,8 +528,10 @@ extension SeamSiteWalk {
 			}
 
 			// What a library type binds around its place is handed on, by the level that the caller’s own code makes of it for the
-			// fill, up to the next `@Sendable` function.
+			// fill, up to the next `@Sendable` function. A level hands on each of its type’s values, those that the type declares
+			// after the place too.
 			var areLevelsHandedOn = [Bool]()
+			GenerationWork.record(met.route.count, by: .presentingPassedUpPlaces)
 			var isBeforeSendableFunction = false
 			for step in met.route.reversed() {
 				switch step.kind {

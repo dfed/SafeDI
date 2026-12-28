@@ -638,7 +638,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
 		withKnownIssue(Self.readsPlacesTwice) {
-			#expect(steps == [60, 116, 228, 452])
+			#expect(steps == [68, 124, 236, 460])
 		}
 		#expect(zip(steps, [120, 232, 456, 904]).allSatisfy(<=))
 	}
@@ -660,7 +660,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
 		withKnownIssue(Self.readsPlacesTwice) {
-			#expect(steps == [98, 242, 722, 2_450])
+			#expect(steps == [122, 282, 794, 2_586])
 		}
 		#expect(zip(steps, [128, 288, 800, 2_592]).allSatisfy(<=))
 	}
@@ -774,7 +774,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [14, 26, 50, 98])
+		#expect(steps == [15, 27, 51, 99])
 	}
 
 	@Test(arguments: [true, false])
