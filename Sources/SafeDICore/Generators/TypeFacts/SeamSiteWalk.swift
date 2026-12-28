@@ -725,21 +725,23 @@ struct SeamSiteWalk {
 		/// The levels whose every label `outsideReenteredFills` has or the call passes. Where a fill's own calls enter all the
 		/// fills beside it, as many routes as triples of fills end in such a call, nearly all of them through these levels only.
 		var levelsTold = Set<LevelBeneathReenteredFill>()
-		var labelsToTellByLevel = [Int: [String]]()
+		// Both die with this walk: no other seam reads them.
+		var labelsToTellByLevel = [[String]?](repeating: nil, count: places.places.levels.count)
 		/// The labels that `level` binds before its next property, which a call beneath it can tell of. A parameter of the seam is
 		/// the caller's own, and what the level builds after its next property isn't bound yet: `RouteAnswers` leaves neither
 		/// outside a function.
 		func labelsToTell(ofLevel level: Int) -> [String] {
 			if let known = labelsToTellByLevel[level] {
 				return known
+			} else {
+				let declarations = GenerationWork.taking(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), by: .findingValuesOfLaterRounds)
+				var labels = [String]()
+				for (index, declaration) in declarations.enumerated() where !declaration.isSeamParameter && places.places.isBoundBeforeNextProperty(level: level, declaration: index) {
+					labels.append(declaration.field.property.label)
+				}
+				labelsToTellByLevel[level] = labels
+				return labels
 			}
-			let declarations = GenerationWork.taking(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), by: .findingValuesOfLaterRounds)
-			var labels = [String]()
-			for (index, declaration) in declarations.enumerated() where !declaration.isSeamParameter && places.places.isBoundBeforeNextProperty(level: level, declaration: index) {
-				labels.append(declaration.field.property.label)
-			}
-			labelsToTellByLevel[level] = labels
-			return labels
 		}
 		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
 		/// the fills around it, with its position in the order the tree's walk of calls reaches it (`holesPassedUp`), which

@@ -1530,9 +1530,9 @@ extension DependencyTreeGenerator {
 		/// The seam's root or why it has none, once a step has found it.
 		var found: Result<ScopeGenerator.SeamRoot?, any Error>?
 
-		var callsSeam: Bool {
+		var passesPlacesUp: Bool {
 			switch tree {
-			case let .success(tree): tree.callsSeam
+			case let .success(tree): tree.passesUp
 			case .failure: false
 			}
 		}
@@ -1669,7 +1669,7 @@ extension DependencyTreeGenerator {
 				siteWalk: &siteWalk,
 				parameters: parameters.parameters,
 				builderFunctionNames: parameters.builderFunctionNames,
-				callsSeam: reading.callsSeam,
+				passesPlacesUp: reading.passesPlacesUp,
 				fulfillersHaveLevels: true,
 				proof: proof,
 				instantiables: instantiables,
@@ -2372,7 +2372,6 @@ extension DependencyTreeGenerator {
 	/// scopes (`createSeamScopeMapping`, `seamRootScope`) are plain or seam calls, and only a mock's scope map makes a scope
 	/// of such a call (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
 	private static func treeReadFromFacts(of rootScope: Scope, declaredTypeNames: DeclaredTypeNames) -> Result<TreeReadFromFacts, ErasedInstantiatorForwardedPropertiesMismatchError> {
-		var callsSeam = false
 		var holdsOwnSites = false
 		var visited: Set<ObjectIdentifier> = [ObjectIdentifier(rootScope)]
 		// A scope's order is how many scopes the walk reached before it.
@@ -2381,7 +2380,6 @@ extension DependencyTreeGenerator {
 		var firstMismatch: (order: Int, error: ErasedInstantiatorForwardedPropertiesMismatchError)?
 		let (rootFills, rootPassesUp) = Self.fillsAndPassUps(of: rootScope)
 		var passesUp = rootPassesUp
-		callsSeam = rootScope.seamCall != nil
 		// Each scope's children: what it generates, then the fills of its seam call, each walked as a child of the call.
 		var fillsOfScope = [ObjectIdentifier(rootScope): rootFills]
 		while let (scope, order, nextChild) = stack.last {
@@ -2419,13 +2417,12 @@ extension DependencyTreeGenerator {
 			let (childFills, childPassesUp) = Self.fillsAndPassUps(of: childScope)
 			passesUp = passesUp || childPassesUp
 			fillsOfScope[ObjectIdentifier(childScope)] = childFills
-			callsSeam = callsSeam || childScope.seamCall != nil
 			stack.append((childScope, visited.count - 1, 0))
 		}
 		if let firstMismatch {
 			return .failure(firstMismatch.error)
 		} else {
-			return .success(TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp))
+			return .success(TreeReadFromFacts(holdsOwnSites: holdsOwnSites, passesUp: passesUp))
 		}
 	}
 
@@ -2447,8 +2444,6 @@ extension DependencyTreeGenerator {
 
 	/// A seam's tree whose signature is read from its facts (`treeReadFromFacts(of:declaredTypeNames:)`).
 	private struct TreeReadFromFacts {
-		/// Whether the tree calls a seam, whose passed-up places the signature reads (`ownHolesFromFacts`).
-		let callsSeam: Bool
 		/// Whether the tree holds a hole site, whose holes the facts give (`ownHolesFromFacts`).
 		let holdsOwnSites: Bool
 		/// Whether a seam call of the tree passes a place up, whose hole the facts give (`ownHolesFromFacts`).
