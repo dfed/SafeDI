@@ -577,6 +577,20 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhoseActorBuildsItselfAgain(sheet: sheet, isLedgerSendable: true), reversed: reversed)
 	}
 
+	/// `Shop` hands the level of its actor no value where the actor stands first and those before it where it stands last. The
+	/// actor gets a level that nothing else holds in both orders.
+	@Test(arguments: ["Clerk", "Instantiator<Clerk>", "LazilyInstantiated<Clerk>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinBeneathActorTheLedgerOfTheRoot_whenActorStandsBeforeOrAfterAnotherPropertyOfItsLibrary(clerk: String, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseActorLeadsToPlaceOfAnotherLibrary(clerk: clerk, isLedgerSendable: true), reversed: reversed)
+	}
+
+	@Test(arguments: ["Clerk", "Instantiator<Clerk>", "LazilyInstantiated<Clerk>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorOfLibraryLeadsToPlaceThatReadsLedgerThatIsNotSendable(clerk: String, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(Self.appWhoseActorLeadsToPlaceOfAnotherLibrary(clerk: clerk, isLedgerSendable: false), reversed: reversed)
+	}
+
 	/// No actor gets the page’s ledger where the app’s `Pin` doesn’t read it, so Swift takes the app.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -769,9 +783,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Desk {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: () -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -783,7 +797,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
 		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up)
 		        }
-		        let sheet: Sheet = __safeDI_sheet(up: __safeDI_badgeBuilder.sheet)
+		        let sheet: Sheet = __safeDI_sheet(up: __safeDI_badgeBuilder.sheet())
 		        self.init(sheet: sheet)
 		    }
 		}
@@ -2722,6 +2736,85 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			{
 				let root = Root()
 				return [(root.page.sheet\(instance).badge as! Pin).ledger === root.ledger]
+			}()
+			""",
+		)
+	}
+
+	/// A library whose `Shop` builds an actor, `Clerk`, and a `Page`. The actor holds a `Sheet`, a class that isn’t `Sendable` and leads to the place
+	/// of another library, which the app fills with a `Pin` that reads the root’s ledger.
+	private static func appWhoseActorLeadsToPlaceOfAnotherLibrary(clerk: String, isLedgerSendable: Bool) -> LibraryOwnTreeApp {
+		let (label, instance) = switch clerk {
+		case "Clerk": ("clerk", "")
+		case "Instantiator<Clerk>": ("clerkBuilder", ".instantiate()")
+		default: ("clerk", ".instance")
+		}
+		return LibraryOwnTreeApp(
+			name: "actor-that-leads-to-place-of-another-library",
+			text: """
+			// module: Wells package: Shop
+			public protocol Cover {
+				var ledgerIdentifier: ObjectIdentifier { get }
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Well: Instantiable {
+				public init(cover: any Cover) { self.cover = cover }
+				@Instantiated public let cover: any Cover
+			}
+			// module: Shops package: Shop
+			import Wells
+			@Instantiable
+			public final class Sheet: Instantiable {
+				public init(well: Well) { self.well = well }
+				@Instantiated public let well: Well
+			}
+			@Instantiable
+			public actor Clerk: Instantiable {
+				public init(sheet: Sheet) {
+					ledgerIdentifier = sheet.well.cover.ledgerIdentifier
+					self.sheet = sheet
+				}
+				@Instantiated public let sheet: Sheet
+				nonisolated public let ledgerIdentifier: ObjectIdentifier
+			}
+			@Instantiable
+			public final class Page: Instantiable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Shop: Instantiable {
+				public init(\(label): \(clerk), page: Page) { self.\(label) = \(label); self.page = page }
+				@Instantiated public let \(label): \(clerk)
+				@Instantiated public let page: Page
+			}
+			// module: App package: Shop
+			import Shops
+			import Wells
+			@Instantiable
+			public final class Ledger: Instantiable\(isLedgerSendable ? ", Sendable" : "") {
+				public init() {}
+			\(isLedgerSendable ? "" : "\tpublic var entries = 0\n")}
+			@Instantiable(fulfillingAdditionalTypes: [(any Cover).self])
+			public final class Pin: Instantiable, Cover {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+				public var ledgerIdentifier: ObjectIdentifier { ObjectIdentifier(ledger) }
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(ledger: Ledger, shop: Shop) { self.ledger = ledger; self.shop = shop }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let shop: Shop
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				return [root.shop.\(label)\(instance).ledgerIdentifier == ObjectIdentifier(root.ledger)]
 			}()
 			""",
 		)

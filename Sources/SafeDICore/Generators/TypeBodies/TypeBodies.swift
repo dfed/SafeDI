@@ -4161,6 +4161,9 @@ struct TypeBodies: Sendable {
 	/// level only to instances whose declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the
 	/// level then.
 	///
+	/// A member that says `sending` may be handed a value which isn’t `Sendable`, and an instance in the actor still takes the
+	/// level it returns: Swift refuses the app where its level holds that value.
+	///
 	/// Where a caller can’t give its level away because the member that returns it is handed such a value, as in a loop whose
 	/// level takes the values of each round, and the actor’s initializer takes the level itself, the function that builds the
 	/// actor takes a closure that reads the level, and calls it where the initializer takes the level
@@ -4302,7 +4305,14 @@ struct TypeBodies: Sendable {
 			for (caller, call) in callers[taken.body] {
 				let made = bodies[caller].calls[call]
 				let answer = made.answers[taken.row]
-				if !isMadeForCall(answer, for: made.spot, in: caller) {
+				// A member that says `sending` lets Swift check what the level is handed where the app makes it, so what an instance in
+				// the actor holds may take such a level as it is. The actor’s own rows read it through a closure below.
+				let isCheckedWhereMade = if case let .level(use) = answer, !takenByActorsThemselves.contains(taken), !mayHoldBuilderOfTest(use, in: caller), let (scopeEnum, position) = bodies[caller].levelUses[Int(use)].member {
+					scopeEnum.cases[position].isLevelSentToActor
+				} else {
+					false
+				}
+				if !isCheckedWhereMade, !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
 					if isHeldByPlace(answer, in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
 						readWithValues.append(taken)
