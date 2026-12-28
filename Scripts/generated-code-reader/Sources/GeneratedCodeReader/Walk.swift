@@ -119,6 +119,8 @@ final class Walk {
 	private var promoted: [String: Surroundings.Entry] = [:]
 	private var isMock = false
 	private var outermost: Surroundings?
+	/// The module of the mock that is read.
+	private var outermostModule: Module?
 	/// Three times the longest way among 150,000 apps read.
 	private static let longestWay = 1_000
 
@@ -326,6 +328,8 @@ final class Walk {
 
 	/// What a test passes to the mock for a parameter that it could leave out: every type that receives it with no nearer declaration has to get that very value.
 	private var passed: (value: Value, key: String, form: String)?
+	/// The forms in which the mock takes that label and type by other parameters: who asks for one of them isn't given what is passed.
+	private var otherForms: Set<String> = []
 	/// The same for a parameter that no type receives, such as a default of the mocked type's own or a library's open place: its value, or one that it makes, has to arrive somewhere.
 	private var hasLoosePassed = false
 	private var loosePassed: Set<Int> = []
@@ -348,6 +352,7 @@ final class Walk {
 
 	private func follow(_ mock: Mock, _ passing: Parameter?) throws {
 		isMock = true
+		outermostModule = mock.nominal.module
 		let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
 		outermost = nothing
 		let value = try interpreter.mock(mock.code, of: mock.nominal) { parameter, code in
@@ -362,6 +367,15 @@ final class Walk {
 			if isPassed {
 				if let asked = try self.received(parameter, type, code.context) {
 					self.passed = (value, asked.key, asked.form)
+					for other in mock.code.parameters where other.name != parameter.name {
+						guard var type = other.type else { continue }
+						if other.isAutoclosure, case let .function(_, returned) = type {
+							type = returned
+						}
+						if let another = try self.received(other, type, code.context), another.key == asked.key, another.form != asked.form {
+							self.otherForms.insert(another.form)
+						}
+					}
 					nothing.entries[asked.key] = .init(value: value, home: nothing, isForeign: true, form: asked.form)
 				} else {
 					self.hasLoosePassed = true
@@ -516,6 +530,12 @@ final class Walk {
 
 	// MARK: Following
 
+	private func noteArrival(of value: Value) {
+		if case let .token(token) = value, loosePassed.contains(token.identifier) {
+			count("arrived")
+		}
+	}
+
 	private func open(_ edge: Edge) throws {
 		// A place that a library leaves open to its app holds nothing of the library's.
 		if isInvented(edge.value) {
@@ -525,6 +545,7 @@ final class Walk {
 			guard case let .builder(builder) = edge.value else { throw NotRead("\(edge.property.label) isn't a builder") }
 			let handedOver = try arguments(edge.property)
 			let first = try interpreter.call(builder.closure, handedOver)
+			noteArrival(of: first)
 			if let object = object(first) {
 				try expect(object, edge.property)
 				try checkForwarded(handedOver, object, edge)
@@ -547,7 +568,9 @@ final class Walk {
 			}
 		} else {
 			guard case let .lazy(lazy) = edge.value else { throw NotRead("\(edge.property.label) isn't lazy") }
-			try enterDeclared(interpreter.read(lazy), edge.property, edge.home, edge.way)
+			let first = try interpreter.read(lazy)
+			noteArrival(of: first)
+			try enterDeclared(first, edge.property, edge.home, edge.way)
 		}
 	}
 
@@ -753,12 +776,12 @@ final class Walk {
 				count("bothNil"); continue
 			}
 			// What a test passes stands for the nearest value wherever nothing nearer is declared.
-			if let passed, nearest.isForeign, property.from == passed.key {
+			if let passed, nearest.isForeign, nearest.home === outermost, property.from == passed.key {
 				if try (property.isBuilder ? gives(value, the: passed.value, property) : same(value, passed.value)) == true {
 					count("arrived"); continue
 				}
 				// A value for one thread can't stand where one for every thread is asked for.
-				if property.fromForm.contains("Sendable"), !passed.form.contains("Sendable") {
+				if property.fromForm.contains("Sendable") && !passed.form.contains("Sendable") || otherForms.contains(property.fromForm) {
 					count("otherForm"); continue
 				}
 				found("IGNORED", way, name, in: above, found: origin(value, property.from, above), expected: "what the test passes")
@@ -844,11 +867,17 @@ final class Walk {
 		}
 	}
 
+	/// A mock can't make a type of a module that comes after its own.
+	private func isSeen(_ nominal: Nominal) -> Bool {
+		guard let mocked = outermostModule, let own = program.modules.firstIndex(where: { $0 === mocked }), let other = program.modules.firstIndex(where: { $0 === nominal.module }) else { return true }
+		return other <= own
+	}
+
 	/// Whether the types that could fill an empty place find what they need there.
 	private func canBuild(_ property: Rules.Property, _ surroundings: Surroundings) -> Bool {
 		var available = Set(surroundings.entries.filter { !$0.value.value.isNone }.keys)
 		available.remove(property.key)
-		return property.targets.contains { canBuild($0, available, []) }
+		return property.targets.contains { isSeen($0) && canBuild($0, available, []) }
 	}
 
 	private func canBuild(_ nominal: Nominal, _ available: Set<String>, _ building: [ObjectIdentifier]) -> Bool {

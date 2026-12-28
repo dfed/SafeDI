@@ -343,8 +343,9 @@ final class Program {
 		nominal.isInstantiable = true
 		for member in members {
 			if isExtension, let function = member.as(FunctionDeclSyntax.self), function.name.text == "instantiate" {
-				for parameter in function.signature.parameterClause.parameters {
-					instantiable.receivesUnseen.append(.init(kind: .received, label: parameter.firstName.plain, type: .init(parameter.type), fulfilledByType: nil, renamedFrom: nil, onlyIfAvailable: false))
+				// SafeDI goes by the inner name, and a parameter with a default value isn't a dependency.
+				for parameter in function.signature.parameterClause.parameters where parameter.defaultValue == nil {
+					instantiable.receivesUnseen.append(.init(kind: .received, label: (parameter.secondName ?? parameter.firstName).plain, type: .init(parameter.type), fulfilledByType: nil, renamedFrom: nil, onlyIfAvailable: false))
 				}
 			}
 			guard let variable = member.as(VariableDeclSyntax.self), let binding = variable.bindings.first, let name = binding.pattern.as(IdentifierPatternSyntax.self), let annotation = binding.typeAnnotation else { continue }
