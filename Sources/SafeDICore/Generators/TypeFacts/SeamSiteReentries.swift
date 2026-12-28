@@ -368,6 +368,13 @@ struct SeamCycleReentryMemo {
 			return levelsOfSteps.hasPlainLevel(hole.ownerType, leadingTo: hole.holeType)
 				&& typesLosing(label, leadingTo: hole.holeType, levels: levelsOfSteps, knownFrom: &typesLosingLabels).contains(hole.ownerType)
 		}
+		/// Whether each level of the place’s owner takes the value from the function that makes it, which has its own round’s,
+		/// though the place itself takes none on this way.
+		func isHandedToOwner(_ declaration: SeamSignature.Hole.CycleReentryDeclaration, at hole: SeamSignature.Hole) -> Bool {
+			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+			levels = levelsOfSteps
+			return levelsOfSteps.isHandedToEveryLevel(declaration.property.label, boundBy: declaration.declaringType, of: hole.ownerType, withPlaceOf: hole.holeType)
+		}
 		func declarationsLeft(of declarations: [SeamSignature.Hole.CycleReentryDeclaration], fields: [SeamSignature.Hole.Field], at hole: SeamSignature.Hole) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 			guard !declarations.isEmpty else { return declarations }
 			let labelsHeld = Set(fields.map(\.property.label))
@@ -381,7 +388,7 @@ struct SeamCycleReentryMemo {
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isHandedByEarlierRound(label, at: hole, among: \.labelsOfLevelsNoRoundOpened)
 				} else {
-					!labelsHeld.contains(label) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
+					!(labelsHeld.contains(label) || isHandedToOwner(declaration, at: hole)) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
 				}
 			}
 		}
@@ -452,8 +459,10 @@ struct SeamCycleReentryMemo {
 	/// Tells each of `holes`, a type's own places that its levels name, of the declarations outside a `@Sendable` function that
 	/// a way to the place among `sites`, the places of every way, can't bring it, where no way that the levels name has the
 	/// label at all. A way round a loop inside such a function gets a level of its own, which holds none of the label: what
-	/// fills the place and reads it would get `nil` there without a word.
-	static func tellLabelsOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], among sites: [SeamSignature.Hole]) {
+	/// fills the place and reads it would get `nil` there without a word. It doesn’t where each level above the place takes the
+	/// label where it is made.
+	static func tellLabelsOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, among sites: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum]) {
+		var levels: SeamLevelsOfSteps?
 		var positionsByPlace = [PlaceOfType: [Int]]()
 		for (position, hole) in holes.enumerated() where hole.innerSeamType == nil {
 			positionsByPlace[PlaceOfType(hole), default: []].append(position)
@@ -467,7 +476,9 @@ struct SeamCycleReentryMemo {
 				guard case .boundOutsideSendableFunction = declaration.reason else { continue }
 				// The set changes where it's stored, so that a new label costs no copy of the others.
 				if labelsHeldByPlace[place, default: Set(positions.flatMap { holes[$0].fieldsOfEveryWay.map(\.property.label) + holes[$0].uncarriedDeclarationsOfEveryWay.map(\.property.label) })].insert(declaration.property.label).inserted {
-					for position in positions {
+					let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+					levels = levelsOfSteps
+					for position in positions where !levelsOfSteps.isHandedToEveryLevel(declaration.property.label, boundBy: declaration.declaringType, of: site.ownerType, withPlaceOf: holes[position].holeType) {
 						holes[position].uncarriedDeclarations.append(declaration)
 					}
 				}
