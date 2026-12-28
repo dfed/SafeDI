@@ -2098,7 +2098,13 @@ struct TypeBodies: Sendable {
 					}
 				}
 			}
-			return nil
+			guard sendableFirst, !onlyThroughSendable, !level.keys[0].isSendable else { return nil }
+			// The mock takes no plain builder that leads here, so its plain level is made of what the `Sendable` one leads to.
+			let sendableKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
+			let start = TypeBody.LevelWays.Start(key: sendableKey, leadsThroughFills: false)
+			return library.plainLevel(level.keys[0], leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).map { madeLevel in
+				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, spot: spot)
+			}
 		}
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
