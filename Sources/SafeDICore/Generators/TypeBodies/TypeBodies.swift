@@ -2806,12 +2806,14 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Marks each call of a plain function that a loop of types goes on around through a `Sendable` wrapper and makes again, for
-	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
+	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`). Only a call on a loop of plain
+	/// functions is marked, since a later round makes it too, by the same function: a call that enters such a loop, or is on
+	/// none, is made in the first round alone, and its type gets what the mock was passed.
 	///
 	/// The work grows with the bodies and their calls, in a module where a type declares a value that nothing provides.
 	private mutating func markCallsRepeatedInSendableFunctions() {
 		guard bodies.contains(where: \.declaresUnprovidedValue), bodies.contains(where: \.isSendable) else { return }
-		GenerationWork.record(bodies.reduce(bodies.count) { $0 + 3 * $1.calls.count }, by: .answeringReadsFromAbove)
+		GenerationWork.record(bodies.reduce(bodies.count) { $0 + 4 * $1.calls.count }, by: .answeringReadsFromAbove)
 		var typesByIdentity = [ObjectIdentifier: Int]()
 		let typeByBody = bodies.map { body in
 			let type = typesByIdentity[ObjectIdentifier(body.scope.identity)] ?? typesByIdentity.count
@@ -2833,10 +2835,15 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
+		let isSendable = bodies.map(\.isSendable)
+		let loopByPlainBody = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { body in
+			body.isSendable ? [] : Set(body.calls.map { Int($0.body) }.filter { !isSendable[$0] })
+		})
 		for (index, body) in bodies.enumerated() where !body.isSendable {
 			for (call, called) in body.calls.enumerated() where !bodies[Int(called.body)].isSendable {
 				let type = typeByBody[Int(called.body)]
-				bodies[index].calls[call].isRepeatedInSendableFunction = loopsEnteringSendableFunctions.contains(loopByType[type])
+				bodies[index].calls[call].isRepeatedInSendableFunction = loopByPlainBody[index] == loopByPlainBody[Int(called.body)]
+					&& loopsEnteringSendableFunctions.contains(loopByType[type])
 					&& callsInSendableFunctions.contains(CallOnLoop(of: called, from: body, building: type))
 			}
 		}
