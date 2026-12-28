@@ -2045,7 +2045,8 @@ struct TypeBodies: Sendable {
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
 		/// How the body `body` of a public mock's tree, the root's own or one that enters the loop of its item `item`, reads the
 		/// plain level `level`, which the loop closes on, from what it is handed for its plain places alone: by members that take
-		/// no values, or made around what the item's own member returns.
+		/// no values, or made around what the item's own member returns. A library's own root reads a level so, too, where no other
+		/// way gives it one.
 		func plainLevelUse(leadingTo level: TypeBody.Level, for item: TypeBody.Item, at spot: Int32, in body: inout TypeBody) -> TypeBody.LevelUse? {
 			guard let type = body.library, let library = libraries[type], level.keys.count == 1, !level.keys[0].isSendable else { return nil }
 			let ownKey = SeamSignature.ScopeEnum.Key(seamType: type, holeType: level.keys[0].holeType, isSendable: false, describedType: library.describedType(ofBodyBuilding: body.scope.instantiable.concreteInstantiable, isRoot: body.isRoot))
@@ -2097,9 +2098,13 @@ struct TypeBodies: Sendable {
 		///
 		/// Everything else reads the plain family wherever that leads to what the level is read for, if by a level made of it:
 		/// a caller can pass a plain builder and another `Sendable` one, and which of them code that isn't `@Sendable` gets may
-		/// not follow the order of the library's properties. Only a mock whose plain builders have no member for the property reads
-		/// the `Sendable` family first (`sendableFirst`), as all the property's places do.
+		/// not follow the order of the library's properties. A level made of the plain one can leave out what the types on the way to
+		/// it build, though, so the `Sendable` family is read instead of such a level where a member there returns the level whole. A
+		/// mock reads the made one even so, since a test may pass the plain builder alone. Only a mock whose plain builders have no
+		/// member for the property reads the `Sendable` family first (`sendableFirst`), as all the property's places do.
 		func useOfHandedLevel(_ level: TypeBody.Level, for label: String, at spot: Int32, onlyThroughSendable: Bool, sendableFirst: Bool, in library: TypeBody.Library) -> TypeBody.LevelUse? {
+			/// A level made of the plain family's that leaves out what a type between the library and the level builds.
+			var incompleteUse: TypeBody.LevelUse?
 			for isSendable in onlyThroughSendable || level.keys[0].isSendable ? [true] : sendableFirst ? [true, false] : [false, true] {
 				let handedKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: nil)
 				if let way = library.wayFromHandedLevel(handedKey, to: level.keys[0], for: label, sharing: &waysByStart), let last = way.last {
@@ -2108,9 +2113,14 @@ struct TypeBodies: Sendable {
 				if !isSendable {
 					let start = TypeBody.LevelWays.Start(key: handedKey, leadsThroughFills: false)
 					if let madeLevel = library.level(level.keys[0], madeFrom: handedKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]) {
-						return TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [handedKey]), of: library.type), made: madeLevel, spot: spot)
+						let use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [handedKey]), of: library.type), made: madeLevel, spot: spot)
+						guard madeLevel.leavesOutValues, !forMockGeneration else { return use }
+						incompleteUse = use
 					}
 				}
+			}
+			if let incompleteUse {
+				return incompleteUse
 			}
 			guard sendableFirst, !onlyThroughSendable, !level.keys[0].isSendable else { return nil }
 			// The mock takes no plain builder that leads here, so its plain level is made of what the `Sendable` one leads to.
@@ -2247,6 +2257,16 @@ struct TypeBodies: Sendable {
 								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, spot: made.spot)
 							}
 						}
+					}
+				}
+				if use == nil, bodies[index].isRoot, !forMockGeneration, !isInSendableFunction, !level.isReturnedByClosure,
+				   let plainUse = making({ plainLevelUse(leadingTo: level, for: item, at: made.spot, in: &$0) })
+				{
+					// Every way to the level takes values, but the level that the property's own member returns, with values built
+					// already, leads to the same places.
+					use = plainUse
+					for read in firstRead..<bodies[index].reads.count {
+						answer(read: read, in: index)
 					}
 				}
 				if use == nil, bodies[index].isRoot, level.isReturnedByClosure, level.keys.count == 1, let library = bodies[index].library.flatMap({ libraries[$0] }) {
