@@ -1305,6 +1305,9 @@ public actor DependencyTreeGenerator {
 	lazy var propertiesKeepingTheirTypesInProduction = makePropertiesKeepingTheirTypes(isInMock: false)
 	lazy var propertiesKeepingTheirTypesInMocks = makePropertiesKeepingTheirTypes(isInMock: true)
 
+	/// The declarations as the module's trees that call library types build them, made once for all of them.
+	lazy var declarationsSpelledForLibraryCalls = makeDeclarationsSpelledForLibraryCalls()
+
 	/// The declarations as the module's mocks write them, made once for all of them.
 	lazy var declarationsSpelledForMocks = makeDeclarationsSpelledForMocks()
 

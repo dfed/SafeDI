@@ -84,7 +84,7 @@ extension DependencyTreeGenerator {
 		var typesInstantiatedAsNoHole = Set<TypeDescription>()
 		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
 			for dependency in instantiable.dependencies where dependency.isInstantiated && !Self.canBeHole(dependency) {
-				typesInstantiatedAsNoHole.insert(dependency.asInstantiatedType)
+				typesInstantiatedAsNoHole.insert(typeToBuild(for: dependency, declaredBy: instantiable))
 			}
 		}
 		for seamType in generatedSeamTypes {
@@ -148,12 +148,46 @@ extension DependencyTreeGenerator {
 	func spelledForThisModule(_ instantiable: Instantiable, isInMock: Bool, spelledType: (_ spelledType: TypeDescription, _ typeToFulfill: TypeDescription) -> Void) -> Instantiable {
 		guard isSpelledForThisModule(instantiable, isInMock: isInMock) else { return instantiable }
 		return instantiable.respellingDependencyTypes { property in
-			guard let (type, typeToFulfill) = typesSpelledForThisModule(of: property, declaredBy: instantiable),
+			guard let (type, typeToFulfill) = typesSpelledForThisModule(of: property, declaredBy: instantiable, isInMock: isInMock),
 			      !(isInMock ? propertiesKeepingTheirTypesInMocks : propertiesKeepingTheirTypesInProduction).contains(property, declaredBy: instantiable)
 			else { return nil }
 			spelledType(type, typeToFulfill)
 			return type
 		}
+	}
+
+	/// `instantiables` as the trees that call library types build them: `spelledForThisModule(_:isInMock:spelledType:)`, with each
+	/// dependency of another module's type built as the type that fulfills it here (`typeToBuild(for:declaredBy:)`), so that a
+	/// look-up by the dependency alone finds it. The trees of a module that sees no library type are made by
+	/// `createTypeDescriptionToScopeMapping()`, which asks both for each type: what a module builds doesn't depend on whether it
+	/// sees a library type.
+	func spelledForLibraryCalls(_ instantiables: [TypeDescription: Instantiable]) -> [TypeDescription: Instantiable] {
+		guard typesOfLibraryPlaces.hasNamesOfSeveralModules else { return instantiables }
+		return instantiables.mapValues { instantiable in
+			guard isSpelledForThisModule(instantiable, isInMock: false) else { return instantiable }
+			return spelledForThisModule(instantiable, isInMock: false) { _, _ in }
+				.instantiatingDependencies(as: instantiable.dependencies.map { dependency in
+					dependency.isInstantiated && !leavesOpen(dependency, declaredBy: instantiable) ? typeToBuild(for: dependency, declaredBy: instantiable) : dependency.asInstantiatedType
+				})
+		}
+	}
+
+	/// The declarations that the module sees, by the types they fulfill, as its trees that call library types build them
+	/// (`spelledForLibraryCalls(_:)`). A scope's types need identities, so those that are spelled for this module get theirs here.
+	func makeDeclarationsSpelledForLibraryCalls() -> [TypeDescription: Instantiable] {
+		let declarations = spelledForLibraryCalls(typeDescriptionToFulfillingInstantiableMap)
+		if typesOfLibraryPlaces.hasNamesOfSeveralModules {
+			internerSpace.internDeclarations(of: Self.declarationsInInterningOrder(of: declarations))
+		}
+		return declarations
+	}
+
+	/// Whether the signature of a library type of this module can leave `dependency` of another module's `instantiable` open. No
+	/// type fulfills it here, by either spelling, so the module above looks it up as the type is written.
+	private func leavesOpen(_ dependency: Dependency, declaredBy instantiable: Instantiable) -> Bool {
+		!generatedSeamTypes.isEmpty
+			&& typeDescriptionToFulfillingInstantiableMap[dependency.asInstantiatedType] == nil
+			&& typeDescriptionToFulfillingInstantiableMap[typeToBuild(for: dependency, declaredBy: instantiable)] == nil
 	}
 
 	/// Whether the types of the dependencies of `instantiable` are spelled for this module. A type of this module means its
@@ -165,8 +199,9 @@ extension DependencyTreeGenerator {
 
 	/// The type of `property`, which `instantiable` declares, spelled for this module, and the type to look up what fulfills it
 	/// by, or `nil` where it stays as written.
-	private func typesSpelledForThisModule(of property: Property, declaredBy instantiable: Instantiable) -> (type: TypeDescription, typeToFulfill: TypeDescription)? {
-		guard let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
+	private func typesSpelledForThisModule(of property: Property, declaredBy instantiable: Instantiable, isInMock: Bool) -> (type: TypeDescription, typeToFulfill: TypeDescription)? {
+		guard isInMock || !instantiable.dependencies.contains(where: { $0.isInstantiated && $0.property == property && leavesOpen($0, declaredBy: instantiable) }),
+		      let type = typesOfLibraryPlaces.spelled(property.typeDescription, writtenIn: instantiable.moduleName),
 		      let typeToFulfill = typesOfLibraryPlaces.typeToFulfill(for: property.typeDescription.asInstantiatedType, writtenIn: instantiable.moduleName)
 		else { return nil }
 		return (type, typeToFulfill)
@@ -179,15 +214,19 @@ extension DependencyTreeGenerator {
 	///
 	/// So a type that receives `(any Hall)?` only if available gets the app's `any Hall`, where the app's protocol refines the
 	/// library's, though in one module with two names it would get `nil`: an app that builds must not lose a value silently.
+	///
+	/// So does a property whose value a library type of this module takes from its caller, since the module above looks for the
+	/// value by the type that the library's signature writes.
 	func makePropertiesKeepingTheirTypes(isInMock: Bool) -> PropertiesKeepingTheirTypes {
 		guard typesOfLibraryPlaces.hasNamesOfSeveralModules else { return PropertiesKeepingTheirTypes() }
 		var modulesByName = [PropertiesKeepingTheirTypes.LabeledTypeName: TypeDescription?]()
 		var propertiesByLabel = [String: [PropertiesKeepingTheirTypes.SpelledProperty]]()
 		var labelsSpelledApart = Set<String>()
+		let ownLibraryTypes = isInMock ? [] : generatedSeamTypes
 		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
 			let isSpelled = isSpelledForThisModule(instantiable, isInMock: isInMock)
 			for property in instantiable.dependencies.flatMap(\.propertiesHeldOrReceived) where typesOfLibraryPlaces.holdsNameOfSeveralModules(property.typeDescription) {
-				let modulesSpelled = isSpelled && typesSpelledForThisModule(of: property, declaredBy: instantiable) != nil
+				let modulesSpelled = isSpelled && typesSpelledForThisModule(of: property, declaredBy: instantiable, isInMock: isInMock) != nil
 					? typesOfLibraryPlaces.modulesSpelled(in: property.typeDescription, writtenIn: instantiable.moduleName)
 					: [:]
 				var spelledProperty = PropertiesKeepingTheirTypes.SpelledProperty(declaringType: type, modulesByName: [:])
@@ -195,7 +234,9 @@ extension DependencyTreeGenerator {
 					let module = modulesSpelled[name] ?? nil
 					spelledProperty.modulesByName.updateValue(module, forKey: name)
 					let labeledName = PropertiesKeepingTheirTypes.LabeledTypeName(label: property.label, name: name)
-					if let otherModule = modulesByName.updateValue(module, forKey: labeledName), otherModule != module {
+					if module != nil, !ownLibraryTypes.isEmpty {
+						labelsSpelledApart.insert(property.label)
+					} else if let otherModule = modulesByName.updateValue(module, forKey: labeledName), otherModule != module {
 						labelsSpelledApart.insert(property.label)
 					}
 					return nil
@@ -207,6 +248,7 @@ extension DependencyTreeGenerator {
 		return PropertiesKeepingTheirTypes(
 			propertiesByLabel: propertiesByLabel.filter { labelsSpelledApart.contains($0.key) },
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
+			typesTakingValuesFromCaller: ownLibraryTypes,
 			typesBuilt: { instantiable in
 				instantiable.dependencies.filter(\.isInstantiated).map { self.typeToBuild(for: $0, declaredBy: instantiable) }
 			},
