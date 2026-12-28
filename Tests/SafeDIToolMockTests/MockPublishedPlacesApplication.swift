@@ -1441,6 +1441,94 @@ extension MockLibraryTypesApplication {
 		)
 	}
 
+	/// Like `publishedPlaceBesideLabelReceivedInTwoForms(receivedType:readType:lampRead:)`, with two labels that the mocked type
+	/// receives in another form than the type beneath it, which reads both by value.
+	static var publishedPlaceBesideTwoLabelsReceivedInTwoForms: Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: """
+				public protocol Motor { var numbers: [Int] { get } }
+
+				@Instantiable
+				public final class Lamp: Instantiable, Sendable {
+				    public init() { number = 7 }
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable
+				public final class Wick: Instantiable, Sendable {
+				    public init() { number = 8 }
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable
+				public final class Candle: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Porch: Instantiable {
+				    init(motor: any Motor, lamp: Candle?, wick: Instantiator<Wick>?, room: Room) {
+				        self.motor = motor
+				        self.lamp = lamp
+				        self.wick = wick
+				        self.room = room
+				    }
+				    @Instantiated public let motor: any Motor
+				    @Received(onlyIfAvailable: true) public let lamp: Candle?
+				    @Received(onlyIfAvailable: true) public let wick: Instantiator<Wick>?
+				    @Instantiated public let room: Room
+				}
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    init(lamp: Lamp?, wick: Wick?) {
+				        self.lamp = lamp
+				        self.wick = wick
+				    }
+				    @Received let lamp: Lamp?
+				    @Received let wick: Wick?
+				    public var numbers: [Int] { [lamp?.number ?? 0, wick?.number ?? 0] }
+				}
+				"""),
+				Module(name: "Feature", dependencies: ["Kit"], types: """
+				import Kit
+
+				@Instantiable(generateMock: true)
+				public final class House: Instantiable {
+				    public init(porch: Porch) {
+				        self.porch = porch
+				    }
+				    @Instantiated public let porch: Porch
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Motor.self])
+				public final class Fan: Instantiable, Motor {
+				    public init(lamp: Lamp?, wick: Wick?) {
+				        self.lamp = lamp
+				        self.wick = wick
+				    }
+				    @Received let lamp: Lamp?
+				    @Received let wick: Wick?
+				    public var numbers: [Int] { [lamp?.number ?? 0, wick?.number ?? 0] }
+				}
+				"""),
+			],
+			program: { _ in #"""
+			struct Toy: Motor { let numbers = [1] }
+			func report(_ name: String, _ porch: Porch) {
+			    print("\(name): room \(porch.room.numbers), motor \(porch.motor.numbers), porch’s own \(porch.lamp == nil ? "nil" : "set") \(porch.wick == nil ? "nil" : "set")")
+			}
+			report("Porch.mock", Porch.mock(motorBuilder: { Toy() }))
+			report("Porch.mock, wick 5", Porch.mock(motorBuilder: { Toy() }, safeDIOverrides: .init(wick: { Wick(number: 5) })))
+			report("House.mock", House.mock().porch)
+			report("House.mock, lamp 6", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 6) })).porch)
+			"""# },
+		)
+	}
+
 	/// Who reads the lamp by value beneath the mocked type of `publishedPlaceBesideLazyValueThatMayBeMissing(readBy:)`.
 	enum LampReader: CaseIterable {
 		/// Nobody: every reader takes the lazy value.
