@@ -354,9 +354,9 @@ struct TypeFactsGraph: Sendable {
 		let cycleFacts: TypeFactsCycleFacts?
 		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
 		let holdsFillCopies: Bool
-		/// The edges whose children start after their siblings that hold no place, and when (`TypeFactsGraph.carrierEdges`). Empty
-		/// for mocks, whose bodies don't read it (`propertiesStartingLast(in:)`).
-		let carrierEdges: [Int: SiblingOrder.Start]
+		/// When each edge's child starts among its siblings (`TypeFactsGraph.carrierEdges`), parallel to `graph.edgeTargets`. Empty
+		/// where every child starts with its siblings, and for mocks, whose bodies don't read it (`propertiesStartingLast(in:)`).
+		let edgeStarts: [SiblingOrder.Start]
 		let bindings: [TypeFactsWorldBinding]
 		let bindingOffsets: [Int32]
 		let twins: [Int32]
@@ -531,7 +531,7 @@ struct TypeFactsGraph: Sendable {
 
 			self.graph = graph
 			holdsFillCopies = graph.nodes.contains { $0.key.isFillCopy }
-			carrierEdges = forMockGeneration ? [:] : buildOrder.carrierEdges
+			edgeStarts = forMockGeneration || buildOrder.carrierEdges.isEmpty ? [] : graph.edgeTargets.indices.map { buildOrder.carrierEdges[$0] ?? .withSiblings }
 			self.forMockGeneration = forMockGeneration
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
@@ -818,7 +818,7 @@ struct TypeFactsGraph: Sendable {
 	/// values a library publishes are listed in the order this gives, so its bodies build in it too
 	/// (`ScopeGenerator.SeamRoot.propertiesStartingLast`).
 	func propertiesStartingLast(in tree: TypeFactsTree) -> [TypeDescription: [Property: SiblingOrder.Start]] {
-		let carrierEdges = storage.fields.carrierEdges
+		let edgeStarts = storage.fields.edgeStarts
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		var steps = tree.declarations.count
 		defer { GenerationWork.record(steps, by: .bindingTypeBodies) }
@@ -826,9 +826,9 @@ struct TypeFactsGraph: Sendable {
 			let source = Int(declaration)
 			for edge in graph.edgeIndices(from: source) {
 				steps += 1
-				guard let start = carrierEdges[edge], !storage.fields.edgeFlags[edge].isFill, let property = graph.nodes[Int(graph.edgeTargets[edge])].property else { continue }
+				guard !edgeStarts.isEmpty, edgeStarts[edge] != .withSiblings, !storage.fields.edgeFlags[edge].isFill, let property = graph.nodes[Int(graph.edgeTargets[edge])].property else { continue }
 				// Each declaration of a type starts its children in one order, whichever is read last.
-				properties[graph.nodes[source].scope.instantiable.concreteInstantiable, default: [:]][property] = start
+				properties[graph.nodes[source].scope.instantiable.concreteInstantiable, default: [:]][property] = edgeStarts[edge]
 			}
 		}
 		return properties
