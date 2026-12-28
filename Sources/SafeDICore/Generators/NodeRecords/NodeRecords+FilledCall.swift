@@ -541,8 +541,7 @@ struct FilledCallRecords: Sendable {
 		var closureDispatcherNames = [String]()
 		let closuresByLabel = Dictionary(levels.builtClosures.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		// In the order of the called seam's builders: a closure for each builder the call fills; for each it fills no place of
-		// that a seam's tree passes up, the member of the struct it passes, as the tree's call does (`SeamCallRoutes`); and for
-		// each other whose places are only if available, the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
+		// that a seam's tree passes up, the member of the struct it passes, as the tree's call does (`SeamCallRoutes`).
 		let calledBuilders = world.scope(of: call).calledBuilders
 		let dispatcherNames = Dictionary(names.dispatchers.map { ($0.key, $0.functionName) }, uniquingKeysWith: { first, _ in first })
 		for builder in calledBuilders?.builders ?? [] {
@@ -559,9 +558,6 @@ struct FilledCallRecords: Sendable {
 				let dispatcherName = dispatcherNames[closure.rootDispatcherKey] ?? enclosing.functionNameByKey[closure.rootDispatcherKey] ?? ""
 				closureDispatcherNames.append(dispatcherName)
 				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherName, structNames: closure.carriedStructBindings))
-			} else if let calledBuilders, builder.enumKey.holeType.builtType.isOptional {
-				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passingNil(builder.enumKey)))
-				spelledClosureArguments.append(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)
 			}
 		}
 		var fillNameByKey = [String: String]()
