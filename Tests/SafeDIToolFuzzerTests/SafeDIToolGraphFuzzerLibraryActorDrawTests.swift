@@ -107,16 +107,27 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 				}
 			}
 		}
-		for isShelfActor in [false, true] {
-			for isCupActor in [false, true] {
-				for isRootOnMainActor in [false, true] {
-					#expect(draws.contains { $0.shelf != nil && $0.isActor == isShelfActor && $0.isCupActor == isCupActor && $0.isRootOnMainActor == isRootOnMainActor }, "shelf an actor \(isShelfActor), cup an actor \(isCupActor), root on the main actor \(isRootOnMainActor)")
-				}
+		for isCupActor in [false, true] {
+			for isShelfActor in [false, true] {
+				#expect(draws.contains { $0.shelf != nil && $0.isCupActor == isCupActor && $0.isActor == isShelfActor }, "cup an actor \(isCupActor), shelf an actor \(isShelfActor)")
+			}
+			for isRootOnMainActor in [false, true] {
+				#expect(draws.contains { $0.shelf != nil && $0.isCupActor == isCupActor && $0.isRootOnMainActor == isRootOnMainActor }, "cup an actor \(isCupActor), root on the main actor \(isRootOnMainActor)")
 			}
 		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
 				#expect(actors.contains { $0.declaresPlainInitializers == declaresPlainInitializers && $0.isBuiltByPage == isBuiltByPage && $0.place?.isBuilder != false }, "plain initializers \(declaresPlainInitializers), built by Page \(isBuiltByPage)")
+			}
+		}
+		for isRoomActor in [false, true] {
+			for isPoleActor in [false, true] {
+				for isHeldByHouse in [false, true] {
+					#expect(draws.contains { $0.roomLoop?.isRoomActor == isRoomActor && $0.roomLoop?.isPoleActor == isPoleActor && $0.roomLoop?.isHeldByHouse == isHeldByHouse }, "room an actor \(isRoomActor), pole an actor \(isPoleActor), held by House \(isHeldByHouse)")
+				}
+				for blind in GraphFuzzerLibraryActorDraw.RoomLoop.Blind.allCases {
+					#expect(draws.contains { $0.roomLoop?.isRoomActor == isRoomActor && $0.roomLoop?.isPoleActor == isPoleActor && $0.roomLoop?.blind == blind }, "room an actor \(isRoomActor), pole an actor \(isPoleActor), blind \(blind)")
+				}
 			}
 		}
 		for integration in MultiModuleIntegration.allCases {
@@ -186,7 +197,7 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 80
+	private static let floorSeedCount: UInt64 = 84
 
 	/// Two seeds of the floor for each way the place of `Frame` holds an actor, and for each way `Page` does. An actor that
 	/// stands only in a place held in a plain builder and doesn’t build the next one is left out: Swift takes what that builder
