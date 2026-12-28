@@ -1145,6 +1145,107 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A place is its declaring type’s: two types beneath one public mock hold a place of one label and type, and the call
+	/// inside the plain place’s fill takes no `Sendable` builder, as in 2.4.6.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsidePlainPlacesFill_whenAnotherTypeHoldsSendablePlaceOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfTwoTypesPlacesOfOneLabelCallPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Note 6 text=plain
+			    globeBuilder(): Globe 7
+			      paint: Coat 8
+			        lamp: Lamp 9
+			          shade: Shade 10
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Shade 6
+			    globeBuilder(): Globe 7
+			      paint: Coat 8
+			        lamp: Lamp 9
+			          shade: Note 10 text=sendable
+			"""#,
+		)
+	}
+
+	/// The same where the two types have one name and stand beneath public mocks of two modules.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsidePlainPlacesFill_whenAnotherMockHoldsSendablePlaceOfTypeOfItsName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfPlacesOfTwoMocksCallPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Note 6 text=plain
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Shade 11
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Shade 6
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Note 11 text=sendable
+			"""#,
+		)
+	}
+
+	/// The same where the two public mocks build one type.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsidePlainPlacesFill_whenAnotherMockBuildsItsTypeInSendableFunction(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfOnePlaceOfTwoMocksCallPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Note 6 text=plain
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Shade 11
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Shade 6
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Note 11 text=sendable
+			"""#,
+		)
+	}
+
 	/// Where the called mock’s own loop builds the place in a `@Sendable` function too, the call inside the place’s plain fill
 	/// takes the `Sendable` builder a test passes, as in 2.4.6: the lamp beneath `spareLampBuilder` holds the test’s shade.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
