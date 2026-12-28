@@ -139,11 +139,17 @@ final class Rules {
 	}
 
 	private func rule(_ property: Program.Property, _ context: TypeContext) throws -> Property {
-		let normal = try normal(property.type, context)
+		var normal = try normal(property.type, context)
+		if property.isSendableClosure {
+			normal.form += "@Sendable "
+		}
 		let key = property.label + "|" + (normal.isBuilder ? "b" : "") + normal.core
 		var from = key, fromForm = normal.form
 		if let renamed = property.renamedFrom {
-			let source = try self.normal(renamed.type, context)
+			var source = try self.normal(renamed.type, context)
+			if property.receivesSendableClosure {
+				source.form += "@Sendable "
+			}
 			from = renamed.label + "|" + (source.isBuilder ? "b" : "") + source.core
 			fromForm = source.form
 		}

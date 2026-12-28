@@ -283,6 +283,9 @@ final class Program {
 		let fulfilledByType: String?
 		let renamedFrom: (label: String, type: TypeExpression)?
 		let onlyIfAvailable: Bool
+		/// SafeDI tells `@Sendable () -> Void` from `() -> Void`: a property that receives only what is available gets nothing from the other one.
+		var isSendableClosure = false
+		var receivesSendableClosure = false
 	}
 
 	final class Instantiable {
@@ -301,6 +304,11 @@ final class Program {
 			self.context = context
 			self.isExtension = isExtension
 		}
+	}
+
+	/// Whether a type, optional or not, is a closure any thread may call.
+	private static func isSendableClosure(_ type: String) -> Bool {
+		type.drop { $0 == "(" || $0.isWhitespace }.split(whereSeparator: \.isWhitespace).prefix { $0.hasPrefix("@") }.contains("@Sendable")
 	}
 
 	private func types(_ expression: ExprSyntax) -> [TypeExpression] {
@@ -358,20 +366,24 @@ final class Program {
 				default: continue
 				}
 				var fulfilledByType: String?, from: String?, ofType: TypeExpression?, onlyIfAvailable = false
+				let isSendableClosure = Self.isSendableClosure(annotation.type.trimmedDescription)
+				var receivesSendableClosure = isSendableClosure
 				if case let .argumentList(arguments)? = decorator.arguments {
 					for argument in arguments {
 						let text = argument.expression.as(StringLiteralExprSyntax.self)?.segments.trimmedDescription
 						switch argument.label?.text {
 						case "fulfilledByType": fulfilledByType = text
 						case "fulfilledByDependencyNamed": from = text
-						case "ofType": ofType = types(argument.expression).first
+						case "ofType":
+							ofType = types(argument.expression).first
+							receivesSendableClosure = Self.isSendableClosure(argument.expression.trimmedDescription)
 						case "onlyIfAvailable": onlyIfAvailable = argument.expression.trimmedDescription == "true"
 						default: break
 						}
 					}
 				}
 				let type = TypeExpression(annotation.type)
-				instantiable.properties.append(.init(kind: kind, label: name.identifier.plain, type: type, fulfilledByType: fulfilledByType, renamedFrom: from.map { ($0, ofType ?? type) }, onlyIfAvailable: onlyIfAvailable))
+				instantiable.properties.append(.init(kind: kind, label: name.identifier.plain, type: type, fulfilledByType: fulfilledByType, renamedFrom: from.map { ($0, ofType ?? type) }, onlyIfAvailable: onlyIfAvailable, isSendableClosure: isSendableClosure, receivesSendableClosure: receivesSendableClosure))
 			}
 		}
 		instantiables.append(instantiable)
