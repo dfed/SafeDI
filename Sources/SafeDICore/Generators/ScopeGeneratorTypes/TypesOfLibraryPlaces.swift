@@ -34,6 +34,10 @@
 /// that is merely named like the place's is meant for no place. Where SafeDI can't tell what a module means, or can't write
 /// the module's name, the place keeps its name in every respect, so that the compiler decides
 /// (`isFilledUnderUncertainName(_:writtenIn:)`).
+///
+/// Where only one module is known to declare a name, no type is spelled with its module here, so a type listed for
+/// `(any Lib.Hall).self` fills no place whose type is written `any Hall`, as in SafeDI 2.4.6: an optional place is `nil`.
+/// Listed for `(any Hall).self`, it fills the place.
 struct TypesOfLibraryPlaces {
 	/// - Parameters:
 	///   - moduleName: The module that calls the libraries, or `nil` where SafeDI doesn't know its name, which spells no type.
