@@ -354,7 +354,8 @@ struct TypeFactsGraph: Sendable {
 		let cycleFacts: TypeFactsCycleFacts?
 		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
 		let holdsFillCopies: Bool
-		/// The edges whose children start after their siblings that hold no place, and when (`TypeFactsGraph.carrierEdges`).
+		/// The edges whose children start after their siblings that hold no place, and when (`TypeFactsGraph.carrierEdges`). Empty
+		/// for mocks, whose bodies don't read it (`propertiesStartingLast(in:)`).
 		let carrierEdges: [Int: SiblingOrder.Start]
 		let bindings: [TypeFactsWorldBinding]
 		let bindingOffsets: [Int32]
@@ -530,7 +531,7 @@ struct TypeFactsGraph: Sendable {
 
 			self.graph = graph
 			holdsFillCopies = graph.nodes.contains { $0.key.isFillCopy }
-			carrierEdges = buildOrder.carrierEdges
+			carrierEdges = forMockGeneration ? [:] : buildOrder.carrierEdges
 			self.forMockGeneration = forMockGeneration
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
