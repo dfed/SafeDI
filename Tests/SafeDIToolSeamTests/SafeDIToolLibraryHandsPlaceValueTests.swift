@@ -79,6 +79,8 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 	}
 
 	/// What each level hands on is read once for each way that hands on fewer values, and here every way hands on the same.
+	/// The labels each place is handed are listed once too, and a call that passes a fill on by name is a step like the call that
+	/// builds the fill, which takes 60 steps for a cellar.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesHandedToPlacesInProportionToTypes_whenLongChainLeadsToThePlace() async throws {
@@ -92,7 +94,7 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [499, 691, 1_075])
+		#expect(steps == [597, 837, 1_317])
 	}
 
 	// MARK: Apps
