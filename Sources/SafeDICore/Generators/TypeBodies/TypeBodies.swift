@@ -2292,7 +2292,8 @@ struct TypeBodies: Sendable {
 				if memberOfFillersLevel == nil, isReturnedByClosure, level.forwarded.isEmpty, level.keys.count > 1, case .libraryCall = bodies[body].kind, let place = bodies[index].members[Int(made.spot)].place, let ownLibrary = libraries[library] {
 					let filler = bodies[body].scope.instantiable.concreteInstantiable
 					let ownKey = SeamSignature.ScopeEnum.Key(seamType: library, holeType: level.keys[level.keys.count - 1].holeType, isSendable: true, describedType: filler)
-					for start in 1..<level.keys.count where use == nil {
+					// A member returns a level alone, or in one level of a library that it is called in.
+					for start in max(1, level.keys.count - 2)..<level.keys.count where use == nil {
 						GenerationWork.record(1, by: .findingMembersOfFillersLevels)
 						if let member = ownLibrary.member(returning: TypeBody.Level(keys: Array(level.keys[start...])), for: place.property.label, atPlace: place.property, of: ownKey), member.scopeEnum.cases[member.position].values?.fields.isEmpty != false {
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library), levelMadeAroundMember: level, spot: made.spot, memberOfFillersLevel: member)
