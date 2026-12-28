@@ -122,7 +122,8 @@ enum GraphFuzzerMockTakesBuildersAlikeDraw {
 	enum Answer: Equatable {
 		/// The lines of the mock’s parameters.
 		case parameters([String])
-		/// The error without its file’s path, where the `Log`’s wrapper would be captured in a `@Sendable` function.
+		/// The errors, each with its file’s path from the module’s folder on: a `Log`’s wrapper captured in a `@Sendable`
+		/// function, or a fill that opens the builder its place is built beneath.
 		case refused(String)
 	}
 
@@ -136,7 +137,7 @@ enum GraphFuzzerMockTakesBuildersAlikeDraw {
 				filesToDelete: &filesToDelete,
 			)
 		} catch let error as SafeDIToolMultiModuleTestError {
-			return .refused(error.description.components(separatedBy: "error: ").dropFirst().joined(separator: "error: "))
+			return .refused(error.description.components(separatedBy: "\n").map { $0.components(separatedBy: "/Sources/").last ?? $0 }.joined(separator: "\n"))
 		}
 		let fileName = switch integration {
 		case .moduleInfo:
