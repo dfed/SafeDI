@@ -56,25 +56,21 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		try await compareWithOneModule(Self.app(declaringPaneIn: .homes), reversed: reversed)
 	}
 
-	/// Each `Foyer` makes a `Mat`, which the `Pane` of the next `Passage` reads. The `Foyer` that `House` builds itself is handed
-	/// none of the ways to a `window` where `House` declares it last, so no code of the library could hand the `Mat` on.
-	@Test
-	mutating func generate_throwsUnreachableOpenPlace_whenPlacesTypeReadsWhatEachRoundMakes() async {
+	/// Each `Foyer` makes a `Mat`, which the `Pane` of the next `Passage` reads. No code of the library hands on the `Mat` of the
+	/// `Foyer` that `House` builds itself where `House` declares it last, so the app is refused in either order of its properties.
+	/// SafeDI 2.4.6 hands a later round the `Mat` of the round before, or none.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenPlacesTypeReadsWhatEachRoundMakes(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
+			\(fixtures["App"]!["App.swift"]):7:5: error: `Pane` receives `mat: Mat?`, which `Foyer` declares between where `Foyer` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 19 : 18):5: note: `Foyer` declares `mat: Mat` here.
 			\(fixtures["App"]!["App.swift"]):7:5: error: `Pane` receives `mat: Mat?`, which `Foyer` declares between where `House` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Homes"]!["Homes.swift"]):18:5: note: `Foyer` declares `mat: Mat` here.
+			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 19 : 18):5: note: `Foyer` declares `mat: Mat` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-	}
-
-	/// With the properties of every type in reverse, `House` declares the `Foyer` first, and the loop hands each round’s `Mat` on.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEachRoundItsOwnValue_whenLibraryDeclaresTheTypeThatMakesItFirst() async throws {
-		try await compareWithOneModule(Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true), reversed: true)
 	}
 
 	/// The `Porch` between the `Foyer` that makes the `Mat` and the `Yard` that is built again has no way of its own from `House`, so
@@ -90,6 +86,8 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 	mutating func generate_throwsUnreachableOpenPlace_whenPlacesTypeRequiresWhatEachRoundMakesAndTheLibraryMakesOneToo(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
+			\(fixtures["App"]!["App.swift"]):7:5: error: `Pane` receives `mat: Mat`, which `Foyer` declares between where `Foyer` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 19 : 18):5: note: `Foyer` declares `mat: Mat` here.
 			\(fixtures["App"]!["App.swift"]):7:5: error: `Pane` receives `mat: Mat`, which `Foyer` declares between where `House` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 19 : 18):5: note: `Foyer` declares `mat: Mat` here.
 			"""
