@@ -141,6 +141,41 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
+	/// `Attic` opens `Gate` in a `@Sendable` function, where `Bolt` opens `Room` again, and `Bolt`’s own level leads to both types
+	/// of the loop. So `House` needs no `Sendable` level that holds `Room`’s plain one, which no lamp would reach.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenTheLevelReadInTheSendableFunctionLeadsRoundTheWholeLoop(lamp: String, reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let text = """
+		// module: Gates package: shop
+		public protocol Latch: Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Gate", isLibraryType: true, ["@Instantiated let latch: any Latch", lamp]))
+		// module: Houses package: shop
+		import Gates
+		public protocol Window: Sendable {}
+		\(type.type("Room", ["@Instantiated let attic: LazilyInstantiated<Attic>", lamp, "@Instantiated let window: any Window"]))
+		\(type.type("Attic", ["@Instantiated let gate: SendableInstantiator<Gate>", "@Instantiated let room: Instantiator<Room>", "@Instantiated let lamp: Lamp"]))
+		\(type.type("Bolt", conformance: "Latch", fulfilling: "Latch", ["@Instantiated let room: LazilyInstantiated<Room>", lamp]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let front: Room"]))
+		// module: App package: shop
+		import Gates
+		import Houses
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", [lamp]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		"""
+		try await compareWithOneModule(LibraryOwnTreeApp(name: "level-leading-round-the-loop", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil), reversed: reversed)
+	}
+
+	/// `Pole` opens `Attic` in a `@Sendable` function, and the way to `Attic` leads through the place of `Gate`, where
+	/// `Bolt` stands. `Attic` and `Hall` make the lamps of each later round.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenTheWayToTheLevelReadLeadsThroughAnotherLibrary(lamp: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.makingLampsBehindGate(pane: lamp).app, reversed: reversed)
+	}
+
 	@Test(arguments: Loop.losingLamp, [false, true])
 	mutating func generate_throwsUnfulfillable_whenLevelMadeAnewLacksTheLampThatPaneReads(loop: Loop, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -943,6 +978,22 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				lampLines: (asWritten: 11, reversed: 13),
 			),
 		]
+
+		static func makingLampsBehindGate(pane: String) -> Loop {
+			Loop(
+				testDescription: "Attic and Hall make lamps behind the place of Gate",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let gate: Instantiator<Gate>"]),
+					("Attic", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Instantiator<Hall>"]),
+					("Hall", ["@Instantiated let lamp: Lamp", "@Instantiated let next: Room", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>"]),
+					("Bolt", ["@Instantiated let window: any Window", "@Instantiated let attic: Instantiator<Attic>"]),
+					("House", ["@Instantiated let room: Instantiator<Room>", "@Instantiated let lamp: Lamp"]),
+				],
+				pane: [pane],
+			)
+		}
 
 		var app: LibraryOwnTreeApp {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
