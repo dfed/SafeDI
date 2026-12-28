@@ -181,6 +181,8 @@ extension SeamSignature.Hole {
 			var hasher = Hasher()
 			for field in facts.fields {
 				hasher.combine(field.property)
+				// Where each way has a declaration of its own for a label, the ways may differ in this alone.
+				hasher.combine(field.declaringType)
 			}
 			for declaration in facts.uncarriedDeclarations {
 				hasher.combine(declaration.property)
