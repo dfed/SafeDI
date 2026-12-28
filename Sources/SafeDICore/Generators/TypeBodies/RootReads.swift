@@ -578,6 +578,8 @@ struct RootReads {
 	/// taking. Which value it is follows from what answers each call, never from a label. The function is declared after the
 	/// value, so each of its calls is too, and no name of its own hides the value's: the root declares every function itself,
 	/// so no other scope stands between them.
+	///
+	/// The look at the rows after it settles is one for each, and `settle` has counted each row a call hands on already.
 	private mutating func findRootValues() {
 		let root = bodies[functions[0].body]
 		settle { reads, caller, call, row, called in

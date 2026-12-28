@@ -466,8 +466,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: [Self.screensBesideReaderOfReceivedValue(count: size)]))
 		}
-		#expect(work.allSatisfy { $0[.settlingReadsOfRoot, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
+		#expect(work.map { $0[.findingLabelsReadOfForwarded, default: 0] } == [10, 18, 34])
 	}
 
 	@Test
