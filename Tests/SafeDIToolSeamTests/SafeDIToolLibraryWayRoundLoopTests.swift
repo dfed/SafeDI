@@ -77,6 +77,32 @@ struct SafeDIToolLibraryWayRoundLoopTests: ~Copyable {
 		])
 	}
 
+	/// `Alpha` reaches the place of `Beta` through `Theta`, which opens `Gamma`. `Beta` opens `Gamma` by the same label, so what
+	/// `Alpha` was first read from holds that label too, declared by `Beta`. Only the declaration changes later, never a label.
+	@Test
+	mutating func generate_listsTheDeclarationsOnTheWayToPlace_whenAnotherTypeOfTheLoopDeclaresTheSameLabel() async throws {
+		func type(_ name: String, _ declarations: [String]) -> String {
+			seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: declarations)
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Home", packageName: "Shop", swiftFileContent: [
+			"public protocol Window {}",
+			type("Alpha", ["@Instantiated let thetaBuilder: Instantiator<Theta>", "@Instantiated let betaBuilder: Instantiator<Beta>"]),
+			type("Beta", ["@Instantiated let window: any Window", "@Instantiated let gammaBuilder: Instantiator<Gamma>"]),
+			type("Gamma", ["@Instantiated let alphaBuilder: Instantiator<Alpha>", "@Instantiated let thetaBuilder: Instantiator<Theta>"]),
+			type("Theta", ["@Instantiated let gammaBuilder: Instantiator<Gamma>"]),
+		])], integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		let signature = try #require(output.modules["Home"]?.moduleInfoFile?.seamSignaturesReadBack.first { $0.seamType.asSource == "Alpha" }?.signature)
+		#expect(signature.holes.map { ($0.passedUpRoute + $0.declaredSitePath).map(\.property.label) } == [["thetaBuilder", "gammaBuilder", "alphaBuilder", "betaBuilder", "window"]])
+		#expect(signature.holes.map { $0.uncarriedDeclarations.map { "\($0.declaringType.asSource).\($0.property.label)" } } == [[
+			"Beta.window",
+			"Alpha.thetaBuilder",
+			"Alpha.betaBuilder",
+			"Gamma.alphaBuilder",
+			"Theta.gammaBuilder",
+		]])
+	}
+
 	/// `First` and `Second` open each other before they open `Shelf`, so the way of each to the place of `Shelf` leads through the
 	/// other. Where a type of the loop is an error, SafeDI reads all of them at once, each from what the others were before.
 	@Test(arguments: [false, true])
