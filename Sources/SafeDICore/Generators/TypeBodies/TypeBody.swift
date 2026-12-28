@@ -206,6 +206,9 @@ struct TypeBody: Sendable {
 		/// What the body makes of the level it is handed, or of what `member` returns, and hands on in its place
 		/// (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
+		/// Whether every use of the body that makes this level makes it alike, so that the body binds it once where several do
+		/// (`Library.plainLevel(_:leadingOn:)`).
+		var isMadeForEveryUse = false
 		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
@@ -952,6 +955,19 @@ struct TypeBody: Sendable {
 			return MadeLevel(parts: parts)
 		}
 
+		/// The plain level `key` as a type makes it of the `Sendable` family’s level for the same places, which `ways` lead to.
+		/// Both name a member by the property it leads through and by the family of what it returns, so each member of the plain
+		/// one returns what the member of that name does. `nil` where nothing leads to the `Sendable` level, and where a member
+		/// of that name is missing or takes a value.
+		func plainLevel(_ key: SeamSignature.ScopeEnum.Key, leadingOn ways: inout LevelWays) -> MadeLevel? {
+			guard let scopeEnum = enumsByKey[key], let sendableEnum = enumsByKey[key.ofSendableFamily], let way = ways.way(to: sendableEnum.key, in: self) else { return nil }
+			GenerationWork.record(scopeEnum.cases.count + sendableEnum.cases.count, by: .answeringReadsFromAbove)
+			let steps = sendableEnum.cases.indices.filter { takesNothingToRead(sendableEnum.cases[$0], of: sendableEnum) }.map { (sendableEnum.cases[$0].name, (sendableEnum, $0)) }
+			let stepByName = Dictionary(steps, uniquingKeysWith: { first, _ in first })
+			let members = scopeEnum.cases.compactMap { stepByName[$0.name] }.map { MadeLevel.Member.read(way: way + [$0]) }
+			return members.count == scopeEnum.cases.count ? MadeLevel(parts: [MadeLevel.Part(scopeEnum: scopeEnum, members: members)]) : nil
+		}
+
 		/// The library's own level, or that of a type of its tree, that the places of `level` hold, which a function hands on by
 		/// forming the levels around it; `nil` where the library has no such level. A root (`isReadByRoot`) is handed only the
 		/// library's own, and only a type of the tree that of a type. No enum of the library publishes a way there: only a library
@@ -1287,6 +1303,9 @@ struct TypeBody: Sendable {
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
+	/// The body’s places that a public mock would hand `nil` though a type around the body reads the builder for them, which
+	/// no mock that reaches the body may.
+	var placesLostInFill = [PlaceLostInFill]()
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
 	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads

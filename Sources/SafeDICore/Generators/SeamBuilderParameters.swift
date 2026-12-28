@@ -165,6 +165,7 @@ extension DependencyTreeGenerator {
 			let key: String
 		}
 		var hiddenByFill = [FillOfCall: HiddenFromFill]()
+		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
 		// The fills around a site, and of what each hides, the labels the types from its root down to the site declare. Sites
 		// told of the same fills and labels share what they cannot read, since a list for each site grew with the sites times
 		// what the fills hide.
@@ -214,7 +215,7 @@ extension DependencyTreeGenerator {
 				if let known = hiddenByFill[fill] {
 					hiddenFromFill = known
 				} else {
-					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
+					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, on: siteWalk), fillingModule: seamModule)
 					hiddenByFill[fill] = hiddenFromFill
 				}
 				fillsAroundSite.append(fill)
@@ -303,12 +304,21 @@ extension DependencyTreeGenerator {
 		let builderLabels = Self.builderLabels(of: candidates, parameterLabels: Set(parameters.map(\.property.label)))
 		var builderInternalNames = BuilderInternalNames(builderLabels: builderLabels, builderFunctionNames: builderFunctionNames, parameters: parameters)
 		var scopeTypeNames = OwnSiteScopeTypeNames(of: ownSites)
+		/// The types that declare a place of each kind that is built only if available, gathered once.
+		lazy var ownersByOptionalHoleType = {
+			var owners = [SeamSignature.HoleType: Set<TypeDescription>]()
+			for site in ownSites {
+				let holeType = SeamSignature.Hole.holeType(of: site.property, declaredBy: site.dependency)
+				guard holeType.builtType.isOptional else { continue }
+				owners[holeType, default: []].insert(site.owner.concreteInstantiable)
+			}
+			return owners
+		}()
 		/// The list of those of the calls' declarations inside the fills around a way to `site` whose label some loop binds while a step
 		/// of it hands on a level that no round opened. Only a place built only if available can be left `nil` in such a level.
 		func callDeclarationsOfLevelsNoRoundOpened(inside fills: UnreadableInsideFills, at site: OwnSite) -> Int {
 			let holeType = SeamSignature.Hole.holeType(of: site.property, declaredBy: site.dependency)
-			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn else { return ReenteringTables.emptyList }
-			let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world)
+			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn, let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, amongOwners: ownersByOptionalHoleType[holeType, default: []], root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world) else { return ReenteringTables.emptyList }
 			return reenterings.callDeclarations.list(fills.reenteringCallDeclarations, holdingOnly: labels, work: &workInOrder)
 		}
 		var holes = [SeamSignature.Hole]()
@@ -704,7 +714,7 @@ extension DependencyTreeGenerator {
 				if let key, let hidden = hiddenFromFills[key] {
 					return (context.declaredLabels, hidden)
 				} else {
-					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, fillingModule: seamModule)
+					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, labelsCarried: context.labelsCarried, fillingModule: seamModule)
 					if let key {
 						hiddenFromFills.setValue(hidden, for: key)
 					}
@@ -905,9 +915,11 @@ extension DependencyTreeGenerator {
 		/// - Parameters:
 		///   - hidden: What the calls inside the fills of the seam call hide from the fill.
 		///   - hole: The hole it fills.
+		///   - labelsCarried: The labels that the call’s places filled alike carry on some way. The order in which a type declares what
+		///     leads to them decides which of the places comes first, and so none may be read alone.
 		///   - fillingModule: The module of the seam whose call the fill is of.
-		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, fillingModule: ModuleIdentity) {
-			var labelsReadElsewhere = Set(hole.fields.map(\.property.label))
+		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, labelsCarried: Set<String>, fillingModule: ModuleIdentity) {
+			var labelsReadElsewhere = labelsCarried.union(hole.fields.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
@@ -1074,12 +1086,17 @@ extension DependencyTreeGenerator {
 			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
 		}
 
-		/// The number of the list of what the list `list` holds of `labels`.
-		mutating func list(_ list: Int, holdingOnly labels: Set<String>, work: inout Int) -> Int {
-			let (numbers, labelsOfList) = lists[list]
-			guard !labelsOfList.isSubset(of: labels) else { return list }
-			work += numbers.count
-			return self.list(of: numbers.filter { labels.contains(declarations[$0].declaration.label) })
+		/// The number of the list of what the list `list` holds of `labels`, made once for all places told of the same.
+		mutating func list(_ list: Int, holdingOnly labels: SeamCycleReentryMemo.LabelSet, work: inout Int) -> Int {
+			if let known = listByLabelSetByList[list]?[labels.number] {
+				return known
+			} else {
+				let numbers = lists[list].numbers
+				work += numbers.count
+				let listOfLabels = self.list(of: numbers.filter { labels.labels.contains(declarations[$0].declaration.label) })
+				listByLabelSetByList[list, default: [:]][labels.number] = listOfLabels
+				return listOfLabels
+			}
 		}
 
 		/// What `lists` hold, each once, in the order of where each is declared, then of what tells two apart, so no walk's
@@ -1118,6 +1135,8 @@ extension DependencyTreeGenerator {
 		/// Of lists told of together, by their numbers, the list of what they hold.
 		private var unionByLists = [[Int]: Int]()
 		private var declarationsInOrderByList = [Int: [Declaration]]()
+		/// The answers of `list(_:holdingOnly:work:)`, by the numbers of the list and of the labels.
+		private var listByLabelSetByList = [Int: [Int: Int]]()
 	}
 
 	/// The lists of what the calls that present one site pass on, each once, by their numbers in `ReenteringTable`.
@@ -3605,6 +3624,8 @@ extension DependencyTreeGenerator {
 		let hidden: FillReentryHidings
 		let fillHole: SeamSignature.Hole
 		let declaredLabels: Set<String>
+		/// The labels that the places of the call’s fills which build the same carry (`SeamSiteWalk.LabelsCarriedByFills`).
+		let labelsCarried: Set<String>
 		/// The position of `hidden` among those a walk of the seam's calls gathered, which tells that two contexts hold the same;
 		/// `nil` where the context is made for one place.
 		var hiddenPosition: Int?

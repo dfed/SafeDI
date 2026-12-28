@@ -330,8 +330,8 @@ public struct GenerationWork: Sendable {
 		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
 		case comparingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
-		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once. The places
-		/// in the tree of a declaration are not read, only counted.
+		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
+		/// comparison of two unlike forms of one hash. The places in the tree of a declaration are not read, only counted.
 		case hashingFormsOfSeamWays
 		/// Making a hole of a place for each way that leads to it, where a reader judges the ways one by one
 		/// (`SeamSignature.Hole.ways`): each value that the library hands the place on each way after the first. A place is
@@ -821,9 +821,9 @@ public struct GenerationWork: Sendable {
 		/// loop has a label left to tell of, and what a scope is handed back only where it holds a label that no scope above did.
 		/// Where a place carries a label that a loop binds anew, also each edge that leads to the place, with what the loops there
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:of:root:levels:in:)`), and
-		/// each step beneath a type that binds such a label too late, once for all such labels, and in a loop once more for each
-		/// loop around it (`labelsLacking(in:)`), and each step beneath a type that is handed a level of an earlier round, once for
-		/// each label that such a level holds (`typesHandedEarlierValue(of:in:)`).
+		/// each step beneath a type that binds such a label too late, that is handed a level of an earlier round or that is on a loop
+		/// one of whose levels no round opened: once for all labels, and in a loop once more for each loop around it
+		/// (`labelsLacking(in:)`, `labelsOfEarlierValues(in:)`, `labelsOfLevelsNoRoundOpened(in:)`).
 		/// And finding what a library type hands its places (`SeamLabelsHandedToPlaces`): each case of the levels that lead to them,
 		/// again only where a further way hands on fewer labels, once for a library type with a `Sendable` level and once for each
 		/// library type that another one calls. No other step where a library fills no other's place.
@@ -1228,6 +1228,21 @@ public struct GenerationWork: Sendable {
 		/// all these trees once, and each tree's scopes once more where a scope of them declares a label that others receive in
 		/// two forms.
 		case findingLabelsNoParameterCanPass
+		/// Finding the places that a public mock would leave `nil` inside its fills though a type around them reads the builder
+		/// (`ReadersInFills.placesLost(in:)`), where some type reads the builder for a kind of place that another leaves out: each
+		/// body of the module and each call one makes inside a fill, once, and, for each such kind of place, each body that leads
+		/// to a place left out or to a reader, with each of its callers and calls.
+		case findingPlacesLostInFills
+		/// Sharing the marks of `@Sendable` functions among the variants that one function serves, a group's fills apart from its
+		/// others (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:entersLoopWithSendableWay:)`): each variant of a group,
+		/// once each time the calls are walked.
+		case sharingMarksOfOneFunction
+		/// Finding the types of a library type’s tree that every way hands a value which a call beneath a fill took into a
+		/// `@Sendable` function (`SeamValuesTakenIntoFills`), in a tree with a place that misses a label for such a function. Once
+		/// for all labels: each edge of the tree, and for the declarations that lead to such a place, twice each edge, each
+		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
+		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
+		case findingValuesTakenIntoFills
 	}
 
 	/// The step that did the work.
