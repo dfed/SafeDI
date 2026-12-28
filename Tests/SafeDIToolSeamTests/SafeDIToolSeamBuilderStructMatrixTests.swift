@@ -179,8 +179,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 	@Test(arguments: twoFillsPlaceOrders)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachFillCaseThePayloadBoundForIt_whenTwoCasesBindPayloadsAtOneCall(placeOrder: [String]) async throws {
-		// `Outer` binds its two cases' payloads at its call of `Inner`, in the order of their names, which is the order of
-		// `Inner`'s builders under one order of its places and reverses the order its places are built in under the other.
+		// `Outer` binds its two cases' payloads at its call of `Inner`, in the order in which `Inner` declares its places.
 		// `Inner` takes a builder struct for each place; the struct `Outer` hands it calls `Outer`'s dispatcher of that
 		// builder, which hands its fill the payload of its own case.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.twoFills(placeOrder: placeOrder), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -3210,25 +3209,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 
 			extension Outer {
 			    nonisolated public enum SafeDIScope_Gadget {
-			        nonisolated public struct inner_alphaBuilder_Values {
-			            public let tag: Tag
-			        }
-
 			        nonisolated public struct inner_zetaBuilder_Values {
 			            public let tag: Tag
 			        }
 
-			        nonisolated public enum DefaultAlpha_Scope {
-			            nonisolated public struct gadget_Values {}
-
-			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-			                public let gadget: (gadget_Values) -> __safeDI_Built
-
-			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
-			                    self.gadget = gadget
-			                }
-			            }
+			        nonisolated public struct inner_alphaBuilder_Values {
+			            public let tag: Tag
 			        }
 
 			        nonisolated public enum DefaultZeta_Scope {
@@ -3244,14 +3230,27 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			            }
 			        }
 
+			        nonisolated public enum DefaultAlpha_Scope {
+			            nonisolated public struct gadget_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
+
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+			                    self.gadget = gadget
+			                }
+			            }
+			        }
+
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-			            public let inner_alphaBuilder: (inner_alphaBuilder_Values) -> Inner.__safeDI_AlphaCarrier<SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<__safeDI_Built>>
 			            public let inner_zetaBuilder: (inner_zetaBuilder_Values) -> Inner.__safeDI_ZetaCarrier<SafeDIScope_Gadget.DefaultZeta_Scope.__safeDI_Builder<__safeDI_Built>>
+			            public let inner_alphaBuilder: (inner_alphaBuilder_Values) -> Inner.__safeDI_AlphaCarrier<SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<__safeDI_Built>>
 
-			            public init(inner_alphaBuilder: @escaping (inner_alphaBuilder_Values) -> Inner.__safeDI_AlphaCarrier<SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<__safeDI_Built>>, inner_zetaBuilder: @escaping (inner_zetaBuilder_Values) -> Inner.__safeDI_ZetaCarrier<SafeDIScope_Gadget.DefaultZeta_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                self.inner_alphaBuilder = inner_alphaBuilder
+			            public init(inner_zetaBuilder: @escaping (inner_zetaBuilder_Values) -> Inner.__safeDI_ZetaCarrier<SafeDIScope_Gadget.DefaultZeta_Scope.__safeDI_Builder<__safeDI_Built>>, inner_alphaBuilder: @escaping (inner_alphaBuilder_Values) -> Inner.__safeDI_AlphaCarrier<SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<__safeDI_Built>>) {
 			                self.inner_zetaBuilder = inner_zetaBuilder
+			                self.inner_alphaBuilder = inner_alphaBuilder
 			            }
 			        }
 			    }
@@ -3285,7 +3284,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			}
 
 			extension Outer {
-			    public enum __safeDI_Outer_88F1BE2DFCDCFFC2 {}
+			    public enum __safeDI_Outer_D4643BA9144B8B7A {}
 			}
 			""",
 			"App": generatedFileHeader + """
@@ -3307,7 +3306,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-			            .init(inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_alphaBuilder(tag: values_tag) }) }, inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_zetaBuilder(tag: values_tag) }) })
+			            .init(inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_zetaBuilder(tag: values_tag) }) }, inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_alphaBuilder(tag: values_tag) }) })
 			        }
 			        func __safeDI_inner_zetaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultZeta_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag) })
@@ -3316,7 +3315,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			            .init(gadget: { _ in LiveGadget(tag: tag) })
 			        }
 			        func __safeDI_outer() -> Outer {
-			            _ = Outer.__safeDI_Outer_88F1BE2DFCDCFFC2.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            _ = Outer.__safeDI_Outer_D4643BA9144B8B7A.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()

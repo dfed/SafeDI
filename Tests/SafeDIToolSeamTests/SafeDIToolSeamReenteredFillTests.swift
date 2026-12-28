@@ -4256,7 +4256,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-		            .init(top_secondBuilder: { _ in __safeDI_level_Top_13455DFFCEDBD935(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) }, top_firstBuilder: { _ in __safeDI_level_Top_666994786B0C541B(__safeDI_placeBuilder: { __safeDI_top_firstBuilder() }) })
+		            .init(top_firstBuilder: { _ in __safeDI_level_Top_666994786B0C541B(__safeDI_placeBuilder: { __safeDI_top_firstBuilder() }) }, top_secondBuilder: { _ in __safeDI_level_Top_13455DFFCEDBD935(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
 		        }
 		        func __safeDI_top_firstBuilder() -> Host.SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget> {
 		            .init(subB_secondBuilder: { _ in __safeDI_level_SubB_E40FF6668C8E754C(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
@@ -4265,7 +4265,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(gadget: { _ in DefaultGadget() })
 		        }
 		        func __safeDI_host() -> Host {
-		            _ = Host.__safeDI_Host_8EB5E3FC6042D63E.self\(seamCallComment(seam: "Host", module: "Middle"))
+		            _ = Host.__safeDI_Host_B85B816FAD876620.self\(seamCallComment(seam: "Host", module: "Middle"))
 		            return Host(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
