@@ -1155,7 +1155,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
+	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async {
 		// `Vault`'s mock builds each `Guide` for the one before it, and the `Shelf` that leads to the place for the last.
 		var stepsFound = [Int]()
 		for count in [4, 8, 12] {
@@ -1178,7 +1178,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
-			await #expect(throws: (any Error).self) {
+			await assertThrowsError(containing: "error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`") {
 				try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
@@ -2137,7 +2137,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 	/// what the mocks report, and not with that times the mocks.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async throws {
+	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async {
 		var fillTreesRead = [Int]()
 		for mocks in [2, 4, 8] {
 			let work = GenerationWorkTotals()
@@ -2158,7 +2158,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 				] + outerMocks,
 				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable")] + roots,
 			)
-			await #expect(throws: (any Error).self) {
+			await assertThrowsError(containing: "error: `LiveGadget` receives `tag: Tag`, which `Outer0` declares outside the `@Sendable` function that builds `service: any Service`") {
 				try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}

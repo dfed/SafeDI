@@ -680,8 +680,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
-	/// Every mock builds every `Store` itself, and each `Store` every `Shelf`, so the types that several mocks build are compared
-	/// at as many edges as they share.
+	/// Every mock builds every `Store` and every `Shelf` itself, and each `Store` every `Shelf`, so the mocks that build the one
+	/// and the other are compared at as many edges as the stores have, and are the same every time.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsHomesInWorkThatGrowsWithWhatTheTypesBuild_whenMocksAndSharedTypesDouble() async throws {
@@ -706,10 +706,10 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				[
 					Self.type("Shelf\(number)", ["@Instantiated session: Session"]),
 					Self.type("Store\(number)", ["@Instantiated session: Session"] + (0..<size).map { "@Instantiated shelf\($0): Shelf\($0)" }),
-					Self.type("Screen\(number)", ["@Instantiated session: Session"] + (0..<size).map { "@Instantiated store\($0): Store\($0)" }, hasMock: true),
+					Self.type("Screen\(number)", ["@Instantiated session: Session"] + (0..<size).flatMap { ["@Instantiated store\($0): Store\($0)", "@Instantiated shelf\($0): Shelf\($0)"] }, hasMock: true),
 				]
 			}
-			let builtProperties = 1 + size + 2 * size * (size + 1)
+			let builtProperties = 1 + size + size * (size + 1) + size * (2 * size + 1)
 			try await stepsByBuiltProperty.append(Double(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0]) / Double(builtProperties))
 		}
 		#expect(stepsByBuiltProperty[0] > 0)
