@@ -349,6 +349,14 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// The `Side` of a `Room` makes a badge and builds the `Room` again, whose `HomeDoor` reads it and builds the `Room` once more. So
+	/// one way passes the `Room` more than once, and `Pane` reads the badge that its `HomeDoor` holds in each round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheBadgeOfItsHomeDoor_whenTheWayToItPassesTheRoomTwice(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.roomPassedTwice, reversed: reversed)
+	}
+
 	// MARK: Apps
 
 	enum MakerOfOlderLamp: String, CaseIterable, CustomTestStringConvertible {
@@ -618,6 +626,25 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		"""
 		return LibraryOwnTreeApp(name: "title-beside-the-place-\(paneReadsTitle)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
+
+	private static let roomPassedTwice = LibraryOwnTreeApp(name: "room-passed-twice", text: """
+	// module: Porches package: Port
+	public protocol Door: AnyObject, Sendable {}
+	\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let door: any Door"]))
+	// module: Houses package: Port
+	import Porches
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Badge", "", []))
+	\(type("Room", "", ["@Instantiated public let porchBuilder: Instantiator<Porch>", "@Instantiated public let sideBuilder: Instantiator<Side>"]))
+	\(type("HomeDoor", "fulfillingAdditionalTypes: [Door.self]", conformance: "Door", ["@Instantiated public let window: any Window", "@Received public let badge: Badge", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+	\(type("Side", "", ["@Instantiated public let badge: Badge", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let badge: Badge", "@Instantiated public let room: Room"]))
+	// module: App package: Port
+	import Porches
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let badge: Badge"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
 	private static let leavesBesideThePlace = LibraryOwnTreeApp(name: "leaves-beside-the-place", text: """
 	// module: Houses package: Port
