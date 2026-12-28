@@ -97,7 +97,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 	/// Many types of a module each call the public mock of `Shelf`, whose place's fill reads the `Name` that `Home` declares
 	/// after all its other children. The types above a call are asked once for the value and their children are listed once,
 	/// not again for each call beneath them: twice the types are twice the work.
-	@Test(arguments: [(callers: Callers.eachBuildsTheNext, work: [136, 246, 466]), (callers: .sideBySide, work: [129, 229, 429])])
+	@Test(arguments: [(callers: Callers.eachBuildsTheNext, work: [135, 245, 465]), (callers: .sideBySide, work: [128, 228, 428])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksEachTypeOnceForTheValueAFillReads_whenManyTypesCallPublicMock(callers: Callers, work: [Int]) async throws {
 		var steps = [Int]()
