@@ -1334,7 +1334,7 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable
 				public final class Room: Instantiable {
-				    init(lamp: \(readType)) {
+				    public init(lamp: \(readType)) {
 				        self.lamp = lamp
 				    }
 				    @Received let lamp: \(readType)
@@ -1371,6 +1371,28 @@ extension MockLibraryTypesApplication {
 			report("Porch.mock, lamp 5", Porch.mock(motorBuilder: { Toy() }, safeDIOverrides: .init(lamp: { Lamp(number: 5) })))
 			report("House.mock", House.mock().porch)
 			report("House.mock, lamp 6", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 6) })).porch)
+			"""# },
+		)
+	}
+
+	/// `publishedPlaceBesideLabelReceivedInTwoForms(receivedType:readType:lampRead:)`, whose program sets each override of the
+	/// two mocks alone, and then all at once.
+	static var publishedPlaceBesideLabelReceivedInTwoFormsWithEachOverride: Self {
+		Self(
+			modules: publishedPlaceBesideLabelReceivedInTwoForms(receivedType: "Instantiator<Lamp>?", readType: "Lamp?", lampRead: "lamp?.number").modules,
+			program: { _ in #"""
+			struct Toy: Motor { let number: Int }
+			func report(_ name: String, _ porch: Porch) {
+			    print("\(name): room \(porch.room.number), motor \(porch.motor.number)")
+			}
+			report("Porch.mock, lamp", Porch.mock(motorBuilder: { Toy(number: 1) }, safeDIOverrides: .init(lamp: { Lamp(number: 5) })))
+			report("Porch.mock, room", Porch.mock(motorBuilder: { Toy(number: 1) }, safeDIOverrides: .init(room: { _ in Room(lamp: Lamp(number: 8)) })))
+			report("Porch.mock, all", Porch.mock(motorBuilder: { Toy(number: 1) }, safeDIOverrides: .init(lamp: { Lamp(number: 5) }, room: { _ in Room(lamp: Lamp(number: 8)) })))
+			report("House.mock, lamp", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 5) })).porch)
+			report("House.mock, room", House.mock(safeDIOverrides: .init(porch: .init(room: { _ in Room(lamp: Lamp(number: 8)) }))).porch)
+			report("House.mock, motor", House.mock(motorBuilder: { Toy(number: 9) }).porch)
+			report("House.mock, lamp and room", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 5) }, porch: .init(room: { _ in Room(lamp: Lamp(number: 8)) }))).porch)
+			report("House.mock, all", House.mock(motorBuilder: { Toy(number: 9) }, safeDIOverrides: .init(lamp: { Lamp(number: 5) }, porch: .init(room: { _ in Room(lamp: Lamp(number: 8)) }))).porch)
 			"""# },
 		)
 	}
