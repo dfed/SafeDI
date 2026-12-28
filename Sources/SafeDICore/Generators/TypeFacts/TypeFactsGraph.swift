@@ -2109,7 +2109,7 @@ struct TypeFactsGraph: Sendable {
 			guard read.form < 0 || propertyFacts.provides(declaration.property, aFormReadBy: read.form) else {
 				return VariantBinding(answer: -1, declaration: edgeTargets[edge])
 			}
-			let answered = AnsweredMadeAgain(set: set, readID: readID)
+			let answered = RowPair(first: set, second: readID)
 			if let known = madeAgainAnswers[answered] {
 				return VariantBinding(answer: known, declaration: edgeTargets[edge])
 			}
@@ -2120,14 +2120,9 @@ struct TypeFactsGraph: Sendable {
 			return VariantBinding(answer: id, declaration: edgeTargets[edge])
 		}
 
-		/// A read that a set of members made again answers. One set answers one read alike at every edge that makes it again,
-		/// and a loop's edges ask it once per call and read, so its text is spelled once.
-		private struct AnsweredMadeAgain: Hashable {
-			let set: Int32
-			let readID: Int32
-		}
-
-		private var madeAgainAnswers = [AnsweredMadeAgain: Int32]()
+		/// The answers of a set of members made again (`first`), by the read (`second`). One set answers one read alike at every
+		/// edge that makes it again, and a loop's edges ask it once per call and read, so its text is spelled once.
+		private var madeAgainAnswers = [RowPair: Int32]()
 
 		/// What a fill's field answers a read of a form it does not provide: `nil`, keyed as a value of the form read, so that
 		/// the fill's own places, which take no parameter, stay apart from a place whose function takes a wrapper.
