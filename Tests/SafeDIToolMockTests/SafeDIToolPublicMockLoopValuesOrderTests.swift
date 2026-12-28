@@ -833,7 +833,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 	}
 
 	/// The second album’s own `artist` is still being built where its caption reads one, so it hides the artist of the mock.
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_leavesOptionalReadOfLaterRoundEmpty_whenNearestDeclarationIsStillBeingBuilt(declaresCoverFirst: Bool) async throws {
 		let cover = "@Instantiated public let cover: Cover"
