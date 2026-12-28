@@ -737,7 +737,7 @@ struct RootCode {
 				}
 			}
 		}
-		GenerationWork.record(steps, by: .settlingReadsOfRoot)
+		GenerationWork.record(steps, by: .findingLabelsReadOfForwarded)
 		return Set(positions.map { body.forwarded[$0].label })
 	}
 

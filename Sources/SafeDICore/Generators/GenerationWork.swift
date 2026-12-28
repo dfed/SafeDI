@@ -1258,6 +1258,12 @@ public struct GenerationWork: Sendable {
 		/// Looking for the level of a library type that fills a place and is filled itself, in every library type that a run reads
 		/// (`SeamSignature.hasRequiredPlaceBeneathFulfillersLevel`): each case of each level that its signature lists once.
 		case lookingForFulfillersLevels
+
+		/// Finding the labels of the values a library type's initializer takes that its code reads
+		/// (`RootCode.labelsReadOfForwarded()`), where it takes one in a wrapper: each such value that the root's own body reads or
+		/// one of its functions captures, and each row the root's own body hands a function it calls. It visits no row of the
+		/// functions, of which each screen's can hold one for every screen built before it.
+		case findingLabelsReadOfForwarded
 	}
 
 	/// The step that did the work.
