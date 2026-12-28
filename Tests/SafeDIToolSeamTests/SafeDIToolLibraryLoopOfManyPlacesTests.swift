@@ -67,6 +67,20 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		#expect(steps == [[3_820, 2_272], [10_228, 5_656], [31_684, 17_224]])
 	}
 
+	/// Every type of the loop but the last declares a place of one kind, and the last makes more and more values before it leads back.
+	/// What a level that no round opened leaves `nil` is found in one walk of the loop for all the places together, and the values are
+	/// listed once for all that are told of the same.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsTheLoopAndItsHiddenValuesOnce_whenPlacesInsideFillAndHiddenValuesGrowTogether() async throws {
+		var steps = [[Int]]()
+		for (placeCount, valueCount) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
+			try await steps.append(self.steps([.findingValuesMadeAnew, .orderingHiddenValuesOfOwnPlaces], in: Self.loopThroughFill(ofTypes: placeCount, values: valueCount)))
+		}
+		// Twice the places and the values take 2.6 times the steps, since each place is still told what every type on its way binds.
+		#expect(steps == [[1_430, 12], [2_910, 12], [1_630, 12], [3_110, 12], [8_198, 12]])
+	}
+
 	// MARK: Apps
 
 	private static let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
@@ -90,6 +104,18 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 				type.type("Room\(index)", index < typeCount - 1 ? ["@Instantiated let next: Instantiator<Room\(index + 1)>"] : (0..<kindCount).map(window) + [porch])
 			},
 			declarationsOfPole: (0..<typeCount).map { "@Instantiated let room\($0): Instantiator<Room\($0)>" },
+		)
+	}
+
+	/// `Pole` fills `Porch`’s place and opens the first of `typeCount` types, each of which declares a place of one kind. The last
+	/// leads to `Yard`, which makes the values before `Porch`.
+	private static func loopThroughFill(ofTypes typeCount: Int, values valueCount: Int) -> LibraryOwnTreeApp {
+		app(
+			kindCount: 1,
+			rooms: [type.type("Lamp", [])] + (0..<typeCount).map { index in
+				type.type("Room\(index)", [window(0), index < typeCount - 1 ? "@Instantiated let next: Instantiator<Room\(index + 1)>" : "@Instantiated let yard: Instantiator<Yard>"])
+			} + [type.type("Yard", (0..<valueCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let porch: Instantiator<Porch>"])],
+			declarationsOfPole: ["@Instantiated let room: Room0"],
 		)
 	}
 
@@ -120,13 +146,18 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 	/// The steps of the walks round the loop: those that look what a level is made anew from, and those for later rounds’ values.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func stepsRoundTheLoop(in app: LibraryOwnTreeApp) async throws -> [Int] {
+		try await steps([.findingValuesMadeAnew, .findingValuesOfLaterRounds], in: app)
+	}
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func steps(_ kinds: [GenerationWork.Step], in app: LibraryOwnTreeApp) async throws -> [Int] {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
-		return [GenerationWork.Step.findingValuesMadeAnew, .findingValuesOfLaterRounds].map { step in
+		return kinds.map { step in
 			work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 		}
 	}

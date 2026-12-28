@@ -303,12 +303,21 @@ extension DependencyTreeGenerator {
 		let builderLabels = Self.builderLabels(of: candidates, parameterLabels: Set(parameters.map(\.property.label)))
 		var builderInternalNames = BuilderInternalNames(builderLabels: builderLabels, builderFunctionNames: builderFunctionNames, parameters: parameters)
 		var scopeTypeNames = OwnSiteScopeTypeNames(of: ownSites)
+		/// The types that declare a place of each kind that is built only if available, gathered once.
+		lazy var ownersByOptionalHoleType = {
+			var owners = [SeamSignature.HoleType: Set<TypeDescription>]()
+			for site in ownSites {
+				let holeType = SeamSignature.Hole.holeType(of: site.property, declaredBy: site.dependency)
+				guard holeType.builtType.isOptional else { continue }
+				owners[holeType, default: []].insert(site.owner.concreteInstantiable)
+			}
+			return owners
+		}()
 		/// The list of those of the calls' declarations inside the fills around a way to `site` whose label some loop binds while a step
 		/// of it hands on a level that no round opened. Only a place built only if available can be left `nil` in such a level.
 		func callDeclarationsOfLevelsNoRoundOpened(inside fills: UnreadableInsideFills, at site: OwnSite) -> Int {
 			let holeType = SeamSignature.Hole.holeType(of: site.property, declaredBy: site.dependency)
-			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn else { return ReenteringTables.emptyList }
-			let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world)
+			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn, let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, amongOwners: ownersByOptionalHoleType[holeType, default: []], root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world) else { return ReenteringTables.emptyList }
 			return reenterings.callDeclarations.list(fills.reenteringCallDeclarations, holdingOnly: labels, work: &workInOrder)
 		}
 		var holes = [SeamSignature.Hole]()
@@ -1068,12 +1077,17 @@ extension DependencyTreeGenerator {
 			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
 		}
 
-		/// The number of the list of what the list `list` holds of `labels`.
-		mutating func list(_ list: Int, holdingOnly labels: Set<String>, work: inout Int) -> Int {
-			let (numbers, labelsOfList) = lists[list]
-			guard !labelsOfList.isSubset(of: labels) else { return list }
-			work += numbers.count
-			return self.list(of: numbers.filter { labels.contains(declarations[$0].declaration.label) })
+		/// The number of the list of what the list `list` holds of `labels`, made once for all places told of the same.
+		mutating func list(_ list: Int, holdingOnly labels: SeamCycleReentryMemo.LabelSet, work: inout Int) -> Int {
+			if let known = listByLabelSetByList[list]?[labels.number] {
+				return known
+			} else {
+				let numbers = lists[list].numbers
+				work += numbers.count
+				let listOfLabels = self.list(of: numbers.filter { labels.labels.contains(declarations[$0].declaration.label) })
+				listByLabelSetByList[list, default: [:]][labels.number] = listOfLabels
+				return listOfLabels
+			}
 		}
 
 		/// What `lists` hold, each once, in the order of where each is declared, then of what tells two apart, so no walk's
@@ -1112,6 +1126,8 @@ extension DependencyTreeGenerator {
 		/// Of lists told of together, by their numbers, the list of what they hold.
 		private var unionByLists = [[Int]: Int]()
 		private var declarationsInOrderByList = [Int: [Declaration]]()
+		/// The answers of `list(_:holdingOnly:work:)`, by the numbers of the list and of the labels.
+		private var listByLabelSetByList = [Int: [Int: Int]]()
 	}
 
 	/// The lists of what the calls that present one site pass on, each once, by their numbers in `ReenteringTable`.
