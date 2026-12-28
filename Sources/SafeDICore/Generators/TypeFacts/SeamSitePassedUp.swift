@@ -104,8 +104,8 @@ extension SeamSiteWalk {
 				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
 				// own, which is all `declarationsBound(by:…)` lists. Nor is what a library type hands the
 				// fill of its place of what it receives itself, or of what a type in its tree receives from above it: the value
-				// comes from above its call. A value it forwards is the call’s own, which no caller of the type passing the place up
-				// knows.
+				// comes from above its call. A value the type is forwarded is its call’s own. The type has one declaration of a label,
+				// so the label alone tells it, and a form that differs keeps the error.
 				let levelType = (variant ?? callFilled).map(instantiable(of:))
 				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
 				let forwardedLabels = Set(levelType?.dependencies.filter(\.isForwarded).map(\.property.label) ?? [])
@@ -544,8 +544,6 @@ extension SeamSiteWalk {
 			}
 			areLevelsHandedOn.reverse()
 
-			// What the called type is forwarded is the call’s own argument, bound right above the called type’s tree. The library that
-			// passes the place up is the last to know it.
 			let calledType = node.scope.instantiable
 			let forwardedToCall = calledType.dependencies.filter(\.isForwarded).map { dependency in
 				SeamSignature.Hole.UncarriedDeclaration(
@@ -565,8 +563,9 @@ extension SeamSiteWalk {
 				calledBuilders: node.scope.calledBuilders,
 				typesToCall: typesToCall,
 				route: route,
-				pathDeclarations: pathDeclarations + [forwardedToCall],
-				areLevelsHandedOn: areLevelsHandedOn + [false],
+				pathDeclarations: pathDeclarations,
+				areLevelsHandedOn: areLevelsHandedOn,
+				forwardedToCall: forwardedToCall,
 				isBeneathPlaceLeftNil: !casesLeftNil.isEmpty && met.route.contains(where: isLeftNil),
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,

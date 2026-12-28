@@ -629,6 +629,8 @@ extension DependencyTreeGenerator {
 		let pathDeclarations: [[SeamSignature.Hole.UncarriedDeclaration]]
 		/// Whether what each level of the path declares is handed on by the library type whose place the path fills there.
 		let areLevelsHandedOn: [Bool]
+		/// What the call hands the type it builds as arguments of its own, each with reason `.other`.
+		let forwardedToCall: [SeamSignature.Hole.UncarriedDeclaration]
 		/// Whether the call is beneath a place that the module leaves `nil`, so that nothing makes it.
 		let isBeneathPlaceLeftNil: Bool
 		/// Whether the call is made in a `@Sendable` function, its own builder function and a fill's included.
@@ -746,12 +748,16 @@ extension DependencyTreeGenerator {
 					}
 					// The visible build's fill of the place binds the place's fields.
 					let insideFills = unreadableInsideFills.leavingOut(labels: presentedWay.fieldLabels, reenterings: &reenterings, work: &work)
-					work += pathDeclarationCount + insideFills.calledCopyDeclarations.count + fieldsHandedOn.count
+					// A place with a field of a label that its library type is forwarded hands the field to its own fill alone, as it does
+					// one that the type receives. A type that passes the place up is the last to tell the two apart, for what the fill
+					// opens further in. A place without the field is handed the value by the call’s level.
+					let forwardedToPlace = call.isBeneathPlaceLeftNil ? [] : call.forwardedToCall.filter { presentedWay.fieldLabels.contains($0.property.label) }
+					work += pathDeclarationCount + call.forwardedToCall.count + insideFills.calledCopyDeclarations.count + fieldsHandedOn.count
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
-						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations,
-						areLevelsHandedOn: call.areLevelsHandedOn,
+						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations + [forwardedToPlace],
+						areLevelsHandedOn: call.areLevelsHandedOn + [false],
 						withReason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace.place),
 						uncarriedDeclarations: way.uncarriedDeclarations,
 						calledCopyDeclarations: insideFills.calledCopyDeclarations,
