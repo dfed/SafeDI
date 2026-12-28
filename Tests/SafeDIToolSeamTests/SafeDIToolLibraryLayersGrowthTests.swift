@@ -398,6 +398,41 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `House` and `Pole`, the fill of another library’s place, each open many doors, all of which lead into the same loop of `Room`
+	/// and `Attic`. Each door is one more step that a level for `window` may take, and each step is followed once for each type
+	/// that hands the level on, not once for each door that leads there.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForTypesWithLevelInProportionToTheDoors_whenEachLeadsBackIntoTheLoopThroughTheFill() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for doors in [4, 8, 16] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let doorBuilders = (0..<doors).map { "@Instantiated let door\($0)Builder: Instantiator<Door\($0)>" }
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}", seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [])] + (0..<doors).map { seamFixtureType(named: "Door\($0)", isFinalClass: true, declarations: ["@Instantiated let roomBuilder: Instantiator<Room>"]) } + [
+					seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let attic: Attic"]),
+					"import Porches\n\n" + seamFixtureType(named: "Attic", isFinalClass: true, declarations: ["@Instantiated let window: any Window", "@Instantiated let porchBuilder: Instantiator<Porch>"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), doorBuilders).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: doorBuilders),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
+		}
+		let counts = work.map { $0[.findingTypesWithLevel, default: 0] }
+		#expect(counts.allSatisfy { $0 > 0 }, "No level is handed on, so the growth shows nothing.")
+		#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(counts)")
+	}
+
 	/// `Room` opens gates, library types of another module that each lead to the place of one more, `Shed`. What `House` fills
 	/// that place with opens `Room` again, so inside each gate’s fill `Room` leads into every gate once more: the places grow
 	/// with the square of the gates, and so may the visits of the walk. Before a gate’s fill told only what its calls ask, the
