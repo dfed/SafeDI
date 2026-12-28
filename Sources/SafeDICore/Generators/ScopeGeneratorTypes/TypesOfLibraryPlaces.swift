@@ -170,14 +170,41 @@ struct TypesOfLibraryPlaces {
 	/// `type` with the library's module before each name that the module of the type that fulfills it means another type by, or
 	/// `nil` where there is none, or where SafeDI can't tell.
 	private mutating func spelledBesideTypeOfAnotherMeaning(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType) != nil else { return nil }
+		guard modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType) != nil else {
+			return typeListedUnderModuleName(type, writtenIn: libraryModuleName)
+		}
 		return type.nestingOutermostNamesIfAny { moduleBesideTypeOfAnotherMeaning(of: $0, in: type, writtenIn: libraryModuleName) }
 	}
 
-	/// The module to spell before `name` in `type` where the module of the type that fulfills `type` means another type by it.
+	/// `type` with the library's module before each name that several modules declare, where no type fulfills `type` as written and
+	/// one fulfills it spelled so, or `nil` where that isn't so. The calling module needs no type of the name itself: SafeDI may
+	/// not know of one that nothing mentions, and its test mocks have to find what the library's own code finds.
+	private mutating func typeListedUnderModuleName(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
+		guard let libraryModuleName, libraryModuleName != moduleName, instantiables[type.asInstantiatedType] == nil,
+		      let spelledType = type.nestingOutermostNamesIfAny(in: { moduleOfNameOfSeveralModules($0, writtenIn: libraryModuleName) }),
+		      instantiables[spelledType.asInstantiatedType] != nil
+		else { return nil }
+		return spelledType
+	}
+
+	/// The module to spell before `name`, which the module named `libraryModuleName` writes, where several modules declare a type of
+	/// the name, or `nil` to keep it.
+	private mutating func moduleOfNameOfSeveralModules(_ name: String, writtenIn libraryModuleName: String) -> TypeDescription? {
+		guard namesOfSeveralModules.contains(name),
+		      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),
+		      meantModuleName != moduleName,
+		      !declaredTypeNames.contains(meantModuleName)
+		else { return nil }
+		return .simple(name: meantModuleName)
+	}
+
+	/// The module to spell before `name` in `type` where the module of the type that fulfills `type` means another type by it, or
+	/// where a type is listed for `type` spelled with its modules alone.
 	private mutating func moduleBesideTypeOfAnotherMeaning(of name: String, in type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType),
-		      let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName),
+		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType) else {
+			return typeListedUnderModuleName(type, writtenIn: libraryModuleName) == nil ? nil : libraryModuleName.flatMap { moduleOfNameOfSeveralModules(name, writtenIn: $0) }
+		}
+		guard let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName),
 		      let typeOfFulfiller = declaredType(meantBy: name, in: fulfillersModuleName),
 		      typeOfLibrary != typeOfFulfiller,
 		      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),
