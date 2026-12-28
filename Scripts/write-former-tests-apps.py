@@ -37,11 +37,47 @@ old-253 old-277 old-330 old-423 old-668
 LARGER_SIZES = frozenset("read-166 read-167 read-169 read-170".split())
 # Apps that 2.4.6 refuses, a library beside a form of the app it doesn't belong to.
 REFUSED_BY_LAST_RELEASE = frozenset("read-79 read-86 read-90".split())
+# What an app says otherwise than its test did, by the app's `id`: a type whose `instantiate(…)` throws a value away hides from
+# the comparison what generated code passed for it, and a type that requires an optional value (`@Received let x: X?`) is a
+# shape SafeDI makes no promise about.
+CHANGES = {
+    "old-46": [
+        ("        Client()\n", "        Client(retryCount: retryCount, pollInterval: pollInterval())\n"),
+        (
+            "public struct Client {\n    public init() {}\n",
+            "public struct Client {\n    public init(retryCount: Int, pollInterval: Int) {\n        self.retryCount = retryCount\n"
+            "        self.pollInterval = pollInterval\n    }\n\n    public let retryCount: Int\n    public let pollInterval: Int\n",
+        ),
+    ],
+    "old-51": [
+        ("    let leaf: Leaf\n}", "    let leaf: Leaf\n    let name: String\n}"),
+        ("Feature(token: token, leaf: leaf)", "Feature(token: token, leaf: leaf, name: name)"),
+    ],
+    "read-117": [
+        ("        Poller()\n", "        Poller(pollInterval: pollInterval())\n"),
+        (
+            "    public init() {}\n",
+            "    public init(pollInterval: Int) {\n        self.pollInterval = pollInterval\n    }\n\n    public let pollInterval: Int\n",
+        ),
+    ],
+    "read-123": [("@Received let leafAlias: Leaf?", "@Received(onlyIfAvailable: true) let leafAlias: Leaf?")],
+    "read-124": [("@Received let tokenBuilder: Instantiator<Token>?", "@Received(onlyIfAvailable: true) let tokenBuilder: Instantiator<Token>?")],
+}
 SEPARATOR = "\x01"
 SAFEDI_ATTRIBUTES = ("@Instantiated", "@Received", "@Forwarded")
 
 
 # MARK: What a test wrote, in the form the listed sets hold
+
+
+def with_changes(app):
+    """The app's text with its `CHANGES`, each of which it holds once."""
+    text = app["text"]
+    for original, replacement in CHANGES.get(app["id"], []):
+        if text.count(original) != 1:
+            sys.exit(f"{app['id']} doesn't hold this once: {original}")
+        text = text.replace(original, replacement)
+    return text
 
 
 def with_declarations_at_margin(text):
@@ -416,7 +452,7 @@ def main():
             if "additionalDirectoriesToInclude" in app["text"]:
                 left_out.append((app, "it adds directories, which the listed sets have no form for"))
                 continue
-            app["text"] = with_declarations_apart(with_stored_parameters(with_sorted_imports(formatted(app["text"]))))
+            app["text"] = with_declarations_apart(with_stored_parameters(with_sorted_imports(formatted(with_changes(app)))))
             same = seen.setdefault(re.sub(r"\s+", "", app["text"]), app)
             if same is not app:
                 same["tests"] += app["tests"]

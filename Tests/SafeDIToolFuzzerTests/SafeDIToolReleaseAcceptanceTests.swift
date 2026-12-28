@@ -275,7 +275,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let crossModuleGraphsWithoutProbes: [ListedSeed] = {
 		let seedsByCorpus: [(corpus: GraphFuzzerReleaseAcceptanceCorpus, seeds: [UInt64], reason: String)] = [
 			(.crossModuleConnect, [838, 3_003, 3_028], requiresValueWithoutSampleReason),
-			(.crossModuleManual, [106, 376, 380, 381], requiresValueWithoutSampleReason),
+			(.crossModuleManual, [376, 380, 381], requiresValueWithoutSampleReason),
 			(.crossModuleLandings, [1_122, 1_125, 1_129, 1_131, 1_134], sharesNoEntryReason),
 			(.crossModuleFormerTests, [7, 14], generatesNothingReason),
 		]
@@ -572,7 +572,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				3, 214, 406, 471,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
-				3,
+				3, 116,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsInEachRoundReason, seeds: [
 				25, 26, 144, 176, 177, 512, 514, 535,
