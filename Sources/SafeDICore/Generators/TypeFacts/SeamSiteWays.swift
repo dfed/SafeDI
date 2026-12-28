@@ -28,6 +28,11 @@
 // such types double with each layer of a loop, so a scope is one however many of them stand above it, and the walk goes down
 // again on a way that lacks a type every way before had above: that way builds what the others closed.
 //
+// A scope that leads to no place is read only by the calls beneath it that enter a fill of the route again. Those ask which
+// labels are bound outside a `@Sendable` function around them, and of which declaration, whatever other fills are around. A
+// library whose types are each entered beneath the fill of each other has as many routes to such scopes as triples of types,
+// so a visit goes down to them only where it tells those calls something new.
+//
 // A loop through what fills another library's place hands on what an earlier round was built with, so the walk goes down
 // again, too, on a way beneath a type that such a loop comes back to, where no way before stood beneath it.
 
@@ -56,6 +61,8 @@ struct SeamRouteGraph {
 		let isInSendableFunction: Bool
 		/// The edges to the scopes beneath it that the walk enters on its first route, in build order.
 		var children = [Child]()
+		/// Whether the scope or one beneath it holds a place, as its first route builds it.
+		var leadsToPlace = false
 	}
 
 	struct Child {
@@ -77,6 +84,9 @@ struct SeamRouteGraph {
 	let fromTheRootDown: [Int]
 	/// How many edges lead to each scope.
 	let callerCounts: [Int]
+	/// Whether a call in any of the scopes passes builders up, whose readers ask for the whole route of each call that enters a
+	/// fill again (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`).
+	let passesUpBuilders: Bool
 }
 
 /// The visits a walk makes of the scopes of a seam's tree: one for each scope on its first route, and one more on each route
@@ -322,6 +332,12 @@ struct SeamSiteWays {
 		return candidates.first { $0.index == index }
 	}
 
+	/// The indices of the children that the walk meets on `visit`, or `nil` for every child: a visit that tells the calls
+	/// beneath the scope nothing new passes by each child that leads to no place.
+	func childrenMet(onVisit visit: Int) -> [Int]? {
+		childrenMetByVisit[visit]
+	}
+
 	/// The scope `visit` visits, by its number in the graph.
 	func scope(ofVisit visit: Int) -> Int {
 		visits[visit].scope
@@ -400,6 +416,7 @@ struct SeamSiteWays {
 		labels = builder.labels.values
 		childVisits = builder.childVisits
 		childrenByVisit = builder.childrenByVisit
+		childrenMetByVisit = builder.childrenMetByVisit
 		firstVisitByScope = builder.firstVisitByScope
 		keysVisited = Set(builder.visits.map(\.key))
 		keysByScope = builder.numberByScope.mapValues { builder.visitsByScope[$0].map { builder.visits[$0].key } }
@@ -415,6 +432,7 @@ struct SeamSiteWays {
 	private let childVisits: [[Int: Int]]
 	/// By visit, the children that build a scope the walk visits.
 	private let childrenByVisit: [[SeamRouteGraph.Child]]
+	private let childrenMetByVisit: [Int: [Int]]
 	private let firstVisitByScope: [Int]
 	private let keysVisited: Set<SeamRouteKey>
 	/// By scope, the key of each of its visits, in their order.
@@ -426,6 +444,29 @@ struct SeamSiteWays {
 		private(set) var visits = [Visit]()
 		private(set) var childVisits = [[Int: Int]]()
 		private(set) var childrenByVisit = [[SeamRouteGraph.Child]]()
+		/// By visit that passes by the children that lead to no place, the indices of the others.
+		private(set) var childrenMetByVisit = [Int: [Int]]()
+		/// By scope of the graph that leads to no place, the fills that the calls in it and beneath it enter again, each as the
+		/// first of its call that builds the same (`SeamSiteWalk.firstFill(buildingTheSameAs:)`), in order; `nil` for a scope
+		/// that leads to a place, and where there are more than a route is asked for.
+		private var fillsReentered = [[Int32]?]()
+		/// What a visit of a scope does for its children that lead to no place.
+		private struct ChildrenWithoutPlace {
+			/// The fills that the calls beneath them enter again.
+			let fillsReentered: [Int32]
+			/// The other children.
+			let childrenWithPlace: [SeamRouteGraph.Child]
+			/// The indices of the scope's own places and of `childrenWithPlace`, in build order.
+			let indicesWithPlace: [Int]
+			/// What the visits that went down to them brought and the first did not.
+			var brought = Set<Int>()
+		}
+
+		private var childrenWithoutPlaceByScope = [Int: ChildrenWithoutPlace?]()
+		/// The scopes of the fills that the calls beneath a scope enter again, on one route each.
+		private var routesToFillsReentered = Numbered<[Int]>()
+		/// By form, the form as a call that enters a fill again tells it (`formTold(toCallsOf:)`).
+		private var formsToldToCalls = [Int32: Int32]()
 		private(set) var firstVisitByScope: [Int]
 		/// The graph's scopes, then those only a later visit's route builds.
 		private(set) var numberByScope: [SeamRouteScope: Int]
@@ -522,6 +563,7 @@ struct SeamSiteWays {
 			var scopesReachedLate = [Int]()
 			func follow(_ builder: inout Self, visitsFrom firstNewVisit: Int) {
 				for visit in builder.visits.indices[firstNewVisit...] {
+					builder.passByChildrenWithoutPlaceToldBefore(on: visit, in: &walk)
 					for child in builder.childrenByVisit[visit] {
 						while routesByScope.count <= child.scope {
 							routesByScope.append([])
@@ -534,6 +576,7 @@ struct SeamSiteWays {
 					}
 				}
 			}
+			findFillsReentered(in: &walk)
 			for scope in graph.fromTheRootDown {
 				let firstNewVisit = visits.count
 				if let firstReachedThrough = graph.firstReachedThrough[scope] {
@@ -577,6 +620,115 @@ struct SeamSiteWays {
 			case absentFromFills(CycleID)
 			case beneathLoop(TypeDescription)
 			case routeRoundNoLoop
+			/// A label as a call beneath the scope that enters a fill again tells it, by the scopes of those fills on the route.
+			case labelToldToCalls(Int32, form: Int32, scopesReentered: Int)
+		}
+
+		/// How many fills entered again beneath one scope a route is asked for.
+		private static let mostFillsReentered = 8
+
+		private mutating func findFillsReentered(in walk: inout SeamSiteWalk) {
+			fillsReentered = Array(repeating: nil, count: graph.scopes.count)
+			guard !graph.passesUpBuilders else { return }
+			for scope in graph.fromTheRootDown.reversed() where !graph.scopes[scope].leadsToPlace {
+				fillsReentered[scope] = joined([walk.reenteredFills(of: graph.scopes[scope].key).map { walk.firstFill(buildingTheSameAs: $0.reusedFill) }] + graph.scopes[scope].children.map { fillsReentered[$0.scope] })
+			}
+		}
+
+		/// The fills of all of `lists`, or `nil` where one is `nil` or they are more than a route is asked for.
+		private func joined(_ lists: [[Int32]?]) -> [Int32]? {
+			var fills = Set<Int32>()
+			for list in lists {
+				guard let list else { return nil }
+				fills.formUnion(list)
+				guard fills.count <= Self.mostFillsReentered else { return nil }
+			}
+			return fills.sorted()
+		}
+
+		/// The fills that the calls beneath the scope of `visit` enter again, where nothing else beneath it reads the route: on a
+		/// route with another key than the first, the scope can build what the first route closed, and so a place.
+		private func fillsReenteredAlone(beneath visit: Visit) -> [Int32]? {
+			fillsReentered.indices.contains(visit.scope) && graph.scopes[visit.scope].key == visit.key ? fillsReentered[visit.scope] : nil
+		}
+
+		/// The scopes in which the route to `visit` enters the innermost of each of `fills`, by number.
+		private mutating func scopesReentered(on visit: Visit, of fills: [Int32], in walk: SeamSiteWalk) -> Int {
+			var scopes = [Int](repeating: Form.none, count: fills.count)
+			var next: Visit? = visit
+			var stepCount = 0
+			while let visit = next, scopes.contains(Form.none) {
+				stepCount += 1
+				if case let .fill(fill, _) = visit.step?.kind, fill >= 0, let position = fills.firstIndex(of: walk.firstFill(buildingTheSameAs: fill)), scopes[position] == Form.none {
+					scopes[position] = visit.scope
+				}
+				next = visit.parent < 0 ? nil : visits[visit.parent]
+			}
+			GenerationWork.record(stepCount, by: .comparingFormsOfSeamWays)
+			return routesToFillsReentered.number(of: scopes)
+		}
+
+		/// `form` up to what a call that enters a fill again tells of its label: the declaration, and whether a `@Sendable`
+		/// function is beneath it. What a loop hands on, only a place reads.
+		private mutating func formTold(toCallsOf form: Int32) -> Int32 {
+			if let known = formsToldToCalls[form] {
+				return known
+			} else {
+				let whole = forms.values[Int(form)]
+				let told = Int32(forms.number(of: Form(declaration: whole.declaration, sendableFunction: min(whole.sendableFunction, 0), hiddenDeclaration: whole.hiddenDeclaration)))
+				formsToldToCalls[form] = told
+				return told
+			}
+		}
+
+		/// What `visit` tells the calls beneath its scope that enter one of `fills` again and neither `first`, the scope's first
+		/// visit, nor `broughtBefore` does, by number.
+		private mutating func broughtToCalls(entering fills: [Int32], unlike first: Visit, by visit: Visit, notIn broughtBefore: Set<Int>, in walk: SeamSiteWalk) -> [Int] {
+			guard !fills.isEmpty else { return [] }
+			let numberOfScopes = scopesReentered(on: visit, of: fills, in: walk)
+			let entersOthers = numberOfScopes != scopesReentered(on: first, of: fills, in: walk)
+			var brought = [Int]()
+			for row in visit.forms.rows {
+				let told = formTold(toCallsOf: row.form)
+				guard entersOthers || first.forms[row.label].map({ formTold(toCallsOf: $0) }) != told else { continue }
+				let number = thingsBrought.number(of: .labelToldToCalls(row.label, form: told, scopesReentered: numberOfScopes))
+				if !broughtBefore.contains(number) {
+					brought.append(number)
+				}
+			}
+			return brought
+		}
+
+		/// Leaves out the children of the scope of `visit` that lead to no place, where the calls beneath them hear nothing new
+		/// on this visit.
+		private mutating func passByChildrenWithoutPlaceToldBefore(on visit: Int, in walk: inout SeamSiteWalk) {
+			let scope = visits[visit].scope
+			let firstVisit = firstVisitByScope[scope]
+			guard visit != firstVisit, graph.scopes.indices.contains(scope), graph.scopes[scope].key == visits[visit].key, graph.scopes[scope].leadsToPlace else { return }
+			if childrenWithoutPlaceByScope[scope] == nil {
+				childrenWithoutPlaceByScope[scope] = .some(childrenWithoutPlace(of: scope, in: &walk))
+			}
+			guard var children = childrenWithoutPlaceByScope[scope] ?? nil,
+			      cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove(scopeOf: visit)) == cycleParameterLabelsTaken(byScopeOf: firstVisit, beneath: declarationsAbove(scopeOf: firstVisit))
+			else { return }
+			let brought = broughtToCalls(entering: children.fillsReentered, unlike: visits[firstVisit], by: visits[visit], notIn: children.brought, in: walk)
+			if brought.isEmpty {
+				childrenByVisit[visit] = children.childrenWithPlace
+				childrenMetByVisit[visit] = children.indicesWithPlace
+			} else {
+				children.brought.formUnion(brought)
+				childrenWithoutPlaceByScope[scope] = .some(children)
+			}
+		}
+
+		/// The children of `scope` that lead to no place, or `nil` where there is none, or where more is asked of a route to them
+		/// than which fills their calls enter again.
+		private func childrenWithoutPlace(of scope: Int, in walk: inout SeamSiteWalk) -> ChildrenWithoutPlace? {
+			let children = graph.scopes[scope].children
+			let childrenWithPlace = children.filter { graph.scopes[$0.scope].leadsToPlace }
+			guard childrenWithPlace.count < children.count, let fills = joined(children.lazy.filter { !graph.scopes[$0.scope].leadsToPlace }.map { fillsReentered[$0.scope] }) else { return nil }
+			let indicesOfPlaces = walk.children(of: graph.scopes[scope].key).enumerated().filter(\.element.isHole).map(\.offset)
+			return ChildrenWithoutPlace(fillsReentered: fills, childrenWithPlace: childrenWithPlace, indicesWithPlace: (indicesOfPlaces + childrenWithPlace.map(\.index)).sorted())
 		}
 
 		/// What `visit` brings that neither `first`, the scope's first visit, nor `broughtBefore` does, each once, by number: with
@@ -681,6 +833,11 @@ struct SeamSiteWays {
 			var countsOfOwnLabels = [Int]()
 			let routeCountsByFills = Dictionary(candidates.map { ($0.visit.fills, 1) }, uniquingKeysWith: +)
 			for candidate in candidates {
+				if let fillsReentered = fillsReenteredAlone(beneath: candidate.visit) {
+					brought.append(broughtToCalls(entering: fillsReentered, unlike: firstVisit, by: candidate.visit, notIn: broughtBefore, in: walk))
+					countsOfOwnLabels.append(0)
+					continue
+				}
 				let fills = candidate.visit.fills
 				if let earlier = visitsByFillsEnteredOnce[scope]?.removeValue(forKey: fills) {
 					broughtBefore.formUnion(broughtUnlike(firstVisit, by: visits[earlier], notIn: []))

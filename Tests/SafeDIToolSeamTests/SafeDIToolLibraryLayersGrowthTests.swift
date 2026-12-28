@@ -361,6 +361,56 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `Room` opens gates, library types of another module that each lead to the place of one more, `Shed`. What `House` fills
+	/// that place with opens `Room` again, so inside each gate’s fill `Room` leads into every gate once more: the places grow
+	/// with the square of the gates, and so may the visits of the walk. Before a gate’s fill told only what its calls ask, the
+	/// walk went down to every gate again for each pair of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheSquareOfTheGates_whenFillOfOneOpensTheTypeThatHoldsThemAll() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for gates in [4, 8, 16] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Shed", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				] + (0..<gates).map { seamFixtureType(named: "Gate\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shed: Shed"]) },
+			)
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Window: AnyObject, Sendable {}",
+					"import Porches\n\n" + seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<gates).map { gate in
+						"@Instantiated let gate\(gate): " + (gate.isMultiple(of: 2) ? "Instantiator<Gate\(gate)>" : "SendableInstantiator<Gate\(gate)>")
+					}),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), ["@Instantiated let roomBuilder: Instantiator<Room>"]).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let roomBuilder: Instantiator<Room>"]),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
+		}
+		#expect(work.allSatisfy { $0[.findingValuesOfLaterRounds, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
+		// `Room` has a visit for each pair of gates, which each label of `Room` reaches, a gate’s builder among them. These are
+		// upper limits, today’s counts. A change may lower them and never raise them.
+		let limits: [GenerationWork.Step: [Int]] = [
+			.comparingFormsOfSeamWays: [3_840, 20_696, 127_176],
+			.findingValuesMadeAnew: [2_062, 6_870, 28_390],
+			.findingValuesOfLaterRounds: [2_434, 12_930, 80_274],
+		]
+		for step in GenerationWork.Step.allCases {
+			let counts = work.map { $0[step, default: 0] }
+			if let limits = limits[step] {
+				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
+			} else {
+				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 4 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

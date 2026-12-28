@@ -342,6 +342,7 @@ struct SeamSiteWalk {
 			let children: [SeamRouteChild]
 			var next = 0
 		}
+		var passesUpBuilders = false
 		var scopes = [SeamRouteGraph.Scope]()
 		var firstReachedThrough = [(scope: Int, child: Int)?]()
 		var callerCounts = [Int]()
@@ -357,6 +358,9 @@ struct SeamSiteWalk {
 		var entered = [Entered(scope: add(rootKey, as: SeamRouteScope(rootKey, isInSendableFunction: false), reachedThrough: nil), children: children(of: rootKey))]
 		while let top = entered.last {
 			guard top.next < top.children.count else {
+				let key = scopes[top.scope].key
+				passesUpBuilders = passesUpBuilders || key.fillEdge < 0 && self.passesUpBuilders(world.declaration(of: key.variant))
+				scopes[top.scope].leadsToPlace = top.children.contains(where: \.isHole) || scopes[top.scope].children.contains { scopes[$0.scope].leadsToPlace }
 				fromTheLeavesUp.append(top.scope)
 				entered.removeLast()
 				continue
@@ -373,7 +377,7 @@ struct SeamSiteWalk {
 				entered.append(Entered(scope: number, children: children(of: childKey)))
 			}
 		}
-		return SeamRouteGraph(scopes: scopes, numberByScope: numberByScope, firstReachedThrough: firstReachedThrough, fromTheRootDown: fromTheLeavesUp.reversed(), callerCounts: callerCounts)
+		return SeamRouteGraph(scopes: scopes, numberByScope: numberByScope, firstReachedThrough: firstReachedThrough, fromTheRootDown: fromTheLeavesUp.reversed(), callerCounts: callerCounts, passesUpBuilders: passesUpBuilders)
 	}
 
 	/// The key of the scope the walk enters through `child`, or `nil` where it enters none: it leads to nothing a reader of
@@ -407,23 +411,24 @@ struct SeamSiteWalk {
 		reenteredPlace = nil
 		// Each child the walk passes by is skipped in this loop, never by calling `next()` again. The root's frame stays: the
 		// walk is done once its children are.
-		while let frame = frames.last, frame.next < frame.children.count || frames.count > 1 {
-			guard frame.next < frame.children.count else {
+		while let frame = frames.last, frame.next < frame.childCount || frames.count > 1 {
+			guard frame.next < frame.childCount else {
 				return leave()
 			}
 			frames[frames.count - 1].next += 1
-			let child = frame.children[frame.next]
+			let index = frame.childrenMet?[frame.next] ?? frame.next
+			let child = frame.children[index]
 			if child.isHole {
 				placeCount += 1
 				return .place(site: SeamSiteID(ordinal: placeCount - 1), hole: child.step.step(after: route.last))
 			}
-			guard let childKey = keyEntered(by: child), let arrival = arrival(atChild: frame.next) else { continue }
+			guard let childKey = keyEntered(by: child), let arrival = arrival(atChild: index) else { continue }
 			switch arrival {
 			case let .visitedBefore(firstVisit):
 				return .visitedBefore(step: child.step.step(after: route.last), firstVisit: firstVisit)
 			case let .entering(childVisit):
 				route.append(child.step.step(after: route.last))
-				frames.append(Frame(key: childKey, children: children(of: childKey), next: 0, visit: childVisit))
+				frames.append(Frame(key: childKey, children: children(of: childKey), childrenMet: ways?.childrenMet(onVisit: childVisit), next: 0, visit: childVisit))
 				visit = childVisit
 				return .enter
 			}
@@ -544,6 +549,12 @@ struct SeamSiteWalk {
 			reentered.append((reused.fill, ReenteredPlace(hole: filledHole(ofEdge: level), level: level)))
 		}
 		return reentered
+	}
+
+	/// The first fill of the call of `fill`, one of the world's fills, that builds the same: a call that enters either again
+	/// enters the innermost on its route that has the same first one (`lastFillOnRoute(buildingTheSameAs:)`).
+	func firstFill(buildingTheSameAs fill: Int32) -> Int32 {
+		firstFillBuildingTheSame[Int(fill)]
 	}
 
 	/// The innermost fill on the route that builds the same as `fill`, one of the world's fills, with its position.
@@ -1258,9 +1269,16 @@ struct SeamSiteWalk {
 		let key: SeamRouteKey
 		/// The key's children in build order (`children(of:)`).
 		let children: [SeamRouteChild]
+		/// The indices of the children the walk meets on the frame's visit, or `nil` where it meets each
+		/// (`SeamSiteWays.childrenMet(onVisit:)`).
+		var childrenMet: [Int]?
 		var next: Int
 		/// The visit of the scope, where the walk goes down only the routes of `ways`.
 		var visit = 0
+
+		var childCount: Int {
+			childrenMet?.count ?? children.count
+		}
 	}
 
 	/// The cycle identities on the route above a scope, which decide whether a call on it closes a cycle or builds in
