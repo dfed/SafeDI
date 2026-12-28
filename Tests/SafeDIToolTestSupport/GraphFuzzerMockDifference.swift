@@ -670,6 +670,10 @@ private struct Rendering {
 			return expression.leadingTrivia.description + String(text(of: Syntax(read), in: scope).drop(while: \.isWhitespace))
 		} else if let expression = node.as(IfExprSyntax.self), let elseStatements = elseStatementsOfDroppedOverride(expression, in: scope) ?? elseStatementsOfOverrideNoConfigurationReaches(expression) {
 			return expression.leadingTrivia.description + statementsText(of: elseStatements, in: scope) + expression.trailingTrivia.description
+		} else if let conditions = node.as(ConditionElementListSyntax.self), readsOverridesOfPlacesLeftOut, !otherFileLeavesPlacesOut, let expression = conditions.parent?.as(IfExprSyntax.self), let binding = Self.bindingWhereNotLeftOut(of: expression) {
+			// Which places the configurations leave out follows type names, so the other outcome may read the override with no
+			// place left out.
+			return text(of: Syntax(binding), in: scope)
 		} else {
 			return node.children(viewMode: .sourceAccurate).map { text(of: $0, in: scope) }.joined()
 		}
@@ -1186,8 +1190,7 @@ private struct Rendering {
 	/// no field to read in the other outcome, and the `if` hands the builder what the `else` constructs with: what the `if`
 	/// discards is then only the override.
 	private func elseStatementsOfDroppedOverride(_ expression: IfExprSyntax, in scope: Scope) -> CodeBlockItemListSyntax? {
-		guard expression.conditions.count == 1,
-		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
+		guard let condition = Self.overrideBinding(of: expression),
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
 		      let value = condition.initializer?.value,
 		      case let .codeBlock(elseBody) = expression.elseBody,
@@ -1211,8 +1214,7 @@ private struct Rendering {
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
 	/// This goes, with the rest of a dropped field's forgiveness, once `computeCycleEdges` no longer follows names.
 	private func elseStatementsOfOverrideNoConfigurationReaches(_ expression: IfExprSyntax) -> CodeBlockItemListSyntax? {
-		guard expression.conditions.count == 1,
-		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
+		guard let condition = Self.overrideBinding(of: expression),
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
 		      let value = condition.initializer?.value,
 		      // A mock that may leave a place out reads the override only where its place is not left out, `nil` elsewhere.
@@ -1313,6 +1315,36 @@ private struct Rendering {
 		} else {
 			return false
 		}
+	}
+
+	/// The binding of the override `expression` reads: its only condition, or the one after `!__safeDI_entered.isLeftOut`
+	/// (`bindingWhereNotLeftOut(of:)`).
+	private static func overrideBinding(of expression: IfExprSyntax) -> OptionalBindingConditionSyntax? {
+		guard expression.conditions.count == 1 else { return bindingWhereNotLeftOut(of: expression) }
+		guard case let .optionalBinding(binding) = expression.conditions.first?.condition else { return nil }
+		return binding
+	}
+
+	/// The second condition of `if !__safeDI_entered.isLeftOut, let safeDIBuilder =
+	/// __safeDI_entered.configuration.safeDIBuilder { … } else { <construction> }`, whose one construction serves a place
+	/// left out and a place without an override. A place left out is handed a new configuration, whose builder is `nil`, so
+	/// the `if` builds the same without its first condition.
+	fileprivate static func bindingWhereNotLeftOut(of expression: IfExprSyntax) -> OptionalBindingConditionSyntax? {
+		let conditions = Array(expression.conditions)
+		guard conditions.count == 2,
+		      case let .expression(first) = conditions[0].condition,
+		      let negation = first.as(PrefixOperatorExprSyntax.self),
+		      negation.operator.text == "!",
+		      let isLeftOut = negation.expression.as(MemberAccessExprSyntax.self),
+		      isLeftOut.declName.baseName.text == isLeftOutMemberName,
+		      isLeftOut.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
+		      case let .optionalBinding(binding) = conditions[1].condition,
+		      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == overrideBuilderName,
+		      let read = binding.initializer?.value.as(MemberAccessExprSyntax.self),
+		      read.declName.baseName.text == overrideBuilderName,
+		      isHandedConfiguration(read.base)
+		else { return nil }
+		return binding
 	}
 
 	fileprivate static func restOfLeftOutAlternative(_ expression: IfExprSyntax) -> IfExprSyntax? {
@@ -1491,9 +1523,10 @@ private struct Rendering {
 			guard let handed = call.arguments.first(where: { $0.label?.text == Self.enteredPlacesParameterName })?.expression.as(FunctionCallExprSyntax.self),
 			      let callee = handed.calledExpression.as(MemberAccessExprSyntax.self),
 			      Self.isEnteredPlaces(callee.base),
-			      Self.isEnteringFunctionName(callee.declName.baseName.text),
-			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil,
-			      Self.argumentsBeforeSharedWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
+			      // A leaf's function is handed the places as they are entered with the leaf's configuration, and no slot.
+			      let handedConfiguration = Self.passesPlaces(handed) ? handed.arguments.first : handed.arguments.dropFirst().first, handedConfiguration.label == nil,
+			      Self.passesPlaces(handed) || Self.isEnteringFunctionName(callee.declName.baseName.text),
+			      Self.passesPlaces(handed) || Self.argumentsBeforeSharedWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
 			else {
 				candidates.remove(name)
 				continue
@@ -1588,6 +1621,12 @@ private struct Rendering {
 	/// that reads its configuration's field before the nearest place of its type calls.
 	private static func isEnteringFunctionName(_ name: String) -> Bool {
 		name == enteringFunctionName || name == enteringFieldFirstFunctionName
+	}
+
+	/// Whether `call` is `<places>.passing(configuration)`, which hands a function the places entered with a configuration of
+	/// the function's own type.
+	private static func passesPlaces(_ call: FunctionCallExprSyntax) -> Bool {
+		call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == passingFunctionName && call.arguments.count == 1
 	}
 
 	/// Whether `entering` is `__safeDI_entered.entering(slot, configuration, nearestOfType: true)`.

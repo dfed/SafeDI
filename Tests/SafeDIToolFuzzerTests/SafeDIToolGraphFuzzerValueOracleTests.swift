@@ -1504,9 +1504,9 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure?.kind == .valueOracleFixtureChangesDrawnMocks)
 	}
 
-	@Test
-	func matchOnceFurtherRoundsReadNoOverrides_isFalse_whenOnlyTheCorpusRunReadsTheOverride() {
-		let reading = "return if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { S1_Leaf() }"
+	@Test(arguments: ["if let safeDIBuilder", "if !__safeDI_entered.isLeftOut, let safeDIBuilder"])
+	func matchOnceFurtherRoundsReadNoOverrides_isFalse_whenOnlyTheCorpusRunReadsTheOverride(condition: String) {
+		let reading = "return \(condition) = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { S1_Leaf() }"
 		let building = "return S1_Leaf()"
 
 		#expect(GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(reading, building))
@@ -1515,14 +1515,13 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func init_writesNoSampleThatCallsAnInitializerOnlyTheDrawnFixtureHas_whenAForwardedValuesTypeStoresAParameterItReceives() {
+	func init_writesNoSample_whenWhatAForwardedValuesTypeStoresLeadsBackToTheTypeAskedFor() {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 4_023)
-		let callOfDrawnInitializer = "S4023_Ext()"
 
-		// The drawn graph's `S4023_Ext` takes nothing. The storing graph's, which the comparator compiles, takes what it stores.
-		let drawnSamples = GraphFuzzerSampleValues(fixture: fixture, model: GraphFuzzerMockMirrorModel(fixture: fixture)).forwardedPropertiesSamples
-		#expect(drawnSamples.contains { $0.expression.contains(callOfDrawnInitializer) })
-		#expect(!GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:]).forwardedPropertiesSamples.contains { $0.expression.contains(callOfDrawnInitializer) })
+		// The drawn graph's `S4023_Ext` takes nothing. The storing graph's, which the comparator compiles, takes what its
+		// extension's `instantiate(…)` takes, and that value leads back to the type asked for, so neither graph has a sample.
+		#expect(GraphFuzzerSampleValues(fixture: fixture, model: GraphFuzzerMockMirrorModel(fixture: fixture)).forwardedPropertiesSamples.isEmpty)
+		#expect(GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:]).forwardedPropertiesSamples.isEmpty)
 	}
 
 	/// Each graph's mock hands a builder a function that takes nothing in one run, and calls it in the builder's closure in

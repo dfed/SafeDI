@@ -526,7 +526,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 	/// A value a type throws away hides from the comparator what generated code passed for it, and everything beneath it.
 	@Test
-	func initializers_readEachOfTheirParameters_whenAppSetsOverrides() throws {
+	func initializersAndInstantiateMethods_readEachOfTheirParameters_whenAppSetsOverrides() throws {
 		let declarations = try Self.formerTestsDeclarations.get()
 		#expect(declarations.parameterCount > 6_000)
 		#expect(declarations.parametersThrownAway == [])
@@ -829,8 +829,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 				}
 				structureCount += visitor.structures.count
 				classCount += visitor.classes.count
-				parameterCount += visitor.initializerParameterCount
-				parametersThrownAway += visitor.initializerParametersThrownAway.map { "\(seed) \($0)" }
+				parameterCount += visitor.parameterCount
+				parametersThrownAway += visitor.parametersThrownAway.map { "\(seed) \($0)" }
 				let classNames = Set(visitor.classes.map(\.name))
 				typesWithoutOneMark += visitor.structures.filter { $0.markCount != 1 }.map { "\(seed) \($0.name)" }
 				// A class that inherits from one of the app's has its stamp.
@@ -908,16 +908,29 @@ private final class FixtureTypeVisitor: SyntaxVisitor {
 
 	private(set) var structures = [FixtureType]()
 	private(set) var classes = [FixtureType]()
-	private(set) var initializerParameterCount = 0
-	/// The initializers' parameters no initializer reads.
-	private(set) var initializerParametersThrownAway = [String]()
+	/// The parameters of the initializers and of each `instantiate(…)`.
+	private(set) var parameterCount = 0
+	/// Those the initializer or method that takes them never reads.
+	private(set) var parametersThrownAway = [String]()
 
 	override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
-		let read = Set(node.body?.tokens(viewMode: .sourceAccurate).map(\.text) ?? [])
-		let names = node.signature.parameterClause.parameters.map { ($0.secondName ?? $0.firstName).text }
-		initializerParameterCount += names.count
-		initializerParametersThrownAway += names.filter { !read.contains($0) }
+		readParameters(node.signature.parameterClause, in: node.body)
 		return .visitChildren
+	}
+
+	override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+		if node.name.text == "instantiate" {
+			readParameters(node.signature.parameterClause, in: node.body)
+		}
+		return .visitChildren
+	}
+
+	private func readParameters(_ clause: FunctionParameterClauseSyntax, in body: CodeBlockSyntax?) {
+		// An argument’s label repeats its parameter’s name, so only the names the body refers to count.
+		let read = Set(body?.tokens(viewMode: .sourceAccurate).filter { $0.nextToken(viewMode: .sourceAccurate)?.tokenKind != .colon }.map(\.text) ?? [])
+		let names = clause.parameters.map { ($0.secondName ?? $0.firstName).text }
+		parameterCount += names.count
+		parametersThrownAway += names.filter { !read.contains($0) }
 	}
 
 	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {

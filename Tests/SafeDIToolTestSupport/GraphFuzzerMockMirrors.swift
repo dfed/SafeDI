@@ -2592,8 +2592,10 @@ extension GraphFuzzerMockOverrides {
 	}
 
 	/// `contents` with what it builds without an override in place of each override read from `__safeDI_entered`, and how
-	/// often it reads each.
+	/// often it reads each. A mock that may leave a place out reads it as `if !__safeDI_entered.isLeftOut, let …`: a place
+	/// left out is handed a new configuration, which holds no override, so both forms count as one read.
 	private static func leavingOutOverridesOfFurtherRounds(in contents: String) -> (text: String, reads: [String: Int]) {
+		let contents = contents.replacingOccurrences(of: "if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.", with: "if let safeDIBuilder = __safeDI_entered.")
 		let opening = "if let safeDIBuilder = "
 		var text = contents
 		var reads = [String: Int]()

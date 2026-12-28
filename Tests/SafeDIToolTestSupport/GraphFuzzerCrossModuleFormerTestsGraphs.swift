@@ -492,9 +492,9 @@ extension GraphFuzzerCrossModuleFormerTests {
 	@Received(onlyIfAvailable: true)#value#Value?
 	@Instantiated(fulfilledByType: "Node", erasedToConcreteExistential: true)#nodeBuilder#ErasedInstantiator<(), AnyNode>
 	@Received(fulfilledByDependencyNamed: "nodeBuilder", ofType: ErasedInstantiator<(), AnyNode>.self, erasedToConcreteExistential: true)#childBuilder#AnyNodeFactory
-	@Received#leafAlias#Leaf?
+	@Received(onlyIfAvailable: true)#leafAlias#Leaf?
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self)#leafAlias#Leaf
-	@Received#tokenBuilder#Instantiator<Token>?
+	@Received(onlyIfAvailable: true)#tokenBuilder#Instantiator<Token>?
 	@Received(onlyIfAvailable: true)#session#LazilyInstantiated<Session>?
 	@Received#session#LazilyInstantiated<Session>
 	@Instantiated#cardBuilder#Instantiator<Card>
@@ -632,12 +632,12 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable^public struct Token: Instantiable, Sendable {^    public init() {}^}
 	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(client: Client) {^        self.client = client^    }^^    @Instantiated public let client: Client^}
 	R~@Instantiable^public struct Client: Instantiable {^    public init(leaf: Leaf, leafAlias: Leaf) {^        self.leaf = leaf^        self.leafAlias = leafAlias^    }^^    @Instantiated public let leaf: Leaf^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let leafAlias: Leaf^^    #if DEBUG^    public static func mock(leaf: Leaf, leafAlias: Leaf) -> Client {^        Client(leaf: leaf, leafAlias: leafAlias)^    }^    #endif^}
-	R~@Instantiable^extension Client: Instantiable {^    public static func instantiate(retryCount: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Client {^        Client()^    }^}
-	R~public struct Client {^    public init() {}^}
+	R~@Instantiable^extension Client: Instantiable {^    public static func instantiate(retryCount: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Client {^        Client(retryCount: retryCount, pollInterval: pollInterval())^    }^}
+	R~public struct Client {^    public init(retryCount: Int, pollInterval: Int) {^        self.retryCount = retryCount^        self.pollInterval = pollInterval^    }^^    public let retryCount: Int^    public let pollInterval: Int^}
 	R~@Instantiable^public struct Screen: Instantiable {^    public init(featureBuilder: Instantiator<Feature>) {^        self.featureBuilder = featureBuilder^    }^^    @Instantiated public let featureBuilder: Instantiator<Feature>^}
 	R~@Instantiable^public struct Feature: Instantiable {^    public init(token: Token, leaf: Leaf) {^        self.token = token^        self.leaf = leaf^    }^^    public static func mock(token: Token, leaf: Leaf) -> Feature {^        Feature(token: token, leaf: leaf)^    }^^    @Received public let token: Token^    @Instantiated public let leaf: Leaf^}
-	R~public struct Feature {^    let token: Token^    let leaf: Leaf^}
-	R~@Instantiable^extension Feature: Instantiable {^    public static func instantiate(token: Token, leaf: Leaf, name: String = "") -> Feature {^        Feature(token: token, leaf: leaf)^    }^}
+	R~public struct Feature {^    let token: Token^    let leaf: Leaf^    let name: String^}
+	R~@Instantiable^extension Feature: Instantiable {^    public static func instantiate(token: Token, leaf: Leaf, name: String = "") -> Feature {^        Feature(token: token, leaf: leaf, name: name)^    }^}
 	R~@Instantiable^public struct Feature: Instantiable {^    public init(token: Token, leaf: Leaf) {^        self.token = token^        self.leaf = leaf^    }^^    @Received public let token: Token^    @Instantiated public let leaf: Leaf^}
 	R~@Instantiable^public struct Feature<Value>: Instantiable {^    public init(token: Token, leaf: Leaf) {^        self.token = token^        self.leaf = leaf^    }^^    @Received public let token: Token^    @Instantiated public let leaf: Leaf^}
 	R~@Instantiable^public struct Screen: Instantiable {^    public init(feature: Feature<Leaf>) {^        self.feature = feature^    }^^    @Instantiated public let feature: Feature<Leaf>^}
@@ -2672,8 +2672,8 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~~Leaf~Instantiable~public~448
 	C~~Other~Instantiable~public~405,448,449
 	C~generateMock: true~Root~Instantiable~public~74
-	R~public final class Poller: Sendable {^    public init() {}^}
-	R~@Instantiable^extension Poller: Instantiable {^    public static func instantiate(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {^        Poller()^    }^}
+	R~public final class Poller: Sendable {^    public init(pollInterval: Int) {^        self.pollInterval = pollInterval^    }^^    public let pollInterval: Int^}
+	R~@Instantiable^extension Poller: Instantiable {^    public static func instantiate(pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {^        Poller(pollInterval: pollInterval())^    }^}
 	C~generateMock: true~Root~Instantiable, @unchecked Sendable~public~95
 	C~generateMock: true~Screen~Instantiable, @unchecked Sendable~public~450
 	C~generateMock: true~Root~Instantiable~public~451,452,453,454,50
