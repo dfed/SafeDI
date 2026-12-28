@@ -162,8 +162,8 @@ func unwrapped(_ value: Any) -> Any? {
 	return mirror.displayStyle == .optional ? mirror.children.first.flatMap { unwrapped($0.value) } : value
 }
 
-/// The properties and openings that lead to a value: a property’s label, `()` for an opening, `(1000001)` for one by
-/// another task.
+/// The properties and openings that lead to a value: a property’s label, `()` for an opening, `(again)` for a second one
+/// from the same place, `(1000001)` for one by another task.
 typealias Way = [String]
 
 let firstTask = 1_000_000
@@ -343,7 +343,12 @@ final class Walk {
 			unopened.insert(String(describing: type(of: builder)))
 			return
 		}
+		let actorsBefore = actorWays.count
 		visit(value, in: opening.place, at: opening.way + ["()"], valueOf: builder.keepsItsValue && !builder.isSendable ? number(builder) : nil)
+		// Two actors of one builder can hold an object that nothing outside them holds.
+		if actorWays.count > actorsBefore, !builder.keepsItsValue, let value = builder.open() {
+			visit(value, in: opening.place, at: opening.way + ["(again)"])
+		}
 		if builder.isSendable, let value = builder.open() {
 			lastTask += 1
 			openingPlace = lastTask

@@ -140,8 +140,8 @@ def forwarded_values(text, types):
                 return None
             arguments = " " + ", ".join("_" for _ in function[2].split(",")) + " in" if function[2].strip() else ""
             return f"{{{arguments} {result} }}"
-        elif lazy := re.match(r"^(?:Sendable)?LazilyInstantiated<(.+)>$", kind):
-            value = expression(lazy[1])
+        elif made := re.match(r"^(?:Sendable)?(?:LazilyInstantiated|Instantiator)<(.+)>$", kind):
+            value = expression(made[1])
             return value and f"{kind} {{ {value} }}"
         name = re.sub(r"^(any|some) ", "", kind)
         if name in types and types[name]["kind"] == "protocol":
