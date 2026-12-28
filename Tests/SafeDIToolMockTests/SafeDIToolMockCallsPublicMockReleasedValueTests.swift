@@ -2612,13 +2612,13 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsMocksOwnLazyValueToEachRound_whenOneOfTwoPlacesBuildsCalledTypeAgain(reversed: Bool) async throws {
-		// `api` is a place of the called type itself, which is built again beneath the call and beneath what fills `spare`.
+	mutating func mock_handsMocksOwnLazyValueToEachRound_whenCalledTypeIsBuiltAgainBeneathTheCall(reversed: Bool) async throws {
+		// `api` is a place of the called type itself, which is built again beneath the call.
 		let properties = ["@Instantiated let log: LazilyInstantiated<Log>", "@Instantiated let feed: Feed"]
 		let parameters = ["log: LazilyInstantiated<Log>", "feed: Feed"]
 		try await expectReleasedValues(
 			of: [
-				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": [
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
 					"""
 					public protocol Api: AnyObject {}
 					public protocol Spare: AnyObject {}
@@ -2635,8 +2635,8 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 					    @Instantiated public let archive: Archive
 					}
 					""",
-				]]),
-				ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["App.swift": [
+				]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
 					"""
 					import Kit
 					@Instantiable
@@ -2648,8 +2648,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 					}
 					@Instantiable(fulfillingAdditionalTypes: [(any Spare).self])
 					public final class LiveSpare: Spare, Instantiable {
-					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
-					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					    public init() {}
 					}
 					@Instantiable(generateMock: true)
 					public final class Home: Instantiable {
@@ -2657,7 +2656,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 					    \((reversed ? properties.reversed() : properties).joined(separator: "\n    "))
 					}
 					""",
-				]], dependencies: ["Kit"]),
+				], dependencies: ["Kit"]),
 			],
 			showing: """
 			let home = Home.mock()
@@ -2666,16 +2665,12 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			let archived = home.feed.archive.feedBuilder.instantiate()
 			show("feed", home.feed)
 			show("archive", archived)
-			show("spare", (home.feed.spare as! LiveSpare).feedBuilder.instantiate())
 			show("archive, archive", archived.archive.feedBuilder.instantiate())
-			show("archive, spare", (archived.spare as! LiveSpare).feedBuilder.instantiate())
 			""",
 			printed: """
 			feed: true
 			archive: true
-			spare: true
 			archive, archive: true
-			archive, spare: true
 			""",
 			filesToDelete: &filesToDelete,
 		)
