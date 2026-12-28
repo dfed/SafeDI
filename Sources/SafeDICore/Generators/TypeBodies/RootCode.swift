@@ -1798,7 +1798,7 @@ struct RootCode {
 		let constructed = module.bodies[Int(built)]
 		return .spelledConstruction(form.spelled(construction(of: Int(built), erasedTo: eraser ?? (constructed.mockConstruction.isErasedToBuiltAs ? body.items[spot].property.typeDescription.unwrapped : nil)) { read in
 			guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
-			return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+			return source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
 		}, ofBody: Int(built), inPlaceAt: place))
 	}
 

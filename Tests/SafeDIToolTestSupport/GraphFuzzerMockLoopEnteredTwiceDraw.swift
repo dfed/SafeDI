@@ -23,28 +23,28 @@ import Foundation
 /// The draw of a dependency loop that a mock enters at two of its types. `Screen` (`generateMock: true`) builds `Door` and
 /// `Hall`, each in one of five wrappers, and `Lantern`, which stands on no loop. `Hall` builds `Door` by value, lazily or by a
 /// plain builder, in half the graphs under a second label in another of these, and `Door` makes `Hall` again through a
-/// thread-safe builder. `Door` and `Lantern` instantiate `lamp: Lamp?` only if available, which nothing builds, so the mock
-/// takes an override of it.
+/// thread-safe builder, and in half the graphs through a plain one too. `Door` and `Lantern` instantiate `lamp: Lamp?` only if
+/// available, which nothing builds, so the mock takes an override of it. In half the graphs `Door` builds a `Reader` that
+/// receives `lamp`, by a plain wrapper.
 ///
-/// The probes read `lamp` in every type of the first round and of the next, with nothing set and with `lamp` set. A `Door` of
-/// the first round gets the override that a test sets, unless a thread-safe wrapper built it. One of a later round gets
-/// `nil`, which a thread-safe builder makes.
+/// The probes read `lamp` in every type of the first round and of the next ones, through either builder, with nothing set and
+/// with `lamp` set. A `Door` and its `Reader` get the override that a test sets where plain wrappers alone lead to them, in
+/// each round, and `nil` past a thread-safe one.
 ///
-/// SafeDI 2.4.6 hands the override to later rounds as sparingly, but it gives `nil` to a part of the first round too.
+/// SafeDI 2.4.6 gives `nil` to a part of the types that plain wrappers alone lead to.
 ///
 /// Every type’s name starts with `T<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
 /// Cells not drawn, each with its reason:
-/// - A type beneath the loop that receives `lamp`: every `Door` then gets `nil`, since a thread-safe function would capture
-///   the override, and `mock_handsNoOverrideToTypeOnLoop_whenThreadSafeBuilderBeneathItWouldCaptureOverride` covers it.
-/// - An `actor` that takes `lamp`, or that holds a type which builds `Door`: `Door` gets `nil`, and the tests
-///   `mock_handsNoOverrideToTypeOnLoop_whenActor…` cover an `actor` on the loop, above it and beneath it.
+/// - A `Reader` in a thread-safe wrapper: whether it gets the override depends on whether another function of the mock captures
+///   it. `mock_handsOverrideToReceiverOfPlainBuilderOnly_whenTypeOnLoopBuildsItInThreadSafeBuilderToo` covers it.
+/// - An `actor` that takes `lamp`, or that holds a type which builds `Door`: it gets `nil`, and the tests
+///   `mock_handsNoOverrideToTypeOnLoop_whenActor…` and `…OnLoopAlone_whenActorBeneathItWouldTakeOverride` cover an `actor` on
+///   the loop, above it and beneath it.
 /// - A `Lamp` that isn’t `Sendable`: the tests above have one.
 /// - No `Lantern`: SafeDI then offers the override in some declaration orders only, in 2.4.6 too.
-/// - A loop that plain builders close as well: a type further along it still gets `nil` in the first round, as in 2.4.6.
-///   `GraphFuzzerValueInMockLoopDraw` draws a loop with a plain or with a thread-safe way round, never with both.
 /// - A second module: `mock_handsOverrideToFirstRoundOnly_whenThreadSafeLoopRunsThroughPlaceOfLibraryType` covers the loop
 ///   through a library type’s place.
 /// - Declaration order: each type’s order is drawn as written or reversed (`isReversed`), not every permutation.
@@ -68,6 +68,10 @@ enum GraphFuzzerMockLoopEnteredTwiceDraw {
 		let spareDoorEdge: Edge?
 		/// Whether every type’s declaration order is reversed.
 		let isReversed: Bool
+		/// Whether `Door` makes `Hall` again through a plain builder too.
+		let hasPlainWayRound: Bool
+		/// How `Door` builds `Reader`, or `nil` where it doesn’t.
+		let readerEdge: Edge?
 
 		/// Whether plain wrappers alone enter the loop, at `Door` and at `Hall`.
 		var entersLoopAtBothTypesPlainly: Bool {
@@ -90,6 +94,8 @@ enum GraphFuzzerMockLoopEnteredTwiceDraw {
 			innerDoorEdge: innerDoorEdge,
 			spareDoorEdge: random.percentChance(50) ? random.element(of: inner.filter { $0 != innerDoorEdge }) : nil,
 			isReversed: random.percentChance(50),
+			hasPlainWayRound: random.percentChance(50),
+			readerEdge: random.percentChance(50) ? random.element(of: inner) : nil,
 		)
 	}
 
@@ -124,15 +130,15 @@ enum GraphFuzzerMockLoopEnteredTwiceDraw {
 			""",
 			type("Screen", attribute: "@Instantiable(generateMock: true)", [built("Lantern", .value), built("Door", draw.doorEdge), built("Hall", draw.hallEdge)]),
 			type("Hall", [built("Door", draw.innerDoorEdge)] + (draw.spareDoorEdge.map { [built("Door", $0, label: "spare")] } ?? [])),
-			type("Door", [lamp, built("Hall", .sendableInstantiator, label: "again")]),
+			type("Door", [lamp, built("Hall", .sendableInstantiator, label: "again")] + (draw.hasPlainWayRound ? [built("Hall", .instantiator, label: "plainAgain")] : []) + (draw.readerEdge.map { [built("Reader", $0)] } ?? [])),
 			type("Lantern", [lamp]),
-		]
+		] + (draw.readerEdge == nil ? [] : [type("Reader", [(attribute: "@Received(onlyIfAvailable: true)", label: "lamp", type: "\(prefix)Lamp?")])])
 		return [
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + declarations.joined(separator: "\n")]),
 		]
 	}
 
-	/// The probes of `draw`’s graph: two rounds of its loop from each type that `Screen` enters it at, with nothing set and
+	/// The probes of `draw`’s graph: the rounds of its loop, through each builder that closes it, from each type that `Screen` enters it at, with nothing set and
 	/// with `lamp` set.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
@@ -140,19 +146,34 @@ enum GraphFuzzerMockLoopEnteredTwiceDraw {
 			var statements = ["let screen = \(prefix)Screen.mock(\(arguments))"]
 			var read = ["screen.lantern.lamp"]
 			var expected = [value]
-			func readDoors(of hall: String, expecting expectedWord: String) {
-				for door in [("door", draw.innerDoorEdge)] + (draw.spareDoorEdge.map { [("spare", $0)] } ?? []) {
-					read.append("\(hall).\(door.0)\(door.1.step).lamp")
+			func readDoor(_ door: String, expecting expectedWord: String) {
+				read.append("\(door).lamp")
+				expected.append(expectedWord)
+				if let readerEdge = draw.readerEdge {
+					read.append("\(door).reader\(readerEdge.step).lamp")
 					expected.append(expectedWord)
+				}
+			}
+			func readDoors(of hall: String, expecting expectedWord: String) {
+				readDoor("\(hall).door\(draw.innerDoorEdge.step)", expecting: expectedWord)
+				if let spareDoorEdge = draw.spareDoorEdge {
+					readDoor("\(hall).spare\(spareDoorEdge.step)", expecting: expectedWord)
 				}
 			}
 			statements.append("let door = screen.door\(draw.doorEdge.step)")
 			statements.append("let hall = screen.hall\(draw.hallEdge.step)")
-			read.append("door.lamp")
-			expected.append(draw.doorEdge.isThreadSafe ? "nil" : value)
-			readDoors(of: "hall", expecting: draw.hallEdge.isThreadSafe ? "nil" : value)
+			let valueInDoor = draw.doorEdge.isThreadSafe ? "nil" : value
+			let valueInHall = draw.hallEdge.isThreadSafe ? "nil" : value
+			let doorOfHall = "hall.door\(draw.innerDoorEdge.step)"
+			readDoor("door", expecting: valueInDoor)
+			readDoors(of: "hall", expecting: valueInHall)
 			readDoors(of: "door.again.instantiate()", expecting: "nil")
-			readDoors(of: "hall.door\(draw.innerDoorEdge.step).again.instantiate()", expecting: "nil")
+			readDoors(of: "\(doorOfHall).again.instantiate()", expecting: "nil")
+			if draw.hasPlainWayRound {
+				readDoors(of: "door.plainAgain.instantiate()", expecting: valueInDoor)
+				readDoors(of: "\(doorOfHall).plainAgain.instantiate()", expecting: valueInHall)
+				readDoors(of: "\(doorOfHall).again.instantiate().door\(draw.innerDoorEdge.step).plainAgain.instantiate()", expecting: "nil")
+			}
 			return .init(
 				name: name,
 				expression: "{ () -> String in \(statements.joined(separator: "; ")); return [\(read.joined(separator: ", "))].map { $0?.name ?? \"nil\" }.joined(separator: \" \") }()",

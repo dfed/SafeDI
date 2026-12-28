@@ -48,6 +48,7 @@ struct SafeDIToolGraphFuzzerValueInMockLoopDrawTests {
 		#expect(draws.count(where: { $0.sparePanelEdge != nil }) >= Self.floor)
 		#expect(draws.count(where: \.hasRename) >= Self.floor)
 		#expect(draws.count(where: \.panelHidesValue) >= Self.floor)
+		#expect(draws.count(where: { $0.panelHidesValue && $0.firstPanelReadsValue }) >= Self.floor)
 		#expect(draws.count(where: \.threadSafeLoopReadsTwoValues) >= Self.floor)
 		#expect(draws.count(where: \.threadSafeLoopMakesOwnerOfTakenValueAgain) >= Self.floor)
 	}

@@ -25,8 +25,9 @@ import Testing
 
 /// Which types on a loop get the override that a mock takes of `lamp`, which types instantiate only if available and nothing
 /// provides. Each test compiles a fixture and its generated mock with a program that prints what the types hold, and compares
-/// the print with published SafeDI 2.4.6’s, in both orders of each type’s properties. The four tests named
-/// `mock_handsOverrideToFirstRound…` expect more than 2.4.6 prints: it loses the override in a part of the first round.
+/// the print with what each type should hold, in both orders of its properties: the override in every type that the mock
+/// reaches without a `Sendable` builder, and `nil` beyond one. Published SafeDI 2.4.6 prints the same but where a test says
+/// what it loses.
 /// Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
 struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 	// MARK: Initialization
@@ -44,10 +45,11 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 	// MARK: Tests
 
 	/// `Screen` is on the loop, and `Hall` builds `Door` a second time in a thread-safe wrapper. The `Screen` that `Hall` builds
-	/// gets the same on both ways.
+	/// gets the override where plain builders alone lead to it, and `nil` beyond the wrapper. Published SafeDI 2.4.6 gives it
+	/// `nil` on both ways.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNoOverrideToLaterRound_whenLoopBuildsMemberThroughBuilderAndThreadSafeWrapper(reversesProperties: Bool) async throws {
+	mutating func mock_handsOverrideToMemberOfLoopBeforeThreadSafeWrapperOnly_whenLoopBuildsItOnBothWays(reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", properties: [
@@ -68,7 +70,7 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 			let hall = screen.doorBuilder.instantiate().hallBuilder.instantiate()
 			print([screen.lamp, hall.screen.lamp, hall.door.instance.lamp, hall.door.instance.hallBuilder.instantiate().screen.lamp].map { $0?.name ?? "nil" })
 			""",
-			printed: #"["set", "nil", "set", "nil"]"#,
+			printed: #"["set", "set", "set", "nil"]"#,
 		)
 	}
 
@@ -386,13 +388,75 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		#expect(printed == #"["set", "set", "nil"]"# + "\n")
 	}
 
-	/// `Door` declares its own `lamp` in the first round, and the `Reader` of the next round reads it past a thread-safe builder,
-	/// which would capture it. A `Lamp` that isn’t `Sendable` doesn’t compile there, so no `Door` gets the override, whatever
-	/// `Lamp` is, nor does a `Reader` of a later round. Published SafeDI 2.4.6 prints the same for a `Sendable` one, and its code
-	/// for the other doesn’t compile.
+	/// Plain builders alone close the loop of `Door` and `Hall`, and `Hall` also makes `Door` through a thread-safe one. One
+	/// function builds the first `Door` and those of later rounds, and each gets the override until the thread-safe builder,
+	/// which gives `nil`, as do the plain builders beyond it. Published SafeDI 2.4.6 gives `nil` to every `Door` but the first.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNoOverrideToTypeOnLoop_whenThreadSafeBuilderBeneathItWouldCaptureOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
+	mutating func mock_handsOverrideToEachRoundOfPlainBuilders_whenThreadSafeBuilderClosesLoopToo(isLampSendable: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "door", "Door"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "door", "LazilyInstantiated<Door>"),
+					("@Instantiated", "safeDoorBuilder", "SendableInstantiator<Door>"),
+				]),
+			],
+			isLampSendable: isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			let halls = [screen.door.hallBuilder.instantiate(), screen.door.hallBuilder.instantiate().door.instance.hallBuilder.instantiate()]
+			print(([screen.door] + halls.flatMap { [$0.door.instance, $0.safeDoorBuilder.instantiate(), $0.safeDoorBuilder.instantiate().hallBuilder.instantiate().door.instance] }).map { $0.lamp?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "nil", "nil", "set", "nil", "nil"]"#,
+		)
+	}
+
+	/// `Door` hands what it holds to `Reader`, which receives it, by a plain builder and by a thread-safe one. The first gets the
+	/// override and the second `nil`, for it would capture a `Lamp` that may not be `Sendable`.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReceiverOfPlainBuilderOnly_whenTypeOnLoopBuildsItInThreadSafeBuilderToo(isLampSendable: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "hall", "Hall"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "door", "Door"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "readerBuilder", "Instantiator<Reader>"),
+					("@Instantiated", "safeReaderBuilder", "SendableInstantiator<Reader>"),
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				]),
+				Self.reader,
+			],
+			isLampSendable: isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			let door = screen.hall.door, next = door.hallBuilder.instantiate().door
+			print([door.lamp, door.readerBuilder.instantiate().lamp, door.safeReaderBuilder.instantiate().lamp, next.lamp, next.readerBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "nil", "nil", "nil"]"#,
+		)
+	}
+
+	/// `Door` declares its own `lamp` in the first round, and the `Reader` of the next round reads it past a thread-safe builder,
+	/// which would capture it. A `Lamp` that isn’t `Sendable` doesn’t compile there, so the first `Door` gets the override and
+	/// that builder `nil`, whatever `Lamp` is. Published SafeDI 2.4.6 gives the first `Door` `nil` too where `Lamp` is
+	/// `Sendable`, and its code for the other doesn’t compile.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypeOnLoopAlone_whenThreadSafeBuilderBeneathItWouldCaptureOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", properties: [
@@ -415,7 +479,7 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 			let next = screen.hall.door.hallBuilder.instantiate()
 			print([screen.lamp, screen.hall.reader.lamp, screen.hall.door.lamp, next.reader.lamp, next.door.lamp].map { $0?.name ?? "nil" })
 			""",
-			printed: #"["set", "set", "nil", "nil", "nil"]"#,
+			printed: #"["set", "set", "set", "nil", "nil"]"#,
 		)
 	}
 
@@ -447,11 +511,12 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Door` builds the `actor` `Vault`, which receives the `lamp` that `Door` declares, so neither gets the override. Published
-	/// SafeDI 2.4.6 prints the same for a `Sendable` `Lamp`, and its code for the other doesn’t compile.
+	/// `Door` builds the `actor` `Vault`, which receives the `lamp` that `Door` declares. `Door` gets the override and `Vault`
+	/// `nil`, whatever `Lamp` is. Published SafeDI 2.4.6 gives both `nil` where `Lamp` is `Sendable`, and its code for the other
+	/// doesn’t compile.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNoOverrideToTypeOnLoop_whenActorBeneathItWouldTakeOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
+	mutating func mock_handsOverrideToTypeOnLoopAlone_whenActorBeneathItWouldTakeOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", properties: [
@@ -475,7 +540,7 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 			running: """
 			print(screen.lamp != nil, screen.hall.door.lamp != nil, screen.hall.door.vault.hasLamp)
 			""",
-			printed: "true false false",
+			printed: "true true false",
 		)
 	}
 
