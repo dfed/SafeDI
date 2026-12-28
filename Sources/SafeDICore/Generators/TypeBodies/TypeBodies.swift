@@ -1629,7 +1629,7 @@ struct TypeBodies: Sendable {
 	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An
 	/// enum lists its cases as the type it describes declares their properties, and those of one property, one for each
 	/// builder of the call that is filled, by the first place that the builder leads to beneath that call
-	/// (`LevelsOfEveryHoleType.rootEnumKeysInPlaceOrder(of:calledBy:instantiables:)`). A level that several ways lead to can
+	/// (`LevelsOfEveryHoleType.positionsOfRootEnumKeys(of:calledBy:instantiables:)`). A level that several ways lead to can
 	/// have another first place here than there, and what follows the order a level calls its functions in (which place
 	/// names a function that several reach, and which of two functions takes the plain name) follows this call’s places. So
 	/// each run of such cases is ordered by the path to the first place each leads to, as the builders are
