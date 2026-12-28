@@ -468,12 +468,14 @@ struct RootReads {
 	/// Visits every row of a function that the calls of its callers answer from a row of theirs, as the callers' rows
 	/// change, from what the calls answer themselves. `answer` merges one call's answer into the called row and says whether
 	/// that changed it.
-	private mutating func settle(_ merge: (_ reads: inout RootReads, _ caller: Int, _ call: TypeBody.Call, _ row: Int, _ called: Int) -> Bool) {
+	///
+	/// `isAsked` says for each function whether what its calls hand it is asked for, where that isn't so for all.
+	private mutating func settle(functionsWhere isAsked: [Bool]? = nil, _ merge: (_ reads: inout RootReads, _ caller: Int, _ call: TypeBody.Call, _ row: Int, _ called: Int) -> Bool) {
 		var changed = [(function: Int, row: Int)]()
 		for (caller, function) in functions.enumerated() where function.sharedName == nil {
 			for call in bodies[function.body].calls where !call.isInPlace {
 				let called = self.function(ofBody: call.body)
-				guard !functions[called].takesRowsAsShared else { continue }
+				guard !functions[called].takesRowsAsShared, isAsked?[called] ?? true else { continue }
 				for row in call.answers.indices {
 					rowSteps += 1
 					if merge(&self, caller, call, row, functions[called].firstRow + row) {
@@ -489,6 +491,7 @@ struct RootReads {
 				for use in usesByParameter[parameter] ?? [] {
 					rowSteps += 1
 					let called = function(ofBody: use.call.body)
+					guard isAsked?[called] ?? true else { continue }
 					if merge(&self, use.caller, use.call, use.row, functions[called].firstRow + use.row) {
 						changed.append((called, use.row))
 					}
@@ -499,7 +502,7 @@ struct RootReads {
 				let call = bodies[body].calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
 				let called = function(ofBody: call.body)
-				guard !functions[called].takesRowsAsShared else { continue }
+				guard !functions[called].takesRowsAsShared, isAsked?[called] ?? true else { continue }
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
@@ -511,6 +514,7 @@ struct RootReads {
 				guard let caller = functionByBody[Int(use.body)] else { continue }
 				let call = bodies[Int(use.body)].calls[Int(use.call)]
 				let called = function(ofBody: call.body)
+				guard isAsked?[called] ?? true else { continue }
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
@@ -656,12 +660,13 @@ struct RootReads {
 		let mayCapture = functions.indices.map { index in
 			let body = bodies[functions[index].body]
 			return switch body.kind {
-			case .libraryCall, .level: !body.isDeclaredOncePerModule && !body.isBeneathActor && !functionsRunByActors.contains(index) && places[index] == nil
+			case .libraryCall, .level: !functions[index].takesRowsAsShared && !body.isDeclaredOncePerModule && !body.isBeneathActor && !functionsRunByActors.contains(index) && places[index] == nil
 			case .type, .placeBuilder: false
 			}
 		}
 		guard mayCapture.contains(true) else { return }
-		settle { reads, caller, call, row, called in
+		var functionsHandedItems = Set<Int>()
+		settle(functionsWhere: mayCapture) { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].itemOfCaller != .other else { return false }
 			let function = reads.function(ofBody: call.body)
 			let callerBody = reads.bodies[reads.functions[caller].body]
@@ -684,11 +689,15 @@ struct RootReads {
 			}
 			guard item != .notAsked, item != reads.rows[called].itemOfCaller else { return false }
 			reads.rows[called].itemOfCaller = reads.rows[called].itemOfCaller == .notAsked ? item : .other
+			if reads.rows[called].itemOfCaller != .other {
+				functionsHandedItems.insert(function)
+			}
 			return true
 		}
 		// The type's function that reaches each one: a value of its every call hands says that no other does.
 		var callersByFunction = [Int: Int]()
-		for (index, function) in functions.enumerated() where mayCapture[index] {
+		for index in functionsHandedItems.sorted() {
+			let function = functions[index]
 			rowSteps += bodies[function.body].rows.count
 			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
 				if case let .item(item) = rows[row].itemOfCaller {
