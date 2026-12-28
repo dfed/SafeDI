@@ -168,7 +168,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loop(ofHalls: halls)))
 		}
-		#expect(steps == [260, 380, 620])
+		#expect(steps == [230, 334, 542])
 	}
 
 	/// The library writes each type of the loop a level for each kind of place that the type leads to, and the way round is
@@ -181,7 +181,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for (halls, kindsOfPlace) in [(4, 1), (4, 2), (4, 4), (4, 8), (8, 1), (8, 2), (8, 4), (8, 8)] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loop(ofHalls: halls, kindsOfPlace: kindsOfPlace)))
 		}
-		#expect(steps == [260, 380, 632, 1_184, 380, 548, 896, 1_640])
+		#expect(steps == [230, 350, 602, 1_154, 334, 502, 850, 1_594])
 	}
 
 	/// Each loop leads to a kind of place of its own, for which only that loop is read: 149 steps. Beside them each place reads what
@@ -193,7 +193,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for loops in [4, 8, 16] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .separateLoops(loops)))
 		}
-		#expect(steps == [662, 1_402, 3_170])
+		#expect(steps == [596, 1_272, 2_912])
 	}
 
 	/// `House` enters the loop at both ends, and `Passage` holds no `Lamp`. What each way into the loop passes is found by
