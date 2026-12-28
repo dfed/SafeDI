@@ -200,7 +200,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[1_118, 1_654, 2_726], [1_230, 1_766, 2_838], [1_454, 1_990, 3_062]])
+		#expect(steps == [[840, 1_200, 1_920], [952, 1_312, 2_032], [1_176, 1_536, 2_256]])
 	}
 
 	/// Behind a `Sendable` builder, the levels that a loop hands on are looked through once for each type on the way to the place.
@@ -218,7 +218,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [820, 1_204, 1_972])
+		#expect(steps == [618, 882, 1_410])
 	}
 
 	/// Each `Cellar` builds the one before it again, so a way down through all of them stands in as many loops at once. The
@@ -237,7 +237,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_622, 3_006, 5_774])
+		#expect(steps == [1_092, 1_932, 3_612])
 	}
 
 	// MARK: Apps

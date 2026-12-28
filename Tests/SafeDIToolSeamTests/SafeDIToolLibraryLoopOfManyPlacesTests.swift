@@ -51,7 +51,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
 		// builds again is read once from its declarations, one for each kind of place of a type. The labels that a `Sendable` level takes
 		// are read once too, about a twentieth of the first count at each size.
-		#expect(steps == [[4_938, 2_520], [10_958, 5_914], [29_334, 16_758]])
+		#expect(steps == [[4_618, 2_504], [10_702, 5_898], [29_206, 16_742]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
@@ -64,7 +64,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
 		}
 		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
-		#expect(steps == [[4_066, 2_272], [11_122, 5_656], [35_026, 17_224]])
+		#expect(steps == [[3_642, 2_244], [9_810, 5_604], [30_594, 17_124]])
 	}
 
 	/// Every type of the loop but the last declares a place of one kind, and the last makes more and more values before it leads back.
@@ -77,8 +77,8 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for (placeCount, valueCount) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
 			try await steps.append(self.steps([.findingValuesMadeAnew, .orderingHiddenValuesOfOwnPlaces], in: Self.loopThroughFill(ofTypes: placeCount, values: valueCount)))
 		}
-		// Twice the places and the values take 2.6 times the steps, since each place is still told what every type on its way binds.
-		#expect(steps == [[1_430, 12], [2_910, 12], [1_630, 12], [3_110, 12], [8_198, 12]])
+		// Twice the places and the values take less than twice the steps.
+		#expect(steps == [[382, 6], [550, 6], [478, 6], [646, 6], [1_174, 6]])
 	}
 
 	/// `Pole` opens more and more types that each open `Room` and its place again. The ways to the place tell what `Pole` opens in as

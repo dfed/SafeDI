@@ -327,12 +327,14 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	/// `House` opens `Yard` beside the `Passage` that makes a lamp for it. `Loft`’s door leads to a `Passage` whose level no round
-	/// opened, so the window of the `Loft` behind it would be `nil`.
+	/// opened, so the window of the `Loft` behind it would be `nil`. Following either error’s advice brings the lamp there.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnfulfillable_whenNoRoundOpenedTheLevelThatLeadsBackToThePlace(reversed: Bool) async {
 		let modules = Self.houseOpensYardBesidePassage.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between where `House` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Loft`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
 			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between the builder for `Hatch`’s `attic: any Attic` (`attic` of `atticBuilder`) and the call by which `Yard` instantiates `Hatch` again (`hatchBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Passage`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Hatch`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Attic` in module `Doors` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
 			"""

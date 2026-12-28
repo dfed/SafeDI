@@ -218,7 +218,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
 		// Reading which types a loop builds again reads each declaration once more, so each type adds a constant to these steps.
-		#expect(steps == [900, 1_420, 2_460])
+		#expect(steps == [860, 1_360, 2_360])
 	}
 
 	/// `House` makes more and more of the values that the loop makes late, for which the older ones are looked up. All of them
@@ -232,7 +232,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values)))
 			}
 		}
-		#expect(steps == [1_435, 1_480, 1_540, 2_475, 2_520, 2_580, 4_555, 4_600, 4_660])
+		#expect(steps == [1_375, 1_420, 1_480, 2_375, 2_420, 2_480, 4_375, 4_420, 4_480])
 	}
 
 	/// `Passage` leads to more and more types beneath the loop, whose levels lack the late values too. Each of them adds the same,
@@ -246,7 +246,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: 8, ofWhichHouseMakes: values, leadingTo: nooks)))
 			}
 		}
-		#expect(steps == [2_185, 2_290, 2_905, 3_010, 4_345, 4_450])
+		#expect(steps == [2_085, 2_190, 2_765, 2_870, 4_125, 4_230])
 	}
 
 	/// `Passage` has more and more kinds of place, `House` makes more and more of the late values, and more and more types are on
@@ -263,8 +263,8 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			}
 		}
 		#expect(steps == [
-			1_580, 2_940, 1_620, 3_000, 6_240,
-			2_460, 4_540, 2_500, 4_600, 9_240,
+			1_500, 2_780, 1_540, 2_840, 5_920,
+			2_340, 4_300, 2_380, 4_360, 8_760,
 		])
 	}
 
@@ -289,7 +289,8 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [66, 132] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: 65)))
 		}
-		#expect(steps == [8_855, 16_445])
+		// Each `Hall` makes a value of its own, so the second size needs four words for its labels where the first needs three.
+		#expect(steps == [10_965, 23_050])
 	}
 
 	/// `Room` makes more and more values before the next type, `House` makes them too and enters the loop past `Room`, `Passage` has
@@ -302,7 +303,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for (halls, values, kindsOfPlace) in [(4, 4, 2), (8, 4, 2), (4, 8, 2), (4, 4, 4), (8, 8, 4), (16, 16, 8)] {
 			try await steps.append(stepsOfValuesMadeAnew(in: .loopMakingValuesEarly(ofHalls: halls, values: values, kindsOfPlace: kindsOfPlace)))
 		}
-		#expect(steps == [608, 880, 688, 1_128, 1_752, 5_768])
+		#expect(steps == [576, 832, 656, 1_064, 1_656, 5_448])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
