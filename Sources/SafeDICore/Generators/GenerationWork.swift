@@ -431,6 +431,9 @@ public struct GenerationWork: Sendable {
 		/// declaration and what it builds, each word a fold over them reads, each type of a loop once for each way into the
 		/// loop that is judged, and each state the walk that lists one root's parameters enters.
 		case workingOutMockParameters
+		/// Listing what a tree holds where the parameters of `mock()` are worked out (`MockParameterStates.Rows.columns(of:)`): each
+		/// item of its row, each time it is listed.
+		case listingRowsOfMockParameters
 		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
 		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed. Also finding the first wrong erased instantiator
 		/// beneath each declaration of a module that holds one, once for all its mock roots
