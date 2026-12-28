@@ -125,6 +125,50 @@ struct SafeDIToolMockWrapperHandedToPlaceTests: ~Copyable {
 		)
 	}
 
+	/// Nothing builds `Engine`, so both types that instantiate its wrapper take one from the test, `Room` in a `@Sendable`
+	/// function. Nobody receives the wrapper, and `mock()` takes it as a closure that the function can call.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_makesWrapperForEachInstantiatingType_whenNothingBuildsTypeOfWrapperInsideAndOutsideSendableBuilder(reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: [ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"""
+				public final class Engine: Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Page: Instantiable, @unchecked Sendable {
+				\(Self.declaration(of: [("@Instantiated", "engine", "LazilyInstantiated<Engine>"), ("@Instantiated", "roomBuilder", "SendableInstantiator<Room>")], reversed: reversed))
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Room: Instantiable, @unchecked Sendable {
+				    public init(engine: LazilyInstantiated<Engine>) {
+				        self.engine = engine
+				    }
+
+				    @Instantiated public let engine: LazilyInstantiated<Engine>
+				}
+				""",
+			])],
+			showing: """
+			let page = Page.mock(engine: LazilyInstantiated { Engine() })
+			let firstRoom = page.roomBuilder.instantiate()
+			let secondRoom = page.roomBuilder.instantiate()
+			print(page.engine.instance === page.engine.instance, firstRoom.engine.instance === firstRoom.engine.instance)
+			print(page.engine.instance === firstRoom.engine.instance, firstRoom.engine.instance === secondRoom.engine.instance)
+			""",
+			printed: """
+			true true
+			false false
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
