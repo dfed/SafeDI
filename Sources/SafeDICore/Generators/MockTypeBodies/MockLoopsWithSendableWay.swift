@@ -108,10 +108,12 @@ struct MockLoopsWithSendableWay: Sendable {
 	}
 
 	/// The fills that a plain call of a public mock hands for a place that a loop of the called mock's own builds in a
-	/// `@Sendable` function too, for which the call hands a second fill.
+	/// `@Sendable` function too, for which the call hands a second fill. Two types that the
+	/// called mock builds can each declare a place of one label and type, one built plainly and one in a `@Sendable` function,
+	/// and those are two places (`Place`).
 	private static func plainFillsOfPlacesBuiltBothWays(in module: TypeBodies, types: [Int]) -> [Int] {
-		var plainFills = [(calledType: Int, place: Property, fill: Int)]()
-		var placesBuiltInSendableFunctions = [Int: Set<Property>]()
+		var plainFills = [(calledType: Int, place: Place, fill: Int)]()
+		var placesBuiltInSendableFunctions = [Int: Set<Place>]()
 		// The bodies that form a call's builders are of the called type, and lead from one to the next up to the fills.
 		var waiting = module.bodies.indices.filter { module.bodies[$0].scope.calledBuilders != nil && !module.bodies[$0].isSendable }
 		var reached = Set(waiting)
@@ -123,8 +125,15 @@ struct MockLoopsWithSendableWay: Sendable {
 					if reached.insert(called).inserted {
 						waiting.append(called)
 					}
-				} else {
-					let place = body.items[Int(call.spot)].property
+				} else if case let .level(key) = body.kind,
+				          let calledBuilders = body.scope.calledBuilders,
+				          let level = calledBuilders.enumsByKey[key],
+				          level.cases.indices.contains(Int(call.spot)),
+				          // All sites of a case are the same property of the type the level describes.
+				          let site = level.cases[Int(call.spot)].placeSites.first,
+				          let hole = calledBuilders.holeBySite[site]
+				{
+					let place = Place(holdingType: hole.scopeSeamType, holdingModule: hole.scopeSeamModule, declaringType: hole.ownerType, property: body.items[Int(call.spot)].property)
 					if body.isSendable {
 						placesBuiltInSendableFunctions[types[index], default: []].insert(place)
 					} else {
@@ -135,6 +144,16 @@ struct MockLoopsWithSendableWay: Sendable {
 		}
 		GenerationWork.record(reached.count, by: .findingInlinePlacesOfMockTypes)
 		return plainFills.filter { placesBuiltInSendableFunctions[$0.calledType]?.contains($0.place) == true }.map(\.fill)
+	}
+
+	/// A place of a called mock: the property of the type that declares it, in the tree of the public mock whose extension
+	/// declares what the place's builder takes. The mocks that a called mock calls have places of their own, also where they
+	/// build the same type, and their module tells apart types of one name.
+	private struct Place: Hashable {
+		let holdingType: TypeDescription
+		let holdingModule: ModuleIdentity
+		let declaringType: TypeDescription
+		let property: Property
 	}
 
 	/// By body: its type's loop, where one of `sendableEdges` lies on it.
