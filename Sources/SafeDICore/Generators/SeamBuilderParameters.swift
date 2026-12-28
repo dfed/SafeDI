@@ -1517,12 +1517,13 @@ extension DependencyTreeGenerator {
 	) throws {
 		let findings = fillFindings(of: sources, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 		if !findings.isEmpty {
-			throw DependencyTreeGeneratorError.fillFindings(DependencyTreeGeneratorError.FillFinding.leavingOutUselessAdvice(findings))
+			throw DependencyTreeGeneratorError.fillFindings(findings)
 		}
 	}
 
 	/// The findings of the fills of `sources`, in their order, each root's as its world answers them (`FillFindingsMerge`
-	/// merges a finding recorded again as it merged it the first time).
+	/// merges a finding recorded again as it merged it the first time), without advice that would leave another one standing: a
+	/// mock that calls another module's public mock is told what a production root is.
 	static func fillFindings(
 		of sources: [FillFindingsSource],
 		callerModule _: ModuleIdentity,
@@ -1538,7 +1539,7 @@ extension DependencyTreeGenerator {
 			}
 			seamTreeReceives.add(recorded.seamTreeReceives)
 		}
-		return merge.findings(completedBy: seamTreeReceives)
+		return DependencyTreeGeneratorError.FillFinding.leavingOutUselessAdvice(merge.findings(completedBy: seamTreeReceives))
 	}
 
 	/// The findings of every fill judged, each once, by kind and location, as `validateFills` reports them: what the tree's
