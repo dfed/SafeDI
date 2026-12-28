@@ -166,38 +166,43 @@ struct ModuleCallerBindings {
 			return bound
 		}
 		var met: Set = [call]
-		var childOnRoute = [DeclarationID: DeclarationID]()
-		/// A route that passes the declaration doesn't bind the property, nor does one that goes on from it down to the call.
-		func isUnbound(above declaration: DeclarationID) -> Bool {
-			var onRoute: DeclarationID? = declaration
-			while let current = onRoute {
-				unboundAboveByProperty[property, default: []].insert(current)
-				onRoute = childOnRoute[current]
-			}
-			return false
-		}
+		// By each declaration met, those beneath it that the walk came from: a route that doesn't bind the property above the
+		// one doesn't bind it above the others either.
+		var declarationsBeneath = [DeclarationID: [DeclarationID]]()
+		var unboundToPassDown = [DeclarationID]()
 		var pending = [call]
+		// Walked to the end also where a route that doesn't bind the property is found, so that every declaration met is settled
+		// and no later call walks above it again.
 		while let declaration = pending.popLast() {
 			guard boundAboveByProperty[property]?.contains(declaration) != true else { continue }
-			guard unboundAboveByProperty[property]?.contains(declaration) != true else { return isUnbound(above: declaration) }
 			let parents = world.parentDeclarations(of: declaration)
-			guard !parents.isEmpty else { return isUnbound(above: declaration) }
+			guard !parents.isEmpty, unboundAboveByProperty[property]?.contains(declaration) != true else {
+				unboundToPassDown.append(declaration)
+				continue
+			}
 			for parent in parents {
 				switch binds(property, by: parent, building: declaration, in: world, work: &work) {
 				case .some(true):
 					break
 				case .some(false):
-					return isUnbound(above: declaration)
+					unboundToPassDown.append(declaration)
 				case .none:
+					declarationsBeneath[parent, default: []].append(declaration)
 					if met.insert(parent).inserted {
-						childOnRoute[parent] = declaration
 						pending.append(parent)
 					}
 				}
 			}
 		}
-		boundAboveByProperty[property, default: []].formUnion(met)
-		return true
+		var unbound = Set<DeclarationID>()
+		while let declaration = unboundToPassDown.popLast() {
+			if unbound.insert(declaration).inserted {
+				unboundToPassDown += declarationsBeneath[declaration] ?? []
+			}
+		}
+		unboundAboveByProperty[property, default: []].formUnion(unbound)
+		boundAboveByProperty[property, default: []].formUnion(met.subtracting(unbound))
+		return !unbound.contains(call)
 	}
 }
 
