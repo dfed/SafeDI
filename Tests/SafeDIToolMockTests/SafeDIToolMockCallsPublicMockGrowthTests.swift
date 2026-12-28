@@ -118,7 +118,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for count in [10, 20, 40] {
 			try await steps.append(elementCount(of: .readingFillTrees, generating: Self.callsBeneathTwoWays(rootWithoutValue: rootWithoutValue, count: count)))
 		}
-		#expect(steps == [371, 711, 1391])
+		#expect(steps == [371, 711, 1_391])
 	}
 
 	/// `Shelf` and `Box` have public mocks of a module whose last of 4, 8 and 16 types holds as many places of protocols of
