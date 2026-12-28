@@ -67,6 +67,10 @@ struct TypeBodies: Sendable {
 		self.levelsLeftEmpty = levelsLeftEmpty
 		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty && levelsFormedInLoops.isEmpty
 		self.instantiables = instantiables
+		// The name can also be that of a type around the claimed one, whose places stay spelled for nothing.
+		typesClaimedUnderModuleNames = Set(instantiables.lazy.compactMap { type, instantiable in
+			type == instantiable.concreteInstantiable ? nil : type.droppingOutermostType
+		})
 		makeMentionedDeclarations = mentionedDeclarations
 		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
 		notesValuesLost = !declarations.forMockGeneration
@@ -327,6 +331,11 @@ struct TypeBodies: Sendable {
 
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
+	/// The types that a declaration claims under the name of a module (`fulfillingAdditionalTypes: [(any Core.Window).self]`),
+	/// without that name. Such a claim fills no place that a library writes as `Window`, since a claim and a place meet only
+	/// where they are written alike. A level of such a place spells what it builds, so that Swift stops an app that has a
+	/// `Window` itself in place of leaving the place empty without a word.
+	private let typesClaimedUnderModuleNames: Set<TypeDescription>
 	private let makeMentionedDeclarations: @Sendable () -> TypeAccessProof.MentionedDeclarations
 	/// Made for as long as `markLevelsSentToActors()` runs.
 	private var mentionedDeclarations: TypeAccessProof.MentionedDeclarations?
@@ -1456,11 +1465,37 @@ struct TypeBodies: Sendable {
 		return (labels, labelsOfLazyWrappers)
 	}
 
+	/// The levels one of whose places gets a value, at the level itself or at one it holds: each other level hands the library
+	/// `nil` at every place. One step for each call of a level.
+	private func levelsGivingValues() -> Set<Int> {
+		var levels = Set<Int>()
+		var levelsHolding = [Int: [Int]]()
+		var toVisit = [Int]()
+		var steps = 0
+		for index in bodies.indices where bodies[index].formsLevel {
+			for call in bodies[index].calls {
+				steps += 1
+				if bodies[Int(call.body)].formsLevel {
+					levelsHolding[Int(call.body), default: []].append(index)
+				} else {
+					toVisit.append(index)
+				}
+			}
+		}
+		while let level = toVisit.popLast() {
+			guard levels.insert(level).inserted else { continue }
+			toVisit += levelsHolding[level] ?? []
+		}
+		GenerationWork.record(steps, by: .comparingLibraryLevels)
+		return levels
+	}
+
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
 	/// bound from: the order of the levels around it, the names spelled `@escaping`, how its result is spelled, and where what
 	/// it hands is declared. What names its function is read through the call that reaches the fewest. One step for each value
 	/// handed at each case of a level, and for each value in reach of each of the case's places.
 	private mutating func readLevelsThroughWidestCalls(in declarations: TypeFactsModuleDeclarations) {
+		let levelsGivingValues = levelsGivingValues()
 		var firstPositionByCall = [Int: Int32]()
 		var positions = Int32(0)
 		for reach in placesByCall.values.map(\.reach).sorted(by: { $0.isWider(than: $1) }) {
@@ -1482,9 +1517,16 @@ struct TypeBodies: Sendable {
 			bodies[index].kind = .level(placesByCall[calls.narrowest.declaration]?.enumsByKey[key]?.key ?? key)
 			let levelsHeldAtPlaces = bodies[index].levelsHeldAtPlaces
 			let innermostHoleType = (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0]?.key } ?? scopeEnum.key).holeType
-			let builtType = bodies[index].placeBuilder >= 0
-				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-				: places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+			let spelledBuiltType = places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+			let genericBuiltType = TypeDescription.simple(name: ReservedName.levelBuiltTypeName, generics: [])
+			bodies[index].isGenericOverBuiltType = bodies[index].placeBuilder >= 0 || (!levelsGivingValues.contains(index) && !typesClaimedUnderModuleNames.contains(innermostHoleType.instantiatedType))
+			let builtType: TypeDescription = if bodies[index].placeBuilder >= 0 {
+				genericBuiltType
+			} else if bodies[index].isGenericOverBuiltType {
+				spelledBuiltType.isOptional ? .optional(genericBuiltType) : genericBuiltType
+			} else {
+				spelledBuiltType
+			}
 			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtType) { built, key in
 				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
 			})
