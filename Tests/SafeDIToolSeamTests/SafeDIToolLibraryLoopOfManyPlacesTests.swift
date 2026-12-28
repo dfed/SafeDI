@@ -81,6 +81,19 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		#expect(steps == [[1_430, 12], [2_910, 12], [1_630, 12], [3_110, 12], [8_198, 12]])
 	}
 
+	/// `Pole` opens more and more types that each open `Room` and its place again. The ways to the place tell what `Pole` opens in as
+	/// many forms as there are types, which differ only in the type that opens `Room` again. Each form is hashed once and hardly ever
+	/// compared with another, so twice the types take four times the steps, not eight.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesTheFormsOfAPlaceOnlyWithEqualOnes_whenManyTypesOpenItsOwnerAgain() async throws {
+		var steps = [[Int]]()
+		for cellarCount in [16, 32, 64] {
+			try await steps.append(self.steps([.hashingFormsOfSeamWays], in: Self.placeOpenedAgainByManyTypes(cellarCount)))
+		}
+		#expect(steps == [[3_477], [16_227], [67_495]])
+	}
+
 	// MARK: Apps
 
 	private static let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
@@ -116,6 +129,15 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 				type.type("Room\(index)", [window(0), index < typeCount - 1 ? "@Instantiated let next: Instantiator<Room\(index + 1)>" : "@Instantiated let yard: Instantiator<Yard>"])
 			} + [type.type("Yard", (0..<valueCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let porch: Instantiator<Porch>"])],
 			declarationsOfPole: ["@Instantiated let room: Room0"],
+		)
+	}
+
+	private static func placeOpenedAgainByManyTypes(_ cellarCount: Int) -> LibraryOwnTreeApp {
+		app(
+			kindCount: 1,
+			rooms: [type.type("Room0", ["@Instantiated let porch: Instantiator<Porch>", window(0)])]
+				+ (0..<cellarCount).map { type.type("Cellar\($0)", ["@Instantiated let room: Instantiator<Room0>"]) },
+			declarationsOfPole: ["@Instantiated let room: Instantiator<Room0>"] + (0..<cellarCount).map { "@Instantiated let cellar\($0): Instantiator<Cellar\($0)>" },
 		)
 	}
 
