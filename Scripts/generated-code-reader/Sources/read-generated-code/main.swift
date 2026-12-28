@@ -19,6 +19,8 @@ struct Row: Codable {
 	var reason = ""
 	var counts: [String: Int] = [:]
 	var first: [String: String] = [:]
+	var all: [String] = []
+	var closed: [String] = []
 	var states = 0, deepest = 0, steps = 0
 	var unreached: [String] = [], uncompared: [String] = [], passedOver: [String] = []
 	/// "state repeated" where every loop was followed until nothing new could come, or "stopped at N".
@@ -141,6 +143,8 @@ func judge(_ app: App, tool: String, scratch: String) -> Row {
 		row.reason = reading.reason
 		row.counts = reading.counts
 		row.first = reading.first
+		row.all = reading.all.sorted()
+		row.closed = reading.closed.sorted()
 		row.states = reading.states
 		row.end = reading.isWhole ? "state repeated" : "stopped at \(reading.states)"
 		row.deepest = reading.deepest
@@ -159,18 +163,27 @@ func judge(_ app: App, tool: String, scratch: String) -> Row {
 
 final class Work: @unchecked Sendable {
 	private let lock = NSLock()
-	private var next = 0
-	private let apps: [App], output: FileHandle
-	init(_ apps: [App], _ output: FileHandle) {
-		(self.apps, self.output) = (apps, output)
+	private let input: UnsafeMutablePointer<FILE>, output: FileHandle
+	init(_ input: UnsafeMutablePointer<FILE>, _ output: FileHandle) {
+		(self.input, self.output) = (input, output)
 	}
 
+	/// One app at a time: a file of them can be larger than the memory.
 	func take() -> App? {
-		lock.lock()
-		defer { lock.unlock() }
-		guard next < apps.count else { return nil }
-		next += 1
-		return apps[next - 1]
+		while true {
+			lock.lock()
+			var line: UnsafeMutablePointer<CChar>?, capacity = 0
+			let count = getline(&line, &capacity, input)
+			lock.unlock()
+			defer { free(line) }
+			guard count > 0, let line else { return nil }
+			let data = Data(bytes: line, count: count)
+			guard data.contains(where: { $0 > 32 }) else { continue }
+			do { return try JSONDecoder().decode(App.self, from: data) } catch {
+				FileHandle.standardError.write(Data("a line isn't an app: \(error)\n".utf8))
+				exit(2)
+			}
+		}
 	}
 
 	private let kept = ProcessInfo.processInfo.environment["KEEP"].flatMap { path -> FileHandle? in
@@ -201,13 +214,15 @@ guard arguments.count >= 4 else {
 	exit(2)
 }
 
-let decoder = JSONDecoder()
-let lines = try String(contentsOfFile: arguments[2], encoding: .utf8).components(separatedBy: "\n").filter { !$0.isEmpty }
-let apps = try lines.map { try decoder.decode(App.self, from: Data($0.utf8)) }
+guard let input = fopen(arguments[2], "r") else {
+	print("can't read \(arguments[2])")
+	exit(2)
+}
+
 FileManager.default.createFile(atPath: arguments[3], contents: nil)
 guard let output = FileHandle(forWritingAtPath: arguments[3]) else { exit(2) }
 let scratch = NSTemporaryDirectory() + "/read-generated-code-\(ProcessInfo.processInfo.processIdentifier)"
-let work = Work(apps, output)
+let work = Work(input, output)
 let tool = arguments[1]
 let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
 let group = DispatchGroup()

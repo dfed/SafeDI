@@ -111,6 +111,8 @@ final class Nominal {
 	var rawCases: [String] = []
 	/// Built by SafeDI: the walk goes into it, and generated code passes it on unopened.
 	var isInstantiable = false
+	/// Code in another module can name it.
+	var isSeenOutside = false
 
 	init(name: String, module: Module, outer: Nominal?, kind: Kind, genericNames: [String]) {
 		self.name = name

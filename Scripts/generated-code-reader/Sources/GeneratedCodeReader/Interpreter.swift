@@ -118,6 +118,10 @@ final class Interpreter {
 			if typed.count == 1 {
 				return (typed[0].code, typed[0].places)
 			}
+			// SafeDI writes one function twice, for `Sendable` takers and others. Both do the same.
+			if name.hasPrefix("__safeDI_giveAway") {
+				return (fitting[0].code, fitting[0].places)
+			}
 			throw NotRead("several functions fit the call of \(name)")
 		}
 		return fitting.first.map { ($0.code, $0.places) }
@@ -878,6 +882,9 @@ final class Interpreter {
 			if let property = nominal.staticStored[name] {
 				guard let code = property.initialCode else { return Value.none }
 				let value = try run(code, Frame(count: code.slotCount, parent: nil, currentSelf: .metatype(nominal, [], bindings: [:]), identifier: next()), expected: nil)
+				if case let .object(object) = value {
+					object.isKept = true
+				}
 				nominal.staticValues[name] = value
 				return value
 			}
@@ -1026,7 +1033,7 @@ final class Interpreter {
 				return try evaluate(arguments[0].value, frame, code, expected: expected)
 			}
 			guard case let .nominal(nominal, _, _)? = try program.resolve(expected.expression, expected.context, expected.bindings) else { throw NotRead(".\(name)(…) of \(expected.expression.text)") }
-			return try call(nominal, name, arguments, frame, code, expected)
+			return try call(nominal, [], name, arguments, frame, code, expected)
 		case let .member(.currentSelf, "init"):
 			guard case let .object(object)? = currentSelf(frame) else { throw NotRead("self.init outside an initializer") }
 			return try construct(object, code.context.nominal ?? object.nominal, frame.bindings, arguments, frame, code)
@@ -1058,7 +1065,7 @@ final class Interpreter {
 				}
 			case let .metatype(nominal, _, _)?:
 				if nominal.staticFunctions[name] != nil {
-					return try call(nominal, name, arguments, frame, code, expected)
+					return try call(nominal, [], name, arguments, frame, code, expected)
 				}
 			default: break
 			}
@@ -1105,12 +1112,19 @@ final class Interpreter {
 	}
 
 	/// A static function, an enum's case or a nested type's initializer.
-	private func call(_ nominal: Nominal, _ name: String, _ arguments: [Argument], _ frame: Frame, _ code: Code, _ expected: TypeUse?) throws -> Value {
+	private func call(_ nominal: Nominal, _ types: [TypeUse], _ name: String, _ arguments: [Argument], _ frame: Frame, _ code: Code, _ expected: TypeUse?) throws -> Value {
 		if name == "init" {
 			return try construct(nominal, frame.bindings, arguments, frame, code)
 		}
 		for place in ancestors(nominal) {
-			if let functions = place.staticFunctions[name] {
+			if var functions = place.staticFunctions[name] {
+				if functions.count > 1, !types.isEmpty {
+					// `Box<Int>.instantiate()` beside one for `Box<String>`: the type tells them apart.
+					let wanted = "<" + types.map(\.expression.text).joined(separator: ", ") + ">", fitting = functions.filter { $0.returnType?.text.hasSuffix(wanted) ?? false }
+					if !fitting.isEmpty {
+						functions = fitting
+					}
+				}
 				return try call(functions, name, .metatype(nominal, [], bindings: [:]), arguments, frame, code, expected)
 			}
 		}
@@ -1144,7 +1158,7 @@ final class Interpreter {
 			if name == "init" {
 				return try make(.nominal(nominal, types, bindings: bindings), arguments, frame, code, expected: expected)
 			}
-			return try call(nominal, name, arguments, frame, code, expected)
+			return try call(nominal, types, name, arguments, frame, code, expected)
 		case let .wrapperType(wrapper, types, context):
 			if name == "init" {
 				return try make(.outside(wrapper, types, context), arguments, frame, code, expected: expected)

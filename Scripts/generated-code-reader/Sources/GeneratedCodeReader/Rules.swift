@@ -37,6 +37,8 @@ final class Rules {
 	private var fulfillers: [String: [Nominal]] = [:]
 	/// For each key, every type a builder or lazy value under it can make.
 	private(set) var targetsByKey: [String: [Nominal]] = [:]
+	private var blockedByKey: [String: Set<String>] = [:]
+	private var optionallyReached: [ObjectIdentifier: [String]] = [:]
 	private var reached: [ObjectIdentifier: [String]] = [:]
 
 	init(_ program: Program) throws {
@@ -64,6 +66,14 @@ final class Rules {
 		}
 	}
 
+	/// The types that can stand behind a property. A received one holds what its declaration can.
+	func targets(of property: Property) -> [Nominal] {
+		if property.kind == .received {
+			return targetsByKey[property.from] ?? property.targets
+		}
+		return property.targets.isEmpty ? targetsByKey[property.key] ?? [] : property.targets
+	}
+
 	struct Normal { var core: String, form = "", isBuilder = false, isLazy = false, isOptional = false, forwarded: TypeUse? = nil, nominal: Nominal? = nil }
 
 	/// A type without what doesn't tell declarations apart: optionals, `any`, builders and lazy values around it.
@@ -83,6 +93,10 @@ final class Rules {
 			case .named:
 				switch try program.resolve(use.expression, use.context, use.bindings) {
 				case let .nominal(nominal, types, _)?:
+					// The app's own spelling: a typealias isn't the type for SafeDI.
+					if case let .named(path) = use.expression {
+						result.form += path.last?.name ?? ""
+					}
 					result.core = nominal.qualifiedName + (types.isEmpty ? "" : "<" + (try types.map { try normal($0.expression, $0.context).core }.joined(separator: ", ")) + ">")
 					result.nominal = nominal
 					return result
@@ -104,6 +118,9 @@ final class Rules {
 					result.core = name + (types.isEmpty ? "" : "<" + (try types.map { try normal($0, place).core }.joined(separator: ", ")) + ">")
 					return result
 				case let .use(next)?:
+					if case let .named(path) = use.expression {
+						result.form += path.last?.name ?? ""
+					}
 					use = next
 					continue
 				case nil:
@@ -130,32 +147,66 @@ final class Rules {
 			from = renamed.label + "|" + (source.isBuilder ? "b" : "") + source.core
 			fromForm = source.form
 		}
-		var targets = fulfillers[normal.core] ?? []
+		// `Title<Int>` is built by whatever builds `Title`.
+		var targets = fulfillers[normal.core] ?? normal.nominal.flatMap { fulfillers[$0.qualifiedName] } ?? []
 		if let name = property.fulfilledByType {
-			let parts = name.split(separator: ".").map { (name: String($0), arguments: [TypeExpression]()) }
+			let parts = name.prefix { $0 != "<" }.split(separator: ".").map { (name: String($0), arguments: [TypeExpression]()) }
 			if case let .nominal(nominal, _, _)? = try program.resolve(.named(parts), context) {
-				targets = [nominal]
+				// It may name a protocol that a type fulfills.
+				targets = nominal.isInstantiable ? [nominal] : fulfillers[nominal.qualifiedName] ?? [nominal]
 			} else {
-				targets = []
+				throw NotRead("fulfilledByType \(name)")
 			}
 		}
 		return Property(kind: property.kind, label: property.label, key: key, from: from, isBuilder: normal.isBuilder, isLazy: normal.isLazy, form: normal.form, fromForm: fromForm, onlyIfAvailable: property.onlyIfAvailable, isOptional: normal.isOptional, targets: targets, forwarded: normal.forwarded, core: normal.nominal)
+	}
+
+	/// The properties of a type that can't be made before one of its properties is, by key: they or what's beneath them receive it.
+	func blocked(_ kind: Kind, by key: String) -> Set<String> {
+		let name = "\(kind.nominal.qualifiedName) \(key)"
+		if let known = blockedByKey[name] {
+			return known
+		}
+		var found: Set<String> = [key], grows = true
+		while grows {
+			grows = false
+			for property in kind.properties where property.kind == .instantiated && !found.contains(property.key) {
+				if !found.isDisjoint(with: reach(property.targets)) {
+					found.insert(property.key); grows = true
+				}
+			}
+		}
+		found.remove(key)
+		blockedByKey[name] = found
+		return found
 	}
 
 	func kind(_ nominal: Nominal) -> Kind? {
 		kinds[ObjectIdentifier(nominal)]
 	}
 
-	/// The keys that a type or any type beneath it receives, sorted.
+	/// The keys that a type or any type beneath it receives from above the type, sorted.
 	func reach(_ nominals: [Nominal]) -> [String] {
-		if nominals.count == 1, let known = reached[ObjectIdentifier(nominals[0])] {
+		if reached.isEmpty {
+			workOutReach()
+		}
+		if nominals.count == 1 {
+			return reached[ObjectIdentifier(nominals[0])] ?? []
+		}
+		return nominals.reduce(into: Set<String>()) { $0.formUnion(reached[ObjectIdentifier($1)] ?? []) }.sorted()
+	}
+
+	/// The keys that a type or any type beneath it receives only if they're available. Whether that is so depends on every declaration above, also on
+	/// those behind a nearer one in another form.
+	func optionalReach(_ nominals: [Nominal]) -> [String] {
+		var seen: Set<ObjectIdentifier> = [], pending = nominals, keys: Set<String> = []
+		if nominals.count == 1, let known = optionallyReached[ObjectIdentifier(nominals[0])] {
 			return known
 		}
-		var seen: Set<ObjectIdentifier> = [], pending = nominals, keys: Set<String> = []
 		while let nominal = pending.popLast() {
 			guard seen.insert(ObjectIdentifier(nominal)).inserted, let kind = kind(nominal) else { continue }
 			for property in kind.properties {
-				if property.kind == .received {
+				if property.kind == .received, property.onlyIfAvailable {
 					keys.insert(property.from)
 				}
 				if property.kind == .instantiated {
@@ -165,8 +216,39 @@ final class Rules {
 		}
 		let result = keys.sorted()
 		if nominals.count == 1 {
-			reached[ObjectIdentifier(nominals[0])] = result
+			optionallyReached[ObjectIdentifier(nominals[0])] = result
 		}
 		return result
+	}
+
+	private func workOutReach() {
+		var needs: [ObjectIdentifier: Set<String>] = [:], users: [ObjectIdentifier: Set<ObjectIdentifier>] = [:], pending = Set(kinds.keys)
+		for (identifier, kind) in kinds {
+			needs[identifier] = Set(kind.properties.filter { $0.kind == .received }.map(\.from))
+			for property in kind.properties where property.kind == .instantiated {
+				for target in property.targets {
+					users[ObjectIdentifier(target), default: []].insert(identifier)
+				}
+			}
+		}
+		while let identifier = pending.popFirst() {
+			guard let kind = kinds[identifier] else { continue }
+			let stored = Set(kind.nominal.stored.map(\.name))
+			let declared = kind.properties.filter { stored.contains($0.label) && ($0.kind != .received || $0.key != $0.from) }
+			var found = needs[identifier] ?? []
+			for property in kind.properties where property.kind == .instantiated {
+				var beneath = property.targets.reduce(into: Set<String>()) { $0.formUnion(needs[ObjectIdentifier($1)] ?? []) }
+				// While a value is being built, what stands beneath it gets an earlier one of its name.
+				for other in declared where property.isBuilder || (other.key != property.key && other.from != property.key) {
+					beneath.remove(other.key)
+				}
+				found.formUnion(beneath)
+			}
+			if found != needs[identifier] {
+				needs[identifier] = found
+				pending.formUnion(users[identifier] ?? [])
+			}
+		}
+		reached = needs.mapValues { $0.sorted() }
 	}
 }

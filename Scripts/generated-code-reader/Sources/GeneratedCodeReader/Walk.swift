@@ -5,6 +5,10 @@ public struct Reading {
 	/// Each kind of finding with how often it was seen, and the shortest way to the first.
 	public var counts: [String: Int] = [:]
 	public var first: [String: String] = [:]
+	/// Every finding with its place, up to 500 of them.
+	public var all: Set<String> = []
+	/// Places whose value the walk couldn't look into, though SafeDI builds it.
+	public var closed: Set<String> = []
 	public var reason = ""
 	public var states = 0
 	/// Every place was followed until nothing new could come.
@@ -31,11 +35,27 @@ final class Surroundings {
 		var aliasOf: String?
 		var isForeign = false
 		var form = ""
+		/// It needs, itself or beneath it, the property that is just being built, so it may not be there yet.
+		var isBlocked = false
 	}
 
 	let identifier: Int
 	var entries: [String: Entry]
+	/// The forms in which something above has a value of the key.
+	func forms(_ key: String) -> [String] {
+		var forms: Set<String> = [], place: Surroundings? = self
+		while let here = place {
+			if let entry = here.entries[key], !entry.value.isNone {
+				forms.insert(entry.form)
+			}
+			place = here.outer
+		}
+		return forms.sorted()
+	}
+
 	let outer: Surroundings?
+	/// The type whose properties these are.
+	var kind: Rules.Kind?
 	init(identifier: Int, entries: [String: Entry], outer: Surroundings?) {
 		self.identifier = identifier
 		self.entries = entries
@@ -118,6 +138,9 @@ final class Walk {
 
 	private func found(_ what: String, _ way: Way, _ detail: String) {
 		reading.counts[what, default: 0] += 1
+		if reading.all.count < 500 {
+			reading.all.insert("\(what) \(detail) at \(way.text)")
+		}
 		if reading.first[what] == nil {
 			reading.first[what] = "\(detail) at \(way.text)"
 		}
@@ -257,11 +280,22 @@ final class Walk {
 			guard case let .builder(builder) = edge.value else { throw NotRead("\(edge.property.label) isn't a builder") }
 			let first = try interpreter.call(builder.closure, arguments(edge.property))
 			if let object = object(first) {
+				try expect(object, edge.property)
 				if let owner = object.owner, object.nominal.kind == .reference, isMadeBySafeDI(object) {
 					found("SAME-TWICE", edge.way, "\(object.nominal.name) of \(edge.property.label), also \(owner)")
 				}
 				object.owner = "opened by \(edge.property.label)"
-				try enter(object, edge.home, edge.way)
+				let key = edge.property.kind == .received ? edge.property.from : edge.property.key
+				var entries = edge.home.entries
+				if block(&entries, edge.home, key) {
+					let above = Surroundings(identifier: interpreter.next(), entries: entries, outer: edge.home.outer)
+					above.kind = edge.home.kind
+					try enter(object, above, edge.way)
+				} else {
+					try enter(object, edge.home, edge.way)
+				}
+			} else if !edge.property.targets.isEmpty, !first.isNone, !isInvented(first) {
+				reading.closed.insert("\(edge.property.key) at \(edge.way.text)")
 			}
 		} else {
 			guard case let .lazy(lazy) = edge.value else { throw NotRead("\(edge.property.label) isn't lazy") }
@@ -270,12 +304,18 @@ final class Walk {
 	}
 
 	private func isMadeBySafeDI(_ object: Object) -> Bool {
-		!(rules.kind(object.nominal)?.source.isExtension ?? true)
+		rules.kind(object.nominal) != nil && !object.isKept
 	}
 
 	/// Goes into a value from the property that declares it. While it's being built it isn't there yet for what stands beneath it.
 	private func enterDeclared(_ value: Value, _ property: Rules.Property, _ home: Surroundings, _ way: Way) throws {
-		guard let object = object(value) else { return }
+		guard let object = object(value) else {
+			if !property.targets.isEmpty, !value.isNone, !isInvented(value) {
+				reading.closed.insert("\(property.key) at \(way.text)")
+			}
+			return
+		}
+		try expect(object, property)
 		var entries = home.entries
 		func further(_ key: String) -> Surroundings.Entry? {
 			home.outer?.entries[key].map { .init(value: $0.value, home: $0.home, isFurther: true, form: $0.form) }
@@ -284,7 +324,22 @@ final class Walk {
 		for (key, entry) in home.entries where entry.aliasOf == property.key && entry.home === home {
 			entries[key] = further(key)
 		}
+		block(&entries, home, property.key)
 		try enter(object, Surroundings(identifier: interpreter.next(), entries: entries, outer: home.outer), way)
+	}
+
+	/// Which places are the same is worked out from the types a property can hold, so an object of any other type would make that wrong.
+	private func expect(_ object: Object, _ property: Rules.Property) throws {
+		let targets = rules.targets(of: property)
+		guard targets.contains(where: { $0 === object.nominal }) else { throw NotRead("\(object.nominal.name) in \(property.key)") }
+	}
+
+	/// Whether the walk made the value up for a place that a library leaves open to its app.
+	private func isInvented(_ value: Value) -> Bool {
+		if case .token = value {
+			return true
+		}
+		return false
 	}
 
 	/// The app's object inside a value: itself, or what an erasing wrapper holds.
@@ -312,6 +367,18 @@ final class Walk {
 		}
 	}
 
+	/// Marks what can't be there before the property is.
+	@discardableResult
+	private func block(_ entries: inout [String: Surroundings.Entry], _ home: Surroundings, _ key: String) -> Bool {
+		guard let kind = home.kind else { return false }
+		var isAny = false
+		for blocked in rules.blocked(kind, by: key) where entries[blocked]?.home === home {
+			entries[blocked]?.isBlocked = true
+			isAny = true
+		}
+		return isAny
+	}
+
 	/// Whether anything above declares the property in the very form it's received in.
 	private func hasForm(_ property: Rules.Property, _ above: Surroundings) -> Bool {
 		var place: Surroundings? = above
@@ -328,6 +395,7 @@ final class Walk {
 		guard let kind = rules.kind(object.nominal) else { return }
 		met.insert(ObjectIdentifier(object.nominal))
 		let here = Surroundings(identifier: interpreter.next(), entries: above.entries, outer: above)
+		here.kind = kind
 		var values: [String: Value] = [:]
 		for property in kind.properties {
 			if let value = object.fields[property.label] ?? object.given[property.label] {
@@ -358,6 +426,9 @@ final class Walk {
 			}
 			if value.isNone, !nearest.value.isNone, property.onlyIfAvailable, nearest.form != property.fromForm, !hasForm(property, above) {
 				count("otherForm"); continue
+			}
+			if value.isNone, !nearest.value.isNone, property.onlyIfAvailable, nearest.isBlocked {
+				count("circular"); continue
 			}
 			if value.isNone != nearest.value.isNone {
 				found(value.isNone ? "NIL" : "EXTRA", way, name)
@@ -554,10 +625,17 @@ final class Walk {
 		var state = State(rules: rules, interpreter: interpreter)
 		state.print.add(edge.property.isBuilder ? 1 : 2)
 		state.text(edge.property.key)
-		state.visit(edge.value)
-		state.visit(edge.home, rules.reach(edge.property.targets.isEmpty ? rules.targetsByKey[edge.property.key] ?? [] : edge.property.targets))
+		if edge.property.isBuilder {
+			state.visit(edge.value)
+		} else {
+			state.visitMade(edge.value)
+		}
+		state.visit(edge.home, rules.targets(of: edge.property))
 		if !edge.property.isBuilder {
-			state.visit(edge.home.outer?.entries[edge.property.key])
+			let hidden = edge.home.entries.filter { $0.key == edge.property.key || ($0.value.aliasOf == edge.property.key && $0.value.home === edge.home) }.keys.sorted()
+			for key in hidden {
+				state.visit(edge.home.outer?.entries[key])
+			}
 		}
 		return state.print
 	}
@@ -591,6 +669,30 @@ final class Walk {
 			numbers[identifier] = numbers.count
 			print.add(-2)
 			return true
+		}
+
+		/// A lazy value that something has read already is an object, and what's beneath it was built then. Whoever goes into it looks at all of that.
+		mutating func visitMade(_ value: Value) {
+			switch value {
+			case let .lazy(lazy):
+				guard case let .value(made) = source(of: lazy) else { visit(value); return }
+				print.add(-52)
+				visitMade(made)
+			case let .object(object):
+				print.add(-53)
+				guard isNew(object.identifier) else { return }
+				text(object.nominal.name)
+				let received = Set((rules.kind(object.nominal)?.properties ?? []).filter { $0.kind == .received }.map(\.label))
+				for (name, field) in object.fields.sorted(by: { $0.key < $1.key }) {
+					text(name)
+					if received.contains(name) {
+						visit(field)
+					} else {
+						visitMade(field)
+					}
+				}
+			case .none, .void, .integer, .number, .string, .boolean, .closure, .builder, .tuple, .array, .metatype, .wrapperType, .token, .enumeration: visit(value)
+			}
 		}
 
 		mutating func visit(_ value: Value) {
@@ -831,21 +933,27 @@ final class Walk {
 
 		mutating func visit(_ entry: Surroundings.Entry?) {
 			guard let entry else { print.add(-40); return }
-			print.add(entry.isFurther ? -41 : -42)
+			print.add((entry.isFurther ? -41 : -42) - (entry.isBlocked ? 20 : 0))
 			visit(entry.value)
 		}
 
-		mutating func visit(_ surroundings: Surroundings, _ keys: [String]) {
-			let name = "\(surroundings.identifier) \(keys)"
+		mutating func visit(_ surroundings: Surroundings, _ targets: [Nominal]) {
+			let keys = rules.reach(targets), optionalKeys = rules.optionalReach(targets)
+			let name = "\(surroundings.identifier) \(keys) \(optionalKeys)"
 			if let known = places[name] {
 				print.add(-43); print.add(known); return
 			}
 			places[name] = places.count
+			for key in optionalKeys {
+				for form in surroundings.forms(key) {
+					text(form)
+				}
+			}
 			for key in keys {
 				let entry = surroundings.entries[key]
 				visit(entry)
 				if let entry, case .builder = entry.value {
-					visit(entry.home, rules.reach(rules.targetsByKey[key] ?? []))
+					visit(entry.home, rules.targetsByKey[key] ?? [])
 				}
 			}
 		}

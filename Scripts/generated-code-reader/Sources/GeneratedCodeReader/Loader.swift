@@ -86,6 +86,7 @@ final class Program {
 		for declaration in declarations {
 			if let type = TypeDeclaration(declaration) {
 				let nominal = Nominal(name: type.name, module: module, outer: outer, kind: type.kind, genericNames: type.generics)
+				nominal.isSeenOutside = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers.contains { ["public", "open", "package"].contains($0.name.text) } ?? false
 				if let outer {
 					outer.nested[type.name] = nominal
 				} else {
@@ -462,7 +463,11 @@ final class Program {
 		if Self.wrappers.contains(step.name) {
 			return nil
 		}
-		let candidates = modules.filter { here.imports.contains($0.name) && ($0.types[step.name] != nil || $0.aliases[step.name] != nil) }
+		func sees(_ found: [Module]) -> [Module] {
+			let seen = found.filter { $0.types[step.name]?.isSeenOutside ?? true }
+			return seen.isEmpty ? found : seen
+		}
+		let candidates = sees(modules.filter { here.imports.contains($0.name) && ($0.types[step.name] != nil || $0.aliases[step.name] != nil) })
 		if candidates.count > 1 {
 			throw NotRead("type \(step.name) of several modules")
 		}
@@ -470,7 +475,7 @@ final class Program {
 			return type(in: only)
 		}
 		// Texts are often kept without their import lines.
-		let others = modules.filter { $0.types[step.name] != nil || $0.aliases[step.name] != nil }
+		let others = sees(modules.filter { $0.types[step.name] != nil || $0.aliases[step.name] != nil })
 		if others.count > 1 {
 			throw NotRead("type \(step.name) of several modules")
 		}

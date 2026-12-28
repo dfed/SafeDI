@@ -36,6 +36,8 @@ final class Object {
 	var given: [String: Value] = [:]
 	/// The object and property that declare it, once the walk has met it there.
 	var owner: String?
+	/// The app keeps it in a static property, so it may hand it to several places on purpose.
+	var isKept = false
 	init(identifier: Int, nominal: Nominal) {
 		self.identifier = identifier
 		self.nominal = nominal
