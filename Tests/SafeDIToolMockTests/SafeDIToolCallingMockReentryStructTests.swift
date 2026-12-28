@@ -1629,9 +1629,30 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			#if DEBUG
 			extension Screen {
 			    nonisolated public enum SafeDIMockScope_Analytics {
+			        nonisolated public struct page_serviceBuilder_Values {}
+
 			        nonisolated public struct page_loggerBuilder_Values {}
 
-			        nonisolated public struct page_serviceBuilder_Values {}
+			        nonisolated public enum DefaultService_Scope {
+			            nonisolated public struct book_serviceBuilder_Values {}
+
+			            nonisolated public struct book_loggerBuilder_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let book_serviceBuilder: (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			                public let book_loggerBuilder: (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			                public init(book_serviceBuilder: @escaping (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, book_loggerBuilder: @escaping (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                    self.book_serviceBuilder = book_serviceBuilder
+			                    self.book_loggerBuilder = book_loggerBuilder
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(book_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+			                }
+			            }
+			        }
 
 			        nonisolated public enum DefaultLogger_Scope {
 			            nonisolated public struct analytics_Values {}
@@ -1650,39 +1671,18 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            }
 			        }
 
-			        nonisolated public enum DefaultService_Scope {
-			            nonisolated public struct book_loggerBuilder_Values {}
-
-			            nonisolated public struct book_serviceBuilder_Values {}
-
-			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-			                public let book_loggerBuilder: (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
-			                public let book_serviceBuilder: (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
-
-			                public init(book_loggerBuilder: @escaping (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, book_serviceBuilder: @escaping (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                    self.book_loggerBuilder = book_loggerBuilder
-			                    self.book_serviceBuilder = book_serviceBuilder
-			                }
-
-			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			                    self.init(book_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
-			                }
-			            }
-			        }
-
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-			            public let page_loggerBuilder: (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 			            public let page_serviceBuilder: (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			            public let page_loggerBuilder: (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 
-			            public init(page_loggerBuilder: @escaping (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, page_serviceBuilder: @escaping (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                self.page_loggerBuilder = page_loggerBuilder
+			            public init(page_serviceBuilder: @escaping (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, page_loggerBuilder: @escaping (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
 			                self.page_serviceBuilder = page_serviceBuilder
+			                self.page_loggerBuilder = page_loggerBuilder
 			            }
 
 			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-			                self.init(page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+			                self.init(page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
 			            }
 			        }
 			    }
@@ -1742,7 +1742,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			}
 
 			extension Screen {
-			    public enum __safeDI_Screen_mock_ACC62E339A62491E {}
+			    public enum __safeDI_Screen_mock_C8C7EAE5251065FE {}
 			}
 			#endif
 			"""
@@ -3178,6 +3178,27 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			#if DEBUG
 			extension Screen {
 			    nonisolated public enum SafeDIMockScope_Analytics {
+			        nonisolated public enum DefaultService_Scope {
+			            nonisolated public struct book_serviceSendableBuilder_Values {}
+
+			            nonisolated public struct book_loggerSendableBuilder_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			                public init(book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
+			                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                    self.init(book_serviceSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_loggerSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+			                }
+			            }
+			        }
+
 			        nonisolated public enum DefaultLogger_Scope {
 			            nonisolated public struct analytics_Values {}
 
@@ -3194,46 +3215,25 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			                }
 			            }
 			        }
-
-			        nonisolated public enum DefaultService_Scope {
-			            nonisolated public struct book_loggerSendableBuilder_Values {}
-
-			            nonisolated public struct book_serviceSendableBuilder_Values {}
-
-			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-			                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
-			                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
-
-			                public init(book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
-			                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
-			                }
-
-			                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			                    self.init(book_loggerSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_serviceSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
-			                }
-			            }
-			        }
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_loggerBuilder_Values: Sendable {}
-
 			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+
+			        nonisolated public struct page_loggerBuilder_Values: Sendable {}
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
-			            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 			            public let page_serviceBuilder: @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 
-			            public init(page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                self.page_loggerBuilder = page_loggerBuilder
+			            public init(page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
 			                self.page_serviceBuilder = page_serviceBuilder
+			                self.page_loggerBuilder = page_loggerBuilder
 			            }
 
 			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-			                self.init(page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+			                self.init(page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
 			            }
 			        }
 			    }
@@ -3315,7 +3315,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			}
 
 			extension Screen {
-			    public enum __safeDI_Screen_mock_50D1F62B5AABFF76 {}
+			    public enum __safeDI_Screen_mock_752AB43195C61878 {}
 			}
 			#endif
 			"""
@@ -4089,9 +4089,30 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		#if DEBUG
 		extension Screen {
 		    nonisolated public enum SafeDIMockScope_Analytics {
+		        nonisolated public struct page_serviceBuilder_Values {}
+
 		        nonisolated public struct page_loggerBuilder_Values {}
 
-		        nonisolated public struct page_serviceBuilder_Values {}
+		        nonisolated public enum DefaultService_Scope {
+		            nonisolated public struct book_serviceBuilder_Values {}
+
+		            nonisolated public struct book_loggerBuilder_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let book_serviceBuilder: (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let book_loggerBuilder: (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(book_serviceBuilder: @escaping (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, book_loggerBuilder: @escaping (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.book_serviceBuilder = book_serviceBuilder
+		                    self.book_loggerBuilder = book_loggerBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(book_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		                }
+		            }
+		        }
 
 		        nonisolated public enum DefaultLogger_Scope {
 		            nonisolated public struct analytics_Values {}
@@ -4110,39 +4131,18 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		            }
 		        }
 
-		        nonisolated public enum DefaultService_Scope {
-		            nonisolated public struct book_loggerBuilder_Values {}
-
-		            nonisolated public struct book_serviceBuilder_Values {}
-
-		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let book_loggerBuilder: (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
-		                public let book_serviceBuilder: (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
-
-		                public init(book_loggerBuilder: @escaping (book_loggerBuilder_Values) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, book_serviceBuilder: @escaping (book_serviceBuilder_Values) -> Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-		                    self.book_loggerBuilder = book_loggerBuilder
-		                    self.book_serviceBuilder = book_serviceBuilder
-		                }
-
-		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		                    self.init(book_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
-		                }
-		            }
-		        }
-
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let page_loggerBuilder: (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 		            public let page_serviceBuilder: (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let page_loggerBuilder: (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(page_loggerBuilder: @escaping (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, page_serviceBuilder: @escaping (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-		                self.page_loggerBuilder = page_loggerBuilder
+		            public init(page_serviceBuilder: @escaping (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, page_loggerBuilder: @escaping (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.page_serviceBuilder = page_serviceBuilder
+		                self.page_loggerBuilder = page_loggerBuilder
 		            }
 
 		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		                self.init(page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		                self.init(page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
 		            }
 		        }
 		    }
@@ -4202,7 +4202,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		}
 
 		extension Screen {
-		    public enum __safeDI_Screen_mock_ACC62E339A62491E {}
+		    public enum __safeDI_Screen_mock_C8C7EAE5251065FE {}
 		}
 		#endif
 		""",
@@ -4252,13 +4252,13 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_analyticsBuilder() -> Screen.SafeDIMockScope_Analytics.__safeDI_Builder<any Analytics> {
-		            .init(page_loggerBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) }, page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
+		            .init(page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) }, page_loggerBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) })
 		        }
 		        func __safeDI_page_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_placeBuilder() })
 		        }
 		        func __safeDI_page_serviceBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
-		            .init(book_loggerBuilder: { _ in __safeDI_book_loggerBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) }, book_serviceBuilder: { _ in __safeDI_book_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
+		            .init(book_serviceBuilder: { _ in __safeDI_book_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) }, book_loggerBuilder: { _ in __safeDI_book_loggerBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) })
 		        }
 		        func __safeDI_book_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Book.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
@@ -4273,7 +4273,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		            .init(analytics: { _ in LiveAnalytics() })
 		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
-		            _ = Screen.__safeDI_Screen_mock_ACC62E339A62491E.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
+		            _ = Screen.__safeDI_Screen_mock_C8C7EAE5251065FE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
 		            return Screen.__safeDI_mock(analyticsBuilder: analyticsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsBuilder(), safeDIOverrides: safeDIOverrides)
 		        }
 		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
@@ -4467,6 +4467,27 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		#if DEBUG
 		extension Screen {
 		    nonisolated public enum SafeDIMockScope_Analytics {
+		        nonisolated public enum DefaultService_Scope {
+		            nonisolated public struct book_serviceSendableBuilder_Values {}
+
+		            nonisolated public struct book_loggerSendableBuilder_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
+		                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(book_serviceSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_loggerSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		                }
+		            }
+		        }
+
 		        nonisolated public enum DefaultLogger_Scope {
 		            nonisolated public struct analytics_Values {}
 
@@ -4483,46 +4504,25 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		                }
 		            }
 		        }
-
-		        nonisolated public enum DefaultService_Scope {
-		            nonisolated public struct book_loggerSendableBuilder_Values {}
-
-		            nonisolated public struct book_serviceSendableBuilder_Values {}
-
-		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
-		                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
-
-		                public init(book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-		                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
-		                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
-		                }
-
-		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		                    self.init(book_loggerSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, book_serviceSendableBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
-		                }
-		            }
-		        }
 		    }
 
 		    nonisolated public enum SafeDISendableMockScope_Analytics {
-		        nonisolated public struct page_loggerBuilder_Values: Sendable {}
-
 		        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+
+		        nonisolated public struct page_loggerBuilder_Values: Sendable {}
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
-		            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 		            public let page_serviceBuilder: @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-		                self.page_loggerBuilder = page_loggerBuilder
+		            public init(page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.page_serviceBuilder = page_serviceBuilder
+		                self.page_loggerBuilder = page_loggerBuilder
 		            }
 
 		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
-		                self.init(page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+		                self.init(page_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) }, page_loggerBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
 		            }
 		        }
 		    }
@@ -4604,7 +4604,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		}
 
 		extension Screen {
-		    public enum __safeDI_Screen_mock_50D1F62B5AABFF76 {}
+		    public enum __safeDI_Screen_mock_752AB43195C61878 {}
 		}
 		#endif
 		""",
@@ -4654,13 +4654,13 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        @Sendable nonisolated func __safeDI_analyticsSendableBuilder() -> Screen.SafeDISendableMockScope_Analytics.__safeDI_Builder<any Analytics> {
-		            .init(page_loggerBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) }, page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
+		            .init(page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) }, page_loggerBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) })
 		        }
 		        @Sendable nonisolated func __safeDI_page_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_placeBuilder() })
 		        }
 		        @Sendable nonisolated func __safeDI_page_serviceBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
-		            .init(book_loggerSendableBuilder: { _ in __safeDI_book_loggerSendableBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) }, book_serviceSendableBuilder: { _ in __safeDI_book_serviceSendableBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
+		            .init(book_serviceSendableBuilder: { _ in __safeDI_book_serviceSendableBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) }, book_loggerSendableBuilder: { _ in __safeDI_book_loggerSendableBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) })
 		        }
 		        @Sendable nonisolated func __safeDI_book_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
@@ -4675,7 +4675,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		            .init(analytics: { _ in LiveAnalytics() })
 		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
-		            _ = Screen.__safeDI_Screen_mock_50D1F62B5AABFF76.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
+		            _ = Screen.__safeDI_Screen_mock_752AB43195C61878.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
 		            return Screen.__safeDI_mock(analyticsSendableBuilder: analyticsSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsSendableBuilder(), safeDIOverrides: safeDIOverrides)
 		        }
 		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
