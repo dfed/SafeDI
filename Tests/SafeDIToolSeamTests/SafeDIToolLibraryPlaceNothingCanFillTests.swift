@@ -144,6 +144,19 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// While every fill is made, `Pane1`, which reads the `Lamp1` of the house around it, makes an error of `Pane4`, which leads to
+	/// it. Without `Pane1`, `Town` asks for other values than before, and only with those is `Pane4` found to be none.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenItsFillIsFoundRightOnlyOnceTownAsksForOtherValues(reversed: Bool) async throws {
+		let app = Self.appWhoseLastPaneLeadsToFirst
+		// Beneath `Pane4` the place of `Pane1` stays `nil`, so its own window alone is compared.
+		let probe = "{ (root: Root) in (((root.town.street4.block.houseBuilder.instantiate() as! House4).den as! Room4).window as? Pane4)?.lamp5 === root.lamp5 }(Root())"
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: probe, filesToDelete: &files)
+	}
+
 	/// `Pane1` is an error only while `Pane2` and `Pane3` are made, `Pane2` only while `Pane3` is, and `Pane3` only while `Pane1` is. So
 	/// leaving out one after another never comes to an end, and all three places stay `nil`, the known issue of
 	/// `generate_fillsBothPlaces_whenEachFillIsAnErrorOnlyWhileTheOtherIsMade`. `Pane4` is never an error.
@@ -1465,6 +1478,31 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		\(type("Root", isRoot: true, (1...4).map { "@Instantiated public let lamp\($0): Lamp\($0)" } + (1...3).map { "@Instantiated public let town\($0): Town\($0)" }))
 		"""
 		return LibraryOwnTreeApp(name: "panes-refuse-one-another", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// The `Town` leads to `Street3` and `Street4`. `Pane4` builds `Street1`, whose `Pane1` builds the `Tower`, whose `Pane2` builds the
+	/// `Town` again. The place of `Pane1` isn’t handed the `Lamp1` of the house around it.
+	private static var appWhoseLastPaneLeadsToFirst: LibraryOwnTreeApp {
+		func pane(_ number: Int, _ declarations: [String]) -> String {
+			type("Pane\(number)", conformances: ", Window\(number)", fulfilling: "Window\(number)", declarations)
+		}
+		let text = """
+		\(librariesBeneathTowns(streets: 4))
+		// module: App package: Town
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\(type("Lamp5", []))
+		\(pane(1, ["@Received public let lamp2: Lamp2", "@Received public let lamp1: Lamp1", "@Instantiated public let towerBuilder: Instantiator<Tower>"]))
+		\(pane(2, ["@Instantiated public let townBuilder: Instantiator<Town>"]))
+		\(pane(3, ["@Received public let lamp4: Lamp4"]))
+		\(pane(4, ["@Received public let lamp5: Lamp5", "@Instantiated public let streetBuilder: Instantiator<Street1>"]))
+		\(type("Town", isLibraryType: true, ["@Instantiated public let street3: Street3", "@Instantiated public let street4: Street4"]))
+		\(type("Tower", isLibraryType: true, ["@Instantiated public let street2: Street2"]))
+		\(type("Root", isRoot: true, (1...5).map { "@Instantiated public let lamp\($0): Lamp\($0)" } + ["@Instantiated public let town: Town"]))
+		"""
+		return LibraryOwnTreeApp(name: "last-pane-leads-to-first", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// A ring of towns, or one `Town`, each of whose panes leads to the next town. The last pane reads a `Lamp3` that its place is
