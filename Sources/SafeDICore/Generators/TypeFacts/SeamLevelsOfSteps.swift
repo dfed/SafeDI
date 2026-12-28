@@ -221,6 +221,7 @@ struct SeamLevelsOfSteps {
 		self.typesWithPlainLevel = typesWithPlainLevel
 		var firstPlaceByWays = [WaysToPlace: SeamSignature.HoleType]()
 		var placesWithSameWays = [SeamSignature.HoleType: SeamSignature.HoleType]()
+		var firstPlaces = [SeamSignature.HoleType]()
 		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType && placesWithSameWays[scopeEnum.key.holeType] == nil {
 			let holeType = scopeEnum.key.holeType
 			let ways = WaysToPlace(
@@ -235,10 +236,13 @@ struct SeamLevelsOfSteps {
 				labelsTakenByEveryLevel: labelsTakenByEveryLevel[holeType, default: [:]],
 			)
 			let first = firstPlaceByWays[ways] ?? holeType
-			firstPlaceByWays[ways] = first
+			if firstPlaceByWays.updateValue(first, forKey: ways) == nil {
+				firstPlaces.append(first)
+			}
 			placesWithSameWays[holeType] = first
 		}
 		firstPlaceWithSameWays = placesWithSameWays
+		self.firstPlaces = firstPlaces
 	}
 
 	/// What the types of the seam's tree have on the way to a kind of place, whichever kind it is. Many kinds of place mostly share
@@ -259,6 +263,19 @@ struct SeamLevelsOfSteps {
 	/// as to `holeType`. What a loop hands on or loses on the way to a place is worked out once for all of them.
 	func firstPlace(withSameWaysAs holeType: SeamSignature.HoleType) -> SeamSignature.HoleType {
 		firstPlaceWithSameWays[holeType] ?? holeType
+	}
+
+	/// The first of each group of kinds of place that the same steps lead to, in the order of the seam's scope enums.
+	let firstPlaces: [SeamSignature.HoleType]
+
+	/// Whether a `@Sendable` function of the seam's can be handed a level.
+	var hasLevelReadInSendableFunction: Bool {
+		!levelsReadInSendableFunctions.isEmpty
+	}
+
+	/// The types that have a level that leads to a place of `holeType`.
+	func typesHoldingLevel(leadingTo holeType: SeamSignature.HoleType) -> Set<TypeDescription> {
+		typesWithPlainLevel[holeType, default: []].union(typesWithSendableLevel[holeType, default: []])
 	}
 
 	/// Whether `type` has a level that leads to a place of `holeType`.

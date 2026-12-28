@@ -78,6 +78,12 @@ struct SeamCycleReentryMemo {
 		loopsHandingSendableLevel.holdLoop(in: world, from: root)
 	}
 
+	/// Whether the levels of `levelsOfSteps` leave some place of the seam a loop through a fill to be told of
+	/// (`SeamLoopsThroughFills.canHandOnEarlierLevel(levels:)`).
+	mutating func canTellOfLoops() -> Bool {
+		levelsOfSteps.map { loopsHandingSendableLevel.canHandOnEarlierLevel(levels: $0) } == true
+	}
+
 	/// Those of `labels` whose value some later round of `type` doesn't know, since it gets a plain level for places of `holeType`
 	/// that was made anew (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
 	///

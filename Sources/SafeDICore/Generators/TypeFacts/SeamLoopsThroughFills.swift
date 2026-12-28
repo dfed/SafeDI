@@ -90,6 +90,61 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
+	/// Whether some loop can hand a place a level of an earlier round, or one that is made anew, given the levels that the seam's
+	/// types have: without one, every round opens its own, and no place is told of any loop. Asked only once the tree is read.
+	///
+	/// A loop with a step into a `@Sendable` function counts whatever its levels, as such a step can make them anew, and so does
+	/// each level that a `@Sendable` function reads. Else each step of the loops that lead to a place is looked at, once for each
+	/// group of places that the same steps lead to. Every type of such a loop has a level for the place, so the work grows with the
+	/// levels that the seam publishes.
+	mutating func canHandOnEarlierLevel(levels: SeamLevelsOfSteps) -> Bool {
+		let loopsByType = findLoopsByType()
+		guard !levels.hasLevelReadInSendableFunction, !loopsByType.values.contains(where: \.comingBack.isInSendableFunction) else { return true }
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
+		/// Whether a type of a loop, which `part` builds, is built again by a step of the loop without a level for `holeType`.
+		func comesBackWithoutLevel(to part: Int, building type: TypeDescription, from sources: [Int], leadingTo holeType: SeamSignature.HoleType) -> Bool {
+			steps += sources.count
+			return [Handing.plainLevel, .sendableLevel].contains { handing in
+				let stepsWithLevel = levels.steps(to: type, leadingTo: .init(holeType: holeType, handing: handing))
+				return sources.contains { self.comesBackWithoutLevel(from: $0, to: part, stepsWithLevel: stepsWithLevel) }
+			}
+		}
+		// Most loops with such a step show it for the first of the places already, among the types of the loops through a fill.
+		if let holeType = levels.firstPlaces.first {
+			for part in parts.indices {
+				guard let type = typeByPart[part], let loop = loopsByType[type]?.component, levels.hasLevel(type, leadingTo: holeType) else { continue }
+				let sources = partsAbove[part].filter { typeByPart[$0].flatMap { loopsByType[$0]?.component } == loop }
+				if comesBackWithoutLevel(to: part, building: type, from: sources, leadingTo: holeType) {
+					return true
+				}
+			}
+		}
+		let loopByPart = loopByPart ?? ScopeGenerator.stronglyConnectedComponents(of: parts.map { Set($0.beneath) })
+		self.loopByPart = loopByPart
+		steps += parts.reduce(parts.count) { $0 + $1.beneath.count }
+		var sourcesByPartByLoop = [Int: [(part: Int, sources: [Int])]]()
+		for part in parts.indices where typeByPart[part] != nil {
+			let sources = partsAbove[part].filter { loopByPart[$0] == loopByPart[part] }
+			if !sources.isEmpty {
+				sourcesByPartByLoop[loopByPart[part], default: []].append((part, sources))
+			}
+		}
+		for holeType in levels.firstPlaces {
+			let typesHoldingLevel = levels.typesHoldingLevel(leadingTo: holeType)
+			let loops = Set(typesHoldingLevel.flatMap { partsByType[$0, default: []] }.map { loopByPart[$0] })
+			steps += typesHoldingLevel.count
+			for (part, sources) in loops.sorted().flatMap({ sourcesByPartByLoop[$0, default: []] }) {
+				// Only a place built only if available is told of the loops of the seam's own functions too.
+				guard let type = typeByPart[part], holeType.builtType.isOptional || loopsByType[type] != nil && typesHoldingLevel.contains(type) else { continue }
+				if comesBackWithoutLevel(to: part, building: type, from: sources, leadingTo: holeType) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
 	/// The loops that come back to a declaration below the root on the route `frames`, outermost first, with a level of an earlier
 	/// round that leads to one of `holeTypes`. `frames` are the declarations that each frame
 	/// builds, the seam's root first, or `nil` for a frame that builds nothing of the seam's. A loop comes back to whatever

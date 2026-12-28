@@ -1721,11 +1721,13 @@ extension DependencyTreeGenerator {
 			try readHoles(of: &reading)
 			shapeBuilders(of: &reading)
 			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
-			// from the builders. The places are read once more, and only where there is such a loop.
+			// from the builders. The places are read once more, and only where such a loop has a step without a level of its own.
 			if holdsLoopThroughFill {
 				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
-				try readHoles(of: &reading)
-				shapeBuilders(of: &reading)
+				if reading.siteWalk?.reentryMemo.canTellOfLoops() == true {
+					try readHoles(of: &reading)
+					shapeBuilders(of: &reading)
+				}
 			}
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
