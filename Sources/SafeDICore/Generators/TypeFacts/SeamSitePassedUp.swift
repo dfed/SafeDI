@@ -160,6 +160,18 @@ extension SeamSiteWalk {
 			}
 		}
 
+		/// Leaves in `pathDeclarations`, by level, root first, the nearest declaration of each label. A fill in the tree of a mock
+		/// that is called reads that one, and a type further out that hands its own on would hide that the nearest isn't handed.
+		func keepOnlyNearest(of pathDeclarations: inout [[SeamSignature.Hole.UncarriedDeclaration]]) {
+			var labelsDeclaredNearer = Set<String>()
+			for level in pathDeclarations.indices.reversed() {
+				GenerationWork.record(pathDeclarations[level].count, by: .presentingPassedUpPlaces)
+				let labels = pathDeclarations[level].map(\.property.label)
+				pathDeclarations[level].removeAll { labelsDeclaredNearer.contains($0.property.label) }
+				labelsDeclaredNearer.formUnion(labels)
+			}
+		}
+
 		/// What the types `route`'s steps leave declare themselves, root first, as `declarationsBound(by:…)` gives them, each
 		/// with reason `.other`: for a path inside a fill whose levels lead to no place, which the graph does not assemble.
 		/// A `.fill` step leaves the seam call's leaf, then the fill, which declares the declarations its place's path does
@@ -445,7 +457,11 @@ extension SeamSiteWalk {
 					route.append(SeamSignature.Hole.DeclaredProperty(property: filledHole.property, declaringType: filledHole.ownerType, declarationLocation: filledHole.declarationLocation))
 				}
 			}
-			guard let pathDeclarations = declarations(boundAlong: met.route[...], startsAtRoot: true) else { return nil }
+			guard var pathDeclarations = declarations(boundAlong: met.route[...], startsAtRoot: true) else { return nil }
+			let isPublicMockCall = node.scope.publicMockCall != nil
+			if isPublicMockCall {
+				keepOnlyNearest(of: &pathDeclarations)
+			}
 
 			// The fills around the call, outermost first, each with what the scopes from its root down to the call declare
 			// (`FillContext.declaring(by:)`): a scope's bindings, and a fill nested inside it the property it builds and the
@@ -537,7 +553,8 @@ extension SeamSiteWalk {
 			for step in met.route.reversed() {
 				switch step.kind {
 				case .property:
-					areLevelsHandedOn.append(false)
+					// Each type on the way to a mock's call hands the next one what it declares, but not the called mock.
+					areLevelsHandedOn.append(isPublicMockCall && !areLevelsHandedOn.isEmpty && !isBeforeSendableFunction)
 				case .fill:
 					areLevelsHandedOn += [!isBeforeSendableFunction, !isBeforeSendableFunction]
 				case .filled:
@@ -561,7 +578,7 @@ extension SeamSiteWalk {
 
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
-				isPublicMockCall: node.scope.publicMockCall != nil,
+				isPublicMockCall: isPublicMockCall,
 				passedUpHoles: node.scope.holeArguments.compactMap(\.passedUpHole),
 				calledBuilders: node.scope.calledBuilders,
 				typesToCall: typesToCall,

@@ -364,7 +364,37 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		}
 	}
 
+	/// `View`, which fills `House`’s place inside `Town`’s mock, builds a `lamp` and calls `Hall`’s mock, which hands on no `lamp`.
+	/// `Town`, and `House` where `buildsLampInHouse`, build a `lamp` further out, which the app’s `Picture` must not read.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampThatNothingHandsOn_whenTypesFurtherOutBuildAnotherLamp(buildsLampInHouse: Bool, declaresPlacesFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `View` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: any Hanging` (`wall` of `hangingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["Towns"]!["TownsTypes.swift"]):\(declaresPlacesFirst ? 12 : 11):5: note: `View` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampsAroundCalledMockModules(buildsLampInHouse: buildsLampInHouse, receivesLampInHall: false, declaresPlacesFirst: declaresPlacesFirst), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – each error’s remedies work for the calling mock
+
+	/// Follows the first advice of the error of
+	/// `generate_throwsFillReadsLampThatNothingHandsOn_whenTypesFurtherOutBuildAnotherLamp`: `Hall` receives the `lamp`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheNearestLamp_whenCalledMockReceivesLampAsErrorSays(buildsLampInHouse: Bool, declaresPlacesFirst: Bool) async throws {
+		let modules = Self.lampsAroundCalledMockModules(buildsLampInHouse: buildsLampInHouse, receivesLampInHall: true, declaresPlacesFirst: declaresPlacesFirst)
+		try await expectValuesEqualInline(
+			mock: modules,
+			inline: Self.inlineModules(of: modules),
+			caller: .public,
+			handWrittenCall: "func callMock() {\n    _ = Root.mock()\n}\n",
+			probes: [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")],
+		)
+	}
 
 	/// What the error of `generate_throwsFillReadsLampThatNothingHandsOn_whenCalledMockTakesLampOfTypeWhosePlaceBuildsTheCalledType`
 	/// advises: only `Root` builds the `lamp`, and `Town` and `House` receive it.
@@ -6684,6 +6714,89 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 				    }
 
 				    \(properties("@Instantiated let lamp: Lamp", "@Instantiated let town: Town"))
+				}
+				""",
+			], dependencies: ["Core", "Towns"]),
+		]
+	}
+
+	/// `Picture`, which fills the place of `Hall`’s mock, called by `View` inside the fill of `House`’s place in `Town`’s mock, and
+	/// receives a `lamp`, which `View`, `Town` and `Root` each build, and `House` too where `buildsLampInHouse`.
+	private static func lampsAroundCalledMockModules(buildsLampInHouse: Bool, receivesLampInHall: Bool, declaresPlacesFirst: Bool) -> [ModuleFixture] {
+		func members(_ place: String, _ placeType: String, lampAttribute: String?, initializerAccess: String = "") -> String {
+			let assignment = "self.\(place) = \(place)"
+			let placeProperty = "@Instantiated let \(place): \(placeType)"
+			let body: (parameters: String, assignments: String, properties: [String]) = if let lampAttribute {
+				("lamp: Lamp, \(place): \(placeType)", "self.lamp = lamp\n        \(assignment)", ["\(lampAttribute) let lamp: Lamp", placeProperty])
+			} else {
+				("\(place): \(placeType)", assignment, [placeProperty])
+			}
+			return """
+			    \(initializerAccess)init(\(body.parameters)) {
+			        \(body.assignments)
+			    }
+
+			    \((declaresPlacesFirst ? body.properties.reversed() : body.properties).joined(separator: "\n    "))
+			"""
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+				"CoreTypes.swift": """
+				import SafeDI
+
+				public protocol Viewing: AnyObject {}
+				public protocol Hanging: AnyObject {}
+
+				@Instantiable
+				public final class Lamp: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Hall: Instantiable {
+				\(members("wall", "any Hanging", lampAttribute: receivesLampInHall ? "@Received" : nil))
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable {
+				\(members("view", "any Viewing", lampAttribute: buildsLampInHouse ? "@Instantiated" : "@Received"))
+				}
+				""",
+			]),
+			ModuleFixture(name: "Towns", packageName: "Towns", swiftFileContentByFilePath: [
+				"TownsTypes.swift": """
+				import Core
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Viewing.self], generateMock: .public)
+				public final class View: Instantiable, Viewing {
+				\(members("hall", "Hall", lampAttribute: "@Instantiated"))
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Town: Instantiable {
+				\(members("house", "House", lampAttribute: "@Instantiated"))
+				}
+				""",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Core
+				import SafeDI
+				import Towns
+
+				@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+				public final class Picture: Instantiable, Hanging {
+				    public init(lamp: Lamp) {
+				        self.lamp = lamp
+				    }
+
+				    @Received let lamp: Lamp
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Root: Instantiable {
+				\(members("town", "Town", lampAttribute: "@Instantiated", initializerAccess: "public "))
 				}
 				""",
 			], dependencies: ["Core", "Towns"]),
