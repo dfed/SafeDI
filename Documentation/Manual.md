@@ -557,6 +557,70 @@ In a generated mock, one dependency in each cycle of `@Instantiated` properties 
 
 An actor can receive an instantiator of such a cycle, or build a type that does. In the Swift 6 language mode this may not compile where the actor fills a [hole](#generating-a-dependency-tree-per-module) of a type with `generateDependencyTree: true`: the compiler reports that sending the instantiator “risks causing data races”. Let a type that the actor builds receive the instantiator instead, and declare that type `Sendable`.
 
+The same error appears where such an actor, `Downloads`, instantiates an `Instantiator<PlayerPage>` itself, `PlayerPage` is a `@MainActor` type of the cycle, and `artwork` is a hole of `PlayerPage`. If the initializer of `PlayerPage` needs nothing of the main actor, let the actor build the page off the main actor, with a [`Sendable` wrapper](#sendable-wrappers) and initializers that are `nonisolated`:
+
+```swift
+@Instantiable
+public actor Downloads: Instantiable {
+    public init(artwork: any Artwork, nextPage: SendableInstantiator<PlayerPage>) {
+        self.artwork = artwork
+        self.nextPage = nextPage
+    }
+
+    public func openNext() { _ = nextPage.instantiate() }
+
+    @Instantiated private let artwork: any Artwork
+    @Instantiated private let nextPage: SendableInstantiator<PlayerPage>
+}
+
+@MainActor
+@Instantiable(generateDependencyTree: true, generatedInitializerAttributes: "nonisolated")
+public final class PlayerPage: Instantiable {
+    public nonisolated init(downloads: Downloads) { self.downloads = downloads }
+
+    @Instantiated public let downloads: Downloads
+}
+```
+
+If the page holds the actor in an instantiator, declare that as its `Sendable` twin too.
+
+If the initializer needs the main actor, let a `@MainActor` type that the actor builds open the page:
+
+```swift
+@Instantiable
+public actor Downloads: Instantiable {
+    public init(artwork: any Artwork, pageOpener: PageOpener) {
+        self.artwork = artwork
+        self.pageOpener = pageOpener
+    }
+
+    public func openNext() async { await pageOpener.open() }
+
+    @Instantiated private let artwork: any Artwork
+    @Instantiated private let pageOpener: PageOpener
+}
+
+@MainActor
+@Instantiable
+public final class PageOpener: Instantiable {
+    public init(nextPage: Instantiator<PlayerPage>) { self.nextPage = nextPage }
+
+    func open() { _ = nextPage.instantiate() }
+
+    @Instantiated private let nextPage: Instantiator<PlayerPage>
+}
+
+@MainActor
+@Instantiable(generateDependencyTree: true)
+public final class PlayerPage: Instantiable {
+    public init(downloads: Downloads) { self.downloads = downloads }
+
+    @Instantiated public let downloads: Downloads
+}
+```
+
+Then declare every type that `PlayerPage` receives from outside the actor `Sendable`: the compiler may not report one that is not.
+
 ### ErasedInstantiator
 
 For deferred instantiation of a type-erased dependency, use an [`ErasedInstantiator`](../Sources/SafeDI/DelayedInstantiation/ErasedInstantiator.swift), which combines the deferred construction of [`Instantiator`](#instantiator) with the `fulfilledByType` and `erasedToConcreteExistential` parameters covered in [Making protocols `@Instantiable`](#making-protocols-instantiable).
