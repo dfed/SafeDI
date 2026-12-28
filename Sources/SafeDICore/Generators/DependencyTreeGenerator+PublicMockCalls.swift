@@ -327,7 +327,7 @@ extension DependencyTreeGenerator {
 			// The generator computes for this run, or for the run this generator computes for in turn.
 			let run = GenerationLayerObservation.runOfOtherModulesGenerator ?? GenerationLayerObservation.Run(moduleName: seams.currentModule.moduleName)
 			await GenerationLayerObservation.$runOfOtherModulesGenerator.withValue(run) {
-				await generator.computePublicMockPlans(ofOwnTypes: typesToCompute, declaredBy: foreignPublicMock.declaringModule, into: &plans)
+				await generator.computePublicMockPlans(ofOwnTypes: typesToCompute, declaredBy: foreignPublicMock.declaringModule, asStored: foreignPublicMock.readsComputedPlansAsStored, into: &plans)
 			}
 		}
 	}

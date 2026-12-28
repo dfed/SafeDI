@@ -33,12 +33,14 @@ extension DependencyTreeGenerator {
 	/// Adds to `plans` the plan of the public mock of each of `types`, declared with `generateMock: .public` among this
 	/// generator's declarations by the module `declaringModule`, as that module computes it, reduced to what a calling
 	/// module reads: each the plan or the error computing it threw.
-	/// - Parameter plans: The plans the calling generator holds, which this reads and adds those it computes of other modules
-	///   to: a plan depends on what its own module sees, never on the module that asks for it, and starting with none would
-	///   compute the mocks of every module beneath this one again for each module above it.
-	func computePublicMockPlans(ofOwnTypes types: [TypeDescription], declaredBy declaringModule: ModuleIdentity, into plans: inout PublicMockPlans) async {
+	/// - Parameters:
+	///   - asStored: Whether each plan is read as the module's file would hold it (`ForeignPublicMock.readsComputedPlansAsStored`).
+	///   - plans: The plans the calling generator holds, which this reads and adds those it computes of other modules to: a
+	///     plan depends on what its own module sees, never on the module that asks for it, and starting with none would
+	///     compute the mocks of every module beneath this one again for each module above it.
+	func computePublicMockPlans(ofOwnTypes types: [TypeDescription], declaredBy declaringModule: ModuleIdentity, asStored: Bool, into plans: inout PublicMockPlans) async {
 		for (type, result) in await ownPublicMockPlans(ofTypes: types, foreignPublicMockPlans: &plans).resultsByType {
-			plans.add(result.map { $0.map { StoredPublicMockPlan($0).asItsModulesFileHoldsIt() } }, of: type, declaredBy: declaringModule)
+			plans.add(result.map { $0.map { asStored ? StoredPublicMockPlan($0).asItsModulesFileHoldsIt() : StoredPublicMockPlan($0) } }, of: type, declaredBy: declaringModule)
 		}
 	}
 
