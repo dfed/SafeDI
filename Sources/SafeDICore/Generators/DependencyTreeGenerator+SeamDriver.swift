@@ -1337,7 +1337,7 @@ extension DependencyTreeGenerator {
 	private struct LibraryTypeReading {
 		/// The library types that its tree calls, and those whose enums they hand on.
 		let librariesRead: Set<TypeDescription>
-		/// How often a signature had changed before it.
+		/// How often what callers copy from a signature had changed before it.
 		let changesBefore: Int
 		let error: DependencyTreeGeneratorError?
 		let placesLeftNil: [PlaceOfCallLeftNil]
@@ -1345,6 +1345,15 @@ extension DependencyTreeGenerator {
 		/// Whether nothing that it read has changed since, so that another reading would find the same.
 		func isCurrent(after changes: [TypeDescription: Int]) -> Bool {
 			librariesRead.allSatisfy { changes[$0, default: 0] <= changesBefore }
+		}
+	}
+
+	/// Whether a caller copies the same from both signatures of a library type, `nil` where its own initializer is enough.
+	private static func isCopiedAlike(_ signature: SeamSignature?, _ other: SeamSignature?) -> Bool {
+		if let signature, let other {
+			signature.isCopiedAlike(other)
+		} else {
+			signature == nil && other == nil
 		}
 	}
 
@@ -1425,7 +1434,8 @@ extension DependencyTreeGenerator {
 		var placesLeftNilByLastPass = [PlaceOfCallLeftNil]()
 		// What each library type of a loop was last read from.
 		var lastReadings = [TypeDescription: LibraryTypeReading]()
-		// The change at which each library type’s signature changed last, in the order of all changes.
+		// The change at which anything that callers copy from each library type’s signature changed last, in the order of all
+		// changes.
 		var changes = [TypeDescription: Int]()
 		var changeCount = 0
 		// What the trees of a component that is read one seam at a time can build.
@@ -1506,10 +1516,15 @@ extension DependencyTreeGenerator {
 						let seamRoot = try reading.result()
 						// A seam found to equal its own initializer is computed again from that initializer's parameters:
 						// a change to the trees of the module's other seams can make it a seam after all.
-						if seamRoot?.signature.settledContent != (components[index].seamRoots[seamType] ?? nil)?.signature.settledContent {
-							components[index].changed = true
+						let previousSignature = (components[index].seamRoots[seamType] ?? nil)?.signature
+						if !Self.isCopiedAlike(seamRoot?.signature, previousSignature) {
+							// Its callers are read again: what they copied may be a declaration that another one replaced behind the
+							// same label. Whether the component goes on hangs on what it solves for alone.
 							changeCount += 1
 							changes[seamType] = changeCount
+							if seamRoot?.signature.settledContent != previousSignature?.settledContent {
+								components[index].changed = true
+							}
 						}
 						// The facts read nothing of the seam's own root, and the seams it calls settled before it, so a second
 						// pass finds the same signature. No tree is kept for emission, which builds the seam's tree from its
