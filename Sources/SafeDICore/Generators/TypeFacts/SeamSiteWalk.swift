@@ -229,6 +229,7 @@ struct SeamSiteWalk {
 		// the tree, and the one by target an entry for each fill of the call at hand.
 		var call = -1
 		var firstFillByTarget = [DeclarationID: Int32]()
+		var fillsBuildingTheSame = [Int32: [Int32]]()
 		for index in view.tree.fills {
 			let edge = world.fills[Int(index)].edge
 			fillByEdge[edge] = fillByEdge[edge] ?? index
@@ -242,9 +243,11 @@ struct SeamSiteWalk {
 			let first = firstFillByTarget[target] ?? index
 			firstFillByTarget[target] = first
 			firstFillBuildingTheSame[Int(index)] = first
+			fillsBuildingTheSame[first, default: []].append(index)
 		}
 		self.fillByEdge = fillByEdge
 		self.firstFillBuildingTheSame = firstFillBuildingTheSame
+		self.fillsBuildingTheSame = fillsBuildingTheSame
 		leadsOn = Self.variantsLeadingOn(in: view.tree, of: world, buildsInLine: buildsInLine)
 		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine, fillByEdge: fillByEdge)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
@@ -554,6 +557,34 @@ struct SeamSiteWalk {
 			}
 		}
 		return nil
+	}
+
+	/// The labels that the places of a call’s fills carry on some way, read once for all the fills of the call that build the same:
+	/// one function builds them, and which of the places comes first follows from the order the called type’s tree declares them in.
+	struct LabelsCarriedByFills {
+		/// - Parameter fill: The fill on a step of the walk’s route, -1 where the world holds none for the step.
+		mutating func labels(ofFillsBuildingTheSameAs fill: Int32, on walk: SeamSiteWalk) -> Set<String> {
+			let first = fill < 0 ? fill : walk.firstFillBuildingTheSame[Int(fill)]
+			if let known = labelsByFirstFill[first] {
+				return known
+			} else {
+				let labels = walk.labelsCarried(byFillsBuildingTheSameAs: first)
+				labelsByFirstFill[first] = labels
+				return labels
+			}
+		}
+
+		private var labelsByFirstFill = [Int32: Set<String>]()
+	}
+
+	private func labelsCarried(byFillsBuildingTheSameAs first: Int32) -> Set<String> {
+		fillsBuildingTheSame[first, default: []].reduce(into: Set<String>()) { labels, fill in
+			let edge = Int(world.fills[Int(fill)].edge)
+			let call = world.graph.source(ofEdge: edge)
+			let edgeCount = world.edges(from: DeclarationID(call)).count
+			guard let hole = world.graph.nodes[call].scope.hole(ofFillBeforeLast: edgeCount - 1 - (edge - world.graph.edgeOffset(of: call))) else { return }
+			labels.formUnion(hole.fieldsOfEveryWay.map(\.property.label))
+		}
 	}
 
 	/// The key (`ScopeGenerator.fillKey(of:)`) of the fill whose code a call that re-enters `reusedFill`
@@ -1321,6 +1352,8 @@ struct SeamSiteWalk {
 	/// By fill of the tree (`TypeFactsGraph.fills`), the first fill of its call that builds the same declaration: of fills that share a
 	/// case of a place nested by type, the first alone emits code.
 	private let firstFillBuildingTheSame: TypeFactsTreeColumn<Int32>
+	/// The fills of one call that build the same, by the first of them.
+	private let fillsBuildingTheSame: [Int32: [Int32]]
 	/// Whether the walk enters each variant: its tree leads to a place or to a call that passes builders up.
 	private let leadsOn: TypeFactsTreeColumn<Bool>
 	private let reach: ReachSets

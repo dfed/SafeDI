@@ -43,19 +43,26 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// SafeDI once refused these apps for the cellar’s function, which the hall’s lock is declared outside of.
+	/// SafeDI once refused these apps for the cellar’s function, which the hall’s lock is declared outside of. A hall that declares its
+	/// lock last makes it first all the same, since the house’s call takes along only what is bound before it.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
 		(receive: "@Received(onlyIfAvailable: true) public let lock: Lock?", rounds: "attic, attic, attic, hall, hall, attic, hall, none, attic, attic, hall, hall, attic, hall"),
 		(receive: "@Received public let lock: Lock", rounds: "attic, attic, attic, hall, hall, attic, hall, root, attic, attic, hall, hall, attic, hall"),
-	], [false, true])
+	], [
+		(isCellarOpenedFirst: false, isHallsLockLast: false),
+		(isCellarOpenedFirst: false, isHallsLockLast: true),
+		(isCellarOpenedFirst: true, isHallsLockLast: false),
+		(isCellarOpenedFirst: true, isHallsLockLast: true),
+	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generatedCode_handsShadeTheHallsLock_whenTheHallsCallOfTheHouseTakesItIntoTheCellar(app: (receive: String, rounds: String), isCellarOpenedFirst: Bool) async throws {
+	mutating func generatedCode_handsShadeTheHallsLock_whenTheHallsCallOfTheHouseTakesItIntoTheCellar(app: (receive: String, rounds: String), order: (isCellarOpenedFirst: Bool, isHallsLockLast: Bool)) async throws {
+		let hall = ["@Instantiated public let lock: Lock", "@Instantiated public let house: House"]
 		let printed = try await printedRounds(
 			of: Self.modules(
-				hall: ["@Instantiated public let lock: Lock", "@Instantiated public let house: House"],
+				hall: order.isHallsLockLast ? hall.reversed() : hall,
 				hallBuilder: "SendableInstantiator<Hall>",
 				receive: app.receive,
-				isCellarOpenedFirst: isCellarOpenedFirst,
+				isCellarOpenedFirst: order.isCellarOpenedFirst,
 			),
 			lockOfHall: "hall.lock",
 		)
@@ -63,39 +70,184 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		#expect(printed == app.rounds + "\n")
 	}
 
+	/// The hall holds the house in a porch, by value or behind a builder, and makes its lock before the porch in either order.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
+		(porch: "@Instantiated public let porch: Porch", house: "hall.porch.house"),
+		(porch: "@Instantiated public let porchBuilder: Instantiator<Porch>", house: "hall.porchBuilder.instantiate().house"),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsShadeTheHallsLock_whenThePorchThatTheHallHoldsCallsTheHouse(form: (porch: String, house: String), isHallsLockLast: Bool) async throws {
+		let hall = ["@Instantiated public let lock: Lock", form.porch]
+		let printed = try await printedRounds(
+			of: Self.modules(
+				hall: isHallsLockLast ? hall.reversed() : hall,
+				porch: ["@Instantiated public let house: House"],
+				hallBuilder: "SendableInstantiator<Hall>",
+				receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+				isCellarOpenedFirst: false,
+			),
+			lockOfHall: "hall.lock",
+			houseOfHall: form.house,
+		)
+
+		#expect(printed == "attic, attic, attic, hall, hall, attic, hall, none, attic, attic, hall, hall, attic, hall\n")
+	}
+
+	/// The attic’s lazy lock stays in the function that makes it, and the hall’s plain one goes along: what a call can take depends on
+	/// each declaration.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsShadeTheHallsLock_whenTheAtticMakesItsLockLazily(isHallsLockLast: Bool) async throws {
+		let hall = ["@Instantiated public let lock: Lock", "@Instantiated public let house: House"]
+		let printed = try await printedRounds(
+			of: Self.modules(
+				lock: "@Instantiated public let lock: LazilyInstantiated<Lock>",
+				hall: isHallsLockLast ? hall.reversed() : hall,
+				hallBuilder: "SendableInstantiator<Hall>",
+				receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+				isCellarOpenedFirst: false,
+			),
+			lockOfAttic: "attic.lock.instance",
+			lockOfHall: "hall.lock",
+		)
+
+		#expect(printed == "attic, attic, attic, hall, hall, attic, hall, none, attic, attic, hall, hall, attic, hall\n")
+	}
+
+	/// The other way round: the hall’s lazy lock can’t go along, and the shade of a later cellar would miss it.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyTheHallMakesItsLockLazily(isHallsLockLast: Bool) async throws {
+		let hall = ["@Instantiated public let lock: LazilyInstantiated<Lock>", "@Instantiated public let house: House"]
+		let message = try await diagnostics(of: Self.modules(
+			hall: isHallsLockLast ? hall.reversed() : hall,
+			hallBuilder: "SendableInstantiator<Hall>",
+			receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+			isCellarOpenedFirst: false,
+		))
+
+		#expect(message == Self.refusalOfAtticsLock)
+	}
+
+	/// `Hall` declares its lock after its house, and builds them so in a plain loop and where no place is left to the app. Where one
+	/// stands beneath a `@Sendable` function on the loop, the lock is made first, since that function captures only what stands
+	/// before the house’s call.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
+		(hallBuilder: "Instantiator<Hall>", isShadeLeftToApp: true, created: "house, lock, hall"),
+		(hallBuilder: "SendableInstantiator<Hall>", isShadeLeftToApp: false, created: "house, lock, hall"),
+		(hallBuilder: "SendableInstantiator<Hall>", isShadeLeftToApp: true, created: "lock, house, hall"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_makesTheHallsLockBeforeItsHouse_onlyWhenPlaceStandsBeneathSendableFunctionOnTheLoop(app: (hallBuilder: String, isShadeLeftToApp: Bool, created: String)) async throws {
+		func type(_ name: String, _ properties: [(label: String, type: String)], macro: String = "@Instantiable", conformances: String = "", prints: Bool = false) -> String {
+			"""
+			\(macro)
+			public final class \(name): Instantiable\(conformances), @unchecked Sendable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())\(prints ? "        print(\"\(name.lowercased())\", terminator: \", \")\n" : "")    }
+
+			\(properties.map { "    @Instantiated public let \($0.label): \($0.type)\n" }.joined())}
+			"""
+		}
+		let seam = "@Instantiable(generateDependencyTree: true)"
+		let shade = type("Shade", [], macro: "@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])", conformances: ", Shading")
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Light: AnyObject, Sendable {}",
+				type("House", [("light", "any Light")], macro: seam, prints: true),
+			]),
+			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
+				"public protocol Shading: AnyObject, Sendable {}",
+				type("Lock", [], prints: true),
+				type("Hall", [("house", "House"), ("lock", "Lock")], prints: true),
+				type("Lamp", [("shade", "any Shading"), ("hallBuilder", app.hallBuilder)], macro: "@Instantiable(fulfillingAdditionalTypes: [(any Light).self])", conformances: ", Light"),
+				type("Shop", [("house", "House")], macro: seam),
+			] + (app.isShadeLeftToApp ? [] : [shade])).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ([
+				type("Root", [("shop", "Shop")], macro: "@Instantiable(isRoot: true)"),
+			] + (app.isShadeLeftToApp ? [shade] : [])).map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
+		]
+
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		_ = (Root().shop.house.light as! Lamp).hallBuilder.instantiate()
+		""", filesToDelete: &filesToDelete)
+
+		// The first house is the root’s.
+		#expect(printed == "house, \(app.created), ")
+	}
+
 	/// The hall makes no lock, so the house’s call takes along that of the attic around the lamp. SafeDI once refused these apps too.
+	/// Without a shelf the attic’s and the cellar’s place are two, and the lamp fills both.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
 		(receive: "@Received(onlyIfAvailable: true) public let lock: Lock?", rounds: "attic, attic, attic, attic, attic, attic, attic, none, attic, attic, attic, none, attic, none"),
 		(receive: "@Received public let lock: Lock", rounds: "attic, attic, attic, attic, attic, attic, attic, root, attic, attic, attic, root, attic, root"),
+	], [
+		(isCellarOpenedFirst: false, hasShelf: true),
+		(isCellarOpenedFirst: true, hasShelf: true),
+		(isCellarOpenedFirst: false, hasShelf: false),
+		(isCellarOpenedFirst: true, hasShelf: false),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generatedCode_handsShadeTheLockOfTheAtticAround_whenTheLampsPlainHallTakesItIntoTheCellar(app: (receive: String, rounds: String)) async throws {
+	mutating func generatedCode_handsShadeTheLockOfTheAtticAround_whenTheLampsPlainHallTakesItIntoTheCellar(app: (receive: String, rounds: String), house: (isCellarOpenedFirst: Bool, hasShelf: Bool)) async throws {
 		let printed = try await printedRounds(
 			of: Self.modules(
 				hall: ["@Instantiated public let house: House"],
 				hallBuilder: "Instantiator<Hall>",
 				receive: app.receive,
-				isCellarOpenedFirst: false,
+				isCellarOpenedFirst: house.isCellarOpenedFirst,
+				hasShelf: house.hasShelf,
 			),
 			lockOfHall: nil,
+			hasShelf: house.hasShelf,
 		)
 
 		#expect(printed == app.rounds + "\n")
 	}
 
-	/// A lock, or what a `@Sendable` function can capture and make one with, is taken along by the house’s call.
-	@Test(arguments: ["Lock", "SendableInstantiator<Lock>", "SendableErasedInstantiator<(), any Sendable>", "SendableLazilyInstantiated<Lock>"], [false, true])
-	mutating func generate_acceptsTheApp_whenTheHallsLockCanBeTakenIntoTheCellar(lock: String, isLockRequired: Bool) async throws {
-		let attribute = lock.contains("Erased") ? "@Instantiated(fulfilledByType: \"Lock\")" : "@Instantiated"
-		let message = try await diagnostics(of: Self.modules(
-			lock: "\(attribute) public let lock: \(lock)",
-			hall: ["\(attribute) public let lock: \(lock)", "@Instantiated public let house: House"],
-			hallBuilder: "SendableInstantiator<Hall>",
-			receive: isLockRequired ? "@Received public let lock: \(lock)" : "@Received(onlyIfAvailable: true) public let lock: \(lock)?",
-			isCellarOpenedFirst: false,
-		))
+	/// A `@Sendable` function captures a `Sendable` lazy wrapper, so the house’s call takes along the one that makes the hall’s lock.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsShadeTheHallsLazyLock_whenTheHousesCallTakesItIntoTheCellar(isHallsLockLast: Bool) async throws {
+		let lock = "@Instantiated public let lock: SendableLazilyInstantiated<Lock>"
+		let hall = [lock, "@Instantiated public let house: House"]
+		let printed = try await printedRounds(
+			of: Self.modules(
+				lock: lock,
+				hall: isHallsLockLast ? hall.reversed() : hall,
+				hallBuilder: "SendableInstantiator<Hall>",
+				receive: "@Received(onlyIfAvailable: true) public let lock: SendableLazilyInstantiated<Lock>?",
+				isCellarOpenedFirst: false,
+			),
+			lockOfAttic: "attic.lock.instance",
+			lockOfHall: "hall.lock.instance",
+			lockOfShade: "shade.lock?.instance",
+		)
 
-		#expect(message == nil)
+		#expect(printed == "attic, attic, attic, hall, hall, attic, hall, none, attic, attic, hall, hall, attic, hall\n")
+	}
+
+	/// The builder of the hall’s lock goes along where it’s `Sendable`. Each call of a builder makes another lock, so the shades of
+	/// later cellars are asked only whether they have one.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
+		"@Instantiated public let lock: SendableInstantiator<Lock>",
+		"@Instantiated(fulfilledByType: \"Lock\") public let lock: SendableErasedInstantiator<(), any Sendable>",
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsShadeABuilderOfTheLock_whenTheHousesCallTakesItIntoTheCellar(lock: String) async throws {
+		let printed = try await printedRounds(
+			of: Self.modules(
+				lock: lock,
+				hall: [lock, "@Instantiated public let house: House"],
+				hallBuilder: "SendableInstantiator<Hall>",
+				receive: lock.contains("Erased") ? "@Received(onlyIfAvailable: true) public let lock: SendableErasedInstantiator<(), any Sendable>?" : "@Received(onlyIfAvailable: true) public let lock: SendableInstantiator<Lock>?",
+				isCellarOpenedFirst: false,
+			),
+			lockOfAttic: "root",
+			lockOfHall: "root",
+			lockOfShade: "(shade.lock == nil ? nil : root)",
+		)
+
+		#expect(printed == "attic, attic, attic, hall, hall, attic, hall, none, attic, attic, hall, hall, attic, hall\n")
 	}
 
 	/// A `@Sendable` function can’t capture a plain builder or a plain lazy wrapper, so the cellar’s function has none to hand on.
@@ -110,19 +262,6 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		))
 
 		#expect(message == Self.refusalOfAtticsLock.replacingOccurrences(of: "`lock: Lock?`", with: "`lock: \(lock)?`"))
-	}
-
-	/// The house’s call can’t take along a lock that the hall makes after it.
-	@Test
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenTheHallMakesItsLockAfterTheHouse() async throws {
-		let message = try await diagnostics(of: Self.modules(
-			hall: ["@Instantiated public let house: House", "@Instantiated public let lock: Lock"],
-			hallBuilder: "SendableInstantiator<Hall>",
-			receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
-			isCellarOpenedFirst: false,
-		))
-
-		#expect(message == Self.refusalOfAtticsLock)
 	}
 
 	/// The shop builds a hall too, outside every lamp, so the hall’s call of the house closes no loop on that way. A lamp’s hall
@@ -191,7 +330,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsValuesTakenIntoFillsInProportionToTheHouses_whenTheLocksStay() async throws {
-		let work = try await stepsFindingValues(ofSizes: [(houses: 2, locks: 2), (houses: 4, locks: 2), (houses: 8, locks: 2)])
+		let work = try await stepsFindingValues(of: [2, 4, 8].map { Self.modules(houseCount: $0, lockCount: 2) })
 
 		#expect(work == [168, 400, 864])
 	}
@@ -201,9 +340,20 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsValuesTakenIntoFillsInProportionToTheLocks_whenTheHousesStay() async throws {
-		let work = try await stepsFindingValues(ofSizes: [(houses: 2, locks: 2), (houses: 2, locks: 4), (houses: 2, locks: 8)])
+		let work = try await stepsFindingValues(of: [2, 4, 8].map { Self.modules(houseCount: 2, lockCount: $0) })
 
 		#expect(work == [168, 208, 288])
+	}
+
+	/// N halls stand in one loop, each with a lock of its own that a house’s call takes along: hall n’s lamp opens hall n + 1 and the
+	/// last one’s the first. Each lock is looked for on the ways of the whole loop, eight steps for each pair of a lock and a hall
+	/// beside 74 for each hall.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsValuesTakenIntoFillsOnceForEachLockAndHall_whenEachHallOfOneLoopMakesALock() async throws {
+		let work = try await stepsFindingValues(of: [2, 4, 8].map(Self.modules(hallCountOfLoop:)))
+
+		#expect(work == [192, 436, 1_116])
 	}
 
 	// MARK: Private
@@ -213,10 +363,9 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsFindingValues(ofSizes sizes: [(houses: Int, locks: Int)]) async throws -> [Int] {
+	private mutating func stepsFindingValues(of apps: [[ModuleFixture]]) async throws -> [Int] {
 		var work = [Int]()
-		for size in sizes {
-			let modules = Self.modules(houseCount: size.houses, lockCount: size.locks)
+		for modules in apps {
 			let totals = GenerationWorkTotals()
 			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -240,21 +389,22 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	/// Whose lock each shade holds, the attic’s before the cellar’s of each house, over three rounds: `other` for one that isn’t the
 	/// nearest that a walk from the root met.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func printedRounds(of modules: [ModuleFixture], lockOfHall: String?) async throws -> String? {
+	private mutating func printedRounds(of modules: [ModuleFixture], lockOfAttic: String = "attic.lock", lockOfHall: String?, lockOfShade: String = "shade.lock", houseOfHall: String = "hall.house", hasShelf: Bool = true) async throws -> String? {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let place = hasShelf ? "shelf.light" : "light"
 		let nearest = lockOfHall.map { "(\($0), \"hall\")" } ?? "nearest"
 		return try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
 		func walk() {
 		    var rounds = [String]()
-		    func visit(_ house: House, _ outer: (lock: Lock?, name: String), _ roundsLeft: Int) {
+		    func visit(_ house: House, _ outer: (lock: AnyObject?, name: String), _ roundsLeft: Int) {
 		        let attic = house.atticBuilder.instantiate()
-		        let shelves: [(Shelf, (lock: Lock?, name: String))] = [(attic.shelf, (attic.lock, "attic")), (house.cellarBuilder.instantiate().shelf, outer)]
-		        for (shelf, nearest) in shelves {
-		            guard let lamp = shelf.light as? Lamp, let shade = lamp.shade as? Shade else { return }
-		            rounds.append(shade.lock === nearest.lock ? nearest.name : "other")
+		        let lights: [(any Light, (lock: AnyObject?, name: String))] = [(attic.\(place), (\(lockOfAttic), "attic")), (house.cellarBuilder.instantiate().\(place), outer)]
+		        for (light, nearest) in lights {
+		            guard let lamp = light as? Lamp, let shade = lamp.shade as? Shade else { return }
+		            rounds.append(\(lockOfShade) === nearest.lock ? nearest.name : "other")
 		            guard roundsLeft > 0 else { continue }
 		            let hall = lamp.hallBuilder.instantiate()
-		            visit(hall.house, \(nearest), roundsLeft - 1)
+		            visit(\(houseOfHall), \(nearest), roundsLeft - 1)
 		        }
 		    }
 		    let root = Root()
@@ -267,23 +417,24 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		""", filesToDelete: &filesToDelete)
 	}
 
-	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], hallBuilder: String, receive: String, isCellarOpenedFirst: Bool) -> [ModuleFixture] {
+	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], porch: [String]? = nil, hallBuilder: String, receive: String, isCellarOpenedFirst: Bool, hasShelf: Bool = true) -> [ModuleFixture] {
 		let builders = ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let cellarBuilder: SendableInstantiator<Cellar>"]
+		let light = "@Instantiated(fulfilledByType: \"Lamp\") public let light: any Light"
+		let place = hasShelf ? "@Instantiated public let shelf: Shelf" : light
 		return [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Light: AnyObject, Sendable {}",
 				seamFixtureType(named: "Lock", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Lamp\") public let light: any Light"], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Attic", isFinalClass: true, declarations: [lock, "@Instantiated public let shelf: Shelf"], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Cellar", isFinalClass: true, declarations: ["@Instantiated public let shelf: Shelf"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Attic", isFinalClass: true, declarations: [lock, place], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Cellar", isFinalClass: true, declarations: [place], conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: isCellarOpenedFirst ? builders.reversed() : builders, conformances: ", @unchecked Sendable"),
-			]),
-			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: [
+			] + (hasShelf ? [seamFixtureType(named: "Shelf", isFinalClass: true, declarations: [light], conformances: ", @unchecked Sendable")] : [])),
+			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
 				"public protocol Shading: AnyObject, Sendable {}",
 				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Shade\") public let shade: any Shading", "@Instantiated public let hallBuilder: \(hallBuilder)"], conformances: ", Light, @unchecked Sendable"),
 				seamFixtureType(named: "Hall", isFinalClass: true, declarations: hall, conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: [shop], conformances: ", @unchecked Sendable"),
-			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			] + (porch.map { [seamFixtureType(named: "Porch", isFinalClass: true, declarations: $0, conformances: ", @unchecked Sendable")] } ?? [])).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
 				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable"),
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (receive.contains("onlyIfAvailable") ? [] : [lock]) + ["@Instantiated public let shop: Shop"]),
@@ -315,6 +466,31 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: store.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+	}
+
+	private static func modules(hallCountOfLoop hallCount: Int) -> [ModuleFixture] {
+		func type(_ name: String, _ declarations: [String], isSeam: Bool = false, conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations, conformances: conformances + ", @unchecked Sendable")
+		}
+		let halls = 0..<hallCount
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: halls.flatMap { hall in
+				[
+					"public protocol Light\(hall): AnyObject, Sendable {}",
+					type("Lock\(hall)", []),
+					type("Attic\(hall)", ["@Instantiated public let lock\(hall): Lock\(hall)", "@Instantiated(fulfilledByType: \"Lamp\(hall)\") public let light: any Light\(hall)"]),
+					type("Cellar\(hall)", ["@Instantiated(fulfilledByType: \"Lamp\(hall)\") public let light: any Light\(hall)"]),
+					type("House\(hall)", ["@Instantiated public let atticBuilder: SendableInstantiator<Attic\(hall)>", "@Instantiated public let cellarBuilder: SendableInstantiator<Cellar\(hall)>"], isSeam: true),
+				]
+			}),
+			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: (halls.flatMap { hall in
+				[
+					"public protocol Shading\(hall): AnyObject, Sendable {}",
+					type("Lamp\(hall)", ["@Instantiated(fulfilledByType: \"Shade\(hall)\") public let shade: any Shading\(hall)", "@Instantiated public let hallBuilder: SendableInstantiator<Hall\((hall + 1) % hallCount)>"], conformances: ", Light\(hall)"),
+					type("Hall\(hall)", ["@Instantiated public let lock\(hall): Lock\(hall)", "@Instantiated public let house: House\(hall)"]),
+				]
+			} + [type("Shop", ["@Instantiated public let house: House0"], isSeam: true)]).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
 	}
 }

@@ -34,7 +34,7 @@ struct SeamValuesTakenIntoFills {
 		var labelsByOwner = [TypeDescription: Set<String>]()
 		for hole in holes where Self.canTakeValues(hole) {
 			for declarations in [hole.uncarriedDeclarations] + hole.factsOfOtherWays.map(\.uncarriedDeclarations) {
-				for declaration in declarations where Self.canBeTakenAlong(declaration) {
+				for declaration in declarations where declaration.reason.isBoundOutsideSendableFunction {
 					labelsByOwner[hole.ownerType, default: []].insert(declaration.property.label)
 				}
 			}
@@ -56,7 +56,7 @@ struct SeamValuesTakenIntoFills {
 			let hole = holes[position]
 			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 				declarations.filter { declaration in
-					!Self.canBeTakenAlong(declaration) || typesReachedByLabel[declaration.property.label]?.contains(hole.ownerType) != true
+					!declaration.reason.isBoundOutsideSendableFunction || typesReachedByLabel[declaration.property.label]?.contains(hole.ownerType) != true
 				}
 			}
 			let declarations = declarationsLeft(of: hole.uncarriedDeclarations)
@@ -80,6 +80,8 @@ struct SeamValuesTakenIntoFills {
 	fileprivate enum Value {
 		/// No `@Sendable` function stands between the value and the way's end.
 		case inFunction
+		/// The same, for an `Instantiator`, an `ErasedInstantiator` or a `LazilyInstantiated`, which no `@Sendable` function captures.
+		case inFunctionUncapturable
 		/// A call that closes a loop took the value into a `@Sendable` function of the called type.
 		case takenAlong
 		/// The value stands outside a `@Sendable` function that nothing hands it, or is bound only after what the way leads to.
@@ -101,23 +103,14 @@ struct SeamValuesTakenIntoFills {
 		hole.innerSeamType == nil && !hole.property.propertyType.isSendable
 	}
 
-	private static func canBeTakenAlong(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> Bool {
-		switch declaration.reason {
-		case .boundOutsideSendableFunction:
-			!declaration.property.propertyType.isNonSendableWrapper
-		case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .instantiatorBuildingSite, .other, .boundByPassingUpSeam:
-			false
-		}
-	}
-
 	/// The types that some way reaches with a value of `label` taken along, and none with one lost. The walk starts at what binds
-	/// the label and keeps to `ways`, and reads each of their edges at most once for each `State` of the declaration it leaves, six
-	/// at most.
+	/// the label and keeps to `ways`, and reads each of their edges at most once for each `State` of the declaration it leaves,
+	/// eight at most.
 	private static func typesReached(with label: String, on ways: WaysToOwnersOfPlaces, bindings: LabelBindings) -> Set<TypeDescription> {
 		var toVisit = [State]()
 		var met = Set<State>()
 		func meet(_ value: Value, at declaration: DeclarationID, closesLoop: Bool) {
-			let state = State(declaration: declaration, closesLoop: closesLoop, value: bindings.isBound(label, by: declaration) ? .inFunction : value)
+			let state = State(declaration: declaration, closesLoop: closesLoop, value: bindings.value(of: label, boundBy: declaration) ?? value)
 			if met.insert(state).inserted {
 				toVisit.append(state)
 			}
@@ -130,7 +123,7 @@ struct SeamValuesTakenIntoFills {
 		var edgesRead = 0
 		while let state = toVisit.popLast() {
 			switch state.value {
-			case .inFunction:
+			case .inFunction, .inFunctionUncapturable:
 				break
 			case .takenAlong:
 				typesReached.insert(ways.type(of: state.declaration))
@@ -150,6 +143,8 @@ struct SeamValuesTakenIntoFills {
 					let value: Value = switch state.value {
 					case .lost:
 						.lost
+					case .inFunctionUncapturable:
+						edge.opensSendableFunction ? .lost : .inFunctionUncapturable
 					case .inFunction, .takenAlong:
 						if edge.opensSendableFunction {
 							state.closesLoop ? .takenAlong : .lost
@@ -342,9 +337,10 @@ private struct LabelBindings {
 			entriesRead += dependencies.count
 			for dependency in dependencies where labels.contains(dependency.property.label) && (isCall ? dependency.source == .forwarded : SeamAssembledPlaces.isBoundByItsScope(dependency)) {
 				let label = dependency.property.label
-				bindingDeclarations[label, default: []].insert(declaration)
+				let value: SeamValuesTakenIntoFills.Value = dependency.property.propertyType.isNonSendableWrapper ? .inFunctionUncapturable : .inFunction
+				valuesByDeclaration[label, default: [:]][declaration] = value
 				for closesLoop in closesLoop {
-					startsByLabel[label, default: []].append(Start(declaration: declaration, closesLoop: closesLoop, value: .inFunction))
+					startsByLabel[label, default: []].append(Start(declaration: declaration, closesLoop: closesLoop, value: value))
 				}
 			}
 			let targets = world.edges(from: declaration)
@@ -369,8 +365,10 @@ private struct LabelBindings {
 				func readWay(fields: [SeamSignature.Hole.Field], uncarried: [SeamSignature.Hole.UncarriedDeclaration], boundAnew: [SeamSignature.Hole.CycleReentryDeclaration]) {
 					entriesRead += fields.count + uncarried.count + boundAnew.count
 					let labelsLost = Set((uncarried.map(\.property.label) + boundAnew.map(\.property.label)).filter(labels.contains))
-					let labelsOfFields = Set(fields.lazy.filter { !$0.isSeamParameter }.map(\.property.label).filter(labels.contains))
-					for (labels, value) in [(labelsLost, SeamValuesTakenIntoFills.Value.lost), (labelsOfFields.subtracting(labelsLost), .inFunction)] {
+					let fieldsOfLabels = fields.filter { !$0.isSeamParameter && labels.contains($0.property.label) }
+					let labelsOfFields = Set(fieldsOfLabels.map(\.property.label)).subtracting(labelsLost)
+					let labelsUncapturable = Set(fieldsOfLabels.filter(\.property.propertyType.isNonSendableWrapper).map(\.property.label)).subtracting(labelsLost)
+					for (labels, value) in [(labelsLost, SeamValuesTakenIntoFills.Value.lost), (labelsOfFields.subtracting(labelsUncapturable), .inFunction), (labelsUncapturable, .inFunctionUncapturable)] {
 						for label in labels {
 							waysMentioning[label, default: 0] += 1
 							startsByLabel[label, default: []].append(Start(declaration: edge.target, closesLoop: edge.closesLoop, value: value))
@@ -388,8 +386,8 @@ private struct LabelBindings {
 		startsByLabel[label, default: []]
 	}
 
-	func isBound(_ label: String, by declaration: DeclarationID) -> Bool {
-		bindingDeclarations[label]?.contains(declaration) == true
+	func value(of label: String, boundBy declaration: DeclarationID) -> SeamValuesTakenIntoFills.Value? {
+		valuesByDeclaration[label]?[declaration]
 	}
 
 	/// The child that `declaration` builds under `label`: none for a label that it is forwarded or only receives.
@@ -403,7 +401,7 @@ private struct LabelBindings {
 	}
 
 	private var startsByLabel = [String: [Start]]()
-	private var bindingDeclarations = [String: Set<DeclarationID>]()
+	private var valuesByDeclaration = [String: [DeclarationID: SeamValuesTakenIntoFills.Value]]()
 	private var childrenByLabel = [String: [DeclarationID: TypeFactsEdge]]()
 	private var edgesThatHandNothingOn = [String: Set<Int>]()
 }

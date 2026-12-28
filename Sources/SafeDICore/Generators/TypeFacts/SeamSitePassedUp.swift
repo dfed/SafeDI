@@ -411,6 +411,7 @@ extension SeamSiteWalk {
 		}
 		var reentryMemo = givenWalk.reentryMemo
 		var passingUp = [DependencyTreeGenerator.CallPassingUpPlaces]()
+		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
 		for met in orderedCalls {
 			let node = world.graph.nodes[Int(met.call)]
 			var typesToCall = [SeamSignature.Hole.PathType]()
@@ -452,7 +453,7 @@ extension SeamSiteWalk {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
 					let hidden = hiddenPosition(ofFill: fill)
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, hiddenPosition: hidden))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, on: walk), hiddenPosition: hidden))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 					}

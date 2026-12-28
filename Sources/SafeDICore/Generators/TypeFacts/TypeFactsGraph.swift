@@ -3535,8 +3535,10 @@ struct TypeFactsGraph: Sendable {
 	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`), and so do those that reach
 	/// it only through a fill that is entered again. So do, in a mock too, those
 	/// that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant the
-	/// property stands for: a hole may read what they build. A fact of the parent's type in one tree, so every declaration of
-	/// it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
+	/// property stands for: a hole may read what they build. In a library, what leads to a call of another library type that closes
+	/// a loop starts after its siblings too where a hole stands beneath a `@Sendable` function on the loop, since that function
+	/// captures only what is bound before the call. A fact of the parent's type
+	/// in one tree, so every declaration of it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
 	/// another's; where the graph holds the trees of several roots as one, a declaration of the type that leads to no hole is
 	/// another root's, and takes nothing of it.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
@@ -3594,6 +3596,7 @@ struct TypeFactsGraph: Sendable {
 		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var leftPredecessorsOutsideFills = leftPredecessors
+		var leftEdgesOutsideFills = leftPredecessors
 		var predecessorsBeforeReentry = leftPredecessors
 		// The edges that close a cycle on every build only with the lazily instantiated property told apart from its constant.
 		var predecessorsClosingApart = leftPredecessors
@@ -3615,6 +3618,7 @@ struct TypeFactsGraph: Sendable {
 				}
 				if !edgeIsFill[edge] {
 					leftPredecessorsOutsideFills[target].append(source)
+					leftEdgesOutsideFills[target].append(edge)
 				}
 			}
 		}
@@ -3639,6 +3643,53 @@ struct TypeFactsGraph: Sendable {
 				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleBeforeReentry[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
+			}
+		}
+		if !forMockGeneration, edgeIsFill.contains(true) {
+			// A call of another library type that closes a loop takes along what stands bound before it (`SeamValuesTakenIntoFills`), so
+			// in a library what leads to one starts after its siblings that hold no place, whatever order the type declares them in. Only
+			// a place beneath a `@Sendable` function, in the called type or in this library, misses what is bound after the call, so any
+			// other loop keeps the declared order. Each edge is read a fixed number of times, the last from the calls back.
+			let takesValuesAlong = nodes.indices.map { source in
+				// The scope’s fill edges are its last.
+				zip(graph.edgeIndices(from: source).reversed(), nodes[source].scope.fillsBuiltInSendableFunctions.reversed()).contains { edge, isBuiltInSendableFunction in
+					isBuiltInSendableFunction && reachesHole[Int(graph.edgeTargets[edge])]
+				}
+			}
+			var isBuiltInSendableFunction = nodes.map { opens($0).opensSendableFunction }
+			var nodesToEnter = isBuiltInSendableFunction.indices.filter { isBuiltInSendableFunction[$0] }
+			while let source = nodesToEnter.popLast() {
+				for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
+					let target = Int(graph.edgeTargets[edge])
+					if !isBuiltInSendableFunction[target] {
+						isBuiltInSendableFunction[target] = true
+						nodesToEnter.append(target)
+					}
+				}
+			}
+			var leadsToLoopCall = [Bool](repeating: false, count: nodes.count)
+			var nodesToVisit = [Int]()
+			func startAfterSiblings(_ edge: Int, of source: Int) {
+				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])])
+				starts.setValue(max(.afterSiblings, starts[key] ?? .afterSiblings), for: key)
+				if !leadsToLoopCall[source] {
+					leadsToLoopCall[source] = true
+					nodesToVisit.append(source)
+				}
+			}
+			for source in nodes.indices where dominators[source] >= 0 {
+				for edge in graph.edgeIndices(from: source) where isInGraph(edge) && !edgeIsFill[edge] && !isLeft[edge] && !isClosingApart[edge] {
+					let target = Int(graph.edgeTargets[edge])
+					if reachesHole[target], takesValuesAlong[target] || isBuiltInSendableFunction[source] {
+						startAfterSiblings(edge, of: source)
+					}
+				}
+			}
+			while let target = nodesToVisit.popLast() {
+				GenerationWork.record(leftEdgesOutsideFills[target].count, by: .findingValuesTakenIntoFills)
+				for edge in leftEdgesOutsideFills[target] {
+					startAfterSiblings(edge, of: graph.source(ofEdge: edge))
+				}
 			}
 		}
 		let holdsSeveralRootsInOneTree = graph.rootNodes.count > 1 && graph.rootNodes.allSatisfy { nodes[$0].key.tree == nodes[0].key.tree }

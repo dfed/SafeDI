@@ -56,6 +56,8 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 				#expect(draws.contains { $0.declaresPlaceFirst == isDrawn }, "place first \(isDrawn), cellar first \(opensCellarFirst)")
 				#expect(draws.contains { $0.hasShelf == isDrawn }, "shelf \(isDrawn), cellar first \(opensCellarFirst)")
 				#expect(draws.contains { $0.opensHallWithSendableBuilder == isDrawn }, "`Sendable` builder of the hall \(isDrawn), cellar first \(opensCellarFirst)")
+				#expect(draws.contains { $0.hallMakesLock && $0.declaresHallsLockFirst == isDrawn }, "hall’s lock first \(isDrawn), cellar first \(opensCellarFirst)")
+				#expect(draws.contains { !$0.hallMakesLock && $0.hasShelf == isDrawn }, "hall without a lock, shelf \(isDrawn), cellar first \(opensCellarFirst)")
 				#expect(draws.contains { $0.requiresLock == isDrawn }, "lock required \(isDrawn), cellar first \(opensCellarFirst)")
 			}
 			for integration in MultiModuleIntegration.allCases {
