@@ -3453,10 +3453,13 @@ struct TypeBodies: Sendable {
 	/// app that 2.4.6 built still builds, and item 141 of the list for 2.4.8 refuses it. Of the second kind each app is: 2.4.6
 	/// gave its places a silent `nil`, so no object there shared anything.
 	///
-	/// It marks each level once, and then visits its calls and those of its callers for the same member. Then it finds the places
-	/// built with the `actor` (`findPlacesBuiltWithActors(from:)`).
+	/// A level that the `actor` reaches only through an instance of a type that declares itself `Sendable` isn’t marked: Swift
+	/// takes the author’s word for such a type, in one module too.
+	///
+	/// It visits each level at most once for each `WayFromActor`, with its calls and those of its callers for the same member.
+	/// Then it finds the places built with the `actor` (`findPlacesBuiltWithActors(from:)`).
 	private mutating func markLevelsBeneathActors() {
-		var toVisit = [Int]()
+		var levelsOfActors = [Int]()
 		var steps = 0
 		var shapesByLibrary = [TypeDescription: ShapesOfLevels]()
 		for index in bodies.indices {
@@ -3467,20 +3470,19 @@ struct TypeBodies: Sendable {
 					shapesByLibrary[key.seamType] = ShapesOfLevels(of: builders.scopeEnums, steps: &steps)
 				}
 				guard shapesByLibrary[key.seamType]?.isRefusedAlready(level.cases[Int(call.spot)], of: level) == true else { continue }
-				toVisit.append(Int(call.body))
+				levelsOfActors.append(Int(call.body))
 			}
 			for call in bodies[index].calls where !call.within.isEmpty && Int(call.spot) < level.cases.count && level.cases[Int(call.spot)].isLevelInPlaceTakenByActor {
 				if case let .fill(_, _, heldKey, _, _) = level.cases[Int(call.spot)].kind, case .level(heldKey) = bodies[Int(call.body)].kind {
-					toVisit.append(Int(call.body))
+					levelsOfActors.append(Int(call.body))
 				}
 			}
 		}
-		guard !toVisit.isEmpty else { return }
-		for index in toVisit {
+		guard !levelsOfActors.isEmpty else { return }
+		for index in levelsOfActors {
 			bodies[index].isLevelOfActor = true
 		}
-		steps += toVisit.count
-		let levelsOfActors = toVisit
+		steps += levelsOfActors.count
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var levelTakingBuilder = [Int: Int]()
 		for index in bodies.indices where bodies[index].formsLevel {
@@ -3492,26 +3494,70 @@ struct TypeBodies: Sendable {
 				levelTakingBuilder[Int(bodies[index].placeBuilder)] = index
 			}
 		}
-		while let index = toVisit.popLast() {
-			guard bodies[index].formsLevel, !bodies[index].isBeneathActor else { continue }
-			bodies[index].isBeneathActor = true
-			if case let .level(key) = bodies[index].kind {
-				bodies[index].isLevelOfActorsPlaces = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key]?.describesActor == true
+		var visits = levelsOfActors.map { (index: $0, way: WayFromActor.heldByActor) }
+		var visited = [Set<WayFromActor>](repeating: [], count: bodies.count)
+		while let (index, wayFromAbove) = visits.popLast() {
+			guard bodies[index].formsLevel else { continue }
+			// What an `actor` keeps is checked again beneath a type that vouches for what it holds itself.
+			let isLevelOfActor = levelType(of: index)?.declarationType == .actorType
+			let way = wayFromAbove == .heldBySendableType && isLevelOfActor ? .heldByActor : wayFromAbove
+			guard visited[index].insert(way).inserted else { continue }
+			if way != .heldBySendableType {
+				bodies[index].isBeneathActor = true
+				if case let .level(key) = bodies[index].kind {
+					bodies[index].isLevelOfActorsPlaces = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key]?.describesActor == true
+				}
 			}
+			let ways = waysAlongCalls(of: index, from: way, countingStepsIn: &steps)
 			steps += 1 + bodies[index].calls.count
-			toVisit += bodies[index].calls.map { Int($0.body) }
+			visits += zip(bodies[index].calls, ways).map { (Int($0.body), $1) }
 			for (caller, call) in callers[levelTakingBuilder[index] ?? index] {
 				let calls = bodies[caller].calls
 				for later in calls[(call + 1)...].prefix(while: { $0.spot == calls[call].spot }) {
 					steps += 1
 					if later.within.contains(Int32(call)) {
-						toVisit.append(Int(later.body))
+						visits.append((Int(later.body), way == .heldByActor ? .openedByActor : way))
 					}
 				}
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		findPlacesBuiltWithActors(from: levelsOfActors)
+	}
+
+	/// How a level beneath an `actor` hangs on it, for `markLevelsBeneathActors()`.
+	private enum WayFromActor {
+		/// Each type on the way holds the next one as a plain instance.
+		case heldByActor
+		/// A builder or a lazy wrapper on the way captures the level, so the `actor` keeps what the level reads.
+		case openedByActor
+		/// A type that the `actor` holds declares itself `Sendable`, `@unchecked` included. Swift takes its author’s word for
+		/// what an instance holds, so an object in a place beneath it may share a value with the app.
+		case heldBySendableType
+	}
+
+	/// How the level that each call of the level at `index` forms hangs on the `actor` that `way` leads down from.
+	///
+	/// A level read from another module’s file names its members but not their properties, so those are the type’s own. A
+	/// member without one, such as a call of another library type, counts as opened: what it reads is still checked.
+	private func waysAlongCalls(of index: Int, from way: WayFromActor, countingStepsIn steps: inout Int) -> [WayFromActor] {
+		let calls = bodies[index].calls
+		guard way == .heldByActor, let holder = levelType(of: index), case let .level(key) = bodies[index].kind, let level = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else {
+			return calls.map { _ in way == .heldBySendableType ? .heldBySendableType : .openedByActor }
+		}
+		steps += holder.dependencies.count
+		let held = Dictionary(holder.dependencies.map { ($0.property.label, $0.property) }, uniquingKeysWith: { first, _ in first })
+		return calls.map { call in
+			guard Int(call.spot) < level.cases.count, let property = held[level.cases[Int(call.spot)].name], property.propertyType.isConstant else { return .openedByActor }
+			guard let type = instantiables[property.typeDescription.unwrapped], type.declarationType != .actorType, type.isDeclaredSendable, isSurelySendable(property, mentionedBy: holder) else { return .heldByActor }
+			return .heldBySendableType
+		}
+	}
+
+	/// The type whose places the level at `index` holds.
+	private func levelType(of index: Int) -> Instantiable? {
+		guard case let .level(key) = bodies[index].kind else { return nil }
+		return instantiables[key.describedType ?? key.seamType]
 	}
 
 	/// Finds the places that the library builds while it makes the `actor` whose level leads to them (`TypeBody.placesBuiltWithActor`),
