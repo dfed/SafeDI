@@ -47,6 +47,8 @@ import Foundation
 /// - Whether the app's root builds a `Shelf` itself, an actor where `Sheet` is one, which builds the next shelf by a `Sendable`
 ///   builder: drawn, held or built by a builder, and with or without a `Rack` of the other library, whose place the module of
 ///   `Shelf` fills with a `Sticker`. The app fills the place of the `Sticker`, and the shelf’s own.
+/// - Whether the app’s `Cup`, which fills those two places, is an actor that builds a `Coaster` for itself, a class that isn't
+///   `Sendable`: drawn.
 /// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
@@ -161,6 +163,8 @@ enum GraphFuzzerLibraryActorDraw {
 		let shelf: Shelf?
 		/// Whether `Shelf` holds a `Rack` of the other library.
 		let shelfHoldsRack: Bool
+		/// Whether the app's `Cup` is an actor that builds a `Coaster`.
+		let isCupActor: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -203,6 +207,7 @@ enum GraphFuzzerLibraryActorDraw {
 			buildsDiary: random.percentChance(50),
 			shelf: random.percentChance(50) ? random.element(of: Shelf.allCases) : nil,
 			shelfHoldsRack: random.percentChance(50),
+			isCupActor: random.percentChance(50),
 		)
 	}
 
@@ -390,7 +395,30 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Slip).self])",
 			members: [(attribute: "@Received", label: "diary", type: "\(prefix)Diary")],
 		) + "\n"
-		let cup = draw.shelf == nil ? "" : """
+		let cup = draw.shelf == nil ? "" : draw.isCupActor ? """
+		@Instantiable
+		public final class \(prefix)Cork: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class \(prefix)Coaster: Instantiable {
+		    public init(cork: \(prefix)Cork) {
+		        self.cork = cork
+		    }
+
+		    @Instantiated public let cork: \(prefix)Cork
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Glass).self])
+		public actor \(prefix)Cup: Instantiable, \(prefix)Glass {
+		    public init(coaster: \(prefix)Coaster) {
+		        self.coaster = coaster
+		    }
+
+		    @Instantiated public let coaster: \(prefix)Coaster
+		}
+
+
+		""" : """
 		@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Glass).self])
 		public final class \(prefix)Cup: Instantiable, \(prefix)Glass {
 		    public init() {}

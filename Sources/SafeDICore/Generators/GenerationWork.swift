@@ -916,8 +916,8 @@ public struct GenerationWork: Sendable {
 		/// (`RootReads.findBuildersSharedWithActors()`), and each function the `actor` may run, with its calls
 		/// (`RootReads.findFunctionsRunByActors()`). Where there is such a function, also each call of a level and each row a call
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
-		/// function an `actor`’s initializer takes a level from, or such a function calls, once for each such call, to find its
-		/// `@Sendable` copy (`RootCode.declareLevelsOfActorsOnce()`). It grows with what the root writes.
+		/// function whose result an `actor`’s initializer takes, or such a function calls, once for each such call, to find its
+		/// `@Sendable` copy (`RootCode.declareWhatActorsTakeOnce()`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
