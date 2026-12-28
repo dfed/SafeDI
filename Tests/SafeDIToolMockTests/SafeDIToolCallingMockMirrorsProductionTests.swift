@@ -366,6 +366,21 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 
 	// MARK: Tests – each error’s remedies work for the calling mock
 
+	/// What the error of `generate_throwsFillReadsLampThatNothingHandsOn_whenCalledMockTakesLampOfTypeWhosePlaceBuildsTheCalledType`
+	/// advises: only `Root` builds the `lamp`, and `Town` and `House` receive it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheRootsLamp_whenTypesAboveCalledMockReceiveLampAsErrorSays(declaresPlacesFirst: Bool) async throws {
+		let modules = Self.lampAboveCallInsideFillModules(declaresPlacesFirst: declaresPlacesFirst, isLampReceivedFromRoot: true)
+		try await expectValuesEqualInline(
+			mock: modules,
+			inline: Self.inlineModules(of: modules),
+			caller: .public,
+			handWrittenCall: "func callMock() {\n    _ = Root.mock()\n}\n",
+			probes: [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")],
+		)
+	}
+
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: CallingMockCaller.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_compilesCallingMockAndItsCall_whenInnerCalledTypeReceivesOuterValueAsW1ErrorSays(caller: CallingMockCaller) async throws {
@@ -6582,8 +6597,9 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		]
 	}
 
-	/// W1-h with `OrderScreen` in `StoreScreen`’s module, declared with `middle`.
-	private static func lampAboveCallInsideFillModules(declaresPlacesFirst: Bool) -> [ModuleFixture] {
+	/// `Picture`, which fills the place of `Hall`’s mock, called inside the fill of `House`’s place in `Town`’s mock, and receives
+	/// the `lamp` that `House` and `Root` each build, or, where `isLampReceivedFromRoot`, that `Root` alone builds.
+	private static func lampAboveCallInsideFillModules(declaresPlacesFirst: Bool, isLampReceivedFromRoot: Bool = false) -> [ModuleFixture] {
 		func properties(_ value: String, _ place: String) -> String {
 			(declaresPlacesFirst ? [place, value] : [value, place]).joined(separator: "\n    ")
 		}
@@ -6617,7 +6633,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 				        self.view = view
 				    }
 
-				    \(properties("@Instantiated let lamp: Lamp", "@Instantiated let view: any Viewing"))
+				    \(properties(isLampReceivedFromRoot ? "@Received let lamp: Lamp" : "@Instantiated let lamp: Lamp", "@Instantiated let view: any Viewing"))
 				}
 				""",
 			]),
@@ -6637,11 +6653,11 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 
 				@Instantiable(generateMock: .public)
 				public final class Town: Instantiable {
-				    init(house: House) {
-				        self.house = house
+				    \(isLampReceivedFromRoot ? "init(lamp: Lamp, house: House) {" : "init(house: House) {")
+				        \(isLampReceivedFromRoot ? "self.lamp = lamp; self.house = house" : "self.house = house")
 				    }
 
-				    @Instantiated let house: House
+				    \(isLampReceivedFromRoot ? properties("@Received let lamp: Lamp", "@Instantiated let house: House") : "@Instantiated let house: House")
 				}
 				""",
 			], dependencies: ["Core"]),
@@ -6674,6 +6690,21 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		]
 	}
 
+	/// The types of `modules` in one module, without mocks and with `Root` as the root.
+	private static func inlineModules(of modules: [ModuleFixture]) -> [ModuleFixture] {
+		let types = modules.compactMap { $0.swiftFileContentByFilePath["\($0.name)Types.swift"] }.joined(separator: "\n\n")
+		return [
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": modules.map(\.name).reduce(types) { $0.replacingOccurrences(of: "import \($1)\n", with: "") }
+					.replacingOccurrences(of: "@Instantiable(generateMock: .public)\npublic final class Root", with: "@Instantiable(isRoot: true)\npublic final class Root")
+					.replacingOccurrences(of: "(generateMock: .public)", with: "")
+					.replacingOccurrences(of: ", generateMock: .public", with: "")
+					.replacingOccurrences(of: "\n    init(", with: "\n    public init("),
+			]),
+		]
+	}
+
+	/// W1-h with `OrderScreen` in `StoreScreen`’s module, declared with `middle`.
 	private static func w1MiddleModules(caller: String, callee: String, middle: String) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Checkout", packageName: "Checkout", swiftFileContentByFilePath: [

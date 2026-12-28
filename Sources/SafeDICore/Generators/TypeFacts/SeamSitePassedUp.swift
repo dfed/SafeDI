@@ -105,15 +105,16 @@ extension SeamSiteWalk {
 				// own, which is all `declarationsBound(by:…)` lists. Nor is what a library type hands the
 				// fill of its place of what it receives itself, or of what a type in its tree receives from above it: the value
 				// comes from above its call. A value the type is forwarded is its call’s own. The type has one declaration of a label,
-				// so the label alone tells it, and a form that differs keeps the error.
+				// so the label alone tells it, also where a mock that is called receives a value as an optional and its place holds it as the
+				// type declares it.
 				let levelType = (variant ?? callFilled).map(instantiable(of:))
-				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
+				let receivedLabels = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property.label) ?? [])
 				let forwardedLabels = Set(levelType?.dependencies.filter(\.isForwarded).map(\.property.label) ?? [])
 				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
 					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
 						&& (declaration.isFieldOfSeamParameter
 							? !forwardedLabels.contains(declaration.field.property.label)
-							: declaration.field.declaringType == levelType?.concreteInstantiable && receivedProperties.contains(declaration.field.property))
+							: declaration.field.declaringType == levelType?.concreteInstantiable && receivedLabels.contains(declaration.field.property.label))
 				}
 				var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 				for declaration in ordered where !(isRoot && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
