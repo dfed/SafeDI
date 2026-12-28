@@ -153,6 +153,57 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		)
 	}
 
+	/// A lazy `den` holds a place under a plain builder and, in a loop, a `Sendable` one, so `House` asks the app for a level of each.
+	/// SafeDI 2.4.6 asked for the plain one first, whichever property stands first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_asksForPlainLevelBeforeSendableOne_whenLazyValueReadsTwiceUsedValue(reversed: Bool) async throws {
+		let properties = ["@Instantiated public let den: LazilyInstantiated<Den>", "@Instantiated public let pane: Pane"]
+		let parameters = ["den: LazilyInstantiated<Den>", "pane: Pane"]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					Self.creations,
+					"public final class Engine: Sendable {}",
+					Self.type("Hall", "engine: Engine", "paneBuilder: SendableInstantiator<Pane>", reversed: false),
+					Self.type("Pane", "hallBuilder: SendableInstantiator<Hall>", reversed: false),
+					Self.type("Den", "mid: Mid", reversed: false),
+					"""
+					@Instantiable
+					public final class Mid: Instantiable, Sendable {
+					    public init(pane: Pane, engine: Engine, hallBuilder: SendableInstantiator<Hall>) {
+					        self.pane = pane
+					        self.engine = engine
+					        self.hallBuilder = hallBuilder
+					    }
+					    @Received public let pane: Pane
+					    @Instantiated public let engine: Engine
+					    @Instantiated public let hallBuilder: SendableInstantiator<Hall>
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class House: Instantiable {
+					    public init(\((reversed ? parameters.reversed() : parameters).joined(separator: ", "))) {
+					        self.den = den
+					        self.pane = pane
+					    }
+					    \((reversed ? properties.reversed() : properties).joined(separator: "\n    "))
+					}
+					""",
+				]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		let code = output.modules["Feature"]?.generatedFiles.values.joined(separator: "\n") ?? ""
+		#expect(code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("Builder.den") } == [
+			"let __safeDI_engineBuilder_den = __safeDI_engineBuilder.den(pane)",
+			"let __safeDI_engineSendableBuilder_den_Sendable = __safeDI_engineSendableBuilder.den_Sendable",
+		])
+	}
+
 	/// The manual shows a `Page` that declares `badge` before `screen`, and says that some library types create the one first
 	/// and some the other.
 	@Test(arguments: [(EntryOfManualsCycle.page, "Badge, Screen"), (.pageUnderLabelOfCycle, "Screen, Badge"), (.screen, "Screen, Badge")])

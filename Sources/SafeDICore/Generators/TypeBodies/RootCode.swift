@@ -206,8 +206,25 @@ struct RootCode {
 		/// The name each function binds the member of each of its uses of a level under before the closure that calls it, by the
 		/// use's index; empty where the closure captures the level.
 		var memberNames = [[String]]()
-		/// The uses bound so before each item, in the order the body reads them.
+		/// The uses bound so before each item, in the order of their names, as SafeDI 2.4.6 reads them.
 		var levelsReadFirst = [Spot: [Int32]]()
+
+		/// Sorts the uses bound before each item by name. A member that takes values is a closure of the library's caller, which
+		/// so sees the order they are read in.
+		mutating func sortUsesByName() {
+			for (spot, uses) in levelsReadFirst where uses.count > 1 {
+				levelsReadFirst[spot] = uses
+					.map { use in (name: nameBound(for: Int(use), in: spot.function), use: use) }
+					.sorted { $0 < $1 }
+					.map(\.use)
+			}
+		}
+
+		/// The name `function` binds the use `use` of a level, or its member, under.
+		private func nameBound(for use: Int, in function: Int) -> String {
+			let memberName = memberNames[function][use]
+			return memberName.isEmpty ? levelNames[function][use] : memberName
+		}
 	}
 
 	/// What the functions bind first in the language mode whose lines are written: the Swift 6 mode's, which most items have in
@@ -244,6 +261,8 @@ struct RootCode {
 				bindInSwift5Mode(use, in: function)
 			}
 		}
+		readsFirst.sortUsesByName()
+		readsFirstInSwift5Mode.sortUsesByName()
 	}
 
 	/// Binds the use `use` of a level by `function` before its item in the Swift 5 mode alone.
