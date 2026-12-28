@@ -2949,7 +2949,7 @@ extension DependencyTreeGenerator {
 				parameters: parameters,
 				tiers: tiers,
 				noTierParameters: seamParameters.noTierParameters,
-				holes: holes,
+				holes: SeamSignature.Hole.shortestWayFirst(among: holes),
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
 				typesDeclaredEscaping: reads.typesDeclaredEscaping.intersection(parameters.map(\.property.typeDescription)),
