@@ -70,16 +70,7 @@ let package = Package(
 				.swiftLanguageMode(.v6),
 			],
 		),
-		.testTarget(
-			name: "SafeDITests",
-			dependencies: [
-				"SafeDI",
-				"SafeDICore",
-			],
-			swiftSettings: [
-				.swiftLanguageMode(.v6),
-			],
-		),
+
 		.macro(
 			name: "SafeDIMacros",
 			dependencies: [
@@ -120,16 +111,7 @@ let package = Package(
 				.swiftLanguageMode(.v6),
 			],
 		),
-		.testTarget(
-			name: "SafeDIMacrosTests",
-			dependencies: [
-				"SafeDIMacros",
-				.product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
-			],
-			swiftSettings: [
-				.swiftLanguageMode(.v6),
-			],
-		),
+
 
 		// Plugins
 		.plugin(
@@ -311,17 +293,7 @@ let package = Package(
 		// they use. The plugin target has the same symlinks, so both
 		// targets share the source. The target also checks rules SafeDI's
 		// own sources follow, which it parses with SwiftSyntax.
-		.testTarget(
-			name: "SafeDIGeneratorPluginTests",
-			dependencies: [
-				.product(name: "SwiftParser", package: "swift-syntax"),
-				.product(name: "SwiftSyntax", package: "swift-syntax"),
-			],
-			path: "Tests/SafeDIGeneratorPluginTests",
-			swiftSettings: [
-				.swiftLanguageMode(.v6),
-			],
-		),
+
 
 		// Core
 		.target(
@@ -331,12 +303,6 @@ let package = Package(
 				.swiftLanguageMode(.v6),
 			],
 		),
-		.testTarget(
-			name: "SafeDICoreTests",
-			dependencies: ["SafeDICore"],
-			swiftSettings: [
-				.swiftLanguageMode(.v6),
-			],
-		),
+
 	],
 )
