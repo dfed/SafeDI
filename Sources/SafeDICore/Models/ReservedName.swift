@@ -308,6 +308,36 @@ public enum ReservedName: Hashable, Sendable {
 	/// one stored function per member, each called where the seam binds that level.
 	static let builderStructTypeName = "\(builderFunctionNamePrefix)Builder"
 
+	/// The name of the type alias a seam's module declares for the seam's type, by which generated code spells the types nested
+	/// in it (`SeamSignature.ScopeEnum.type`). A module that calls the seam may see another type of the seam's name – one of
+	/// its own, or one of another module it imports, that SafeDI may know nothing of – and Swift reads the bare name as that
+	/// type or as ambiguous. The module's name in front of the type's is no way out: a module can declare a type of its own
+	/// name, which hides it. An underscore in a name is written `_0`, and no name begins with a digit, so no two types share
+	/// an alias: a nested type `Plans.Block` and a type `Plans_Block`, or `A_.B` and `A._B`, have names apart.
+	///
+	/// `nil` where the seam's module is unknown, where no other module's code can name the seam, where the alias itself
+	/// would be a warning or an error (`Instantiable.refusesTypeAlias`), and for the scope enums of a public mock, whose
+	/// module declares no alias. A project raises SafeDI in all its modules at once, so these names can be removed again.
+	static func seamTypeAliasName(ofSeam seam: Instantiable, rootEnumNamed rootEnumName: String) -> String? {
+		guard let moduleName = seam.moduleName, seam.effectiveTypeAccess >= .package, !seam.refusesTypeAlias, stem(ofSeamsRootEnumNamed: rootEnumName) != nil else { return nil }
+		let names = [moduleName] + seam.concreteInstantiable.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
+		return "\(builderFunctionNamePrefix)\(names.map { $0.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "_0") }.joined(separator: "_"))".spelledAsIdentifier
+	}
+
+	/// The name of the type alias, declared in the seam's extension, of what the builders of a hole type build, by which
+	/// another module's code spells it where a type of its own may have the name (`SeamSignature.ScopeEnum.builtTypeAlias`).
+	static func builtTypeAliasName(ofRootEnumNamed rootEnumName: String) -> String? {
+		stem(ofSeamsRootEnumNamed: rootEnumName).map { "\(builderFunctionNamePrefix)\($0)Built" }
+	}
+
+	/// What the name of a seam's root enum has after its prefix, the same for both families of a hole type, or `nil` for a
+	/// public mock's.
+	private static func stem(ofSeamsRootEnumNamed name: String) -> Substring? {
+		[sendableSeamCarrierScopeTypeNamePrefix, seamCarrierScopeTypeNamePrefix, sendableSeamScopeTypeNamePrefix, seamScopeTypeNamePrefix]
+			.first(where: name.hasPrefix)
+			.map { Substring(name.utf8.dropFirst($0.utf8.count)) }
+	}
+
 	/// The type of a level of a seam's or a public mock's scope enum `enumType`, which hands its members to the generated
 	/// code that fills the level's places, over `builtType`: for a seam, the carrier of the level, a final class declared
 	/// in the seam's extension beside its initializers; for a public mock, the enum's builder struct.

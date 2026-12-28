@@ -76,7 +76,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 				// No file holds the property a case is for, and that alone records nothing.
 				var place = SeamSignature.ScopeEnum.Case(name: "place", kind: .place(sites: []))
 				place.property = Property(label: "place", typeDescription: .simple(name: "Place"))
-				var scopeEnum = SeamSignature.ScopeEnum(key: Self.key(of: seam), typeName: "Level", builderLabel: "builder", cases: [place], describesActor: false)
+				var scopeEnum = SeamSignature.ScopeEnum(key: Self.key(of: seam), seamTypeAliasName: nil, typeName: "Level", builderLabel: "builder", cases: [place], describesActor: false)
 				scopeEnum.takesValuesPositionally = takesValuesPositionally
 				return scopeEnum
 			}))
@@ -174,6 +174,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 				LevelsRecord.Level(
 					key: key(of: name),
 					moduleName: "Feature",
+					seamTypeAliasName: nil,
 					typeName: "Level",
 					rootTypeName: nil,
 					builderLabel: "builder",

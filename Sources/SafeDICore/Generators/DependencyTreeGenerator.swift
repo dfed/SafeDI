@@ -113,9 +113,10 @@ public actor DependencyTreeGenerator {
 				plainTypeDeclarations: viewPlainTypeDeclarations.filter { canName($0.levelBeforeExtendedTypeCap, $0.moduleName, $0.packageName) },
 			)
 		} ?? (instantiables: viewInstantiables, plainTypeDeclarations: viewPlainTypeDeclarations)
-		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
+		declaredTypeNames = DeclaredTypeNames(
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
+			importedByModule: emittingModule?.identity,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
@@ -628,7 +629,7 @@ public actor DependencyTreeGenerator {
 	/// The declarations of types that are not `@Instantiable` this generator was given, which a generator computing
 	/// another module's view is given too.
 	let plainTypeDeclarations: [PlainTypeDeclaration]
-	/// The names the modules SafeDI read declare types by at file scope (`namesOfTypesDeclaredAtFileScope`).
+	/// The names the modules SafeDI read declare types by at file scope (`DeclaredTypeNames`).
 	let declaredTypeNames: DeclaredTypeNames
 	/// See `init`'s `viewInstantiablesByModuleName`.
 	let viewInstantiablesByModuleName: [String: [Instantiable]]
@@ -1024,7 +1025,7 @@ public actor DependencyTreeGenerator {
 				instantiable: scope.instantiable,
 				sourceFilePath: job.sourceFilePath,
 				built: .nodeRecords(NodeRecordsLayout(code: code)),
-				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
+				fulfillers: bodiesReached.reduce(into: rootCode.typesOfParametersToImport) { $0.formUnion($1.fulfillers) },
 				rootScope: RootScopeInfo.kept(scope),
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
@@ -1221,6 +1222,7 @@ public actor DependencyTreeGenerator {
 			nil
 		}
 		let importedModuleNames = Set(importStatementsByModuleName.keys)
+		let typesToImport = FulfillerImports.typesImportedByThemselves(among: fulfillers)
 		return importStatementsByModuleName
 			.flatMap { moduleName, importStatements in
 				// A module imported whole in several ways is imported the way that asks for least: without
@@ -1249,7 +1251,14 @@ public actor DependencyTreeGenerator {
 				} else {
 					.noLevel
 				}
-				return writtenImportStatements.map(spelling.source(of:))
+				let wholeModuleImport = writtenImportStatements.filter(\.type.isEmpty).min { $0.attributeToGenerate < $1.attributeToGenerate }
+				return writtenImportStatements.map { importStatement in
+					// A type is imported by itself beside the whole module, whose import shows that the file can have it.
+					let typeImports = importStatement == wholeModuleImport
+						? FulfillerImports.imports(of: typesToImport[moduleName.spelledWithoutBackticks, default: []], besides: importStatement)
+						: []
+					return spelling.source(of: importStatement, and: typeImports)
+				}
 			}
 			.sorted()
 			.joined(separator: "\n")
@@ -1275,6 +1284,29 @@ public actor DependencyTreeGenerator {
 			.filter(\.isRoot)
 			.map(\.concreteInstantiable),
 	)
+
+	/// The name of the module that the generated code belongs to, known also where no module involved declares a library type.
+	var callingModuleName: String? {
+		seams.currentModule.moduleName ?? emittingModule?.identity.moduleName
+	}
+
+	/// What this module means by the types of the places that other modules' libraries leave open.
+	lazy var typesOfLibraryPlaces = TypesOfLibraryPlaces(
+		moduleName: callingModuleName,
+		instantiables: typeDescriptionToFulfillingInstantiableMap,
+		declaredTypeNames: declaredTypeNames,
+		// The values and not the generator, which holds this one.
+		mentionedDeclarations: { [typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations, emittingModule] names in
+			Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule, named: names)
+		},
+	)
+
+	/// The properties that keep their types as written outside mocks, and in them (`makePropertiesKeepingTheirTypes(isInMock:)`).
+	lazy var propertiesKeepingTheirTypesInProduction = makePropertiesKeepingTheirTypes(isInMock: false)
+	lazy var propertiesKeepingTheirTypesInMocks = makePropertiesKeepingTheirTypes(isInMock: true)
+
+	/// The declarations as the module's mocks write them, made once for all of them.
+	lazy var declarationsSpelledForMocks = makeDeclarationsSpelledForMocks()
 
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath

@@ -664,16 +664,16 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
-		        func __safeDI_other(id: Int, model: Model) -> Home_Detail_Scope {
-		            _ = Home_Detail_Scope.__safeDI_Home_Detail_Scope_A27E9650D62B9DBD.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home_Detail_Scope(__safeDI_id: id, __safeDI_model: model, __safeDI_apiBuilder: __safeDI_apiBuilder_())
-		        }
 		        func __safeDI_apiBuilder_() -> Home_Detail_Scope.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) })
 		        }
 		        func __safeDI_holderBuilder(id: Int) -> Holder {
 		            let model = Model(id: id)
-		            let other: Home_Detail_Scope = __safeDI_other(id: id, model: model)
+		            func __safeDI_other(id: Int) -> Home_Detail_Scope {
+		                _ = Home_Detail_Scope.__safeDI_Home_Detail_Scope_A27E9650D62B9DBD.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Home_Detail_Scope(__safeDI_id: id, __safeDI_model: model, __safeDI_apiBuilder: __safeDI_apiBuilder_())
+		            }
+		            let other: Home_Detail_Scope = __safeDI_other(id: id)
 		            return Holder(id: id, model: model, other: other)
 		        }
 		        let holderBuilder = Instantiator<Holder> {

@@ -76,15 +76,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
-			        @inline(never) func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
-			            _ = T3.__safeDI_T3_637A336A650792AD.self
-			            return T3(__safeDI_t1Builder: t1Builder)
-			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
 			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
-			            let t3Builder = Instantiator<T3> {
-			                __safeDI_t3Builder(t1Builder: t1Builder)
+			            @inline(never) func __safeDI_t3Builder() -> T3 {
+			                _ = T3.__safeDI_T3_637A336A650792AD.self
+			                return T3(__safeDI_t1Builder: t1Builder)
 			            }
+			            let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 			            return T0(t1Builder: t1Builder, t3Builder: t3Builder)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -987,13 +985,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
-			        @inline(never) func __safeDI_t3(t1Builder: Instantiator<T1>) -> T3 {
-			            _ = T3.__safeDI_T3_637A336A650792AD.self
-			            return T3(__safeDI_t1Builder: t1Builder)
-			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
 			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
-			            let t3: T3 = __safeDI_t3(t1Builder: t1Builder)
+			            @inline(never) func __safeDI_t3() -> T3 {
+			                _ = T3.__safeDI_T3_637A336A650792AD.self
+			                return T3(__safeDI_t1Builder: t1Builder)
+			            }
+			            let t3: T3 = __safeDI_t3()
 			            return T0(t1Builder: t1Builder, t3: t3)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)

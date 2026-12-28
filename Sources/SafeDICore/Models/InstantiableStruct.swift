@@ -51,6 +51,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		conformanceListNamesSendable: Bool = false,
 		conformanceListNamesUncheckedSendable: Bool = false,
 		attributesNameMainActor: Bool = false,
+		refusesTypeAlias: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
 	) {
 		storage = Storage(Fields(
@@ -85,6 +86,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 			conformanceListNamesSendable: conformanceListNamesSendable,
 			conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 			attributesNameMainActor: attributesNameMainActor,
+			refusesTypeAlias: refusesTypeAlias,
 			conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 		))
 	}
@@ -419,6 +421,45 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		return instantiable
 	}
 
+	/// This declaration with the type of each dependency, and of each property that one is received from, that `respelled`
+	/// returns a type for spelled as that type, and with what its initializers take spelled the same.
+	func respellingDependencyTypes(_ respelled: (Property) -> TypeDescription?) -> Instantiable {
+		let respelledDependencies = dependencies.replacingElementsIfAny { dependency -> Dependency? in
+			let type = respelled(dependency.property)
+			var source = dependency.source
+			let isSourceRespelled: Bool
+			switch dependency.source {
+			case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
+				let fulfillingType = respelled(fulfillingProperty)
+				isSourceRespelled = fulfillingType != nil
+				source = .aliased(
+					fulfillingProperty: fulfillingProperty.withUpdatedTypeDescription(fulfillingType ?? fulfillingProperty.typeDescription),
+					erasedToConcreteExistential: erasedToConcreteExistential,
+					onlyIfAvailable: onlyIfAvailable,
+				)
+			case .forwarded, .instantiated, .received:
+				isSourceRespelled = false
+			}
+			guard type != nil || isSourceRespelled else { return nil }
+			return Dependency(
+				property: dependency.property.withUpdatedTypeDescription(type ?? dependency.property.typeDescription),
+				source: source,
+				declarationLocation: dependency.declarationLocation,
+				identifierRange: dependency.identifierRange,
+				typeAnnotationRange: dependency.typeAnnotationRange,
+				bareAttributeRange: dependency.bareAttributeRange,
+			)
+		}
+		guard let respelledDependencies else { return self }
+		var instantiable = self
+		instantiable.dependencies = respelledDependencies
+		instantiable.initializer = initializer?.respellingArgumentTypes(respelled)
+		if let mockInitializer {
+			instantiable.mockInitializer = mockInitializer.respellingArgumentTypes(respelled)
+		}
+		return instantiable
+	}
+
 	/// Whether the user-defined mock() method's return type is compatible with the given property type.
 	/// Returns `true` when the mock returns the concrete type, `Self`, or the exact property type.
 	/// Returns `false` when there is no mock method.
@@ -480,6 +521,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	public var attributesNameMainActor: Bool {
 		get { storage.fields.attributesNameMainActor }
 		set { updateFields { $0.attributesNameMainActor = newValue } }
+	}
+
+	/// Whether a type alias of the type would be a warning or an error: `@available` or `@_spi` stands on its declaration, or
+	/// one of the declarations around it does so or is generic. SafeDI declares no type alias for such a type
+	/// (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`). For a declaration in an extension of a type, what the
+	/// type’s own declaration spells counts once the module’s declarations are read together (`TypesRefusingAliases`).
+	public var refusesTypeAlias: Bool {
+		get { storage.fields.refusesTypeAlias }
+		set { updateFields { $0.refusesTypeAlias = newValue } }
 	}
 
 	/// Whether the type’s declaration lists a type besides `Instantiable` and a counted `Sendable`, such as a protocol
@@ -568,7 +618,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	// MARK: Rarely set fields
 
 	/// The fields few declarations set – a hand-written mock's, an enclosing extension's access, a `generateMock:`
-	/// argument's range, a name a run distinguishes the type by – behind one reference, `nil` while every one is `nil`:
+	/// argument's range, a name a run distinguishes the type by – behind one reference, `nil` while none is set:
 	/// a module's declarations are held at once, and storing these in every `Instantiable` more than doubled its size.
 	private var rarelySetFields: RarelySetFieldsBox? {
 		storage.fields.rarelySetFields
@@ -623,6 +673,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var conformanceListNamesSendable: Bool
 		var conformanceListNamesUncheckedSendable: Bool
 		var attributesNameMainActor: Bool
+		var refusesTypeAlias: Bool
 		var conformanceListNamesOtherTypes: Bool
 		var dependencyLabelsInUnselectedClauses = [DependencyLabelInUnselectedClause]()
 		var dependencyLabelsInsideConditionalBlocks = [String]()
@@ -694,6 +745,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 				false
 			}
 		}
+
+		/// The word that an import of the type by itself is written with, or `nil` for an extension, which declares no type.
+		var importKind: String? {
+			switch self {
+			case .actorType, .classType: "class"
+			case .structType: "struct"
+			case .extensionType: nil
+			}
+		}
 	}
 }
 
@@ -745,6 +805,7 @@ extension Instantiable {
 		case conformanceListNamesSendable
 		case conformanceListNamesUncheckedSendable
 		case attributesNameMainActor
+		case refusesTypeAlias
 		case conformanceListNamesOtherTypes
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
@@ -789,6 +850,7 @@ extension Instantiable {
 			conformanceListNamesSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesSendable) ?? false,
 			conformanceListNamesUncheckedSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesUncheckedSendable) ?? false,
 			attributesNameMainActor: container.decodeIfPresent(Bool.self, forKey: .attributesNameMainActor) ?? false,
+			refusesTypeAlias: container.decodeIfPresent(Bool.self, forKey: .refusesTypeAlias) ?? false,
 			conformanceListNamesOtherTypes: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesOtherTypes) ?? false,
 			dependencyLabelsInUnselectedClauses: container.decode([DependencyLabelInUnselectedClause].self, forKey: .dependencyLabelsInUnselectedClauses),
 			dependencyLabelsInsideConditionalBlocks: container.decode([String].self, forKey: .dependencyLabelsInsideConditionalBlocks),
@@ -831,6 +893,9 @@ extension Instantiable {
 		}
 		if attributesNameMainActor {
 			try container.encode(attributesNameMainActor, forKey: .attributesNameMainActor)
+		}
+		if refusesTypeAlias {
+			try container.encode(refusesTypeAlias, forKey: .refusesTypeAlias)
 		}
 		if conformanceListNamesOtherTypes {
 			try container.encode(conformanceListNamesOtherTypes, forKey: .conformanceListNamesOtherTypes)

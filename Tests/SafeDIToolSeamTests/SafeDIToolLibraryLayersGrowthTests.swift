@@ -244,7 +244,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.findingPlaceWays: [70, 240, 880],
 			.comparingLibraryLevels: [25, 75, 250],
-			.bindingTypeBodies: [124, 314, 919],
+			.bindingTypeBodies: [134, 334, 959],
 			.joiningFieldsOfACase: [10, 45, 190],
 			.listingFieldsOfEveryWay: [30, 135, 570],
 			.findingReadsOfValuesPlacesLeaveOut: [45, 110, 315],
