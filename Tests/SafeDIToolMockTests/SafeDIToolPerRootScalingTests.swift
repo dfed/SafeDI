@@ -353,6 +353,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.placingRoutesToHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFulfillersOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingFillsAroundPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFillThatStandsForPlace: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlaceWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),

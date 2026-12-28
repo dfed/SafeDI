@@ -90,6 +90,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
 	}
 
+	/// A library that fills many places of one call meets, for each place its fills hold, only the fills on the way to that
+	/// place, never all of the call's again, so twice the filled places are twice the work.
+	@Test(arguments: PlacesFilledByLibrary.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsFillsAroundPlacesInProportionToThem_whenLibraryFillsManyPlacesOfOneCall(shape: PlacesFilledByLibrary) async throws {
+		var work = [Int]()
+		for places in [50, 100, 200] {
+			try await work.append(countedWork(of: shape.modules(places: places))[.findingFillsAroundPlaces, default: 0])
+		}
+		#expect(work[0] > 0)
+		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_growsNoFasterThanTheLevels_whenOnlyLevelsAreAdded() async throws {
@@ -602,6 +615,51 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 					module("App", [finalClass("Part"), finalClass("Shared", ["@Instantiated let part: Part"])]
 						+ (0..<places).map { fill("Fill\($0)", of: "Place\($0)", ["@Instantiated let shared: Shared"]) }
 						+ [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"]),
+				]
+			}
+		}
+	}
+
+	/// A library `House` that fills every place of its one call of `Screen`, and an app that fills the places those fills hold.
+	enum PlacesFilledByLibrary: CaseIterable {
+		/// Each fill holds a place of its own.
+		case fillsHoldPlaces
+		/// Each fill calls a library type of its own, whose place `House` fills too, with a type that holds a place.
+		case fillsAreFilledThemselves
+
+		func modules(places: Int) -> [ModuleFixture] {
+			let numbers = 0..<places
+			let screens = module("Screens", numbers.map { placeProtocol("Place\($0)") } + [
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: numbers.map { "@Instantiated let place\($0): any Place\($0)" }),
+			])
+			let ownPlaces = numbers.map { placeProtocol("Own\($0)") }
+			let house = seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"])
+			func app(importing modules: [String]) -> ModuleFixture {
+				module("App", numbers.map { fill("OwnFill\($0)", of: "Own\($0)", []) } + [root("Root", ["@Instantiated let house: House"])], importing: modules)
+			}
+			switch self {
+			case .fillsHoldPlaces:
+				return [
+					screens,
+					module("Houses", ownPlaces + numbers.map { fill("Fill\($0)", of: "Place\($0)", ["@Instantiated let own\($0): any Own\($0)"]) } + [house], importing: ["Screens"]),
+					app(importing: ["Houses", "Screens"]),
+				]
+			case .fillsAreFilledThemselves:
+				return [
+					screens,
+					module("Pages", numbers.flatMap {
+						[
+							placeProtocol("Paper\($0)"),
+							seamFixtureType(named: "Page\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let paper\($0): any Paper\($0)"]),
+						]
+					}),
+					module("Houses", ownPlaces + numbers.flatMap {
+						[
+							fill("Fill\($0)", of: "Place\($0)", ["@Instantiated let page\($0): Page\($0)"]),
+							fill("PaperFill\($0)", of: "Paper\($0)", ["@Instantiated let own\($0): any Own\($0)"]),
+						]
+					} + [house], importing: ["Pages", "Screens"]),
+					app(importing: ["Houses", "Pages", "Screens"]),
 				]
 			}
 		}

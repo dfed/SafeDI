@@ -661,7 +661,10 @@ struct SeamSiteWalk {
 	struct FillAroundSite {
 		let fill: Int32
 		let call: DeclarationID
+		/// Shared by the sites inside the same calls.
 		let enclosingKeys: Set<String>
+		/// The number of `enclosingKeys` among the sets of the walk, by which a look-up tells them apart without reading them.
+		let enclosingKeySet: Int
 		let hole: SeamSignature.Hole?
 		let declaredLabels: Set<String>
 	}
@@ -801,20 +804,40 @@ struct SeamSiteWalk {
 		var labelsToldAnew = walk.ways.map(SeamLabelsToldAnew.init(on:))
 		// The keys of the fills each call passes, read once per call.
 		var fillKeysByCall = [DeclarationID: [String]]()
+		// The sets of keys of the fills enclosing a call, each once however many places stand inside the same calls: a set made
+		// for each place grew with the places times the fills of the calls around them. The set a call adds its fills' keys to,
+		// and the call, give the set inside the call.
+		var enclosingKeySets = [Set<String>()]
+		var enclosingKeySetByKeys: [Set<String>: Int] = [[]: 0]
+		var enclosingKeySetsInsideCall = [DeclarationID: [Int: Int]]()
+		func enclosingKeySet(inside call: DeclarationID, enclosedBy keySet: Int) -> Int {
+			if let known = enclosingKeySetsInsideCall[call]?[keySet] {
+				return known
+			} else {
+				let keys = fillKeysByCall[call] ?? world.reentryFillEdges(of: call).map(\.key)
+				fillKeysByCall[call] = keys
+				let keysInside = enclosingKeySets[keySet].union(keys)
+				GenerationWork.record(keysInside.count, by: .findingFillsAroundPlaces)
+				let inside = enclosingKeySetByKeys[keysInside] ?? enclosingKeySets.count
+				if inside == enclosingKeySets.count {
+					enclosingKeySets.append(keysInside)
+					enclosingKeySetByKeys[keysInside] = inside
+				}
+				enclosingKeySetsInsideCall[call, default: [:]][keySet] = inside
+				return inside
+			}
+		}
 		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
 			// The keys of the fills of the calls enclosing each step's, as the tree's walk of a call's fills reaches them
 			// (`TypeFactsGraph.reentryCalls()`): a fill's tree is inside every fill of its call.
 			let innermostFill = route.lastIndex(where: \.isFill) ?? route.endIndex
-			var enclosingKeysByStep = [Set<String>]()
-			var enclosingKeys = Set<String>()
+			var enclosingKeySetByStep = [Int]()
+			var keySet = 0
 			for (position, step) in route.enumerated() {
-				enclosingKeysByStep.append(enclosingKeys)
+				enclosingKeySetByStep.append(keySet)
 				// Only a fill farther down reads the keys.
 				if step.isFill, position < innermostFill {
-					let call = world.declaration(of: step.level.variant)
-					let keys = fillKeysByCall[call] ?? world.reentryFillEdges(of: call).map(\.key)
-					fillKeysByCall[call] = keys
-					enclosingKeys.formUnion(keys)
+					keySet = enclosingKeySet(inside: world.declaration(of: step.level.variant), enclosedBy: keySet)
 				}
 			}
 			var contexts = [FillContext]()
@@ -825,7 +848,7 @@ struct SeamSiteWalk {
 				switch step.kind {
 				case let .fill(fill, _):
 					let filledHole = walk.filledHole(ofEdge: step.level)
-					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: filledHole, declaredLabels: declaredBeneath))
+					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeySets[enclosingKeySetByStep[position]], enclosingKeySet: enclosingKeySetByStep[position], hole: filledHole, declaredLabels: declaredBeneath))
 					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
 					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
 					// site's struct only where a pass before found it read so, which the facts do not hold yet.

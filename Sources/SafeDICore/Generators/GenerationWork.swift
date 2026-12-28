@@ -65,6 +65,11 @@ public struct GenerationWork: Sendable {
 		/// types are settled together (`DependencyTreeGenerator.seamSignatures`): each place, once per library type, and each type
 		/// found, once per library type that calls that one.
 		case findingFulfillersOfPlaces
+		/// Finding which fills of calls stand around each place a library type holds (`SeamSiteWalk.ownSites`): one element for
+		/// each fill on the way to a place, whose own place is read by its position (`ConstructionScope.hole(ofFillBeforeLast:)`),
+		/// and one for each key in each set of the keys of the fills enclosing a call, made once for the places inside the same
+		/// calls. The step grows with the places and with the fills, never with the places times the fills of a call.
+		case findingFillsAroundPlaces
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
 		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value

@@ -170,7 +170,8 @@ extension DependencyTreeGenerator {
 		// What the calls inside each call's fills hide from them, folded once per call and the fills enclosing it.
 		struct CallInsideFills: Hashable {
 			let call: DeclarationID
-			let enclosingKeys: Set<String>
+			/// See `SeamSiteWalk.FillAroundSite.enclosingKeySet`.
+			let enclosingKeySet: Int
 		}
 		var hidingsByCall = [CallInsideFills: TypeFactsGraph.ReentryHidingsFold]()
 		// A fill of a call, by the key of the place it fills.
@@ -198,7 +199,7 @@ extension DependencyTreeGenerator {
 			var fillsAroundSite = [FillOfCall]()
 			var hiddenFromFills = [(declaredLabels: Set<String>, hidden: HiddenFromFill)]()
 			for fillAround in placedSite.fillsAround {
-				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
+				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeySet: fillAround.enclosingKeySet)
 				var work = 0
 				let fold: TypeFactsGraph.ReentryHidingsFold
 				if let known = hidingsByCall[callInsideFills] {

@@ -133,6 +133,8 @@ extension TypeFactsGraph {
 			let keySet: Int
 			let call: DeclarationID
 		}
+		// Every state is inside `enclosingKeys` too. They are asked beside each set and never listed in one, so a call among the
+		// fills of a call with many takes no copy of the keys of all of them.
 		var keySets = [Set<String>]()
 		var keySetByKeys = [Set<String>: Int]()
 		func internedKeySet(of keys: Set<String>) -> Int {
@@ -151,7 +153,7 @@ extension TypeFactsGraph {
 			if let nested = nestedKeySetByKey[key] {
 				return nested
 			} else {
-				let nested = internedKeySet(of: keySets[keySet].union(fillEdges.map(\.key)))
+				let nested = internedKeySet(of: keySets[keySet].union(fillEdges.map(\.key).filter { !enclosingKeys.contains($0) }))
 				nestedKeySetByKey[key] = nested
 				return nested
 			}
@@ -253,8 +255,8 @@ extension TypeFactsGraph {
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
 					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
 				}
-				let enclosingKeys = keySets[key.keySet]
-				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) }
+				let keysAround = keySets[key.keySet]
+				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) && !keysAround.contains($0.key) }
 				if !nestedFills.isEmpty {
 					let fillDeclarations: [String: [Int]]
 					if let known = fillDeclarationsByCall[key.declaration] {
@@ -461,14 +463,17 @@ extension TypeFactsGraph {
 			if let known = entryIndicesOfEveryPlaceByDeclaration[declaration] {
 				return known
 			} else {
-				var isListed = Set<Int>()
-				var indices = [Int]()
+				// The places of a function mostly take the same parameters, so each is looked up by its label among those taken before.
+				var takenByLabel = [String: [TypeFactsVariantCycleParameters.Parameter]]()
+				var parametersOnce = [TypeFactsVariantCycleParameters.Parameter]()
 				for (_, parameters) in placesByDeclaration[declaration, default: []] {
 					work += 1 + parameters.count
-					for index in entryIndices(of: parameters, takenBy: declaration) where isListed.insert(index).inserted {
-						indices.append(index)
+					for parameter in parameters where !takenByLabel[parameter.parameter.property.label, default: []].contains(where: { $0.receiver == parameter.receiver && $0.parameter.property == parameter.parameter.property }) {
+						takenByLabel[parameter.parameter.property.label, default: []].append(parameter)
+						parametersOnce.append(parameter)
 					}
 				}
+				let indices = entryIndices(of: parametersOnce, takenBy: declaration).uniqued()
 				entryIndicesOfEveryPlaceByDeclaration[declaration] = indices
 				return indices
 			}
@@ -492,7 +497,7 @@ extension TypeFactsGraph {
 			return isAbove
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
-		let keysInsideCall = internedKeySet(of: enclosingKeys.union(callFills.map(\.key)))
+		let keysInsideCall = internedKeySet(of: ownKeys)
 		for position in SeamSignature.Hole.inDeclarationOrder(ownFills.map(\.hole)) {
 			let pathHole = ownFills[position].hole
 			recordPath(of: ownFills[position])
