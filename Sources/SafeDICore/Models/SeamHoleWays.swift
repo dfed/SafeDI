@@ -206,8 +206,11 @@ extension SeamSignature.Hole {
 		}
 
 		static func == (left: Self, right: Self) -> Bool {
-			GenerationWork.record(1, by: .hashingFormsOfSeamWays)
-			return left.facts.tellsAlike(right.facts)
+			// The set asks this of forms of other hashes too, where they stand side by side.
+			guard left.hashOfContents == right.hashOfContents else { return false }
+			let tellAlike = left.facts.tellsAlike(right.facts)
+			GenerationWork.record(tellAlike ? 0 : 1, by: .hashingFormsOfSeamWays)
+			return tellAlike
 		}
 
 		func hash(into hasher: inout Hasher) {
