@@ -655,8 +655,11 @@ extension TypeFactsGraph {
 				var forwarded = (provided: Set<Int32>(), formsRead: Set<Int32>())
 				for dependency in nodes[node].scope.instantiable.dependencies where dependency.source == .forwarded {
 					guard let property = ids.existingID(of: dependency.property) else { continue }
-					forwarded.provided.insert(property)
-					forwarded.provided.formUnion(propertiesByUnwrapped[property] ?? [])
+					// A forwarded lazy wrapper gives a read of its instance the instance.
+					for given in [property, propertyFactsOfNodes.instances[Int(property)]] where given >= 0 {
+						forwarded.provided.insert(given)
+						forwarded.provided.formUnion(propertiesByUnwrapped[given] ?? [])
+					}
 					forwarded.formsRead.formUnion(propertiesByFormRead[property] ?? [])
 				}
 				forwardedByCall[node] = forwarded

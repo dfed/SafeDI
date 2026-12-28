@@ -2535,6 +2535,25 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The fill reads the instance of the lazy `Log` its call is forwarded, never the root’s, so the order is the same as for
+	/// a `Log` that is forwarded itself.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInReleasedOrder_whenFillReadsInstanceOfLazyValueItsCallIsForwarded(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsReadInstanceOfLazyValueCallIsForwarded,
+			order: order,
+			printed: #"""
+			LoopedRoot true true
+			PlainRoot true true
+			SendableRoot true true
+			SendableLazyRoot true true
+			StartedRoot true true
+			SentRoot true true
+			"""#,
+		)
+	}
+
 	/// No configuration reaches what a fill builds, so its own function’s default is what it gets, though its hand-written mock
 	/// declares another.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
