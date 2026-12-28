@@ -821,8 +821,9 @@ func runSwiftCompiler(
 		throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
 	}
 	if (result.stdout + result.stderr).contains(swiftCompilerCrashReportText) {
-		// The system checks the limit now and then and counts the time a little otherwise than `wait4` reports it.
-		guard result.cpuSeconds < 0.9 * Double(cpuTimeLimitInSeconds) else {
+		// The system counts the time by its clock's ticks, so it can stop a process that by `wait4` used up to a second less, or a
+		// tenth of a long limit less. A crash that close to the limit counts as the limit's.
+		guard result.cpuSeconds < Double(cpuTimeLimitInSeconds) - max(1, Double(cpuTimeLimitInSeconds) / 10) else {
 			throw SwiftCompilerTimeLimitError(subject: subject, cpuTimeLimitInSeconds: cpuTimeLimitInSeconds)
 		}
 		if result.exitCode == 0 {
