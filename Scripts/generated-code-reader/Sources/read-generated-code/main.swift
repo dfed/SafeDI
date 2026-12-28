@@ -16,6 +16,8 @@ struct App: Codable {
 
 struct Row: Codable {
 	var id: String, order: String, verdict: String
+	/// The SHA-256 of the app's text.
+	var sha256 = ""
 	var reason = ""
 	var counts: [String: Int] = [:]
 	var first: [String: String] = [:]
@@ -147,6 +149,7 @@ func generate(_ tool: String, _ sections: [Section], in folder: String) throws -
 
 func judge(_ app: App, tool: String, scratch: String) -> [Row] {
 	var row = Row(id: app.id, order: app.order ?? "written", verdict: "NOT-READ")
+	row.sha256 = sha256(app.text)
 	let folder = scratch + "/" + UUID().uuidString
 	defer { try? FileManager.default.removeItem(atPath: folder) }
 	do {
