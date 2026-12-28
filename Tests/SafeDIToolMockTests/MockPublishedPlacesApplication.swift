@@ -1374,4 +1374,76 @@ extension MockLibraryTypesApplication {
 			"""# },
 		)
 	}
+
+	/// Who reads the lamp by value beneath the mocked type of `publishedPlaceBesideLazyValueThatMayBeMissing(readBy:)`.
+	enum LampReader: CaseIterable {
+		/// Nobody: every reader takes the lazy value.
+		case none
+		/// The mocked type’s own property.
+		case mockedType
+		/// A type that the mocked type builds.
+		case typeBeneath
+		/// A type that the mocked type builds, where the type that nothing provides is built beneath a candle labeled `lamp`.
+		case typeBeneathBesidePlaceUnderCandle
+	}
+
+	/// A type beneath the mocked type requires a lazy lamp that may be missing, beside a type that nothing provides. The mocked
+	/// type receives the label only if available in another form.
+	static func publishedPlaceBesideLazyValueThatMayBeMissing(readBy reader: LampReader) -> Self {
+		let motor = "motor: any Motor"
+		let room = "room: Room"
+		let nook = "nook: Nook"
+		let cellar = "cellar: Cellar"
+		let (lamp, instantiated) = switch reader {
+		case .none: ("lamp: Instantiator<Lamp>?", [motor, room])
+		case .mockedType: ("lamp: Lamp?", [motor, room])
+		case .typeBeneath: ("lamp: Instantiator<Lamp>?", [motor, room, nook])
+		case .typeBeneathBesidePlaceUnderCandle: ("lamp: Instantiator<Lamp>?", [room, nook, cellar])
+		}
+		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: String?, instantiating instantiated: [String]) -> String {
+			let dependencies = (received.map { ["@Received(onlyIfAvailable: true) let \($0)"] } ?? []) + instantiated.map { "@Instantiated let \($0)" }
+			let parameters = (received.map { [$0] } ?? []) + instantiated
+			return """
+			\(attribute)
+			public final class \(name): Instantiable {
+			    init(\(parameters.joined(separator: ", "))) {
+			\(parameters.map { "        self.\($0.prefix { $0 != ":" }) = \($0.prefix { $0 != ":" })" }.joined(separator: "\n"))
+			    }
+			\(dependencies.map { "    \($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		return Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: """
+				public protocol Motor {}
+
+				@Instantiable
+				public final class Lamp: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Candle: Instantiable {
+				    public init() {}
+				}
+
+				\(declaration(of: "Porch", attribute: "@Instantiable(generateMock: .public)", receiving: lamp, instantiating: instantiated))
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    init(lamp: LazilyInstantiated<Lamp>?) {
+				        self.lamp = lamp
+				    }
+				    @Received let lamp: LazilyInstantiated<Lamp>?
+				}
+
+				\(declaration(of: "Nook", receiving: "lamp: Lamp?", instantiating: []))
+
+				\(declaration(of: "Cellar", receiving: nil, instantiating: ["lamp: Candle", motor]))
+				"""),
+			],
+			program: { _ in "" },
+		)
+	}
 }
