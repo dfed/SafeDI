@@ -1034,8 +1034,6 @@ enum FillFindingsFromFacts {
 		private var openTreeByFill = [DeclarationID: Tree]()
 		private var readsByClosingTree = [ClosingTree: FillReads]()
 		private var readsByWidenedTree = [WidenedTree: DependencyTreeGenerator.FillTreeReads]()
-		/// What the levels of the call hand on their way to its places of each type.
-		private var handedValuesByHoleType = [SeamSignature.HoleType: HandedValues]()
 
 		/// What the judge reads of the tree of the fill whose node is `fill` at `hole`'s place, whose scopes that build a
 		/// declaration of the path to the place close a cycle there and build nothing.
@@ -1106,15 +1104,7 @@ enum FillFindingsFromFacts {
 			propertiesLeftOut.subtract(reads.receivedProperties)
 			guard !propertiesLeftOut.isEmpty else { return reads }
 			let labelsHanded = Self.labelsHandedByLevels(ofCallTaking: calledBuilders, onWayTo: hole, among: Set(propertiesLeftOut.map(\.label)))
-			propertiesLeftOut = propertiesLeftOut.filter { !labelsHanded.contains($0.label) }
-			if let calledBuilders, !propertiesLeftOut.isEmpty {
-				let handedValues = handedValuesByHoleType[hole.holeType] ?? HandedValues(ofCallTaking: calledBuilders, holeType: hole.holeType)
-				handedValuesByHoleType[hole.holeType] = handedValues
-				let declaringTypesByLabel = Dictionary(grouping: hole.uncarriedDeclarations, by: \.property.label).mapValues { $0.map(\.declaringType) }
-				propertiesLeftOut = propertiesLeftOut.filter { property in
-					!Self.levelsHand(property, beneath: declaringTypesByLabel[property.label, default: []], to: hole.holeType, ofCallTaking: calledBuilders, handedValues: handedValues)
-				}
-			}
+			propertiesLeftOut = propertiesLeftOut.filter { !labelsHanded.contains($0.label) && !Self.levelsHand($0, beneathTypesLeavingItOutOf: hole, ofCallTaking: calledBuilders) }
 			guard !propertiesLeftOut.isEmpty else { return reads }
 			let widenedTree = WidenedTree(number: reads.number, properties: propertiesLeftOut)
 			if let made = readsByWidenedTree[widenedTree] {
@@ -1177,42 +1167,11 @@ enum FillFindingsFromFacts {
 			return labels.subtracting(labelsNotHanded)
 		}
 
-		/// The values that the cases of a call's levels hand on their way to the places of one hole type, by label. Each case's
-		/// values are read once here, however many values its places leave out.
-		private struct HandedValues {
-			init(ofCallTaking calledBuilders: CalledBuilders, holeType: SeamSignature.HoleType) {
-				var keysToVisit = calledBuilders.builders.map(\.enumKey).filter { $0.holeType == holeType }
-				var caseCount = 0
-				while let key = keysToVisit.popLast() {
-					guard firstCaseIndexByKey[key] == nil, let level = calledBuilders.enumsByKey[key] else { continue }
-					firstCaseIndexByKey[key] = caseCount
-					for (caseIndex, enumCase) in level.cases.enumerated() {
-						let fields = enumCase.values?.fields ?? []
-						GenerationWork.record(1 + fields.count, by: .findingReadsOfValuesPlacesLeaveOut)
-						for field in fields {
-							valuesByLabel[field.property.label, default: [:]][caseCount + caseIndex, default: []].append((field.property, field.declaringType))
-						}
-						if case let .fill(innerKey, _, _, _, _) = enumCase.kind {
-							keysToVisit.append(innerKey)
-						}
-						if let heldKey = SeamSignature.ScopeEnum.heldKey(of: enumCase) {
-							keysToVisit.append(heldKey)
-						}
-					}
-					caseCount += level.cases.count
-				}
-			}
-
-			/// The place of each level's first case among the cases of all levels.
-			private(set) var firstCaseIndexByKey = [SeamSignature.ScopeEnum.Key: Int]()
-			/// By label, the values of that label that each case hands, by the case's place among all.
-			private(set) var valuesByLabel = [String: [Int: [(property: Property, declaringType: TypeDescription?)]]]()
-		}
-
-		/// Whether every way from one of `declaringTypes`, which declare a value of `property`’s label that a place of the hole
-		/// type `holeType` leaves out, down to the place passes a level that hands `property`. Such a level is of a type nearer to
-		/// the place, as one that is forwarded a value of its own, and the fill's types read what the nearest one hands.
-		private static func levelsHand(_ property: Property, beneath declaringTypes: [TypeDescription], to holeType: SeamSignature.HoleType, ofCallTaking calledBuilders: CalledBuilders, handedValues: HandedValues) -> Bool {
+		/// Whether every way from a type that declares a value of `property`’s label, which `hole`'s place leaves out, down to the
+		/// place passes a level that hands `property`. Such a level is of a type nearer to the place, as one that is forwarded a
+		/// value of its own, and the fill's types read what the nearest one hands.
+		private static func levelsHand(_ property: Property, beneathTypesLeavingItOutOf hole: SeamSignature.Hole, ofCallTaking calledBuilders: CalledBuilders?) -> Bool {
+			guard let calledBuilders else { return false }
 			typealias Key = SeamSignature.ScopeEnum.Key
 			func type(of key: Key) -> TypeDescription {
 				key.describedType ?? key.seamType
@@ -1229,16 +1188,15 @@ enum FillFindingsFromFacts {
 				/// The level that the case holds; `nil` for a place.
 				let held: Key?
 			}
-			let rootKeys = calledBuilders.builders.map(\.enumKey).filter { $0.holeType == holeType }
-			let valuesByCaseIndex = handedValues.valuesByLabel[property.label] ?? [:]
+			let rootKeys = calledBuilders.builders.map(\.enumKey).filter { $0.holeType == hole.holeType }
 			var waysByKey = [Key: [Way]]()
 			var holdersByKey = [Key: [Key]]()
 			var keysToVisit = rootKeys
 			while let key = keysToVisit.popLast() {
-				guard waysByKey[key] == nil, let level = calledBuilders.enumsByKey[key], let firstCaseIndex = handedValues.firstCaseIndexByKey[key] else { continue }
-				waysByKey[key] = level.cases.enumerated().map { caseIndex, enumCase in
-					let values = valuesByCaseIndex[firstCaseIndex + caseIndex] ?? []
-					GenerationWork.record(1 + values.count, by: .findingReadsOfValuesPlacesLeaveOut)
+				guard waysByKey[key] == nil, let level = calledBuilders.enumsByKey[key] else { continue }
+				waysByKey[key] = level.cases.map { enumCase in
+					let fields = enumCase.values?.fields ?? []
+					GenerationWork.record(1 + fields.count, by: .findingReadsOfValuesPlacesLeaveOut)
 					let filled: Key? = if case let .fill(innerKey, _, _, _, _) = enumCase.kind {
 						innerKey
 					} else {
@@ -1249,7 +1207,7 @@ enum FillFindingsFromFacts {
 						holdersByKey[next, default: []].append(key)
 						keysToVisit.append(next)
 					}
-					let handed = values.filter { holds([$0.property], property) }
+					let handed = fields.filter { holds([$0.property], property) }
 					return Way(handsProperty: !handed.isEmpty, handsValueOfHeldType: handed.contains { $0.declaringType == held.map(type(of:)) }, filled: filled, makesFilled: SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase) != nil, held: held)
 				}
 			}
@@ -1301,9 +1259,11 @@ enum FillFindingsFromFacts {
 			let typesKnown = Set(waysByKey.keys.map(type(of:)))
 			let filledKeysUnseen = waysByKey.values.joined().compactMap(\.filled).filter { waysByKey[$0] == nil }
 			let everyUnseenLevelIsHandedMore = !filledKeysUnseen.isEmpty && !filledKeysUnseen.contains { typesWithoutProperty.contains(type(of: $0)) }
-			return declaringTypes.allSatisfy { declaringType in
-				if typesKnown.contains(declaringType) {
-					!typesWithoutProperty.contains(declaringType)
+			return hole.uncarriedDeclarations.allSatisfy { declaration in
+				if declaration.property.label != property.label {
+					true
+				} else if typesKnown.contains(declaration.declaringType) {
+					!typesWithoutProperty.contains(declaration.declaringType)
 				} else {
 					everyUnseenLevelIsHandedMore
 				}
