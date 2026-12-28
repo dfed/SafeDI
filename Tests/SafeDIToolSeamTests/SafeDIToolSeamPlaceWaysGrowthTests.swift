@@ -136,7 +136,9 @@ enum LayeredPlaces: CaseIterable {
 	case onePlaceClosingACycle
 	/// As many types as the size hold a place each, and the fill of them all builds the type that builds them again.
 	case everyPlaceClosingACycle
-	/// The same, where the library builds each of those types itself before the type that builds them again, so that no way
+	/// One type holds as many places as the size, and the fill of them all builds that type again.
+	case everyPlaceOfOneTypeClosingACycle
+	/// As `everyPlaceClosingACycle`, where the library builds each of those types itself before the type that builds them again, so that no way
 	/// its file tells leads through what the cycles close on.
 	case everyPlaceClosingACycleOffTheWayTold
 	/// The same, where each place has a protocol, a fill and a type that builds its own type again to itself: every cycle
@@ -157,7 +159,7 @@ enum LayeredPlaces: CaseIterable {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceClosingACycle, .onePlaceBuiltByEveryTypeOfAChain:
 			[4, 8, 12]
-		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .everyPlaceClosingACycleOfItsOwnOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
+		case .everyPlaceClosingACycle, .everyPlaceOfOneTypeClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .everyPlaceClosingACycleOfItsOwnOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
 			[24, 48, 72]
 		case .onePlaceClosingACycleOnNoParentOfALoop:
 			[48, 72, 96]
@@ -169,7 +171,7 @@ enum LayeredPlaces: CaseIterable {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain:
 			"No @Instantiable type or extension that module `App` can see fulfills `Api`"
-		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .everyPlaceClosingACycleOfItsOwnOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .everyPlaceOfOneTypeClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .everyPlaceClosingACycleOfItsOwnOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			"SafeDI cannot fill the builder for"
 		}
 	}
@@ -199,6 +201,11 @@ enum LayeredPlaces: CaseIterable {
 			feature = numbers.map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated let api: any Api"]) } + [
 				seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let screen\($0): Screen\($0)" }),
 				seamFixtureType(named: "Home", isSeam: true, declarations: (self == .everyPlaceClosingACycle ? [] : numbers.map { "@Instantiated let screen\($0): Screen\($0)" }) + ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
+			]
+		case .everyPlaceOfOneTypeClosingACycle:
+			feature = [
+				seamFixtureType(named: "Extra", declarations: (100..<100 + size).map { "@Instantiated let api\($0): any Api" }),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
 			]
 		case .everyPlaceClosingACycleOfItsOwnOffTheWayTold:
 			let numbers = 100..<100 + size
@@ -233,7 +240,7 @@ enum LayeredPlaces: CaseIterable {
 			[]
 		case .onePlaceClosingACycle:
 			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
-		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+		case .everyPlaceClosingACycle, .everyPlaceOfOneTypeClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			["@Instantiated let extraBuilder: Instantiator<Extra>"]
 		case .onePlaceClosingACycleOnEveryParent:
 			["@Instantiated let panelBuilder: Instantiator<Panel>"]
