@@ -103,6 +103,8 @@ struct RootCaptures {
 
 	private let reads: RootReads
 	private let module: TypeBodies
+	/// Whether the roots are mocks.
+	private let isOfMocks: Bool
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
 	private var stateByRow = [VisitedRow: Int]()
@@ -122,9 +124,10 @@ struct RootCaptures {
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
 	/// - Parameter roots: The indexes of the roots' bodies that the walk starts from.
-	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies) {
+	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, isOfMocks: Bool) {
 		self.reads = reads
 		self.module = module
+		self.isOfMocks = isOfMocks
 		visitedBodies.formUnion(roots)
 		states = roots.map { State(body: $0, caller: nil) }
 		var next = 0
@@ -137,15 +140,15 @@ struct RootCaptures {
 	}
 
 	init(of reads: RootReads, in module: TypeBodies) {
-		self.init(of: reads, from: [reads.functions[0].body], in: module)
+		self.init(of: reads, from: [reads.functions[0].body], in: module, isOfMocks: false)
 	}
 
-	/// The captures of every root of `module`, each root's own. One walk from all the roots together finds first whether any
+	/// The captures of every mock that `module` writes, each mock's own. One walk from all the roots together finds first whether any
 	/// root captures a wrapper, so only a module that is refused walks each root's functions once more.
 	static func captures(ofEveryRootOf module: TypeBodies) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let reads = RootReads(everyRootOf: module)
-		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module).captures.isEmpty else { return [] }
-		return module.roots.flatMap { RootCaptures(of: reads, from: [$0], in: module).captures }
+		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, isOfMocks: true).captures.isEmpty else { return [] }
+		return module.roots.flatMap { RootCaptures(of: reads, from: [$0], in: module, isOfMocks: true).captures }
 	}
 
 	private mutating func visit(_ index: Int) {
@@ -181,6 +184,10 @@ struct RootCaptures {
 		}
 		for read in body.reads(ofRow: Int(passed.row)) {
 			steps += 1
+			// A mock that only hands the wrapper to the builder of a place it publishes captures it for a builder that may never
+			// read it. As in 2.4.6, that is the compiler's to judge: a warning in the Swift 5 language mode, an error in Swift 6.
+			// A type that another module fills the place with and that receives the wrapper is reported in that module's mock.
+			guard !isOfMocks || !body.reads[Int(read)].isHandedToPlace else { continue }
 			report(body.reads[Int(read)], of: passed, at: index)
 		}
 		// What a mock takes for a type that instantiates it is, to the types beneath, that type's declaration.

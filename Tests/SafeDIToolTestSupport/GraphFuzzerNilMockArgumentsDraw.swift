@@ -353,6 +353,8 @@ enum GraphFuzzerNilMockArgumentsOracle {
 		let name: String
 		let modules: [ModuleFixture]
 		var integration: MultiModuleIntegration = .moduleInfo
+		/// Whether Swift may warn about the generated code: only its values are judged then.
+		var allowsWarnings = false
 		let probePaths: [GraphFuzzerNilMockArgumentsDraw.ProbePath]
 	}
 
@@ -389,9 +391,10 @@ enum GraphFuzzerNilMockArgumentsOracle {
 		guard compileVerificationIsEnabled else {
 			return outcomes.map { $0 ?? .valuesNotJudged }
 		}
-		let findings = try await GraphFuzzerGraphCompilation.findings(in: accepted.map { .init(name: graphs[$0.index].name, modules: $0.modules.map(\.valueModule)) })
-		var compiled = [(index: Int, modules: [GeneratedModule])]()
-		for (graph, finding) in zip(accepted, findings) {
+		var compiled = accepted.filter { graphs[$0.index].allowsWarnings }
+		let checked = accepted.filter { !graphs[$0.index].allowsWarnings }
+		let findings = try await GraphFuzzerGraphCompilation.findings(in: checked.map { .init(name: graphs[$0.index].name, modules: $0.modules.map(\.valueModule)) })
+		for (graph, finding) in zip(checked, findings) {
 			switch finding {
 			case .compiles:
 				compiled.append(graph)
@@ -431,6 +434,7 @@ enum GraphFuzzerNilMockArgumentsOracle {
 		let dependencies: [String]
 		let fixtureFiles: [String: String]
 		let generatedFiles: [String: String]
+		let swiftLanguageMode: String
 
 		/// The module as the compile check and the value comparator take it.
 		var valueModule: DifferentialValueModule {
@@ -440,6 +444,7 @@ enum GraphFuzzerNilMockArgumentsOracle {
 				dependencyModuleNames: dependencies,
 				fixtureFiles: fixtureFiles,
 				generatedFiles: generatedFiles,
+				swiftLanguageMode: swiftLanguageMode,
 			)
 		}
 	}
@@ -482,6 +487,7 @@ enum GraphFuzzerNilMockArgumentsOracle {
 				dependencies: module.dependencies,
 				fixtureFiles: fixtureFiles,
 				generatedFiles: (output.modules[module.name]?.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
+				swiftLanguageMode: module.compilerSettings.swiftLanguageMode,
 			)
 		})
 	}

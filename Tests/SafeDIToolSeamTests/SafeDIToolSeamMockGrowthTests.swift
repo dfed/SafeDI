@@ -150,7 +150,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				// the place, so each loop adds a line for each loop before it.
 				[
 					.answeringReadsFromAbove: [178, 482, 1_474],
-					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
+					.comparingFormsOfSeamWays: [1_164, 4_248, 16_176],
 					.findingSeamWays: [336, 1_056, 3_648],
 					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.listingFieldsOfEveryWay: [48, 224, 960],

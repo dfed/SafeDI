@@ -161,7 +161,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
 		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them. The pass the tool skips counts
 		// here too, since a test runs it to confirm the first.
-		#expect(work == [1_974, 7_154, 27_114])
+		#expect(work == [1_950, 7_110, 27_030])
 	}
 
 	/// Each type of a chain beneath a fill declares a value and opens the library again, so what those calls hide from the fill
@@ -345,11 +345,12 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// `Holder` is forwarded the `theme` that each library type at the end of its chain can’t be handed from another package, so
 	/// every root is refused once for each. Where `Holder`’s files can’t be read, the error stands where a root refers to it.
+	/// The roots open `Holder` themselves, at one more step of a chain each, or through callers whose files are `Holder`’s.
 	@Test(arguments: [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForAnOmittedValueInProportionToTheChainAndToWhatItReports_whenTheAppIsRefused(providerIsReadable: Bool) async throws {
-		func work(roots: Int = 2, steps: Int = 2, calls: Int = 2) async throws -> Int {
-			let modules = Self.rootsOverAChainThatHoldsAValueLibrariesOmit(roots: roots, steps: steps, calls: calls, providerIsReadable: providerIsReadable)
+		func work(roots: Int = 2, steps: Int = 2, calls: Int = 2, above: TypesAboveHolder = .roots) async throws -> Int {
+			let modules = Self.rootsOverAChainThatHoldsAValueLibrariesOmit(roots: roots, steps: steps, calls: calls, above: above, providerIsReadable: providerIsReadable)
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
@@ -358,18 +359,44 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
 			}
-			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (providerIsReadable ? calls : roots * calls))
+			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (providerIsReadable || above == .chainWithRootAtEachStep ? calls : roots * calls))
 			return work.recorded.filter { $0.step == .judgingValuesTiersOmit }.reduce(0) { $0 + $1.elementCount }
 		}
-		var moreRoots = [Int](), longerChains = [Int](), moreCalls = [Int]()
+		var moreRoots = [Int](), longerChains = [Int](), moreCalls = [Int](), moreRootsOfOneChain = [Int](), moreCallers = [Int]()
 		for count in [8, 16, 32] {
 			try await moreRoots.append(work(roots: count))
 			try await longerChains.append(work(steps: count))
 			try await moreCalls.append(work(calls: count))
+			try await moreRootsOfOneChain.append(work(roots: count, above: .chainWithRootAtEachStep))
+			try await moreCallers.append(work(roots: count, above: .callersInModuleOfHolder))
 		}
-		#expect(moreRoots == (providerIsReadable ? [168, 264, 456] : [282, 474, 858]))
-		#expect(longerChains == (providerIsReadable ? [186, 306, 546] : [282, 474, 858]))
-		#expect(moreCalls == (providerIsReadable ? [222, 390, 726] : [354, 642, 1_218]))
+		#expect(moreRoots == (providerIsReadable ? [96, 120, 168] : [342, 558, 990]))
+		#expect(longerChains == (providerIsReadable ? [168, 288, 528] : [360, 600, 1_080]))
+		#expect(moreCalls == (providerIsReadable ? [204, 372, 708] : [432, 768, 1_440]))
+		#expect(moreRootsOfOneChain == (providerIsReadable ? [120, 168, 264] : [198, 246, 342]))
+		#expect(moreCallers == (providerIsReadable ? [120, 168, 264] : [462, 798, 1_470]))
+	}
+
+	/// One file of a provider of `theme` can’t be read, and as many types that call the library as types above them double: roots
+	/// above that provider, which builds each of the types that call, or other providers above a type that builds them all. Every
+	/// call shares one list of errors.
+	@Test(arguments: [true, false])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForAnOmittedValueInProportionToTypesAndErrors_whenCallersAndTypesAboveThemDoubleTogether(othersAreRoots: Bool) async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let error = await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.typesThatCallALibraryBeneathProviders(count, othersAreRoots: othersAreRoots), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (othersAreRoots ? count : count + 1))
+			steps.append(work.recorded.filter { $0.step == .judgingValuesTiersOmit }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(steps == (othersAreRoots ? [591, 1_167, 2_319] : [567, 1_071, 2_079]))
 	}
 
 	/// The app's work reads the library types its calls reach, never the whole library, but for two questions the run asks
@@ -392,7 +419,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
 	/// names all places, so merging its findings reads each place once per look for errors, not again for every place after it. The
-	/// driver looks three times where an error stays: for errors, for the fills whose places it may leave `nil`, and for the text.
+	/// driver looks twice where an error stays.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -408,7 +435,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [90, 180, 360])
+		#expect(placesRead == [60, 120, 240])
 	}
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
@@ -527,7 +554,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .findingReadsOfValuesPlacesLeaveOut, .joiningFieldsOfACase, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
@@ -1031,7 +1058,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// `roots` roots that open `Holder`, which is forwarded a `theme` and holds a chain of `steps` types, whose last builds
 	/// `calls` types of another package’s library, each of which takes a `theme` only from its own package.
-	private static func rootsOverAChainThatHoldsAValueLibrariesOmit(roots: Int, steps: Int, calls: Int, providerIsReadable: Bool) -> [ModuleFixture] {
+	private static func rootsOverAChainThatHoldsAValueLibrariesOmit(roots: Int, steps: Int, calls: Int, above: TypesAboveHolder, providerIsReadable: Bool) -> [ModuleFixture] {
 		let library = ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: (0..<calls).flatMap { index in
 			[
 				seamFixtureType(named: "Service\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let badge\(index): Badge\(index)"]),
@@ -1050,12 +1077,78 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let chain = [finalClass("Holder", ["@Forwarded let theme: [3 of Int]", "@Instantiated let step0: Step0"])] + (0..<steps).map { index in
 			finalClass("Step\(index)", index + 1 < steps ? ["@Instantiated let step\(index + 1): Step\(index + 1)"] : (0..<calls).map { "@Instantiated let service\($0): Service\($0)" })
 		}
-		let roots = (0..<roots).map { root("Root\($0)", ["@Instantiated let holderBuilder: Instantiator<Holder>"]) }
-		guard !providerIsReadable else { return [library, module("App", chain + roots, importing: ["Feature"])] }
+		let holderBuilder = "@Instantiated let holderBuilder: Instantiator<Holder>"
+		let callersOfHolder: [String]
+		let types: [String]
+		switch above {
+		case .roots:
+			callersOfHolder = []
+			types = (0..<roots).map { root("Root\($0)", [holderBuilder]) }
+		case .chainWithRootAtEachStep:
+			callersOfHolder = []
+			types = (0..<roots).flatMap { index in
+				[
+					finalClass("Above\(index)", [index + 1 < roots ? "@Instantiated let above\(index + 1): Above\(index + 1)" : holderBuilder]),
+					root("Root\(index)", ["@Instantiated let above\(index): Above\(index)"]),
+				]
+			}
+		case .callersInModuleOfHolder:
+			callersOfHolder = (0..<roots).map { finalClass("Caller\($0)", [holderBuilder]) }
+			types = (0..<roots).map { root("Root\($0)", ["@Instantiated let caller\($0): Caller\($0)"]) }
+		}
+		guard !providerIsReadable else { return [library, module("App", chain + callersOfHolder + types, importing: ["Feature"])] }
 		return [
 			library,
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: chain.map { "import Feature\n\n\($0)" }, dependencies: ["Feature"], deletesSwiftFilesAfterRunning: true),
-			module("App", roots, importing: ["Feature", "Base"]),
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: (chain + callersOfHolder).map { "import Feature\n\n\($0)" }, dependencies: ["Feature"], deletesSwiftFilesAfterRunning: true),
+			module("App", types, importing: ["Feature", "Base"]),
+		]
+	}
+
+	/// How the roots of `rootsOverAChainThatHoldsAValueLibrariesOmit(roots:steps:calls:above:providerIsReadable:)` lead to `Holder`.
+	private enum TypesAboveHolder {
+		case roots
+		/// Each root holds one more step of one chain, whose last step opens `Holder`.
+		case chainWithRootAtEachStep
+		/// Each root holds a type of `Holder`’s module that opens it.
+		case callersInModuleOfHolder
+	}
+
+	/// `count` types that each hold `Service`, which takes a `theme` only from its own package. `Base`’s `Holder`, whose file can’t
+	/// be read, is forwarded one. Where `othersAreRoots`, it builds the `count` types, and `count` roots open it. Otherwise one
+	/// root opens it beside `count` providers of the app, each above the one `Page` that builds the types.
+	private static func typesThatCallALibraryBeneathProviders(_ count: Int, othersAreRoots: Bool) -> [ModuleFixture] {
+		let callers = (0..<count).map { finalClass("Caller\($0)", ["@Instantiated let service: Service"]) }
+		let heldCallers = (0..<count).map { "@Instantiated let caller\($0): Caller\($0)" }
+		let theme = "@Forwarded let theme: [3 of Int]"
+		let holderBuilder = "@Instantiated let holderBuilder: Instantiator<Holder>"
+		return [
+			ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: [
+				seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let badge: Badge"]),
+				"""
+				@Instantiable
+				public final class Badge: Instantiable {
+				    package init(theme: [3 of Int]?) {
+				        self.theme = theme
+				    }
+
+				    @Received(onlyIfAvailable: true) let theme: [3 of Int]?
+				}
+				""",
+			]),
+			ModuleFixture(
+				name: "Base",
+				packageName: "Shop",
+				swiftFileContent: (othersAreRoots ? [finalClass("Holder", [theme] + heldCallers)] + callers : [finalClass("Holder", [theme, "@Instantiated let service: Service"])]).map { "import Feature\n\n\($0)" },
+				dependencies: ["Feature"],
+				deletesSwiftFilesAfterRunning: true,
+			),
+			module(
+				"App",
+				othersAreRoots
+					? (0..<count).map { root("Root\($0)", [holderBuilder]) }
+					: [root("Root", [holderBuilder] + (0..<count).map { "@Instantiated let provider\($0)Builder: Instantiator<Provider\($0)>" }), finalClass("Page", heldCallers)] + callers + (0..<count).map { finalClass("Provider\($0)", [theme, "@Instantiated let page: Page"]) },
+				importing: ["Feature", "Base"],
+			),
 		]
 	}
 

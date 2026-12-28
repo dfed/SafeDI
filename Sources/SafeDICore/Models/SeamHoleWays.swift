@@ -49,30 +49,6 @@ extension SeamSignature.Hole {
 			fields = field.map { [$0] } ?? []
 		}
 
-		/// What tells most forms of a label apart: how long each list is, what its declarations are and what a loop comes back to.
-		/// Every form that a way tells is hashed, and the whole path of each declaration costs more than all else about it.
-		public func hash(into hasher: inout Hasher) {
-			hasher.combine(label)
-			hasher.combine(fields)
-			hasher.combine(uncarriedDeclarations.count)
-			for declaration in uncarriedDeclarations {
-				hasher.combine(declaration.property)
-				hasher.combine(declaration.declaringType)
-				hasher.combine(declaration.declarationLocation)
-			}
-			hasher.combine(cycleReentryDeclarations.count)
-			for declaration in cycleReentryDeclarations {
-				hasher.combine(declaration.property)
-				hasher.combine(declaration.closedOnProperty)
-				hasher.combine(declaration.closedOnDeclaringType)
-				hasher.combine(declaration.reenteringType)
-			}
-			hasher.combine(reenteringCallDeclarations)
-			hasher.combine(reenteringPlaceFields)
-			hasher.combine(declarationsHiddenByFields.count)
-			hasher.combine(typesTakingParameters)
-		}
-
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]
@@ -190,6 +166,17 @@ extension SeamSignature.Hole {
 				hasher.combine(declaration.declarationLocation)
 				hasher.combine(declaration.reason)
 				hasher.combine(declaration.placesInTree.count)
+				// Ways through many types to one place tell of its own declaration alike but for the way itself. Its length and a
+				// few properties at each end are hashed, never all of it: a way round a loop is as long as the loop, and as many
+				// ways as the loop’s square can lead round it.
+				let firstPath = declaration.placesInTree.first?.path ?? []
+				hasher.combine(firstPath.count)
+				for property in firstPath.prefix(Self.mostPropertiesHashedAtEachEnd) {
+					hasher.combine(property)
+				}
+				for property in firstPath.suffix(Self.mostPropertiesHashedAtEachEnd) {
+					hasher.combine(property)
+				}
 			}
 			for declaration in facts.cycleReentryDeclarations {
 				hasher.combine(declaration.declaringType)
@@ -210,13 +197,15 @@ extension SeamSignature.Hole {
 			guard left.hashOfContents == right.hashOfContents else { return false }
 			let areAlike = left.facts.tellsAlike(right.facts)
 			// Forms that the hash can't tell apart are each compared with all others.
-			GenerationWork.record(areAlike ? 0 : 1, by: .comparingFormsOfSeamWays)
+			GenerationWork.record(areAlike ? 0 : 1, by: .hashingFormsOfSeamWays)
 			return areAlike
 		}
 
 		func hash(into hasher: inout Hasher) {
 			hasher.combine(hashOfContents)
 		}
+
+		private static let mostPropertiesHashedAtEachEnd = 4
 
 		private let facts: FactsOfOtherWay
 		private let hashOfContents: Int
@@ -262,6 +251,74 @@ extension SeamSignature.Hole {
 			way.declarationsHiddenByFields = facts.flatMap(\.declarationsHiddenByFields)
 			return (way, Set(facts.map(\.label)))
 		} + waysFromOtherRoot.flatMap(\.waysToldAnew)
+	}
+
+	/// The labels the ways to a place hold a field, a declaration its cycles rebind or an uncarried declaration of. What one way
+	/// holds says nothing of a way that holds none of the label.
+	struct LabelsTold {
+		/// Those that every way tells of.
+		var onEveryWay: Set<String>
+		/// Those that some way tells of.
+		var onSomeWay: Set<String>
+		/// Those that some way holds a field of.
+		var ofFields: Set<String>
+
+		/// Those that some way to the place holds a field of and another tells nothing of.
+		var ofFieldsSomeWayLacks: Set<String> {
+			ofFields.subtracting(onEveryWay)
+		}
+
+		fileprivate mutating func join(_ other: Self) {
+			onEveryWay.formIntersection(other.onEveryWay)
+			onSomeWay.formUnion(other.onSomeWay)
+			ofFields.formUnion(other.ofFields)
+		}
+	}
+
+	/// The labels that the ways to the place tell of, with those to the other places of its case, which the same fill fills.
+	var labelsTold: LabelsTold {
+		labelsToldByPlacesOfCase ?? labelsToldOnOwnWays
+	}
+
+	/// `holes`, a seam’s places, each that a fill fills told what the other places of its case tell of
+	/// (`labelsToldByPlacesOfCase`), which only the judge of a fill reads. One look at the labels of each such place that shares
+	/// its case.
+	/// - Parameter isFilled: Whether the caller fills the place at an index, which it does for each place of a case or for none.
+	static func tellingLabelsOfTheirCases(_ holes: [Self], isFilled: (Int) -> Bool) -> [Self] {
+		let indicesByCase = Dictionary(grouping: holes.indices) { holes[$0].fillCaseKey }
+		guard indicesByCase.count < holes.count else { return holes }
+		var holesTold = holes
+		for indices in indicesByCase.values where indices.count > 1 && isFilled(indices[0]) {
+			var labelsTold = holes[indices[0]].labelsToldOnOwnWays
+			for index in indices.dropFirst() {
+				labelsTold.join(holes[index].labelsToldOnOwnWays)
+			}
+			GenerationWork.record(indices.count, by: .findingSeamWays)
+			for index in indices {
+				holesTold[index] = holes[index].ofCase(whosePlacesTell: labelsTold)
+			}
+		}
+		return holesTold
+	}
+
+	private var labelsToldOnOwnWays: LabelsTold {
+		var onEveryWay: Set<String>?
+		var onSomeWay = Set<String>()
+		var ofFields = Set<String>()
+		for (way, labelsTold) in waysToldAnew {
+			let labelsOfFields = Set(way.fields.map(\.property.label))
+			let labelsOfWay = labelsOfFields
+				.union(way.declarationsReboundByCycles.map(\.property.label))
+				.union(way.uncarriedDeclarations.map(\.property.label))
+			ofFields.formUnion(labelsOfFields)
+			onSomeWay.formUnion(labelsOfWay)
+			if let labelsTold {
+				onEveryWay?.subtract(labelsTold.subtracting(labelsOfWay))
+			} else {
+				onEveryWay = onEveryWay?.intersection(labelsOfWay) ?? labelsOfWay
+			}
+		}
+		return LabelsTold(onEveryWay: onEveryWay ?? [], onSomeWay: onSomeWay, ofFields: ofFields)
 	}
 
 	/// The hole as its own way to the place holds it.
@@ -623,6 +680,7 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 			labelsHeldAboveSeam: labelsHeldAboveSeam,
 			placesInTree: placesInTree,
 			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
+			isHandedOn: isHandedOn,
 		)
 	}
 }
