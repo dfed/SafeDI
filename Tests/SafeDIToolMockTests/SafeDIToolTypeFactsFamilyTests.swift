@@ -192,6 +192,8 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		}
 		#expect(try #require(output).modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		extension Home {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let plainBuilder: __safeDI_ApiCarrier_Plain<__safeDI_Built>
@@ -239,7 +241,7 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_leaf(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
 		            let clock = Clock()
 		            let api: any Api = up.api(clock)
@@ -267,6 +269,8 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		        self.init(plainBuilder: plainBuilder, sharedBuilder: sharedBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_7D1002EC194B49A7 {}

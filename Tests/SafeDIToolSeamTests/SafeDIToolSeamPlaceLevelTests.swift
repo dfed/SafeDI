@@ -49,6 +49,8 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		// Each type builds `api` first on every path, so no place is handed the instantiator a sibling closes the cycle with.
 		#expect(output.dependencyTreeFiles["Hub+SafeDI.swift"] == generatedFileHeader + """
 		extension Hub {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let tBuilder: __safeDI_ApiCarrier_T<__safeDI_Built>
@@ -84,7 +86,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_tBuilder(up: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let api: any Api = up.api()
 		            let up_cBuilder = up.cBuilder(api)
@@ -113,6 +115,8 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Hub = Hub
+
 		extension Hub {
 		    public enum __safeDI_Hub_3D75CCE171D19C35 {}
 		}
@@ -128,6 +132,8 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		// `tBuilder` builds does, so the place `api` beneath `otherT` is handed `q` alone.
 		#expect(output.dependencyTreeFiles["Hub+SafeDI.swift"] == generatedFileHeader + """
 		extension Hub {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let tBuilder: __safeDI_ApiCarrier_T<__safeDI_Built>
@@ -170,7 +176,7 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_tBuilder(up: __safeDI_ApiCarrier_T<any Api>) -> T {
 		            let q = Q()
 		            let r: R = __safeDI_r(up: up.r(q))
@@ -198,6 +204,8 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		        self.init(tBuilder: tBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Hub = Hub
 
 		extension Hub {
 		    public enum __safeDI_Hub_88A95028E46E54DE {}

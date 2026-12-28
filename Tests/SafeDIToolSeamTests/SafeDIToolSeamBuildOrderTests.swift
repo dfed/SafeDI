@@ -138,6 +138,8 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		#endif
 
 		extension Shelf {
+		    public typealias __safeDI_BadgeBuilt = any Badge
+
 		    nonisolated public enum SafeDIScope_Badge {
 		        nonisolated public struct contentBuilder_Values {}
 
@@ -151,9 +153,9 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
 		                public let badge: (badge_Values) -> __safeDI_Built
-		                public let screen_page_ContentBuilder: (screen_page_ContentBuilder_Values) -> Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let screen_page_ContentBuilder: (screen_page_ContentBuilder_Values) -> __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(badge: @escaping (badge_Values) -> __safeDI_Built, screen_page_ContentBuilder: @escaping (screen_page_ContentBuilder_Values) -> Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(badge: @escaping (badge_Values) -> __safeDI_Built, screen_page_ContentBuilder: @escaping (screen_page_ContentBuilder_Values) -> __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.badge = badge
 		                    self.screen_page_ContentBuilder = screen_page_ContentBuilder
 		                }
@@ -172,17 +174,17 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_badgeBuilder: SafeDIScope_Badge.__safeDI_Builder<any Badge>) {
+		    public convenience init(__safeDI_badgeBuilder: SafeDIScope_Badge.__safeDI_Builder<__safeDI_BadgeBuilt>) {
 		        @inline(never) func __safeDI_contentBuilder(up: SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>) -> Page {
 		            let screen: Screen = __safeDI_screen(up: up.screen_page_ContentBuilder(SafeDIScope_Badge.Page_Scope.screen_page_ContentBuilder_Values()))
 		            let badge: any Badge = up.badge(SafeDIScope_Badge.Page_Scope.badge_Values(screen: screen))
 		            return Page(badge: badge, screen: screen)
 		        }
-		        @inline(never) func __safeDI_screen(up: Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> Screen {
+		        @inline(never) func __safeDI_screen(up: __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> Screen {
 		            _ = Screen.__safeDI_Screen_22211BD9AD796371.self // If this line does not compile, compile the code SafeDI generates for module Lower into Lower: under Bazel, add Lower’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_page_ContentBuilder: __safeDI_page_ContentBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_page_ContentBuilder(up: Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> Screen.__safeDI_Page_ContentCarrier<any Content> {
+		        @inline(never) func __safeDI_page_ContentBuilder(up: __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<any Content> {
 		            .init(contentBuilder: { { [up_builder = up.contentBuilder()] _ in __safeDI_contentBuilder(up: up_builder(())) } })
 		        }
 		        let contentBuilder = ErasedInstantiator<(), any Content> {
@@ -191,6 +193,8 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		        self.init(contentBuilder: contentBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Shelf = Shelf
 
 		extension Shelf {
 		    public enum __safeDI_Shelf_42765EE6E5DCD8FC {}
@@ -213,6 +217,8 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		#endif
 
 		extension Shelf {
+		    public typealias __safeDI_BadgeBuilt = any Badge
+
 		    nonisolated public enum SafeDIScope_Badge {
 		        nonisolated public struct contentBuilder_Values {}
 
@@ -225,10 +231,10 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let screen_page_ContentBuilder: (screen_page_ContentBuilder_Values) -> Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let screen_page_ContentBuilder: (screen_page_ContentBuilder_Values) -> __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>
 		                public let badge: (badge_Values) -> __safeDI_Built
 
-		                public init(screen_page_ContentBuilder: @escaping (screen_page_ContentBuilder_Values) -> Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>, badge: @escaping (badge_Values) -> __safeDI_Built) {
+		                public init(screen_page_ContentBuilder: @escaping (screen_page_ContentBuilder_Values) -> __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<__safeDI_Built>>, badge: @escaping (badge_Values) -> __safeDI_Built) {
 		                    self.screen_page_ContentBuilder = screen_page_ContentBuilder
 		                    self.badge = badge
 		                }
@@ -247,17 +253,17 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_badgeBuilder: SafeDIScope_Badge.__safeDI_Builder<any Badge>) {
+		    public convenience init(__safeDI_badgeBuilder: SafeDIScope_Badge.__safeDI_Builder<__safeDI_BadgeBuilt>) {
 		        @inline(never) func __safeDI_contentBuilder(up: SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>) -> Page {
 		            let screen: Screen = __safeDI_screen(up: up.screen_page_ContentBuilder(SafeDIScope_Badge.Page_Scope.screen_page_ContentBuilder_Values()))
 		            let badge: any Badge = up.badge(SafeDIScope_Badge.Page_Scope.badge_Values(screen: screen))
 		            return Page(screen: screen, badge: badge)
 		        }
-		        @inline(never) func __safeDI_screen(up: Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> Screen {
+		        @inline(never) func __safeDI_screen(up: __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> Screen {
 		            _ = Screen.__safeDI_Screen_22211BD9AD796371.self // If this line does not compile, compile the code SafeDI generates for module Lower into Lower: under Bazel, add Lower’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_page_ContentBuilder: __safeDI_page_ContentBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_page_ContentBuilder(up: Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> Screen.__safeDI_Page_ContentCarrier<any Content> {
+		        @inline(never) func __safeDI_page_ContentBuilder(up: __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<SafeDIScope_Badge.Page_Scope.__safeDI_Builder<any Badge>>) -> __safeDI_Lower_Screen.__safeDI_Page_ContentCarrier<any Content> {
 		            .init(contentBuilder: { { [up_builder = up.contentBuilder()] _ in __safeDI_contentBuilder(up: up_builder(())) } })
 		        }
 		        let contentBuilder = ErasedInstantiator<(), any Content> {
@@ -266,6 +272,8 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		        self.init(contentBuilder: contentBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Shelf = Shelf
 
 		extension Shelf {
 		    public enum __safeDI_Shelf_1615CCD7A31CE054 {}

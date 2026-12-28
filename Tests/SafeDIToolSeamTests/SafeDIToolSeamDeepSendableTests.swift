@@ -161,6 +161,8 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 		}
 		return generatedFileHeader + """
 		extension Host {
+		    public typealias __safeDI_GadgetBuilt = any Gadget
+
 		\(structCode)    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class \(structName)_L\(carrierCount)<__safeDI_Built>\(sendable ? ": Sendable" : "") {
 		        public let held: \(sendable ? "@Sendable " : "")() -> __safeDI_Built
@@ -172,7 +174,7 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(\(builderName): \(structName)<any Gadget>) {
+		    public init(\(builderName): \(structName)<__safeDI_GadgetBuilt>) {
 		\((1..<carrierCount).map(functionCode(level:)).joined())        \(function) \(carriedFunction(carrierCount))(up: \(structName)_L\(carrierCount)<any Gadget>) -> L\(carrierCount) {
 		            let held = \(sendable ? "SendableLazilyInstantiated" : "LazilyInstantiated")<any Gadget> { up.held() }
 		            return L\(carrierCount)(held: held)
@@ -184,6 +186,8 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum \(marker(sendable: sendable)) {}
 		}
@@ -192,13 +196,13 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 
 	/// What SafeDI writes for `App`: one function for each level of `Host`’s place, down to the one that builds what fills it.
 	private static func appCode(carrierCount: Int, sendable: Bool) -> String {
-		let structName = sendable ? "Host.__safeDI_GadgetSendableCarrier" : "Host.__safeDI_GadgetCarrier"
+		let structName = sendable ? "__safeDI_Feature_Host.__safeDI_GadgetSendableCarrier" : "__safeDI_Feature_Host.__safeDI_GadgetCarrier"
 		let builderName = sendable ? "__safeDI_gadgetSendableBuilder" : "__safeDI_gadgetBuilder"
 		let suffix = sendable ? "_Sendable" : ""
 		let function = sendable ? "@Sendable nonisolated func" : "func"
 		let levels = (0..<carrierCount).map { level in
 			"""
-			        \(function) \(carriedFunction(level, suffix: suffix))() -> \(structName)_L\(level)<any Gadget> {
+			        \(function) \(carriedFunction(level, suffix: suffix))() -> \(structName)_L\(level)<__safeDI_Feature_Host.__safeDI_GadgetBuilt> {
 			            .init(carried\(suffix): \(carriedFunction(level + 1, suffix: suffix))())
 			        }
 
@@ -211,10 +215,10 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        \(function) \(builderName)() -> \(structName)<any Gadget> {
+		        \(function) \(builderName)() -> \(structName)<__safeDI_Feature_Host.__safeDI_GadgetBuilt> {
 		            .init(carried\(suffix): \(carriedFunction(0, suffix: suffix))())
 		        }
-		\(levels)        \(function) \(carriedFunction(carrierCount, suffix: suffix))() -> \(structName)_L\(carrierCount)<any Gadget> {
+		\(levels)        \(function) \(carriedFunction(carrierCount, suffix: suffix))() -> \(structName)_L\(carrierCount)<__safeDI_Feature_Host.__safeDI_GadgetBuilt> {
 		            .init(held: { __safeDI_held() })
 		        }
 		        \(function) __safeDI_held() -> DefaultGadget {

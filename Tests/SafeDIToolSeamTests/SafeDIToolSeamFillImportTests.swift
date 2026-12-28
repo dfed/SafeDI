@@ -74,10 +74,10 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_trackerBuilder() -> OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<\(Self.trackerType(filling: "__safeDI_OuterSeamModule_OuterSeam", integration: integration))> {
 		            .init(innerSeam: __safeDI_innerSeam())
 		        }
-		        func __safeDI_innerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_innerSeam() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<\(Self.trackerType(filling: "__safeDI_InnerSeamModule_InnerSeam", integration: integration))> {
 		            .init(tracker: { TrackerImpl() })
 		        }
 		        func __safeDI_outerSeam() -> OuterSeam {
@@ -125,7 +125,7 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 		extension OuterSeam {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public init() {
-		        @inline(never) func __safeDI_trackerBuilder() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        @inline(never) func __safeDI_trackerBuilder() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<\(Self.trackerType(filling: "__safeDI_InnerSeamModule_InnerSeam", integration: integration))> {
 		            .init(tracker: { TrackerImpl() })
 		        }
 		        @inline(never) func __safeDI_innerSeam() -> InnerSeam {
@@ -173,10 +173,10 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_trackerBuilder() -> OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_OuterSeamModule_OuterSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(innerSeam: __safeDI_innerSeam())
 		        }
-		        func __safeDI_innerSeam() -> InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_innerSeam() -> __safeDI_InnerSeamModule_InnerSeam.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { TrackerImpl() })
 		        }
 		        func __safeDI_outerSeam() -> OuterSeam {
@@ -191,6 +191,16 @@ struct SafeDIToolSeamFillImportTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// How the function that fills the place of the seam named `seamName` spells the place’s type. The plugin reads every
+	/// module’s files, so SafeDI knows that `Core` declares `Tracker` and writes the seam’s own name for it. A module that is
+	/// handed only the others’ information isn’t told, and writes the type as the place does.
+	private static func trackerType(filling seamName: String, integration: MultiModuleIntegration) -> String {
+		switch integration {
+		case .moduleInfo: "any Tracker"
+		case .swiftPackagePlugin: "\(seamName).__safeDI_TrackerBuilt"
+		}
+	}
 
 	private var filesToDelete: [URL]
 

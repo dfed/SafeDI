@@ -129,7 +129,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		extension Screen {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_loggerBuilder() -> Page.__safeDI_LoggerCarrier<any Logger> {
+		        @inline(never) func __safeDI_loggerBuilder() -> __safeDI_Core_Page.__safeDI_LoggerCarrier<__safeDI_Core_Page.__safeDI_LoggerBuilt> {
 		            .init(logger: { __safeDI_logger() })
 		        }
 		        @inline(never) func __safeDI_logger() -> DefaultLogger {
@@ -149,7 +149,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 		            return C(aBuilder: aBuilder)
 		        }
-		        @inline(never) func __safeDI_serviceBuilder() -> Page.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder() -> __safeDI_Core_Page.__safeDI_ServiceCarrier<__safeDI_Core_Page.__safeDI_ServiceBuilt> {
 		            .init(service: { values_logger in __safeDI_service() })
 		        }
 		        @inline(never) func __safeDI_service() -> DefaultService {
@@ -160,10 +160,10 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            _ = Book.__safeDI_Book_5BCE87B5B8CC6925.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Book(__safeDI_loggerBuilder: __safeDI_loggerBuilder_(), __safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_() -> Book.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder_() -> __safeDI_Mid_Book.__safeDI_ServiceCarrier<__safeDI_Mid_Book.__safeDI_ServiceBuilt> {
 		            .init(pageBuilder: __safeDI_serviceBuilder())
 		        }
-		        @inline(never) func __safeDI_loggerBuilder_() -> Book.__safeDI_LoggerCarrier<any Logger> {
+		        @inline(never) func __safeDI_loggerBuilder_() -> __safeDI_Mid_Book.__safeDI_LoggerCarrier<__safeDI_Mid_Book.__safeDI_LoggerBuilt> {
 		            .init(pageBuilder: __safeDI_loggerBuilder())
 		        }
 		        @inline(never) func __safeDI_page() -> Page {
@@ -271,7 +271,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		extension Screen {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder() -> Page.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder() -> __safeDI_Core_Page.__safeDI_ServiceCarrier<__safeDI_Core_Page.__safeDI_ServiceBuilt> {
 		            .init(service: { __safeDI_service() })
 		        }
 		        @inline(never) func __safeDI_service() -> DefaultService {
@@ -284,14 +284,14 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            _ = Book.__safeDI_Book_15E1E888FD9DDFFA.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Book(__safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_() -> Book.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder_() -> __safeDI_Mid_Book.__safeDI_ServiceCarrier<__safeDI_Mid_Book.__safeDI_ServiceBuilt> {
 		            .init(pageBuilder: __safeDI_serviceBuilder())
 		        }
 		        @inline(never) func __safeDI_chapter() -> Chapter {
 		            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder())
 		        }
-		        @inline(never) func __safeDI_storeBuilder() -> Chapter.__safeDI_StoreCarrier<any Store> {
+		        @inline(never) func __safeDI_storeBuilder() -> __safeDI_Core_Chapter.__safeDI_StoreCarrier<__safeDI_Core_Chapter.__safeDI_StoreBuilt> {
 		            .init(store: { __safeDI_store() })
 		        }
 		        @inline(never) func __safeDI_store() -> DefaultStore {
@@ -302,10 +302,10 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            _ = Volume.__safeDI_Volume_4ED582B2CE95B79B.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Volume(__safeDI_shelfBuilder: __safeDI_shelfBuilder(), __safeDI_storeBuilder: __safeDI_storeBuilder_())
 		        }
-		        @inline(never) func __safeDI_storeBuilder_() -> Volume.__safeDI_StoreCarrier<any Store> {
+		        @inline(never) func __safeDI_storeBuilder_() -> __safeDI_Mid_Volume.__safeDI_StoreCarrier<__safeDI_Mid_Volume.__safeDI_StoreBuilt> {
 		            .init(chapter: __safeDI_storeBuilder())
 		        }
-		        @inline(never) func __safeDI_shelfBuilder() -> Volume.__safeDI_ShelfCarrier<any Shelf> {
+		        @inline(never) func __safeDI_shelfBuilder() -> __safeDI_Mid_Volume.__safeDI_ShelfCarrier<__safeDI_Mid_Volume.__safeDI_ShelfBuilt> {
 		            .init(shelf: { values_chapter in DefaultShelf() })
 		        }
 		        @inline(never) func __safeDI_page() -> Page {

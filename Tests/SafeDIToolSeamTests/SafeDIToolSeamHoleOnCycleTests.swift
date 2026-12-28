@@ -676,6 +676,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			),
 			expectedFeatureFile: (name: "Feature.swift", contents: """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 			        public let tBuilder: (LazilyInstantiated<Mark?>) -> __safeDI_ApiCarrier_T<__safeDI_Built>
@@ -709,7 +711,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 			        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
 			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 			            let reader = MarkReader(mark: mark.instance)
@@ -740,6 +742,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_FA5369582812EEA1 {}
 			}
@@ -751,13 +755,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() })
 			        }
-			        func __safeDI_tBuilder() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -798,6 +802,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			),
 			expectedFeatureFile: (name: "Feature.swift", contents: """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 			        public let tBuilder: (LazilyInstantiated<Mark>) -> __safeDI_ApiCarrier_T<__safeDI_Built>
@@ -833,7 +839,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 			        let mark = LazilyInstantiated<Mark>(__safeDI_mark_)
 			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
 			            let reader = MarkReader(mark: mark.instance)
@@ -865,6 +871,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_5ADBAC71ED742FF9 {}
 			}
@@ -877,13 +885,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let mark = Mark()
-			        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_tBuilder() })
 			        }
-			        func __safeDI_tBuilder() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -923,6 +931,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			),
 			expectedFeatureFile: (name: "Feature.swift", contents: """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 			        public let tBuilder: (LazilyInstantiated<Mark>) -> __safeDI_ApiCarrier_T<__safeDI_Built>
@@ -958,7 +968,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 			        @inline(never) func __safeDI_mark() -> Mark {
 			            Mark()
 			        }
@@ -993,6 +1003,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_8FFA03E540887149 {}
 			}
@@ -1004,13 +1016,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_tBuilder() })
 			        }
-			        func __safeDI_tBuilder() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -1183,6 +1195,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			),
 			expectedFeatureFile: (name: "Feature.swift", contents: """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier_B<__safeDI_Built> {
 			        public let api: (A) -> __safeDI_Built
@@ -1212,7 +1226,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
+			    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(up: __safeDI_ApiCarrier_B<any Api>, up_above: __safeDI_ApiSendableCarrier_A<any Api>) -> B {
 			            let a: A = __safeDI_a_(up: up_above)
 			            let api: any Api = up.api(a)
@@ -1235,6 +1249,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_2987642971A9E8B1 {}
 			}
@@ -1246,13 +1262,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(a_Sendable: __safeDI_a_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_a_Sendable() -> Hub.__safeDI_ApiSendableCarrier_A<any Api> {
+			        @Sendable nonisolated func __safeDI_a_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier_A<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(bBuilder: { __safeDI_bBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.__safeDI_ApiCarrier_B<any Api> {
+			        @Sendable nonisolated func __safeDI_bBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_B<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 			            .init(api: { values_a in LiveApi() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -1301,6 +1317,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			),
 			expectedFeatureFile: (name: "Feature.swift", contents: """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 			        public let n0: (LazilyInstantiated<V2>) -> __safeDI_ApiCarrier_N0<__safeDI_Built>
@@ -1343,7 +1361,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 			        @inline(never) func __safeDI_v2() -> V2 {
 			            V2()
 			        }
@@ -1373,6 +1391,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_A76FE6E9885C1973 {}
 			}
@@ -1401,6 +1421,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
 		extension Hub {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let n1Builder: __safeDI_ApiCarrier_N1<__safeDI_Built>
@@ -1443,7 +1465,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_n0Builder(up: __safeDI_ApiCarrier_N0<any Api>) -> N0 {
 		            let v1 = V1()
 		            let n3: N3 = __safeDI_n3(up: up.n3(v1))
@@ -1471,6 +1493,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		        self.init(n1Builder: n1Builder, n3: n3)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Hub = Hub
 
 		extension Hub {
 		    public enum __safeDI_Hub_7261485EE4774CBF {}
@@ -2011,6 +2035,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			"""),
 			expectedFeatureFile: ("Feature.swift", readerIsOnRing ? """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 			        public let aBuilder: (L) -> __safeDI_ApiCarrier_A<__safeDI_Built>
@@ -2040,7 +2066,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 			        let l = L()
 			        @inline(never) func __safeDI_aBuilder(l: L, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 			            let up_xBuilder = up.xBuilder(l)
@@ -2071,11 +2097,15 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_A81E82AF600D9E71 {}
 			}
 			""" : """
 			extension Hub {
+			    public typealias __safeDI_ApiBuilt = any Api
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 			        public let aBuilder: (L) -> __safeDI_ApiCarrier_A<__safeDI_Built>
@@ -2105,7 +2135,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 			        let l = L()
 			        @inline(never) func __safeDI_aBuilder(l: L, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 			            let bBuilder = Instantiator<B> {
@@ -2135,6 +2165,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			        self.init(l: l, aBuilder: aBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_B1DF1D25EC5280B1 {}
