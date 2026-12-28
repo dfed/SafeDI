@@ -62,6 +62,9 @@ struct SafeDIToolGraphFuzzerPlaceBesideLibraryOpenedAgainDrawTests {
 			#expect(draws.contains { $0.readingOfBuiltAgain == reading }, "\(reading) of what the claw builds again")
 			#expect(draws.contains { $0.readingOfTag == reading }, "\(reading) of the tag")
 		}
+		for form in Drawing.Form.allCases {
+			#expect(draws.contains { $0.form == form && $0.engineReadsTag && Self.declaresTagLast(in: $0) }, "\(form) that leads to a reader of the tag declared after it")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.count { $0.integration == integration } >= 10, "\(integration)")
 		}
@@ -70,6 +73,8 @@ struct SafeDIToolGraphFuzzerPlaceBesideLibraryOpenedAgainDrawTests {
 	/// Judges every seed of the floor, in one batch of the comparator.
 	/// Where a type’s call of the library type is taken for a property that leads to a place (`TypeFactsGraph.propertiesStartingLast`),
 	/// SafeDI refuses 24 of them, seeds 1, 4 and 6 first.
+	/// Where that call is taken to hand on only what is declared before it (`TypeFactsGraph.carrierEdges`), it refuses 11 of them,
+	/// seeds 2, 6 and 14 first.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
@@ -105,6 +110,10 @@ struct SafeDIToolGraphFuzzerPlaceBesideLibraryOpenedAgainDrawTests {
 
 	/// How many seeds, from 0, the floor’s batch judges: ten of each order.
 	private static let floorSeedCount: UInt64 = 60
+
+	private static func declaresTagLast(in draw: Drawing.Draw) -> Bool {
+		draw.members.firstIndex(of: .builtAgain) ?? 0 < draw.members.firstIndex(of: .tag) ?? 0
+	}
 
 	private static func declaresPlaceFirst(in draw: Drawing.Draw) -> Bool {
 		draw.members.firstIndex(of: .cable) ?? 0 < draw.members.firstIndex(of: .builtAgain) ?? 0
