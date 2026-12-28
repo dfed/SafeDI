@@ -1036,12 +1036,6 @@ public struct SeamSignature: Sendable {
 			/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
 			/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Made for the module that fills the place, never stored.
 			var declarationsOnOtherWays = [ScopeGenerator.BuiltDeclaration]()
-			/// How the module that fills the place or passes it up spells its types, where a name in them means another type there.
-			/// Made for that module, never stored.
-			var typesSpelledWithModule: TypesSpelledWithModule?
-			/// Whether the module that fills the place can't tell that its fill means the library's type by the place's name
-			/// (`TypesOfLibraryPlaces.isFilledUnderUncertainName(_:writtenIn:)`). Made for that module, never stored.
-			var isFilledUnderUncertainName = false
 			/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
 			/// seam's own tree.
 			let innerSeamType: TypeDescription?
@@ -1404,64 +1398,6 @@ public struct SeamSignature: Sendable {
 				fields.declarationsOnOtherWays = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
-		}
-
-		/// The types of a place, each name in them that the reading module declares a type of itself spelled with the module
-		/// that the library means it from.
-		struct TypesSpelledWithModule: Codable, Sendable {
-			/// `Hole.builtType`, so spelled.
-			let builtType: TypeDescription
-			/// `Hole.instantiatedType`, so spelled.
-			let instantiatedType: TypeDescription
-			/// The instantiated type of `Hole.property`, so spelled: another than `instantiatedType` where the declaration names the
-			/// type that fulfills it.
-			let instantiatedTypeOfProperty: TypeDescription
-			/// Why a type that fulfills another type of the name fills the place, or `nil`
-			/// (`TypesOfLibraryPlaces.reasonFilled(for:writtenIn:)`).
-			let reasonFilled: String?
-		}
-
-		/// How the module that fills the place or passes it up spells its types, or `nil` where it can write them as the library
-		/// does (`TypesOfLibraryPlaces.typesSpelledWithModule(of:)`).
-		var typesSpelledWithModule: TypesSpelledWithModule? {
-			get { storage.fields.typesSpelledWithModule }
-			set {
-				var fields = storage.fields
-				fields.typesSpelledWithModule = newValue
-				storage = Storage(fields, keysOf: storage)
-			}
-		}
-
-		/// Whether the code that fills the place names its type as the library writes it, for Swift to judge
-		/// (`TypesOfLibraryPlaces.isFilledUnderUncertainName(_:writtenIn:)`).
-		var isFilledUnderUncertainName: Bool {
-			get { storage.fields.isFilledUnderUncertainName }
-			set {
-				var fields = storage.fields
-				fields.isFilledUnderUncertainName = newValue
-				storage = Storage(fields, keysOf: storage)
-			}
-		}
-
-		/// `instantiatedType` as the module that fills the place finds a declaration by: a type of its own that only shares the
-		/// name of the library's fulfills another type.
-		var typeToFulfill: TypeDescription {
-			typesSpelledWithModule?.instantiatedType ?? instantiatedType
-		}
-
-		/// The name of the module whose declaration opens the place, which writes its types.
-		var nameOfModuleThatWritesIt: String? {
-			typesToOwner.last?.moduleName ?? scopeSeamModule.moduleName
-		}
-
-		/// The instantiated type of `property` as the module that fills the place finds a declaration by.
-		var propertyTypeToFulfill: TypeDescription {
-			typesSpelledWithModule?.instantiatedTypeOfProperty ?? property.typeDescription.asInstantiatedType
-		}
-
-		/// `builtType` as the module that fills the place or passes it up writes it.
-		var builtTypeInReadingModule: TypeDescription {
-			typesSpelledWithModule?.builtType ?? builtType
 		}
 
 		/// The declarations the place's fill is built beneath on any way to it, which a scope of the fill closes a cycle on:
@@ -1834,13 +1770,6 @@ public struct SeamSignature: Sendable {
 		public let reentersEnclosingFill: Bool
 	}
 
-	/// The signature with `holes`, its own places, told how the module that reads it spells their types.
-	func withHoles(_ holes: [Hole]) -> SeamSignature {
-		var signature = self
-		signature.holes = holes
-		return signature
-	}
-
 	/// The seam's concrete type.
 	public let seamType: TypeDescription
 	/// The parameters of the narrowest tier, which takes every one: the seam's own `@Received` and `@Forwarded`
@@ -1849,7 +1778,7 @@ public struct SeamSignature: Sendable {
 	/// Every place the seam's generated initializer's builders reach: the seam's own and each inner seam's it passes up, one
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
-	public private(set) var holes: [Hole]
+	public let holes: [Hole]
 	/// Whether the module that declares the seam has a library type with a required place beneath a fulfiller’s own level
 	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that calls the seam then
 	/// leaves no place `nil` where filling it is an error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither
@@ -2531,27 +2460,6 @@ public struct SeamSignature: Sendable {
 		/// The label the initializer only generated code calls at `tier` takes the builder under.
 		func generatedOnlyArgumentLabel(inTierAt tier: AccessLevel) -> String {
 			ReservedName.seamGeneratedOnlyArgumentLabel(of: label(inTierAt: tier))
-		}
-
-		/// The builder with its types as another module writes them: `respelled` hands a type back as that module spells it, or
-		/// `nil` where it writes it as the module that declares the builder does.
-		func respellingTypes(_ respelled: (TypeDescription) -> TypeDescription?) -> Builder {
-			let respelledParameterType = respelled(parameterType)
-			let respelledReadableParameterType = respelled(readableParameterType)
-			guard respelledParameterType != nil || respelledReadableParameterType != nil else { return self }
-			return Builder(
-				enumKey: enumKey,
-				label: label,
-				internalName: internalName,
-				parameterType: respelledParameterType ?? parameterType,
-				readableParameterType: respelledReadableParameterType ?? readableParameterType,
-				takesBuilderStruct: takesBuilderStruct,
-				tierAccess: tierAccess,
-				accessCause: accessCause,
-				narrowingInnerSeam: narrowingInnerSeam,
-				narrowerTierLabels: narrowerTierLabels,
-				leadsOnlyThroughFulfillersLevels: leadsOnlyThroughFulfillersLevels,
-			)
 		}
 
 		/// The builder as the tier at `tier` takes it, which a call of that tier passes by `label`.

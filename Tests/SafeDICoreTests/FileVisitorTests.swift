@@ -2268,8 +2268,8 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 				),
 				enclosingTypeAccess: [],
-				aliasedType: .simple(name: "String"),
 				importKind: "typealias",
+				refusesTypeAlias: true,
 			),
 			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
@@ -2280,8 +2280,8 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 5),
 				),
 				enclosingTypeAccess: [spaceAccess],
-				aliasedType: .simple(name: "Int"),
 				importKind: "typealias",
+				refusesTypeAlias: true,
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Handler", parentType: .simple(name: "Space")),
@@ -2292,8 +2292,8 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 5, column: 1),
 					isExtension: true,
 				),
-				aliasedType: .unknown(text: ""),
 				importKind: "typealias",
+				refusesTypeAlias: true,
 			),
 		])
 	}

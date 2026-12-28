@@ -421,64 +421,6 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		return instantiable
 	}
 
-	/// This declaration with the type of each dependency, and of each property that one is received from, that `respelled`
-	/// returns a type for spelled as that type, and with what its initializers take spelled the same.
-	func respellingDependencyTypes(_ respelled: (Property) -> TypeDescription?) -> Instantiable {
-		let respelledDependencies = dependencies.replacingElementsIfAny { dependency -> Dependency? in
-			let type = respelled(dependency.property)
-			var source = dependency.source
-			let isSourceRespelled: Bool
-			switch dependency.source {
-			case let .aliased(fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable):
-				let fulfillingType = respelled(fulfillingProperty)
-				isSourceRespelled = fulfillingType != nil
-				source = .aliased(
-					fulfillingProperty: fulfillingProperty.withUpdatedTypeDescription(fulfillingType ?? fulfillingProperty.typeDescription),
-					erasedToConcreteExistential: erasedToConcreteExistential,
-					onlyIfAvailable: onlyIfAvailable,
-				)
-			case .forwarded, .instantiated, .received:
-				isSourceRespelled = false
-			}
-			guard type != nil || isSourceRespelled else { return nil }
-			return Dependency(
-				property: dependency.property.withUpdatedTypeDescription(type ?? dependency.property.typeDescription),
-				source: source,
-				declarationLocation: dependency.declarationLocation,
-				identifierRange: dependency.identifierRange,
-				typeAnnotationRange: dependency.typeAnnotationRange,
-				bareAttributeRange: dependency.bareAttributeRange,
-			)
-		}
-		guard let respelledDependencies else { return self }
-		var instantiable = self
-		instantiable.dependencies = respelledDependencies
-		instantiable.initializer = initializer?.respellingArgumentTypes(respelled)
-		if let mockInitializer {
-			instantiable.mockInitializer = mockInitializer.respellingArgumentTypes(respelled)
-		}
-		return instantiable
-	}
-
-	/// This declaration with each `@Instantiated` dependency built as the type at its index in `types`.
-	func instantiatingDependencies(as types: [TypeDescription]) -> Instantiable {
-		let dependenciesBuiltAsTypes = dependencies.indices.map { index in
-			let dependency = dependencies[index]
-			guard case let .instantiated(_, erasedToConcreteExistential) = dependency.source, dependency.asInstantiatedType != types[index] else { return dependency }
-			return Dependency(
-				property: dependency.property,
-				source: .instantiated(fulfillingTypeDescription: types[index], erasedToConcreteExistential: erasedToConcreteExistential),
-				declarationLocation: dependency.declarationLocation,
-				identifierRange: dependency.identifierRange,
-				typeAnnotationRange: dependency.typeAnnotationRange,
-				bareAttributeRange: dependency.bareAttributeRange,
-			)
-		}
-		var instantiable = self
-		instantiable.dependencies = dependenciesBuiltAsTypes
-		return instantiable
-	}
-
 	/// Whether the user-defined mock() method's return type is compatible with the given property type.
 	/// Returns `true` when the mock returns the concrete type, `Self`, or the exact property type.
 	/// Returns `false` when there is no mock method.

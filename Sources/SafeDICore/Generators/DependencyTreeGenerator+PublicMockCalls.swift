@@ -195,20 +195,14 @@ extension DependencyTreeGenerator {
 			let passedParameters: [PublicMockCall.PassedParameter] = tierParameters.compactMap { parameter in
 				switch parameter.role {
 				case let .forwarded(property):
-					return PublicMockCall.PassedParameter(name: parameter.name, type: parameter.type, dependency: Dependency(property: property, source: .forwarded, declarationLocation: declarationLocation), isBuiltWhenNil: false, builder: nil)
-				case let .received(declaredProperty, isRequired):
-					// A builder returns what this module fills its places with, whose types it writes as this module's code does.
-					func respelled(_ type: TypeDescription) -> TypeDescription? {
-						guard parameter.builder != nil else { return nil }
-						return typesOfLibraryPlaces.spelled(type, writtenIn: foreignPublicMock.declaringModule.moduleName)
-					}
-					let property = declaredProperty.withUpdatedTypeDescription(respelled(declaredProperty.typeDescription) ?? declaredProperty.typeDescription)
+					PublicMockCall.PassedParameter(name: parameter.name, type: parameter.type, dependency: Dependency(property: property, source: .forwarded, declarationLocation: declarationLocation), isBuiltWhenNil: false, builder: nil)
+				case let .received(property, isRequired):
 					// A required parameter the declaring module named apart from another of its label – a dependency it cannot
 					// build – has no default to leave it to, so the leaf receives it under the parameter's name, which the
 					// calling mock then takes it by.
-					return PublicMockCall.PassedParameter(
+					PublicMockCall.PassedParameter(
 						name: parameter.name,
-						type: respelled(parameter.type) ?? parameter.type,
+						type: parameter.type,
 						dependency: Dependency(
 							property: isRequired && parameter.name != property.label ? Property(label: parameter.name, typeDescription: property.typeDescription) : property,
 							source: .received(onlyIfAvailable: !isRequired),
@@ -216,10 +210,10 @@ extension DependencyTreeGenerator {
 						),
 						isBuiltWhenNil: parameter.isBuiltWhenNil,
 						builtWrapper: parameter.builtWrapper,
-						builder: parameter.builder?.respellingTypes(respelled),
+						builder: parameter.builder,
 					)
 				case .constructionDefault, .overrides, .optionalBuilder:
-					return nil
+					nil
 				}
 			}
 			// A builder's `Builder` type, which a calling internal mock that passes its places up takes, is a function too.
@@ -251,14 +245,8 @@ extension DependencyTreeGenerator {
 				receiversByLabel: plan.receiversByLabel,
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				calledBuilders: CalledBuilders(
-					holes: plan.holes.map { hole in
-						var hole = hole.atTier(tier)
-						hole.typesSpelledWithModule = typesOfLibraryPlaces.typesSpelledWithModule(of: hole, writtenIn: hole.nameOfModuleThatWritesIt)
-						return hole
-					},
-					builders: plan.builders.map { builder in
-						builder.atTier(tier).respellingTypes { typesOfLibraryPlaces.spelled($0, writtenIn: foreignPublicMock.declaringModule.moduleName) }
-					},
+					holes: plan.holes.map { $0.atTier(tier) },
+					builders: plan.builders.map { $0.atTier(tier) },
 					scopeEnums: plan.scopeEnums,
 				),
 				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),

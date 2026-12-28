@@ -74,6 +74,7 @@ struct TypeBodies: Sendable {
 		self.levelsLeftEmpty = levelsLeftEmpty
 		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty && levelsFormedInLoops.isEmpty
 		self.instantiables = instantiables
+		typesClaimedUnderModuleNames = Self.typesClaimedUnderModuleNames(among: instantiables)
 		makeMentionedDeclarations = mentionedDeclarations
 		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
 		notesValuesLost = !declarations.forMockGeneration
@@ -335,6 +336,18 @@ struct TypeBodies: Sendable {
 
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
+	/// The types that a declaration claims under the name of a module (`fulfillingAdditionalTypes: [(any Core.Window).self]`),
+	/// without that name. Such a claim fills no place that a library writes as `Window`, since a claim and a place meet only
+	/// where they are written alike. Where the module has a `Window` itself, Swift then stops the app at the place.
+	private let typesClaimedUnderModuleNames: Set<TypeDescription>
+
+	private static func typesClaimedUnderModuleNames(among instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+		// The name can also be that of a type around the claimed one, whose places stay written as they are for nothing.
+		Set(instantiables.lazy.compactMap { type, instantiable in
+			type == instantiable.concreteInstantiable ? nil : type.droppingOutermostType
+		})
+	}
+
 	private let makeMentionedDeclarations: @Sendable () -> TypeAccessProof.MentionedDeclarations
 	/// Made for as long as `markLevelsSentToActors()` runs.
 	private var mentionedDeclarations: TypeAccessProof.MentionedDeclarations?
@@ -422,9 +435,11 @@ struct TypeBodies: Sendable {
 		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
 		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
 		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
-		/// The types of the places that the module fills without knowing that the fill means the library's type
-		/// (`SeamSignature.Hole.isFilledUnderUncertainName`).
-		let holeTypesFilledUnderUncertainName: Set<SeamSignature.HoleType>
+		/// The hole types whose built type a level names as the library writes it, so that Swift compares what the module means
+		/// by the name with what the library means by it: those of the places that the module fills, and those that one of its
+		/// declarations claims under a module's name (`typesClaimedUnderModuleNames`). A level of any other place is handed on
+		/// by the library's own alias of the type (`SeamSignature.ScopeEnum.builtTypeAlias`), which no type of the module hides.
+		let holeTypesNamedAsWritten: Set<SeamSignature.HoleType>
 		/// The order in which each level with several cases of filled calls calls what its cases hold, by their positions among
 		/// the enum's (`TypeBodies.casesInPlaceOrder(of:)`); a level it doesn’t list calls them in the enum's order.
 		let casesInPlaceOrder: [SeamSignature.ScopeEnum.Key: [Int]]
@@ -1520,7 +1535,7 @@ struct TypeBodies: Sendable {
 			let innermostHoleType = (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0]?.key } ?? scopeEnum.key).holeType
 			let builtType = bodies[index].placeBuilder >= 0
 				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-				: (places.holeTypesFilledUnderUncertainName.contains(innermostHoleType) ? nil : (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias) ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+				: (places.holeTypesNamedAsWritten.contains(innermostHoleType) ? nil : (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias) ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
 			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtType) { built, key in
 				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
 			})
@@ -1608,13 +1623,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
-		let holes = declarations.graph.nodes[declaration].scope.seamCall?.holes ?? []
-		for hole in holes {
-			if let types = hole.typesSpelledWithModule {
-				builtTypeByHoleType[hole.holeType] = types.builtType
-			}
-		}
-		for builder in calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
+		for builder in calledBuilders.builders {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
 		}
 		var positionByLevel = [SeamSignature.ScopeEnum.Key: Int32]()
@@ -1628,6 +1637,8 @@ struct TypeBodies: Sendable {
 				toVisit += (casesInPlaceOrder[level] ?? Array(cases.indices)).flatMap { cases[$0].levelsHeld }.reversed()
 			}
 		}
+		let holeTypes = calledBuilders.builders.map(\.enumKey.holeType)
+		let typesClaimed = typesClaimedUnderModuleNames
 		return CallPlaces(
 			builders: builders,
 			enumsByKey: calledBuilders.enumsByKey,
@@ -1635,7 +1646,7 @@ struct TypeBodies: Sendable {
 			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)).union(declarations.graph.nodes[declaration].scope.seamCall?.holeTypesLeftNil ?? []),
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
 			builtTypeByHoleType: builtTypeByHoleType,
-			holeTypesFilledUnderUncertainName: Set(holes.lazy.filter(\.isFilledUnderUncertainName).map(\.holeType)),
+			holeTypesNamedAsWritten: Set(fillsBySite.values.map(\.hole.holeType) + holeTypes.filter { typesClaimed.contains($0.instantiatedType) }),
 			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: calledBuilders.scopeEnums),

@@ -1231,22 +1231,10 @@ extension DependencyTreeGenerator {
 
 	/// Which of the module's declarations each module means by a type's name.
 	nonisolated func mentionedDeclarations() -> TypeAccessProof.MentionedDeclarations {
-		Self.mentionedDeclarations(among: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, emittingModule: emittingModule)
-	}
-
-	/// Which of the declarations each module means by a type's name, as the run of `emittingModule` sees them: by one of `names`,
-	/// or by any name for `nil`.
-	static func mentionedDeclarations(
-		among instantiables: [TypeDescription: Instantiable],
-		plainTypeDeclarations: [PlainTypeDeclaration],
-		emittingModule: EmittingModule?,
-		named names: Set<String>? = nil,
-	) -> TypeAccessProof.MentionedDeclarations {
 		TypeAccessProof.MentionedDeclarations(
-			instantiables: Array(instantiables.values),
+			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values),
 			plainTypeDeclarations: plainTypeDeclarations,
-			reach: moduleReach(viewedFrom: emittingModule?.identity, instantiables: instantiables, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
-			names: names,
+			reach: Self.moduleReach(viewedFrom: emittingModule?.identity, instantiables: typeDescriptionToFulfillingInstantiableMap, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: emittingModule?.modulesReadByRunOfModule),
 		)
 	}
 
@@ -2006,7 +1994,7 @@ extension DependencyTreeGenerator {
 			let spellingWithoutAny: String
 			let spelling: String
 		}
-		var typeDescriptionToCompleteScopeMap: [TypeDescription: Scope] = declarationsSpelledForMocks.instantiables.values
+		let typeDescriptionToCompleteScopeMap: [TypeDescription: Scope] = typeDescriptionToFulfillingInstantiableMap.values
 			.map { instantiable in
 				let hasHandWrittenMock = instantiable.mockInitializer != nil
 				return OrderedEntry(
@@ -2079,10 +2067,6 @@ extension DependencyTreeGenerator {
 				}
 			}
 
-		for (spelledType, type) in declarationsSpelledForMocks.typesByTypeSpelledWithModule where typeDescriptionToCompleteScopeMap[spelledType] == nil {
-			typeDescriptionToCompleteScopeMap[spelledType] = typeDescriptionToCompleteScopeMap[type]
-		}
-
 		// A property is built with its type's hand-written mock when that method returns a type the property
 		// accepts, so a type whose mock returns one of the additional types it fulfills is built with the mock
 		// for properties of that type and with `init` for the others. Each kind of property gets a scope that
@@ -2122,10 +2106,8 @@ extension DependencyTreeGenerator {
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case let .instantiated(_, erasedToConcreteExistential):
-					// A type of another module that keeps the name it writes is built with what fills a library's place of it.
-					let typeToBuild = typeToBuild(for: dependency, declaredBy: scope.instantiable)
-					if let instantiatedScope = (typeToBuild == dependency.asInstantiatedType ? nil : typeDescriptionToScopeMap[typeToBuild]) ?? Self.mockScope(
-						instantiatingPropertyOf: dependency.property.typeDescription.asInstantiatedType,
+					if let instantiatedScope = Self.mockScope(
+						instantiating: dependency.property,
 						as: dependency.asInstantiatedType,
 						in: typeDescriptionToScopeMap,
 					) {
@@ -2188,39 +2170,14 @@ extension DependencyTreeGenerator {
 		return typeDescriptionToScopeMap
 	}
 
-	/// The declarations that the module sees, by the types they fulfill, as its mocks build them.
-	struct DeclarationsSpelledForMocks {
-		let instantiables: [TypeDescription: Instantiable]
-		/// The type to look up what fulfills each type by that is spelled with its module here.
-		let typesByTypeSpelledWithModule: [TypeDescription: TypeDescription]
-	}
-
-	/// A mock builds another module's type inline, so it writes the types of that type's dependencies. They are spelled with
-	/// their module where the name means another type here (`TypesOfLibraryPlaces`), as production spells a library's places.
-	func makeDeclarationsSpelledForMocks() -> DeclarationsSpelledForMocks {
-		var typesByTypeSpelledWithModule = [TypeDescription: TypeDescription]()
-		let instantiables = typeDescriptionToFulfillingInstantiableMap.mapValues { instantiable in
-			spelledForThisModule(instantiable, isInMock: true) { spelledType, typeToFulfill in
-				typesByTypeSpelledWithModule[spelledType.asInstantiatedType] = typeToFulfill
-			}
-		}
-		if !typesByTypeSpelledWithModule.isEmpty {
-			internerSpace.internDeclarations(of: Self.declarationsInInterningOrder(of: instantiables))
-		}
-		return DeclarationsSpelledForMocks(
-			instantiables: instantiables,
-			typesByTypeSpelledWithModule: typesByTypeSpelledWithModule,
-		)
-	}
-
 	/// The scope a mock builds `hole`'s property with, in `typeDescriptionToScopeMap`, a mock scope map: the one the mock's
-	/// tree built inline would build it with (`mockScope(instantiatingPropertyOf:as:in:)`), so a hand-written mock, or a `mockOnly`
+	/// tree built inline would build it with (`mockScope(instantiating:as:in:)`), so a hand-written mock, or a `mockOnly`
 	/// fake that alone fulfills the hole, builds it. `nil` when no declaration the module sees fulfills the hole.
 	private static func fulfillingMockScope(of hole: SeamSignature.Hole, in typeDescriptionToScopeMap: [TypeDescription: Scope]) -> Scope? {
-		mockScope(instantiatingPropertyOf: hole.propertyTypeToFulfill, as: hole.typeToFulfill, in: typeDescriptionToScopeMap)
+		mockScope(instantiating: hole.property, as: hole.instantiatedType, in: typeDescriptionToScopeMap)
 	}
 
-	/// The scope in `typeDescriptionToScopeMap`, a mock scope map, that a mock builds an `@Instantiated` property with.
+	/// The scope in `typeDescriptionToScopeMap`, a mock scope map, that a mock builds the `@Instantiated` `property` with.
 	///
 	/// A property whose declaration names another type with `fulfilledByType:` is built as the type it names, as
 	/// production builds it, not as another type that fulfills the property's type – unless the property's type's entry
@@ -2235,15 +2192,16 @@ extension DependencyTreeGenerator {
 	/// taking it as a parameter; with no such entry either, there is no scope: the mock takes the property as a
 	/// parameter, or a public mock a builder.
 	/// - Parameters:
-	///   - propertyInstantiatedType: The property's own instantiated type.
+	///   - property: The property, as its owner declares it.
 	///   - instantiatedType: The type the property is built as: the dependency's `asInstantiatedType`, which is the type
 	///     `fulfilledByType:` names, or the property's own instantiated type.
 	///   - typeDescriptionToScopeMap: A mock scope map.
 	private static func mockScope(
-		instantiatingPropertyOf propertyInstantiatedType: TypeDescription,
+		instantiating property: Property,
 		as instantiatedType: TypeDescription,
 		in typeDescriptionToScopeMap: [TypeDescription: Scope],
 	) -> Scope? {
+		let propertyInstantiatedType = property.typeDescription.asInstantiatedType
 		let propertyTypeScope = typeDescriptionToScopeMap[propertyInstantiatedType]
 		guard instantiatedType != propertyInstantiatedType else {
 			return propertyTypeScope
@@ -2310,7 +2268,7 @@ extension DependencyTreeGenerator {
 					Self.inaccessibleConstructions(
 						Self.constructions(
 							inTreeRootedAt: fulfillingScope,
-							rootIsConstructedWithMockMethod: fulfillingScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: hole.propertyTypeToFulfill),
+							rootIsConstructedWithMockMethod: fulfillingScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: hole.property.typeDescription.asInstantiatedType),
 							rootReferenceLocation: nil,
 							isMock: true,
 							emittingModule: emittingModule,

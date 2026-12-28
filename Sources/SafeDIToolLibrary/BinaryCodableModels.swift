@@ -737,7 +737,6 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
-				BinaryLayoutField("aliasedType", \.aliasedType),
 				BinaryLayoutField("importKind", \.importKind),
 				BinaryLayoutField("refusesTypeAlias", \.refusesTypeAlias),
 			],
@@ -755,7 +754,6 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			sourceFilePath: reader.readOptional(flaggedIn: &fieldFlags) as String?,
-			aliasedType: reader.readOptional(flaggedIn: &fieldFlags) as TypeDescription?,
 			importKind: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			refusesTypeAlias: fieldFlags.next(),
 		)
@@ -779,7 +777,6 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
-			writer.writeOptional(aliasedType, flaggedIn: &fieldFlags)
 			writer.writeOptional(importKind, flaggedIn: &fieldFlags)
 			fieldFlags.append(refusesTypeAlias)
 		}

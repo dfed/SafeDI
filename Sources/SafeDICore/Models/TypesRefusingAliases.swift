@@ -36,8 +36,7 @@ public struct TypesRefusingAliases {
 		for declaration in plainTypeDeclarations {
 			declarationsByType[DeclaredType(declaration.typeDescription, inModuleNamed: declaration.moduleName), default: []].append(Declaration(
 				extendedType: declaration.extendedType,
-				// What the alias stands for may be generic, or of another module.
-				refusesTypeAlias: declaration.refusesTypeAlias || declaration.aliasedType != nil,
+				refusesTypeAlias: declaration.refusesTypeAlias,
 			))
 		}
 	}
