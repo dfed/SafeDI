@@ -374,7 +374,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
 	/// names all places, so merging its findings reads each place once per look for errors, not again for every place after it. The
-	/// driver looks three times where an error stays: for errors, for the fills whose places it may leave `nil`, and for the text.
+	/// driver looks twice where an error stays.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -390,7 +390,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [90, 180, 360])
+		#expect(placesRead == [60, 120, 240])
 	}
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
@@ -509,7 +509,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .findingReadsOfValuesPlacesLeaveOut, .joiningFieldsOfACase, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
