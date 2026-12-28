@@ -171,12 +171,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesNoHiddenDeclaration_whenPlaceStandsBeneathEveryTypeThatOpensTheLibraryAgain() async throws {
 		var work = [Int]()
+		var workBesideChain = [Int]()
 		for types in [5, 10, 20] {
 			try await work.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: false))[.makingDeclarationsHiddenFromFills, default: 0])
+			try await workBesideChain.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0])
 		}
 		#expect(work == [0, 0, 0])
-		let workBesideChain = try await countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: 5, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0]
-		#expect(workBesideChain > 0)
+		#expect(workBesideChain == [352, 1_312, 5_032])
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
