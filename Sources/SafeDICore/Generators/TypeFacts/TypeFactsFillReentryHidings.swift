@@ -163,6 +163,8 @@ extension TypeFactsGraph {
 		fileprivate var childrenByDeclaration = [DeclarationID: [String: (child: DeclarationID, buildPosition: Int32)]]()
 		/// The last of those places that a child waits for, by the child's label.
 		fileprivate var lastPositionsAwaitedByDeclaration = [DeclarationID: [String: Int32]]()
+		/// Each of `declarations` as the calls beneath it hold it, once one does.
+		fileprivate var sharedDeclarations = [Int: DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Declaration]()
 		/// By a declaration, by its index in `declarations`, the same one where a call can't hand it on, and the indices of
 		/// those: its type builds the value only after the call, or a `@Sendable` function stands between the two, whose level
 		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
@@ -764,8 +766,9 @@ extension TypeFactsGraph {
 					}
 					if let property = property(of: declaration) {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
+						let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
 						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
-							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: property, calledSeam: calledType))
+							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: place, callProperty: property, calledSeam: calledType))
 							if statesBehind.contains(state) {
 								hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
 							}
@@ -808,6 +811,8 @@ extension TypeFactsGraph {
 				let cycleEntry: Int?
 				let membersOnPath: [DeclarationID]
 			}
+			/// The call that each state makes from the state before it.
+			var callsByState = [Int: [Int: DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call]]()
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
 				// A fill's root is the declaration its fill edge leads to, which no property step reaches, so no walk enters a cycle
@@ -820,12 +825,21 @@ extension TypeFactsGraph {
 						let reenteringEdges = reenteringEdges(of: frame.state)
 						if !reenteringEdges.isEmpty {
 							let callingType = scope(of: states.stateKeys[parent].declaration).instantiable.concreteInstantiable
-							let calledType = scope(of: states.stateKeys[frame.state].declaration).instantiable.concreteInstantiable
-							let declaration = states.declarations[firstDeclaration]
-							let canBeDeclaredBeforeCall = !isBuiltInSendableFunctionOfItsOwn(states.stateKeys[frame.state].declaration) && canBeDeclaredBefore(property, declaration, by: callingType, in: states.stateKeys[parent].declaration)
+							let call: DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call
+							if let known = callsByState[frame.state]?[parent] {
+								call = known
+							} else {
+								let calledType = scope(of: states.stateKeys[frame.state].declaration).instantiable.concreteInstantiable
+								call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType)
+								callsByState[frame.state, default: [:]][parent] = call
+							}
+							let canBeDeclaredBeforeCall = !isBuiltInSendableFunctionOfItsOwn(states.stateKeys[frame.state].declaration) && canBeDeclaredBefore(property, states.declarations[firstDeclaration], by: callingType, in: states.stateKeys[parent].declaration)
+							let declaration = states.sharedDeclarations[firstDeclaration] ?? .init(states.declarations[firstDeclaration])
+							states.sharedDeclarations[firstDeclaration] = declaration
+							let declarationOnPath = DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), call: call, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall)
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), pathHole: pathHole, callingType: callingType, callProperty: property, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall, calledSeam: calledType))
+								hidden.pathDeclarations[label, default: []].append(declarationOnPath)
 								hiddenByFillKey[fillEdge.key] = hidden
 							}
 						}

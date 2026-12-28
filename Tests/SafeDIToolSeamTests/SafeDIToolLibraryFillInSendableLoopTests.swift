@@ -650,8 +650,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [378, 498, 618, 738])
-		#expect(entriesByLayerCount == [120, 168, 216, 264])
+		#expect(workByLayerCount == [252, 332, 412, 492])
+		#expect(entriesByLayerCount == [80, 112, 144, 176])
 	}
 
 	/// The shop holds a lamp and a plain builder of rooms, whose lamps open rooms again with a `Sendable` one. On the way through
@@ -733,8 +733,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLength.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 6n² + 60n + 132: each type of the chain once per type of the loop above it, never once per way through them.
-		#expect(workByLength == [276, 468, 996])
+		// 4n² + 40n + 88: each type of the chain once per type of the loop above it, never once per way through them.
+		#expect(workByLength == [184, 312, 664])
 	}
 
 	/// The lamp holds a chain of types that each open a house of their own, whose room the lamp lights and the shop opens too, so
@@ -770,8 +770,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 48n − 12: the rooms found beneath each type are read once for the library, not once for each call.
-		#expect(workByRoomCount == [84, 132, 180])
+		// 32n − 8: the rooms found beneath each type are read once for the library, not once for each call.
+		#expect(workByRoomCount == [56, 88, 120])
 	}
 
 	/// A later round enters the first library’s fill from a `@Sendable` function, so what each window reads outside it is asked

@@ -453,7 +453,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for loopCount in [2, 4, 8] {
 			try await steps.append(work(by: .sizingClosableCycles, in: Loop.separateLoops(count: loopCount).modules(reversed: false)))
 		}
-		#expect(steps == [48, 96, 192])
+		#expect(steps == [32, 64, 128])
 	}
 
 	// MARK: Loop
