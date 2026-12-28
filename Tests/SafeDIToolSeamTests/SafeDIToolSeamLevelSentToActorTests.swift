@@ -258,7 +258,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        #else
 		        let __safeDI_badgeBuilder_sheetBuilder = __safeDI_badgeBuilder.sheetBuilder(SafeDIScope_Badge.sheetBuilder_Values(user: user))
 		        let sheetBuilder = Instantiator<Sheet> {
-		            __safeDI_content(up: { __safeDI_badgeBuilder_sheetBuilder })
+		            __safeDI_content(up: { [up = __safeDI_badgeBuilder_sheetBuilder] in up })
 		        }
 		        #endif
 		        self.init(user: user, frame: frame, sheetBuilder: sheetBuilder)
