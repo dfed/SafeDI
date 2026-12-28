@@ -135,6 +135,7 @@ extension DependencyTreeGenerator {
 				treeFunctionNames: builderFunctionNames.excludingHoleSites,
 				proof: publicMockContext.proof,
 				instantiables: typeDescriptionToFulfillingInstantiableMap,
+				declaredTypeNames: declaredTypeNames,
 				ownScopeEnums: [:],
 				scopeTypeNames: .publicMock,
 				bindsReceivesAgain: true,
