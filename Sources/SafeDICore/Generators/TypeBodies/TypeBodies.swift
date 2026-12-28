@@ -30,8 +30,9 @@ struct TypeBodies: Sendable {
 	///   the value's property.
 	/// - Parameter buildersOfFillPlaces: What the function of a type inside a fill builds a place with, by the place's
 	///   property.
-	/// - Parameter mentionedDeclarations: Makes what tells which declaration a module means by a type’s name. A module that builds
-	///   an actor calls it once.
+	/// - Parameter mentionedDeclarations: Makes what tells which declaration a module means by a type’s name. The bodies
+	///   call it at most once for the rows’ types (`nameTypesOfRows(writtenWith:callingModuleName:declaredTypeNames:steps:)`),
+	///   and once for what an actor is handed (`SendableDeclarations`).
 	/// - Throws: What an initializer's arguments throw, and an error for a library's place that is left unfilled though the
 	///   module may hold a type for it (`PlaceWithoutFillError`).
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue] = [:], buildersOfFillPlaces: [Property: BuildersOfFillPlace] = [:], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations) throws {
@@ -322,7 +323,7 @@ struct TypeBodies: Sendable {
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
 	private let makeMentionedDeclarations: @Sendable () -> TypeAccessProof.MentionedDeclarations
-	/// Made for as long as `markLevelsSentToActors()` runs.
+	/// Made for as long as `nameTypesOfRows(writtenWith:callingModuleName:declaredTypeNames:steps:)` runs.
 	private var mentionedDeclarations: TypeAccessProof.MentionedDeclarations?
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()
@@ -4166,22 +4167,22 @@ struct TypeBodies: Sendable {
 
 	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for a level's
 	/// values never says so itself; the struct of what a library type is forwarded does, where all of its fields are `public`.
-	private func takesOnlySendableValues(_ member: TypeBody.LevelStep) -> Bool {
+	private func takesOnlySendableValues(_ member: TypeBody.LevelStep, readingFrom sendableDeclarations: inout SendableDeclarations) -> Bool {
 		let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
 		let takesStruct = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) == nil ? ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) == nil : !member.scopeEnum.takesValuesPositionally
 		let mayTakeStructNotSendable = member.scopeEnum.key.isSendable && SeamCarrierValues.takesForwardedValuesInStruct(fields)
 			? !fields.allSatisfy { AccessLevel.normalized($0.access) == .public }
 			: takesStruct
-		return fields.isEmpty || !mayTakeStructNotSendable && fields.allSatisfy { isKnownToBeSendable($0, takenBy: member) }
+		return fields.isEmpty || !mayTakeStructNotSendable && fields.allSatisfy { isKnownToBeSendable($0, takenBy: member, readingFrom: &sendableDeclarations) }
 	}
 
 	/// Whether SafeDI knows that what `member` is handed for `field`, whose type the library of the member’s level spells, is
 	/// `Sendable`: a `Sendable` wrapper, or a type whose own declaration says so.
-	private func isKnownToBeSendable(_ field: SeamSignature.Hole.Field, takenBy member: TypeBody.LevelStep) -> Bool {
+	private func isKnownToBeSendable(_ field: SeamSignature.Hole.Field, takenBy member: TypeBody.LevelStep, readingFrom sendableDeclarations: inout SendableDeclarations) -> Bool {
 		let type = field.memoType ?? field.property.typeDescription
 		let propertyType = Property(label: field.property.label, typeDescription: type).propertyType
 		return if let instantiable = instantiables[type.unwrapped], propertyType.isConstant {
-			instantiables[member.scopeEnum.key.seamType].map { isDeclaredSendable(instantiable, as: type.unwrapped, mentionedBy: $0) } ?? false
+			instantiables[member.scopeEnum.key.seamType].map { sendableDeclarations.contains(instantiable, as: type.unwrapped, mentionedBy: $0) } ?? false
 		} else {
 			propertyType.isSendable
 		}
@@ -4229,7 +4230,7 @@ struct TypeBodies: Sendable {
 	/// and the library’s signature says so (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`): the app that makes the
 	/// level checks what its objects share (`markLevelsBeneathActors()`). A level that comes from a `Sendable` one is given away
 	/// as it is: what the app’s `@Sendable` functions capture is `Sendable`
-	/// (`rowsOfLevelsMadeInPlainCode(callers:countingStepsIn:)`). A place held in an instantiator is read where the instantiator
+	/// (`rowsOfLevelsMadeInPlainCode(callers:readingFrom:countingStepsIn:)`). A place held in an instantiator is read where the instantiator
 	/// is called, as SafeDI 2.4.6 read it.
 	///
 	/// It visits each call of the module once, and each row at most three times for each call that hands it on, and nothing in a
@@ -4237,8 +4238,7 @@ struct TypeBodies: Sendable {
 	private mutating func markLevelsSentToActors(forMockGeneration: Bool) {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
-		mentionedDeclarations = makeMentionedDeclarations()
-		defer { mentionedDeclarations = nil }
+		var sendableDeclarations = SendableDeclarations(makeMentionedDeclarations: makeMentionedDeclarations)
 		var steps = 0
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		for index in bodies.indices {
@@ -4265,13 +4265,13 @@ struct TypeBodies: Sendable {
 		/// The rows of a plain level that code which isn’t `@Sendable` may have made, or that is handed a value which may not be
 		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture and are handed nothing but
 		/// what is `Sendable`.
-		let rowsOfPlainOrigin = rowsOfLevelsMadeInPlainCode(callers: callers, countingStepsIn: &steps)
+		let rowsOfPlainOrigin = rowsOfLevelsMadeInPlainCode(callers: callers, readingFrom: &sendableDeclarations, countingStepsIn: &steps)
 		/// Whether nothing but the call for the item `spot` holds the level it is handed as `answer`, or whether the row that the
 		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
 		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
-			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
+			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin, readingFrom: &sendableDeclarations, countingStepsIn: &steps) {
 				return false
 			} else if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
 				guard !mayHoldBuilderOfTest(use, in: index) else { return false }
@@ -4282,12 +4282,12 @@ struct TypeBodies: Sendable {
 					let property = values[Int(read.value)].property
 					switch read.answer {
 					case .row, .forwarded, .field, .handed:
-						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property, mentionedBy: bodies[index].scope.instantiable)
+						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property, mentionedBy: bodies[index].scope.instantiable, readingFrom: &sendableDeclarations)
 					case .item, .made, .level, .nothing, .notBoundYet:
 						// A member takes only what its type binds before the place (`SeamPlacesLevelDraft.bindingsBefore`), which the
 						// body binds first too (`children(of:inTreeOf:isRoot:in:)`), so no read of it finds nothing or a value not
 						// bound yet. Nor is a level read: a member takes properties.
-						return property.propertyType.isConstant && !isSurelySendable(property, mentionedBy: bodies[index].scope.instantiable)
+						return property.propertyType.isConstant && !isSurelySendable(property, mentionedBy: bodies[index].scope.instantiable, readingFrom: &sendableDeclarations)
 					}
 				}
 			} else {
@@ -4301,7 +4301,7 @@ struct TypeBodies: Sendable {
 		// can’t: an extension may say it is.
 		var takenByActorsThemselves = Set<RowOfBody>()
 		for index in actors {
-			let sendableItems = itemsSurelySendable(ofBody: index)
+			let sendableItems = itemsSurelySendable(ofBody: index, readingFrom: &sendableDeclarations)
 			for call in bodies[index].calls {
 				steps += 1 + 2 * call.answers.count
 				guard !sendableItems.contains(call.spot) || call.answers.contains(where: { isTakenWithoutBeingSendable($0, sendableItems: sendableItems, in: index) }) else { continue }
@@ -4338,7 +4338,7 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if isHeldByPlace(answer, in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
+					if isHeldByPlace(answer, in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin, readingFrom: &sendableDeclarations, countingStepsIn: &steps) {
 						readWithValues.append(taken)
 						readUnchecked.append(taken)
 					} else if case let .level(use) = answer, !mayHoldBuilderOfTest(use, in: caller), !bodies[caller].levelUses[Int(use)].isOfLevelItself {
@@ -4398,19 +4398,19 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		GenerationWork.record(steps + sendableDeclarations.steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Whether `answer` reads a place of another library that an actor fills, whose value that library holds itself, and not in
 	/// an instantiator, from a level that may hold what the app goes on using, or with a struct that isn’t surely `Sendable`,
 	/// which Swift takes for something that the level goes on holding.
-	/// - Parameter rowsOfPlainOrigin: `rowsOfLevelsMadeInPlainCode(callers:countingStepsIn:)`.
-	private func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int, rowsOfPlainOrigin: Set<RowOfBody>, countingStepsIn steps: inout Int) -> Bool {
+	/// - Parameter rowsOfPlainOrigin: `rowsOfLevelsMadeInPlainCode(callers:readingFrom:countingStepsIn:)`.
+	private func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int, rowsOfPlainOrigin: Set<RowOfBody>, readingFrom sendableDeclarations: inout SendableDeclarations, countingStepsIn steps: inout Int) -> Bool {
 		if case let .level(use) = answer, let member = bodies[index].levelUses[Int(use)].member, case .place = member.scopeEnum.cases[member.position].kind, !member.scopeEnum.cases[member.position].isHeldInInstantiator {
 			steps += member.scopeEnum.cases[member.position].values?.fields.count ?? 0
 			// Without a row, nothing says where the level comes from.
 			return row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) != false
-				|| !takesOnlySendableValues(member)
+				|| !takesOnlySendableValues(member, readingFrom: &sendableDeclarations)
 		} else {
 			return false
 		}
@@ -4418,11 +4418,11 @@ struct TypeBodies: Sendable {
 
 	/// Whether a member that `use` reads is handed anything that SafeDI doesn’t know to be `Sendable`, which what the member
 	/// returns may then hold: a value of the body, a builder or lazy wrapper it makes, or what a library type is forwarded.
-	private func readsMemberHandedMoreThanSendableValues(_ use: TypeBody.LevelUse, countingStepsIn steps: inout Int) -> Bool {
+	private func readsMemberHandedMoreThanSendableValues(_ use: TypeBody.LevelUse, readingFrom sendableDeclarations: inout SendableDeclarations, countingStepsIn steps: inout Int) -> Bool {
 		!(use.way + [use.member, use.memberOfFillersLevel].compactMap(\.self)).allSatisfy { member in
 			let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
 			steps += 1 + fields.count
-			return fields.allSatisfy { isKnownToBeSendable($0, takenBy: member) }
+			return fields.allSatisfy { isKnownToBeSendable($0, takenBy: member, readingFrom: &sendableDeclarations) }
 		}
 	}
 
@@ -4439,7 +4439,7 @@ struct TypeBodies: Sendable {
 	/// that may not be `Sendable`, and each row that takes a level read from one of them.
 	///
 	/// It visits each row of a level once for each call that hands it on.
-	private func rowsOfLevelsMadeInPlainCode(callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Set<RowOfBody> {
+	private func rowsOfLevelsMadeInPlainCode(callers: [[(body: Int, call: Int)]], readingFrom sendableDeclarations: inout SendableDeclarations, countingStepsIn steps: inout Int) -> Set<RowOfBody> {
 		var found = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
 		var takers = [RowOfBody: [RowOfBody]]()
@@ -4456,7 +4456,7 @@ struct TypeBodies: Sendable {
 						takers[origin, default: []].append(taken)
 					}
 					let isMadeInPlainCode = if case let .level(use) = answer {
-						readsMemberHandedMoreThanSendableValues(bodies[caller].levelUses[Int(use)], countingStepsIn: &steps)
+						readsMemberHandedMoreThanSendableValues(bodies[caller].levelUses[Int(use)], readingFrom: &sendableDeclarations, countingStepsIn: &steps)
 							|| origin == nil && !isReadFromSendableLevel(answer, in: caller)
 					} else {
 						origin == nil
@@ -4477,31 +4477,22 @@ struct TypeBodies: Sendable {
 
 	/// The items of the body of index `index` that surely are `Sendable` instances, whose declaration says so and which are
 	/// declared as the type that is built. Such an instance doesn’t take with it what it holds.
-	private func itemsSurelySendable(ofBody index: Int) -> Set<Int32> {
-		Set(bodies[index].calls.lazy.filter { call in
+	private func itemsSurelySendable(ofBody index: Int, readingFrom sendableDeclarations: inout SendableDeclarations) -> Set<Int32> {
+		Set(bodies[index].calls.filter { call in
 			let property = bodies[index].items[Int(call.spot)].property
-			return !bodies[Int(call.body)].formsLevel && property.propertyType.isConstant && isSurelySendable(property, mentionedBy: bodies[index].scope.instantiable)
+			return !bodies[Int(call.body)].formsLevel && property.propertyType.isConstant && isSurelySendable(property, mentionedBy: bodies[index].scope.instantiable, readingFrom: &sendableDeclarations)
 		}.map(\.spot))
 	}
 
 	/// Whether the instance `property` declares in `mentioningDeclaration` surely is `Sendable`: a `@Sendable` function, or an
 	/// instance declared as a type whose own declaration, which SafeDI sees, says that it is.
-	private func isSurelySendable(_ property: Property, mentionedBy mentioningDeclaration: Instantiable) -> Bool {
+	private func isSurelySendable(_ property: Property, mentionedBy mentioningDeclaration: Instantiable, readingFrom sendableDeclarations: inout SendableDeclarations) -> Bool {
 		let type = property.typeDescription.unwrapped
 		return if let instantiable = instantiables[type] {
-			isDeclaredSendable(instantiable, as: type, mentionedBy: mentioningDeclaration)
+			sendableDeclarations.contains(instantiable, as: type, mentionedBy: mentioningDeclaration)
 		} else {
 			type.isSendableFunction
 		}
-	}
-
-	/// Whether `instantiable`, found by the name of `type`, declares that type `Sendable`, and is what `mentioningDeclaration`
-	/// means by the name. Another module can declare a type of the same name that the mentioning module can’t name, or that its
-	/// own type hides, and that declaration says nothing of the type.
-	private func isDeclaredSendable(_ instantiable: Instantiable, as type: TypeDescription, mentionedBy mentioningDeclaration: Instantiable) -> Bool {
-		guard instantiable.concreteInstantiable == type, instantiable.isDeclaredSendable || instantiable.attributesNameMainActor else { return false }
-		guard instantiable.moduleName != mentioningDeclaration.moduleName else { return true }
-		return mentionedDeclarations?.meaning(of: type, mentionedFrom: .declaration(mentioningDeclaration)).isOnlyDeclaration(inModuleNamed: instantiable.moduleName) == true
 	}
 
 	/// Whether the initializer of the `actor` that the body of index `index` builds may take `answer`’s value away, because it
