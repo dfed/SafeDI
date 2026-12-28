@@ -48,7 +48,8 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for kindCount in [2, 4, 8] {
 			try await steps.append(stepsRoundTheLoop(in: Self.loop(ofTypes: 4, kindsOfPlaceOfEach: kindCount)))
 		}
-		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way.
+		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
+		// builds again is read once from its declarations, one for each kind of place of a type.
 		#expect(steps == [[4_582, 2_512], [10_298, 5_906], [27_778, 16_750]])
 	}
 

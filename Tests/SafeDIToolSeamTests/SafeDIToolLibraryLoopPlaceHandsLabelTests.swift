@@ -217,6 +217,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
+		// Reading which types a loop builds again reads each declaration once more, so each type adds a constant to these steps.
 		#expect(steps == [750, 1_210, 2_130])
 	}
 
