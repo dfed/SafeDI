@@ -656,7 +656,7 @@ extension SeamAssembledPlaces {
 		var numberedLabelsTold = NumberedLabels()
 		/// Whether the site is told of what a loop that comes back to the route's `frame` binds under `label`. A loop through a fill
 		/// comes back with the level of an earlier round, also to what a fill builds.
-		func isTold(_ label: String, atFrame frame: Int, isThroughFill: Bool) -> Bool {
+		func isTold(_ label: String, atFrame frame: Int, isThroughFill _: Bool) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			!labelsOfReentries.contains(label)
 				&& label != siteLabel
