@@ -560,7 +560,9 @@ final class Walk {
 		for property in kind.properties {
 			let name = place + "|" + object.nominal.name + "." + property.label
 			traits[object.nominal.name + "." + property.label] = "\(property.kind)" + (property.onlyIfAvailable ? " only if available" : "")
-			var text = values[property.label].map { describe($0, property.kind == .received ? property : nil, above) } ?? "?"
+			// What a type makes only if it can, and can't, is handed in from above like a received value.
+			let isHandedIn = property.kind == .received || (property.kind == .instantiated && property.onlyIfAvailable && (property.targets.isEmpty || values[property.label].map(isSet) == true))
+			var text = values[property.label].map { describe($0, isHandedIn ? property : nil, above) } ?? "?"
 			if property.kind == .instantiated, !property.isBuilder, let value = values[property.label] {
 				let owner: String? = if case let .lazy(lazy) = value {
 					lazy.owner
@@ -578,6 +580,14 @@ final class Walk {
 			let name = place + "|" + object.nominal.name + "." + label
 			traits[object.nominal.name + "." + label] = "its own"
 			states[state].seen[name] = describe(value, nil, above)
+		}
+	}
+
+	private func isSet(_ value: Value) -> Bool {
+		if case let .object(object) = value {
+			object.setBy != nil
+		} else {
+			false
 		}
 	}
 
