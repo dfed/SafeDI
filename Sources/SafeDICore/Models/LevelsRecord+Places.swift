@@ -93,6 +93,13 @@ private struct LevelsRecordReader {
 			return FormsByLabel(hidden.compactMap { label in numberByLabel[label].map { ($0, .hidden) } }, labelCount: labels.count)
 		}
 		formsWithheldByLevel = labelsWithheldByLevel.map(formsHiding)
+		var memberCount = 0
+		firstMemberNumberByLevel = record.levels.map { level in
+			defer { memberCount += level.members.count }
+			return memberCount
+		}
+		formsByMember = Array(repeating: nil, count: memberCount)
+		filledPlaces = Array(repeating: nil, count: memberCount)
 	}
 
 	/// The holes of the places the builders reach.
@@ -157,7 +164,7 @@ private struct LevelsRecordReader {
 					switch member.kind {
 					case .place:
 						let sites = sitesByMember[level.fillCaseKey(of: member)]
-						kind = .place(sites: sites ?? [siteOfFilledPlace(MemberOfLevel(level: index, member: position)) ?? SeamSignature.Hole.Site(seamType: level.key.seamType, path: [member.property])])
+						kind = .place(sites: sites ?? [siteOfFilledPlace(at: position, ofLevelAt: index) ?? SeamSignature.Hole.Site(seamType: level.key.seamType, path: [member.property])])
 					case let .nested(key, type, isIndirect):
 						kind = .nested(enumKey: key, enumType: type, isIndirect: isIndirect)
 					case let .inner(key, type, isIndirect):
@@ -474,11 +481,6 @@ private struct LevelsRecordReader {
 		let numbersHiddenOnSomeWay: [Int]
 	}
 
-	fileprivate struct MemberOfLevel: Hashable {
-		let level: Int
-		let member: Int
-	}
-
 	private let record: LevelsRecord
 	private let indexByKey: [SeamSignature.ScopeEnum.Key: Int]
 	/// The types the levels describe, each with its module: one of each module that declares a type of that name.
@@ -490,10 +492,13 @@ private struct LevelsRecordReader {
 	/// The labels a level or member says something of, and the number of each.
 	private let labels: [String]
 	private let numberByLabel: [String: Int]
-	private var formsByMember = [MemberOfLevel: FormsByLabel]()
+	/// By the level's index, the number of its first member, where the members of all levels are numbered in their order.
+	private let firstMemberNumberByLevel: [Int]
+	/// What each member binds and hides (`formsBound(byMemberAt:ofLevelAt:)`), by its number, once a walk has met it.
+	private var formsByMember: [FormsByLabel?]
 	private var throughCalledLibraryByKey = [SeamSignature.ScopeEnum.Key: ThroughCalledLibrary]()
 	/// Where a walk of a called library's levels meets each of their places first.
-	private var filledPlaces = [MemberOfLevel: (key: SeamSignature.ScopeEnum.Key, index: Int)]()
+	private var filledPlaces: [(key: SeamSignature.ScopeEnum.Key, index: Int)?]
 
 	private mutating func reachedFromBuilders() -> ReachedLevels {
 		levelsReached(from: record.builders.enumerated().compactMap { builder, taken in
@@ -580,10 +585,8 @@ private struct LevelsRecordReader {
 					if forms?.formUnion(formsOfPlace) == nil {
 						forms = formsOfPlace
 					}
-					let memberOfLevel = MemberOfLevel(level: reachedLevel.opening.level, member: position)
-					if filledPlaces[memberOfLevel] == nil {
-						filledPlaces[memberOfLevel] = (key, index)
-					}
+					let memberNumber = firstMemberNumberByLevel[reachedLevel.opening.level] + position
+					filledPlaces[memberNumber] = filledPlaces[memberNumber] ?? (key, index)
 				}
 			}
 			// A fill binds a value of the called library's parameter from that library's level: the value is no parameter of the
@@ -627,7 +630,7 @@ private struct LevelsRecordReader {
 	/// What the member at `position` of the level at `index` of the record binds and hides, worked out once, so that ways
 	/// which lead through it share it.
 	private mutating func formsBound(byMemberAt position: Int, ofLevelAt index: Int) -> FormsByLabel {
-		let member = MemberOfLevel(level: index, member: position)
+		let member = firstMemberNumberByLevel[index] + position
 		if let known = formsByMember[member] {
 			return known
 		} else {
@@ -703,11 +706,11 @@ private struct LevelsRecordReader {
 
 	/// The site of a place that the library's own tree fills on every way, on the shortest way from the root level of the
 	/// library that holds it.
-	private func siteOfFilledPlace(_ place: MemberOfLevel) -> SeamSignature.Hole.Site? {
-		guard let (key, index) = filledPlaces[place], let through = throughCalledLibraryByKey[key] else { return nil }
+	private func siteOfFilledPlace(at position: Int, ofLevelAt level: Int) -> SeamSignature.Hole.Site? {
+		guard let (key, index) = filledPlaces[firstMemberNumberByLevel[level] + position], let through = throughCalledLibraryByKey[key] else { return nil }
 		return SeamSignature.Hole.Site(
-			seamType: record.levels[place.level].key.seamType,
-			path: way(toMember: place.member, ofLevelAt: index, in: through.reached).declaredPath.map(\.property),
+			seamType: record.levels[level].key.seamType,
+			path: way(toMember: position, ofLevelAt: index, in: through.reached).declaredPath.map(\.property),
 		)
 	}
 
