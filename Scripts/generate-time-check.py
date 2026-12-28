@@ -799,6 +799,42 @@ def shape_m(hole_types, mocks):
     return [("Base", [], base), ("Feat", ["Base"], feat), ("App", ["Base", "Feat"], app)]
 
 
+def shape_public_mock_places_and_received_values(count):
+    """`count` places of thread-safe lazy values in one public mock that takes `count` values from its caller too."""
+    base = "import SafeDI\n\n" + "".join(f"public protocol Api{index}: AnyObject, Sendable {{}}\n" + declaration("@Instantiable", f"Value{index}", [], conformances="Instantiable, @unchecked Sendable") for index in range(count))
+    properties = [("@Received", f"value{index}", f"Value{index}") for index in range(count)] + [("@Instantiated", f"api{index}", f"SendableLazilyInstantiated<any Api{index}>") for index in range(count)]
+    feature = "import Base\nimport SafeDI\n\n" + declaration("@Instantiable(generateMock: .public)", "Feature", properties)
+    live = "".join(f"@Instantiable(fulfillingAdditionalTypes: [(any Api{index}).self])\npublic final class Live{index}: Api{index}, Instantiable, @unchecked Sendable {{\n\tpublic init() {{}}\n}}\n\n" for index in range(count))
+    root = [("@Instantiated", f"value{index}", f"Value{index}") for index in range(count)] + [("@Instantiated", "feature", "Feature")]
+    app = "import Base\nimport Feat\nimport SafeDI\n\n" + live + declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
+    return [("Base", [], base), ("Feat", ["Base"], feature), ("App", ["Base", "Feat"], app)]
+
+
+def shape_public_mock_with_places(mocked, protocols):
+    """A module whose public mock `Feature` builds the types of `mocked`, and an app that fills its places with a type for each of `protocols`."""
+    base = "import SafeDI\n\n" + "".join(f"public protocol {name}: AnyObject, Sendable {{}}\n" for name in protocols) + declaration("@Instantiable", "Value", [], conformances="Instantiable, @unchecked Sendable")
+    live = "".join(f"@Instantiable(fulfillingAdditionalTypes: [(any {name}).self])\npublic final class Live{name}: {name}, Instantiable, @unchecked Sendable {{\n\tpublic init() {{}}\n}}\n\n" for name in protocols)
+    app = "import Base\nimport Feat\nimport SafeDI\n\n" + live + declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "feature", "Feature")])
+    return [("Base", [], base), ("Feat", ["Base"], "import Base\nimport SafeDI\n\n" + mocked), ("App", ["Base", "Feat"], app)]
+
+
+def shape_public_mock_chain_of_places(count):
+    """A public mock over a chain of `count` types that each make a value and hold a place."""
+    def link(index):
+        properties = [("@Instantiated", f"value{index}", "Value"), ("@Instantiated", f"api{index}", f"any Api{index}")]
+        return properties + ([("@Instantiated", "next", f"Link{index + 1}")] if index < count - 1 else [])
+    mocked = declaration("@Instantiable(generateMock: .public)", "Feature", link(0)) + "".join(declaration("@Instantiable", f"Link{index}", link(index)) for index in range(1, count))
+    return shape_public_mock_with_places(mocked, [f"Api{index}" for index in range(count)])
+
+
+def shape_public_mock_place_beneath_one_label(count):
+    """A public mock whose `count` types each make a value under one label above one shared place."""
+    mocked = declaration("@Instantiable", "Panel", [("@Instantiated", "api", "any Api")])
+    mocked += "".join(declaration("@Instantiable", f"Page{index}", [("@Instantiated", "value", "Value"), ("@Instantiated", "panel", "Panel")]) for index in range(count))
+    mocked += declaration("@Instantiable(generateMock: .public)", "Feature", [("@Instantiated", f"page{index}", f"Page{index}") for index in range(count)])
+    return shape_public_mock_with_places(mocked, ["Api"])
+
+
 def shape_s(count, seed, mocks):
     """One module: `count` screens that hold builders of three other screens each, chosen by `seed`."""
     generator = random.Random(seed)
@@ -2278,6 +2314,17 @@ GROWTH_ROWS = {
     # 3.17 and the `.safedi` 2.09; indexing each declaration's edges once, 1,629 M and 4,536 M (2.79). Its time is held to
     # 3.0, which the cube fails, its code to 3.3 and its `.safedi` to 2.3.
     "PMH-public-mock-holes": (lambda holes: shape_m(holes, 1), (80, 160), {"time": 3.0, "code": 3.3, "size": 2.3}),
+    # PMV: a public mock with as many `SendableLazilyInstantiated` places as values it takes from its caller, so both double. Each
+    # place lists the values it can read, so the `.safedi` file grows 3.15 times and the instructions 2.98 (release 2.4.6: the
+    # file 3.76). Asking for each value of a place whether a field binds it took 37% longer than 2.4.6 at 320.
+    "PMV-public-mock-places-and-received-values": (lambda count: shape_public_mock_places_and_received_values(count), (160, 320), {"time": 3.3, "instructions": 3.3, "memory": 2.9, "size": 3.4, "code": 2.3}),
+    # PMC: a public mock over a chain of types that each make a value and hold a place. A place lists what the types above it make,
+    # so what is stored is the square of the chain: the file grows 3.72 times and the code 3.62, the time 2.01 (release 2.4.6: the
+    # file 5.66, the time 3.24).
+    "PMC-public-mock-chain-of-places": (lambda count: shape_public_mock_chain_of_places(count), (40, 80), {"time": 2.6, "instructions": 3.1, "memory": 2.3, "size": 3.9, "code": 3.8}),
+    # PML: a public mock whose types each make a value of one label above one shared place, so the place has as many ways, each with
+    # another value. The time grows 2.22 times and the code 2.84 (release 2.4.6: the file 3.64 times, here 2.02).
+    "PML-public-mock-place-beneath-one-label": (lambda count: shape_public_mock_place_beneath_one_label(count), (160, 320), {"time": 2.6, "instructions": 2.9, "memory": 2.3, "size": 2.3, "code": 3.1}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
