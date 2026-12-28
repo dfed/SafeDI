@@ -1265,8 +1265,8 @@ extension DependencyTreeGenerator {
 	/// Each step only adds parameters, so what it finds depends on no order.
 	///
 	/// A seam with an error keeps the signature it had, so where the seams are read one at a time, which of them have an error
-	/// depends on which was read first. A loop with an error is therefore settled again, each pass reading all of its seams from
-	/// what the pass before found.
+	/// depends on which was read first. A loop with an error is therefore settled again, each pass reading its seams from what
+	/// the pass before found, but only those that read something which changed in it.
 	private static func settleLoop(_ input: SeamComponentInput, context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> SettledSeamComponent {
 		let settled = try settleLoop(input, readingSeamsTogether: false, context: context, baseFrozenScopeMap: baseFrozenScopeMap)
 		return if settled.errors.isEmpty {
@@ -1374,7 +1374,8 @@ extension DependencyTreeGenerator {
 	///
 	/// - Parameters:
 	///   - isLoop: Whether `inputs` is one component whose seams call one another (`settleLoop`).
-	///   - readsSeamsOneByOne: Whether a pass reads each seam of that component after those it calls, from what it found of them.
+	///   - readsSeamsOneByOne: Whether a pass reads each seam of that component after those it calls, from what it found of them, and
+	///     not from what the pass before found.
 	///   - makingRefusedFills: Whether what a fill reads that is an error is asked for too, though its place stays `nil`.
 	///   - settledBefore: What was settled before, from which every seam is read once more.
 	///   - placesLeftNil: The places that stay `nil` whether or not their fills are errors.
@@ -1438,8 +1439,10 @@ extension DependencyTreeGenerator {
 		// changes.
 		var changes = [TypeDescription: Int]()
 		var changeCount = 0
-		// What the trees of a component that is read one seam at a time can build.
-		let typesOfComponent = readsSeamsOneByOne ? Set(components[0].plan.reachableTypeDescriptions.compactMap { productionInstantiable(fulfilling: $0, in: context.instantiables)?.concreteInstantiable }) : []
+		// Each library type of a loop is read alone, and again only once something that it read has changed.
+		let readsEachSeamAlone = isLoop && settledBefore == nil
+		// What the trees of such a component can build.
+		let typesOfComponent = readsEachSeamAlone ? Set(components[0].plan.reachableTypeDescriptions.compactMap { productionInstantiable(fulfilling: $0, in: context.instantiables)?.concreteInstantiable }) : []
 		while true {
 			for index in components.indices where !components[index].isSettled && pass == Self.seamSignatureComputationLimit(forComponentOf: components[index].plan.component.count) {
 				// A component holds at least one seam, so the first by location exists.
@@ -1462,8 +1465,8 @@ extension DependencyTreeGenerator {
 			// for all the way round their loop, not one call further. Each such component settles alone (`groups(of:context:)`). The
 			// pass after `settledBefore` reads all of them from what was settled, as every pass of a loop with an error reads them
 			// from what the pass before found, so that the answer depends on no order.
-			let seamsReadTogether: [[(component: Int, seam: Instantiable)]] = if readsSeamsOneByOne {
-				components[0].plan.seamsCalledFirst.map { [(0, $0)] }
+			let seamsReadTogether: [[(component: Int, seam: Instantiable)]] = if readsEachSeamAlone {
+				(readsSeamsOneByOne ? components[0].plan.seamsCalledFirst : components[0].plan.seams).map { [(0, $0)] }
 			} else {
 				[componentsOfPass.flatMap { index in components[index].plan.seams.map { (component: index, seam: $0) } }]
 			}
@@ -1481,8 +1484,34 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
+			// What was read and isn’t handed to the seams read next yet, with the types of which callers copy something else.
+			var seamsFound = [(component: Int, seam: Instantiable)]()
+			var changedTypes = [TypeDescription]()
+			func handOnWhatWasFound() {
+				for seamType in changedTypes {
+					changeCount += 1
+					changes[seamType] = changeCount
+				}
+				for (index, seam) in seamsFound {
+					let seamType = seam.concreteInstantiable
+					if case let previousSeamRoot?? = knownSeamRoots[seamType] {
+						for scopeEnum in Self.ownScopeEnums(of: previousSeamRoot) {
+							ownScopeEnums[scopeEnum.key] = nil
+						}
+					}
+					let seamRoot = components[index].seamRoots[seamType] ?? nil
+					knownSeamRoots[seamType] = .some(seamRoot)
+					if let seamRoot {
+						for scopeEnum in Self.ownScopeEnums(of: seamRoot) {
+							ownScopeEnums[scopeEnum.key] = scopeEnum
+						}
+					}
+				}
+				changedTypes = []
+				seamsFound = []
+			}
 			for seamsRead in seamsReadTogether {
-				if readsSeamsOneByOne, let lastReading = lastReadings[seamsRead[0].seam.concreteInstantiable], lastReading.isCurrent(after: changes) {
+				if readsEachSeamAlone, let lastReading = lastReadings[seamsRead[0].seam.concreteInstantiable], lastReading.isCurrent(after: changes) {
 					// It would be found again as it was, with the same error.
 					if let error = lastReading.error {
 						passErrors[0, default: [:]][seamsRead[0].seam.concreteInstantiable] = error
@@ -1490,9 +1519,9 @@ extension DependencyTreeGenerator {
 					addPlacesLeftNil(lastReading.placesLeftNil)
 					continue
 				}
-				let typesBuilt = readsSeamsOneByOne ? Self.typesBuilt(beneath: seamsRead[0].seam, calling: knownSeamRoots, among: typesOfComponent, leavingOutTreesOf: context.selfContainedTypes, in: context.instantiables) : []
+				let typesBuilt = readsEachSeamAlone ? Self.typesBuilt(beneath: seamsRead[0].seam, calling: knownSeamRoots, among: typesOfComponent, leavingOutTreesOf: context.selfContainedTypes, in: context.instantiables) : []
 				let changesBefore = changeCount
-				let typesRead = readsSeamsOneByOne
+				let typesRead = readsEachSeamAlone
 					? typesBuilt.union([seamsRead[0].seam.concreteInstantiable])
 					: componentsOfPass.dropFirst().reduce(into: components[componentsOfPass[0]].plan.reachableTypeDescriptions) { $0.formUnion(components[$1].plan.reachableTypeDescriptions) }
 				if isLoop {
@@ -1520,8 +1549,7 @@ extension DependencyTreeGenerator {
 						if !Self.isCopiedAlike(seamRoot?.signature, previousSignature) {
 							// Its callers are read again: what they copied may be a declaration that another one replaced behind the
 							// same label. Whether the component goes on hangs on what it solves for alone.
-							changeCount += 1
-							changes[seamType] = changeCount
+							changedTypes.append(seamType)
 							if seamRoot?.signature.settledContent != previousSignature?.settledContent {
 								components[index].changed = true
 							}
@@ -1545,7 +1573,7 @@ extension DependencyTreeGenerator {
 				if isLoop {
 					GenerationWork.record(readings.count, by: .settlingLoopsOfLibraryTypes)
 				}
-				if readsSeamsOneByOne {
+				if readsEachSeamAlone {
 					let seamType = seamsRead[0].seam.concreteInstantiable
 					lastReadings[seamType] = LibraryTypeReading(
 						librariesRead: Self.librariesRead(byBuilding: typesBuilt, calling: knownSeamRoots, in: context.instantiables),
@@ -1554,23 +1582,13 @@ extension DependencyTreeGenerator {
 						placesLeftNil: placesLeftNilByPass,
 					)
 				}
-				// The seams were read as they were before; the next read what this one found.
-				for (index, seam) in seamsRead {
-					let seamType = seam.concreteInstantiable
-					if case let previousSeamRoot?? = knownSeamRoots[seamType] {
-						for scopeEnum in Self.ownScopeEnums(of: previousSeamRoot) {
-							ownScopeEnums[scopeEnum.key] = nil
-						}
-					}
-					let seamRoot = components[index].seamRoots[seamType] ?? nil
-					knownSeamRoots[seamType] = .some(seamRoot)
-					if let seamRoot {
-						for scopeEnum in Self.ownScopeEnums(of: seamRoot) {
-							ownScopeEnums[scopeEnum.key] = scopeEnum
-						}
-					}
+				seamsFound += seamsRead
+				if readsSeamsOneByOne {
+					// The next is read from what this one found.
+					handOnWhatWasFound()
 				}
 			}
+			handOnWhatWasFound()
 			if settledBefore != nil {
 				components[0].isSettled = true
 			}
