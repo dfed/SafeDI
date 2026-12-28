@@ -271,6 +271,14 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.app(loop), reversed: reversed)
 	}
 
+	/// Each room's blind reads the tally that the app's root keeps, which is `Sendable`, so an actor of the loop and the root may
+	/// share it.
+	@Test(arguments: Loop.allCases.filter { $0.blind != .leftOpen }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEachRoomAsInOneModule_whenBlindReadsSendableTallyThatRootKeeps(loop: Loop, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.app(loop, sharesTally: true), reversed: reversed)
+	}
+
 	/// `count` houses each have a loop of their own. The library looks at the levels of each, and at the reads of each function,
 	/// as often, however many there are.
 	@Test
@@ -369,14 +377,14 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
-	private static func app(_ loop: Loop) -> LibraryOwnTreeApp {
+	private static func app(_ loop: Loop, sharesTally: Bool = false) -> LibraryOwnTreeApp {
 		let blind = loop.blind == .required ? (attribute: "@Instantiated", type: "any Blind") : (attribute: "@Instantiated(onlyIfAvailable: true)", type: "(any Blind)?")
 		func kind(isActor: Bool) -> (keyword: String, conformance: String, modifier: String, builderModifier: String) {
 			isActor ? ("actor", "", "nonisolated ", "nonisolated(unsafe) ") : ("final class", ", @unchecked Sendable", "", "")
 		}
 		let (room, pole) = (kind(isActor: loop.isRoomActor), kind(isActor: loop.isPoleActor))
 		return LibraryOwnTreeApp(
-			name: "house-whose-pole-builds-its-room-again",
+			name: "house-whose-pole-builds-its-room-again\(sharesTally ? "-and-shares-a-tally" : "")",
 			text: """
 			// module: Porches package: Shop
 			public protocol Post: Sendable {}
@@ -407,16 +415,22 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 			// module: App package: Shop
 			import Houses
 			import Porches
-			\(loop.blind == .leftOpen ? "" : """
+			\(!sharesTally ? "" : """
+			@Instantiable
+			public final class Tally: Instantiable, Sendable {
+				public init() {}
+			}
+
+			""")\(loop.blind == .leftOpen ? "" : """
 			@Instantiable(fulfillingAdditionalTypes: [(any Blind).self])
 			public final class Shade: Instantiable, Blind {
-				public init() {}
+				public init(\(sharesTally ? "tally: Tally" : "")) {\(sharesTally ? " self.tally = tally " : "")}\(sharesTally ? "\n\t@Received public let tally: Tally" : "")
 			}
 
 			""")@Instantiable(isRoot: true)
 			public final class Root: Instantiable {
-				public init(house: House) { self.house = house }
-				@Instantiated public let house: House
+				public init(house: House\(sharesTally ? ", tally: Tally" : "")) { self.house = house\(sharesTally ? "; self.tally = tally" : "") }
+				@Instantiated public let house: House\(sharesTally ? "\n\t@Instantiated public let tally: Tally" : "")
 			}
 			""",
 			openAsWrittenUntil: nil,
@@ -425,11 +439,12 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: """
 			{
-				var room = Root().house.room\(loop.isHeldByHouse ? "" : ".instantiate()")
+				let root = Root()
+				var room = root.house.room\(loop.isHeldByHouse ? "" : ".instantiate()")
 				return (0..<3).map { _ in
 					let next = (room.gate.post as! Pole).roomBuilder.instantiate()
 					defer { room = next }
-					return [next !== room, \(loop.blind == .leftOpen ? "next.blind == nil" : "(next.blind as! Shade) !== (room.blind as! Shade)")]
+					return [next !== room, \(loop.blind == .leftOpen ? "next.blind == nil" : "(next.blind as! Shade) !== (room.blind as! Shade)")\(sharesTally ? ", (next.blind as! Shade).tally === root.tally" : "")]
 				}
 			}()
 			""",
