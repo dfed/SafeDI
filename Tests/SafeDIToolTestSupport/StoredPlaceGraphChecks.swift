@@ -197,9 +197,10 @@ enum StoredPlaceGraphChecks {
 
 	/// Whether the stored property of `value` labeled `label` is one that a type leaves out of every file on purpose: the
 	/// property a case of a scope enum is for, and how an actor takes the case's level, which only the module that generates
-	/// the library type reads.
+	/// the library type reads. Or what a module found out about the names in a place's types for its own code
+	/// (`SeamSignature.Hole.typesSpelledWithModule`): another module may mean other types by them, and finds that out itself.
 	private static func isKeptOutOfFiles(_ label: String?, of value: Any) -> Bool {
-		value is SeamSignature.ScopeEnum.Case && ["property", "isLevelOfLoopTakenByActor", "isLevelSentToActor"].contains(label)
+		["typesSpelledWithModule", "isFilledUnderUncertainName"].contains(label) || value is SeamSignature.ScopeEnum.Case && ["property", "isLevelOfLoopTakenByActor", "isLevelSentToActor"].contains(label)
 	}
 
 	/// `value` out of every optional that wraps it, or `nil` where an optional holds nothing or `value` is a source
