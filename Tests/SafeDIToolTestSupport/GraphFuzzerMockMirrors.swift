@@ -2577,46 +2577,103 @@ extension GraphFuzzerMockOverrides {
 
 	/// Whether `valueOracleFile` and `drawnFile`, two runs' mock files as `comparableWithAnotherRunsMocks(_:)` reads them, are
 	/// equal once both leave out the overrides that a loop's further rounds read
-	/// (`if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }` is read as
-	/// `Leaf()`), where the value-oracle run reads every such override the corpus run reads.
+	/// (`if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t0) } else { Leaf(t0: t0) }` is
+	/// read as `Leaf(t0: t0)`), where the value-oracle run reads each override that the corpus run reads, in a function of the
+	/// same name, with the same arguments and beside the same construction.
 	///
 	/// A further round enters a type anew only where some mock of the module configures that type, so a root's mock that
 	/// builds a mocked type makes the type's own mock read overrides there that the corpus run's has no configuration for
-	/// (base corpus seed 1764). Without an override both build the same values. An override that only the corpus run reads
-	/// is one the value-oracle run lost, and stays a difference, as does any other call, argument or parameter.
+	/// (base corpus seed 1764). Without an override both build the same values. Each such read is of the builder of the type
+	/// entered, `configuration.safeDIBuilder`, or of the override that bears the name of the constant it's read for (base
+	/// corpus seed 241), and hands it what the construction beside it takes; the value-oracle run may read no other override
+	/// more. An override that only the corpus run reads is one the value-oracle run lost, and stays a
+	/// difference.
+	///
+	/// `valueOracleFixtureFailure_reportsChangedDrawnMock_whenMoreThanTheOverridesOfALoopsFurtherRoundsChanges(change:)` and
+	/// `valueOracleFixtureFailure_reportsChangedDrawnMock_whenAnOverrideOfALoopsFurtherRoundChanges(change:)` plant what else
+	/// may change in such a mock.
 	static func matchOnceFurtherRoundsReadNoOverrides(_ valueOracleFile: String, _ drawnFile: String) -> Bool {
 		let (valueOracleText, valueOracleReads) = leavingOutOverridesOfFurtherRounds(in: valueOracleFile)
 		let (drawnText, drawnReads) = leavingOutOverridesOfFurtherRounds(in: drawnFile)
 		return drawnReads.allSatisfy { read, count in valueOracleReads[read, default: 0] >= count }
+			&& valueOracleReads.allSatisfy { read, count in count == drawnReads[read, default: 0] || read.takesWhatItsConstructionTakes }
 			&& (valueOracleText == drawnText || matchOnceBuilderFunctionsAreShapedAlike(valueOracleText, drawnText))
+	}
+
+	/// An override that a loop's further round reads, with what is built there: the function, the field, the call of the
+	/// override with its arguments, and the construction without one.
+	private struct FurtherRoundRead: Hashable {
+		let function: String
+		/// The constant that the line declares with what it reads, or `nil` where the line declares none.
+		let constant: String?
+		let field: String
+		let call: String
+		let construction: String
+
+		/// Whether the override is the builder of the type entered, or that of the constant it's read for, and takes what
+		/// `construction` takes, in the same order.
+		var takesWhatItsConstructionTakes: Bool {
+			guard field == "__safeDI_entered.configuration.\(constant ?? "safeDIBuilder")", var arguments = Self.arguments(of: construction) else { return false }
+			// An erased type wraps the construction: `AnyLeaf(Leaf(t0: t0))`.
+			while let wrappedArguments = Self.arguments(of: arguments), !arguments.prefix(while: { $0 != "(" }).contains(":") {
+				arguments = wrappedArguments
+			}
+			let values = arguments.isEmpty ? [] : arguments.components(separatedBy: ", ").map { $0.components(separatedBy: ": ").dropFirst().joined(separator: ": ") }
+			return call == "safeDIBuilder(\(values.joined(separator: ", ")))"
+		}
+
+		/// What `call` has between its first parenthesis and the one it ends with, or `nil` where it ends with none.
+		private static func arguments(of call: String) -> String? {
+			guard call.hasSuffix(")"), let opening = call.firstIndex(of: "(") else { return nil }
+			return String(call[call.index(after: opening)...].dropLast())
+		}
 	}
 
 	/// `contents` with what it builds without an override in place of each override read from `__safeDI_entered`, and how
 	/// often it reads each. A mock that may leave a place out reads it as `if !__safeDI_entered.isLeftOut, let …`: a place
 	/// left out is handed a new configuration, which holds no override, so both forms count as one read.
-	private static func leavingOutOverridesOfFurtherRounds(in contents: String) -> (text: String, reads: [String: Int]) {
+	private static func leavingOutOverridesOfFurtherRounds(in contents: String) -> (text: String, reads: [FurtherRoundRead: Int]) {
 		let contents = contents.replacingOccurrences(of: "if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.", with: "if let safeDIBuilder = __safeDI_entered.")
 		let opening = "if let safeDIBuilder = "
 		var text = contents
-		var reads = [String: Int]()
+		var reads = [FurtherRoundRead: Int]()
 		var searchEnd = text.endIndex
 		// From the last read to the first, so that one inside another's arguments is left out before it.
 		while let start = text.range(of: opening, options: .backwards, range: text.startIndex..<searchEnd) {
 			searchEnd = start.lowerBound
 			guard let builderCall = text.range(of: " { ", range: start.upperBound..<text.endIndex) else { continue }
-			let read = String(text[start.upperBound..<builderCall.lowerBound])
-			guard read.contains("__safeDI_entered."), !read.contains("\n"),
+			let field = String(text[start.upperBound..<builderCall.lowerBound])
+			guard field.contains("__safeDI_entered."), !field.contains("\n"),
 			      let builderCallEnd = closingBrace(of: text.index(after: builderCall.lowerBound), in: text),
 			      let fallback = text.range(of: "} else { ", options: .anchored, range: builderCallEnd..<text.endIndex),
 			      let end = closingBrace(of: text.index(fallback.upperBound, offsetBy: -2), in: text)
 			else { continue }
-			reads[read, default: 0] += 1
-			let built = text[fallback.upperBound..<end].dropLast()
+			let construction = String(text[fallback.upperBound..<end].dropLast())
+			reads[FurtherRoundRead(
+				function: nameOfFunction(enclosing: start.lowerBound, in: text),
+				constant: nameOfConstant(declaredBefore: start.lowerBound, in: text),
+				field: field,
+				call: String(text[builderCall.upperBound..<builderCallEnd].dropLast()),
+				construction: construction,
+			), default: 0] += 1
 			let distance = text.distance(from: text.startIndex, to: start.lowerBound)
-			text.replaceSubrange(start.lowerBound...end, with: String(built))
+			text.replaceSubrange(start.lowerBound...end, with: construction)
 			searchEnd = text.index(text.startIndex, offsetBy: distance)
 		}
 		return (text, reads)
+	}
+
+	/// The name of the last function that `text` declares before `index`, or an empty string where it declares none.
+	private static func nameOfFunction(enclosing index: String.Index, in text: String) -> String {
+		guard let function = text.range(of: "func ", options: .backwards, range: text.startIndex..<index) else { return "" }
+		return String(text[function.upperBound..<index].prefix { $0 != "(" })
+	}
+
+	/// The name of the constant that `text` declares on the line of `index` before it, or `nil` where it declares none.
+	private static func nameOfConstant(declaredBefore index: String.Index, in text: String) -> String? {
+		let line = text[(text[..<index].lastIndex(of: "\n").map(text.index(after:)) ?? text.startIndex)..<index].drop { $0 == " " }
+		guard line.hasPrefix("let ") else { return nil }
+		return String(line.dropFirst(4).prefix { $0 != ":" && $0 != " " })
 	}
 
 	/// Where the brace that `openingBrace` opens closes in `text`, or `nil` where it does not.

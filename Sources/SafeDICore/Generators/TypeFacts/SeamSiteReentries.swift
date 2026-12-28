@@ -637,18 +637,19 @@ extension SeamAssembledPlaces {
 		var labelsOfReentries = Set<String>()
 		/// The numbers of `labelsOfReentries`.
 		var numberedLabelsTold = NumberedLabels()
-		/// Whether the site is told of what a loop that comes back to the route's `frame` binds under `label`.
-		func isTold(_ label: String, atFrame frame: Int) -> Bool {
+		/// Whether the site is told of what a loop that comes back to the route's `frame` binds under `label`. A loop through a fill
+		/// comes back with the level of an earlier round, also to what a fill builds, but tells there of no label that a `@Sendable`
+		/// function keeps from the place anyway.
+		func isTold(_ label: String, atFrame frame: Int, isThroughFill: Bool) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			!labelsOfReentries.contains(label)
 				&& label != siteLabel
 				&& (answers.positionBoundAt[label] ?? -1) < frame
+				&& (!isThroughFill || walk.route[frame - 1].declaringDeclaration >= 0 || !answers.labelsBoundOutsideSendableFunction.contains(label))
 		}
 		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			let isFilled = declaringDeclaration < 0
-			// A loop through a fill comes back to no scope that a fill builds.
-			guard !isFilled || !isThroughFill else { return }
 			let closedOnDeclaringType: TypeDescription? = if isFilled {
 				// The step before `.filled` is the call's `.fill`.
 				walk.route.prefix(frame - 1).last.flatMap { walk.filledHole(ofEdge: $0.level)?.ownerType }
@@ -656,7 +657,7 @@ extension SeamAssembledPlaces {
 				concreteType(of: declaringDeclaration)
 			}
 			guard let closedOnDeclaringType else { return }
-			for between in declarationsBetween where isTold(between.property.label, atFrame: frame) {
+			for between in declarationsBetween where isTold(between.property.label, atFrame: frame, isThroughFill: isThroughFill) {
 				labelsOfReentries.insert(between.property.label)
 				numberedLabelsTold.insert(memo.labelNumbers.number(of: between.property.label))
 				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
@@ -699,14 +700,14 @@ extension SeamAssembledPlaces {
 				return !loop.numberedLabels.isSubset(of: settled)
 			}
 			for loop in memo.loopsThroughFills(handing: siteSendableDepth > 0 ? .sendableLevel : .plainLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world) where mayTell(of: loop) {
-				append(loop.declarationsBetween { isTold($0, atFrame: loop.frame) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
+				append(loop.declarationsBetween { isTold($0, atFrame: loop.frame, isThroughFill: true) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 			}
 			if siteSendableDepth == 0 {
 				// A later round of a place that no `@Sendable` function encloses can stand in one, with a level made anew.
 				for loop in memo.loopsThroughFills(handing: .sendableLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world) where mayTell(of: loop) {
-					let labelsLost = memo.labelsLostByLevelsMadeAnew(among: loop.labels.filter { isTold($0, atFrame: loop.frame) }, before: owner.concreteInstantiable, leadingTo: holeType)
+					let labelsLost = memo.labelsLostByLevelsMadeAnew(among: loop.labels.filter { isTold($0, atFrame: loop.frame, isThroughFill: true) }, before: owner.concreteInstantiable, leadingTo: holeType)
 					guard !labelsLost.isEmpty else { continue }
-					append(loop.declarationsBetween { labelsLost.contains($0) && isTold($0, atFrame: loop.frame) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
+					append(loop.declarationsBetween { labelsLost.contains($0) && isTold($0, atFrame: loop.frame, isThroughFill: true) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 				}
 			}
 			let place = SeamLevelsOfSteps.DeclaredPlace(holeType: holeType, ownerType: owner.concreteInstantiable, property: siteProperty)

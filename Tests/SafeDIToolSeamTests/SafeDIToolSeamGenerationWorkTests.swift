@@ -676,11 +676,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// The N places of `Outer`’s fill share one sorted list of the N labels hidden from them; a list for each place would
 		// make it grow with N². Each label reads the call’s builder and is built
 		// after it, so the call can’t hand it on, and it is hidden.
+		// One place takes two more looks at every size, for the values of levels that no round of a loop opened.
 		var ordered = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(ordered == [8, 16, 32, 64])
+		#expect(ordered == [10, 18, 34, 66])
 	}
 
 	@Test(arguments: [false, true])

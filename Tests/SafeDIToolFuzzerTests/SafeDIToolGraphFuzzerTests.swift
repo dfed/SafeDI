@@ -7416,6 +7416,23 @@ struct SafeDIToolGraphFuzzerTests {
 		}
 	}
 
+	/// The values of these seeds' mocks don't follow the name that chooses a cycle edge (`cycleEdgeChosenByNameReason`): the
+	/// value oracle passes each graph under its own names and under every renaming, each compiled and compared with its
+	/// production builds.
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles what it compares"), arguments: cycleEdgeChosenByNameSeeds)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func results_compareEqualValuesUnderEveryNaming_whenANameChoosesTheCycleEdge(seed: UInt64) async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed)
+		for renaming in [nil] + GraphFuzzerRenaming.all.map(Optional.some) {
+			let graph = renaming.map(fixture.renamed(by:)) ?? fixture
+			let runs = try await GraphFuzzerOracle.toolRuns(of: graph, renamings: [], multiModuleRenamings: [])
+			let result = try #require(try await GraphFuzzerOracle.results(of: [runs]).first)
+			let name = renaming?.description ?? "its own names"
+			#expect(result.isComparedByValueOracle, "\(name)")
+			#expect(result.failure == nil, "\(name)")
+		}
+	}
+
 	// MARK: Reproducibility
 
 	@Test
@@ -10724,8 +10741,8 @@ struct SafeDIToolGraphFuzzerTests {
 	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
 	/// other walks (2553), or a function is reached only through the nearest place of its type within a function
 	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
-	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'
-	/// value-oracle fixtures with every mock root laid out.
+	/// executed values of both namings are equal, as
+	/// `results_compareEqualValuesUnderEveryNaming_whenANameChoosesTheCycleEdge(seed:)` shows.
 	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
 
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every

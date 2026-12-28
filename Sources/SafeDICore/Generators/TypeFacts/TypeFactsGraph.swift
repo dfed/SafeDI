@@ -354,9 +354,9 @@ struct TypeFactsGraph: Sendable {
 		let cycleFacts: TypeFactsCycleFacts?
 		/// Whether the walk built a copy of a declaration beneath a fill (`TypeFactsDeclaration.Key.isFillCopy`).
 		let holdsFillCopies: Bool
-		/// The edges whose children start after their siblings that hold no place, and when (`TypeFactsGraph.carrierEdges`). Empty
-		/// for mocks, whose bodies don't read it (`propertiesStartingLast(in:)`).
-		let carrierEdges: [Int: SiblingOrder.Start]
+		/// When each edge's child starts among its siblings (`TypeFactsGraph.carrierEdges`), parallel to `graph.edgeTargets`. Empty
+		/// where every child starts with its siblings, and for mocks, whose bodies don't read it (`propertiesStartingLast(in:)`).
+		let edgeStarts: [SiblingOrder.Start]
 		let bindings: [TypeFactsWorldBinding]
 		let bindingOffsets: [Int32]
 		let twins: [Int32]
@@ -533,7 +533,7 @@ struct TypeFactsGraph: Sendable {
 
 			self.graph = graph
 			holdsFillCopies = graph.nodes.contains { $0.key.isFillCopy }
-			carrierEdges = forMockGeneration ? [:] : buildOrder.carrierEdges
+			edgeStarts = forMockGeneration || buildOrder.carrierEdges.isEmpty ? [] : graph.edgeTargets.indices.map { buildOrder.carrierEdges[$0] ?? .withSiblings }
 			self.forMockGeneration = forMockGeneration
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
@@ -820,7 +820,7 @@ struct TypeFactsGraph: Sendable {
 	/// values a library publishes are listed in the order this gives, so its bodies build in it too
 	/// (`ScopeGenerator.SeamRoot.propertiesStartingLast`).
 	func propertiesStartingLast(in tree: TypeFactsTree) -> [TypeDescription: [Property: SiblingOrder.Start]] {
-		let carrierEdges = storage.fields.carrierEdges
+		let edgeStarts = storage.fields.edgeStarts
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		var steps = tree.declarations.count
 		defer { GenerationWork.record(steps, by: .bindingTypeBodies) }
@@ -828,9 +828,9 @@ struct TypeFactsGraph: Sendable {
 			let source = Int(declaration)
 			for edge in graph.edgeIndices(from: source) {
 				steps += 1
-				guard let start = carrierEdges[edge], !storage.fields.edgeFlags[edge].isFill, let property = graph.nodes[Int(graph.edgeTargets[edge])].property else { continue }
+				guard !edgeStarts.isEmpty, edgeStarts[edge] != .withSiblings, !storage.fields.edgeFlags[edge].isFill, let property = graph.nodes[Int(graph.edgeTargets[edge])].property else { continue }
 				// Each declaration of a type starts its children in one order, whichever is read last.
-				properties[graph.nodes[source].scope.instantiable.concreteInstantiable, default: [:]][property] = start
+				properties[graph.nodes[source].scope.instantiable.concreteInstantiable, default: [:]][property] = edgeStarts[edge]
 			}
 		}
 		return properties
@@ -3534,7 +3534,8 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again further around a cycle,
-	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). So do, in a mock too, those
+	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`), and so do those that reach
+	/// it only through a fill that is entered again. So do, in a mock too, those
 	/// that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant the
 	/// property stands for: a hole may read what they build. A fact of the parent's type in one tree, so every declaration of
 	/// it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
@@ -3595,6 +3596,7 @@ struct TypeFactsGraph: Sendable {
 		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var leftPredecessorsOutsideFills = leftPredecessors
+		var predecessorsBeforeReentry = leftPredecessors
 		// The edges that close a cycle on every build only with the lazily instantiated property told apart from its constant.
 		var predecessorsClosingApart = leftPredecessors
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
@@ -3610,12 +3612,19 @@ struct TypeFactsGraph: Sendable {
 				}
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
+				if !graph.isReentered(edge) {
+					predecessorsBeforeReentry[target].append(source)
+				}
 				if !edgeIsFill[edge] {
 					leftPredecessorsOutsideFills[target].append(source)
 				}
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
+		// In a library, a child that leads to a place only through a fill entered again starts before the places beside it: what
+		// fills such a place may read the child, and the fill entered again never reads the place beside the child, which no
+		// caller hands it there.
+		let reachesHoleBeforeReentry = forMockGeneration || !graph.holdsReenteredFill ? reachesHoleAlongLeftEdges : reachingHoles(along: predecessorsBeforeReentry)
 		let reachesHoleClosingApart = isClosingApart.contains(true) ? reachingHoles(along: zip(leftPredecessors, predecessorsClosingApart).map { $0 + $1 }) : reachesHoleAlongLeftEdges
 		// By the parent's type and the child's property, the latest start that some declaration's edge asks for.
 		struct TypeProperty: Hashable {
@@ -3629,7 +3638,7 @@ struct TypeFactsGraph: Sendable {
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where (isLeft[edge] || isClosingApart[edge]) && reachesHoleClosingApart[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleAlongLeftEdges[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
+				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleBeforeReentry[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}

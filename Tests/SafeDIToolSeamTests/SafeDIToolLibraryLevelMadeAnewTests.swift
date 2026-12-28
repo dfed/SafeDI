@@ -981,7 +981,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let room: Instantiator<Room>"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Hall` declares outside the `@Sendable` function that builds `back: SendableInstantiator<Bolt>`, and SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Declare `@Forwarded let lamp: Lamp` on `Bolt`, so that function binds it, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				loss: "`Hall` declares between where `Gate` instantiates `latch: any Latch` and where `Porch` instantiates it again. Inline, the `Bolt` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
 				makerOfLamp: "Hall",
 				lampLines: (asWritten: 23, reversed: 25),
 			),

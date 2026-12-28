@@ -1145,6 +1145,107 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A place is its declaring type’s: two types beneath one public mock hold a place of one label and type, and the call
+	/// inside the plain place’s fill takes no `Sendable` builder, as in 2.4.6.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsidePlainPlacesFill_whenAnotherTypeHoldsSendablePlaceOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfTwoTypesPlacesOfOneLabelCallPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Note 6 text=plain
+			    globeBuilder(): Globe 7
+			      paint: Coat 8
+			        lamp: Lamp 9
+			          shade: Shade 10
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Shade 6
+			    globeBuilder(): Globe 7
+			      paint: Coat 8
+			        lamp: Lamp 9
+			          shade: Note 10 text=sendable
+			"""#,
+		)
+	}
+
+	/// The same where the two types have one name and stand beneath public mocks of two modules.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsidePlainPlacesFill_whenAnotherMockHoldsSendablePlaceOfTypeOfItsName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfPlacesOfTwoMocksCallPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Note 6 text=plain
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Shade 11
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Shade 6
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Note 11 text=sendable
+			"""#,
+		)
+	}
+
+	/// The same where the two public mocks build one type.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToNoCallInsidePlainPlacesFill_whenAnotherMockBuildsItsTypeInSendableFunction(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsOfOnePlaceOfTwoMocksCallPublicMock,
+			order: order,
+			printed: #"""
+			House.mock, plain shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Note 6 text=plain
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Shade 11
+			House.mock, sendable shade: House 1
+			  wall: Wall 2
+			    frame: Frame 3
+			      paint: Coat 4
+			        lamp: Lamp 5
+			          shade: Shade 6
+			    stand: Stand 7
+			      frameBuilder(): Frame 8
+			        paint: Coat 9
+			          lamp: Lamp 10
+			            shade: Note 11 text=sendable
+			"""#,
+		)
+	}
+
 	/// Where the called mock’s own loop builds the place in a `@Sendable` function too, the call inside the place’s plain fill
 	/// takes the `Sendable` builder a test passes, as in 2.4.6: the lamp beneath `spareLampBuilder` holds the test’s shade.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
@@ -2430,6 +2531,62 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			SendableRoot true
 			SentRoot true
 			StartingRoot true
+			"""#,
+		)
+	}
+
+	/// No configuration reaches what a fill builds, so its own function’s default is what it gets, though its hand-written mock
+	/// declares another.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTypeInFillWithItsOwnDefaults_whenItsHandWrittenMockReturnsAnotherType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsBuildTypeWhoseMockReturnsAnotherType,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  cabinet: Cabinet 2
+			    label: Tag 3 name=tag
+			  label: Tag 4 name=mocked tag
+			  shelf: Shelf 5
+			    label: Tag 6 name=tag
+			    sign: Sign 7
+			      label: Tag 8 name=tag
+			"""#,
+		)
+	}
+
+	/// A value a mock can’t name shares its spelling with one that another type receives, which `mock()` takes under its label.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesValueUnderItsLabel_whenCalledMockOmitsValueOfTypeOfItsName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOmitsValueOfTypeNamedAsAnotherReadersType,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  lamp: Lamp 2 level=nil
+			  reader: Reader 3
+			    level: Level 4
+			"""#,
+		)
+	}
+
+	/// The builder `mock()` takes for a place nothing fills also builds that place inside a fill.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsUnfilledPlaceInsideFillWithItsBuilder_whenFillBuildsPublicMocksType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillBuildsPublicMockTypeWhosePlaceNothingFills,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      rack: Rack 4
+			        door: TestDoor 5
+			    rack: Rack 6
+			      door: TestDoor 7
 			"""#,
 		)
 	}

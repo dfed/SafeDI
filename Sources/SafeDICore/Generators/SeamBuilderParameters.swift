@@ -1192,8 +1192,13 @@ extension DependencyTreeGenerator {
 		private mutating func add(_ label: String, isBoundOnPathToCall: Bool, isHandedOn: Bool = false, declaration: () -> SeamSignature.Hole.UncarriedDeclaration) {
 			if let index = indexByLabel[label] {
 				if !isHandedOn, self.isHandedOn[index] {
-					// A fill can still be handed the declaration kept so far, so this one says more.
+					// A fill can still be handed the declaration kept so far, so this one says more. One bound on the path to a call
+					// is still what a mock that the call builds is passed (`presenting`).
+					if self.isBoundOnPathToCall[index], !isBoundOnPathToCall, otherDeclarationsBoundOnPathsToCalls[label] == nil {
+						otherDeclarationsBoundOnPathsToCalls[label] = declarations[index]
+					}
 					declarations[index] = declaration()
+					self.isBoundOnPathToCall[index] = isBoundOnPathToCall
 					self.isHandedOn[index] = false
 				}
 				if isBoundOnPathToCall, !self.isBoundOnPathToCall[index], otherDeclarationsBoundOnPathsToCalls[label] == nil {

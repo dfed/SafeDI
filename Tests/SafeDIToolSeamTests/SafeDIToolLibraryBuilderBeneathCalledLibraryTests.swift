@@ -90,12 +90,19 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		app.paneRequiresBuilder = required
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			app.propertiesInSendableFunctions.map { property in
+			let findings = [
 				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares outside the `@Sendable` function that builds `\(property)`, and SafeDI hands the builder for `Brick`’s \(app.windowOfBrick) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s \(app.windowOfBrick) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 				\(fixtures["Houses"]!["Houses.swift"]):\(app.lineOfRoom):2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
+				""",
+			]
+			let findingsOfRoundsBuiltAgain = [
 				"""
-			}.joined(separator: "\n")
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares between the builder for `Hall`’s `wall: any Wall` (`wall` of `wallBuilder`) and the call by which `Room` instantiates `Hall` again (`hallBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. \(required ? "Declare `@Received let hallBuilder: Instantiator<Hall>` on `Hall`, with `hallBuilder` declared above every `Hall`, so SafeDI hands it to the builder; receive it only if available on `Hall` and `Pane`, with `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?`; or" : "Declare `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?` on `Hall`, so SafeDI hands it to the builder, or") declare an @Instantiable type that fulfills `Wall` in module `Halls` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Houses"]!["Houses.swift"]):\(app.lineOfRoom):2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
+				""",
+			]
+			return (findings + (app.placeBuildsRoomAgain ? findingsOfRoundsBuiltAgain : [])).joined(separator: "\n")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -172,10 +179,11 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		var besideRoom = [String]()
 		/// What `Room` declares before `hallBuilder`.
 		var beforeBuilder = [String]()
-		/// What an error says of `Brick`’s place, of the properties whose `@Sendable` functions can’t hand on the builder, and
+		/// What an error says of `Brick`’s place, and
 		/// the line of `Room`.
 		var windowOfBrick = "`window: any Window` (`window` of `windowSendableBuilder`)"
-		var propertiesInSendableFunctions = ["wallBuilder: SendableErasedInstantiator<(), any Wall>"]
+		/// Whether the type at the loop’s place builds `Room` again, which declares the builder that `Pane` reads.
+		var placeBuildsRoomAgain = false
 		var lineOfRoom = 16
 
 		static let reads = "@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?"
@@ -299,7 +307,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 			},
 			behindAnotherLibrarysSendableBuilder.changed("the type at the loop’s place builds the round’s type again") { app in
 				app.types[0].declarations.append("@Instantiated let roomBuilder: Instantiator<Room>")
-				app.propertiesInSendableFunctions.insert("wall: any Wall", at: 0)
+				app.placeBuildsRoomAgain = true
 				app.lineOfRoom = 17
 			},
 			behindAnotherLibrarysSendableBuilder.changed("the library above holds a builder of the same label") { app in

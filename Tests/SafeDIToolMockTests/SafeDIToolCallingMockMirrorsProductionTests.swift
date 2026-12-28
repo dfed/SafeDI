@@ -349,6 +349,21 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		}
 	}
 
+	/// `House`, which fills no library, builds the `lamp` that `Hall`’s mock takes as an argument. `Town`’s mock passes the place
+	/// of `Hall` up from inside `House`’s `view`, so nothing hands `House`’s `lamp` to the app’s `Picture`, and `Root` has another.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampThatNothingHandsOn_whenCalledMockTakesLampOfTypeWhosePlaceBuildsTheCalledType(declaresPlacesFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: SendableLazilyInstantiated<any Hanging>` (`wall` of `hangingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["Core"]!["CoreTypes.swift"]):\(declaresPlacesFirst ? 30 : 29):5: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampAboveCallInsideFillModules(declaresPlacesFirst: declaresPlacesFirst), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – each error’s remedies work for the calling mock
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: CallingMockCaller.allCases)
@@ -6568,6 +6583,97 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	}
 
 	/// W1-h with `OrderScreen` in `StoreScreen`’s module, declared with `middle`.
+	private static func lampAboveCallInsideFillModules(declaresPlacesFirst: Bool) -> [ModuleFixture] {
+		func properties(_ value: String, _ place: String) -> String {
+			(declaresPlacesFirst ? [place, value] : [value, place]).joined(separator: "\n    ")
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+				"CoreTypes.swift": """
+				import SafeDI
+
+				public protocol Viewing: AnyObject {}
+				public protocol Hanging: AnyObject, Sendable {}
+
+				@Instantiable
+				public final class Lamp: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Hall: Instantiable {
+				    init(lamp: Lamp, wall: SendableLazilyInstantiated<any Hanging>) {
+				        self.lamp = lamp
+				        self.wall = wall
+				    }
+
+				    \(properties("@Received let lamp: Lamp", "@Instantiated let wall: SendableLazilyInstantiated<any Hanging>"))
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable {
+				    init(lamp: Lamp, view: any Viewing) {
+				        self.lamp = lamp
+				        self.view = view
+				    }
+
+				    \(properties("@Instantiated let lamp: Lamp", "@Instantiated let view: any Viewing"))
+				}
+				""",
+			]),
+			ModuleFixture(name: "Towns", packageName: "Towns", swiftFileContentByFilePath: [
+				"TownsTypes.swift": """
+				import Core
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Viewing.self], generateMock: .public)
+				public final class View: Instantiable, Viewing {
+				    init(hall: Hall) {
+				        self.hall = hall
+				    }
+
+				    @Instantiated let hall: Hall
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Town: Instantiable {
+				    init(house: House) {
+				        self.house = house
+				    }
+
+				    @Instantiated let house: House
+				}
+				""",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Core
+				import SafeDI
+				import Towns
+
+				@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+				public final class Picture: Instantiable, Hanging {
+				    public init(lamp: Lamp) {
+				        self.lamp = lamp
+				    }
+
+				    @Received let lamp: Lamp
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Root: Instantiable {
+				    public init(lamp: Lamp, town: Town) {
+				        self.lamp = lamp
+				        self.town = town
+				    }
+
+				    \(properties("@Instantiated let lamp: Lamp", "@Instantiated let town: Town"))
+				}
+				""",
+			], dependencies: ["Core", "Towns"]),
+		]
+	}
+
 	private static func w1MiddleModules(caller: String, callee: String, middle: String) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Checkout", packageName: "Checkout", swiftFileContentByFilePath: [

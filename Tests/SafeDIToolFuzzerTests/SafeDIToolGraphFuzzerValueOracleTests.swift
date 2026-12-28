@@ -1504,9 +1504,44 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure?.kind == .valueOracleFixtureChangesDrawnMocks)
 	}
 
+	/// An override that a loop's further round reads keeps its arguments, its field and what is built without it, both where
+	/// the corpus run reads it too (`S14_T6`'s) and where the value-oracle run alone does (`S14_T2`'s).
+	@Test(arguments: [
+		(original: "safeDIBuilder(t0Builder, t0_S14_T5, t0_S14_T3, t5Builder)", replacement: "safeDIBuilder(t0Builder, t0_S14_T3, t0_S14_T5, t5Builder)"),
+		(original: "safeDIBuilder(t0Builder, t0_S14_T5, t0_S14_T3, t5Builder)", replacement: "safeDIBuilder(t0Builder, nil, t0_S14_T3, t5Builder)"),
+		(original: "__safeDI_entered.configuration.t0_S14_T5 {", replacement: "__safeDI_entered.configuration.t0_S14_T3 {"),
+		(original: "safeDIBuilder(t3, t5Builder, t0_S14_T3_, service)", replacement: "safeDIBuilder(t3, t5Builder, nil, service)"),
+		(original: "__safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3, t5Builder, t0_S14_T3_, service) }", replacement: "__safeDI_entered.configuration.t3 { safeDIBuilder(t3, t5Builder, t0_S14_T3_, service) }"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenAnOverrideOfALoopsFurtherRoundChanges(change: (original: String, replacement: String)) async throws {
+		let runs = try await Self.valueOracleToolRuns(
+			of: GraphFuzzerGenerator.fixture(forSeed: 14),
+			editingValueOracleFile: "S14_T2+SafeDIMock.swift",
+			replacing: change.original,
+			with: change.replacement,
+		)
+
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S14_T2+SafeDIMock.swift"])
+		#expect(runs.valueOracleFixtureFailure?.kind == .valueOracleFixtureChangesDrawnMocks)
+	}
+
+	@Test
+	func matchOnceFurtherRoundsReadNoOverrides_isFalse_whenTheOverrideIsReadInAnotherFunction() {
+		func text(readingIn reader: String, buildingIn builder: String) -> String {
+			let functions = [
+				reader: "func \(reader)() { if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder() } else { S1_Leaf() } }",
+				builder: "func \(builder)() { S1_Leaf() }",
+			]
+			return functions.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n")
+		}
+
+		#expect(!GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(text(readingIn: "left", buildingIn: "right"), text(readingIn: "right", buildingIn: "left")))
+	}
+
 	@Test(arguments: ["if let safeDIBuilder", "if !__safeDI_entered.isLeftOut, let safeDIBuilder"])
 	func matchOnceFurtherRoundsReadNoOverrides_isFalse_whenOnlyTheCorpusRunReadsTheOverride(condition: String) {
-		let reading = "return \(condition) = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { S1_Leaf() }"
+		let reading = "return \(condition) = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder() } else { S1_Leaf() }"
 		let building = "return S1_Leaf()"
 
 		#expect(GraphFuzzerMockOverrides.matchOnceFurtherRoundsReadNoOverrides(reading, building))

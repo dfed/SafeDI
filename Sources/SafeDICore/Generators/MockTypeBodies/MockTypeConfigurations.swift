@@ -50,9 +50,8 @@ struct MockTypeConfigurations: Sendable {
 					guard module.bodies[called].mockConstruction.hasConfiguration || isInFill || module.bodies[called].scope.publicMockCall != nil, !isVisited[called][visitIndex] else { continue }
 					isVisited[called][visitIndex] = true
 					visitCount += 1
-					// A call, a level and most of what a fill builds have no configuration, yet something a fill builds may read a
-					// default that a configuration of its type holds.
-					guard module.bodies[called].mockConstruction.hasConfiguration || isInFill && !module.bodies[called].mockConstruction.fieldArguments.isEmpty else {
+					// A call, a level and what a fill builds have no configuration.
+					guard module.bodies[called].mockConstruction.hasConfiguration else {
 						toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut))
 						continue
 					}

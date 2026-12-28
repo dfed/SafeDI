@@ -145,9 +145,10 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesNoFill_whenSeamBuiltAgainReceivesLabelBoundOnEveryRouteToIt() async throws {
+	mutating func generate_refusesFillAsCycleReentry_whenTypeOnTheWayBackToThePlaceBindsTheLabelAgain() async throws {
 		// `Root` fills `Host`'s `gadget`, which `SubB` leads to beneath `Top` and again beneath `Relay`, and each of the two
-		// declares the `x` that the fill reads there.
+		// declares the `x` that the fill reads there. The place says so (`SeamSignature.Hole.cycleReentryDeclarations`), though
+		// `SubB` receives `x` and hands the fill the one of its own round.
 		let fixture = SafeDIToolSeamReenteredFillTests.Fixture(
 			xIsFinalClass: true,
 			featureTypes: [seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"])],
@@ -158,7 +159,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		)
 		let report = try await lastReport(of: fixture.modules, root: "Root")
 
-		#expect(report.fillRefusals == [nil], "\(report.fillRefusals)")
+		#expect(report.fillRefusals == ["cycleReentry"], "\(report.fillRefusals)")
 	}
 
 	@Test
