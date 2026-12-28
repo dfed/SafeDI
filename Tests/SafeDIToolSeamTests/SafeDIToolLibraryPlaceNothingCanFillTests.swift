@@ -760,6 +760,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .settlingLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
+		// These were 16, 32 and 64, and 54, 102 and 198, while a type was read again where nothing that it reads had changed.
 		#expect(steps == ring.expectedSteps)
 	}
 
@@ -792,6 +793,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			receiversRead.append(work.recorded.reduce(0) { $1.step == .matchingReceiversToParameters ? $0 + $1.elementCount : $0 })
 		}
+		// These were 678, 2,886 and 11,910 while a type was read again where nothing that it reads had changed.
 		#expect(receiversRead == [423, 1_803, 7_443])
 	}
 
@@ -871,6 +873,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .settlingLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
+		// These were 24, 48 and 96 while a type was read again where nothing that it reads had changed.
 		#expect(steps == [15, 31, 63])
 	}
 
