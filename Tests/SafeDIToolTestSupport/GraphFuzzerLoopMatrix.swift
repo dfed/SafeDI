@@ -1955,7 +1955,7 @@ extension GraphFuzzerLoopMatrixSource {
 						default:
 							nil
 						}
-					}, naming: naming, visiting: visiting) ?? builtOfInitializerParameters(ofTypeNamed: bareName(of: prefixedName), spelled: "\(prefixedName)\(genericArguments.trimmedDescription)", visiting: visiting).map { Self.marked($0, naming: naming) }
+					}, naming: naming, visiting: visiting) ?? builtOfInitializerParameters(ofTypeNamed: bareName(of: prefixedName), spelled: "\(typeNamePrefix)\(bareName(of: prefixedName))\(genericArguments.trimmedDescription)", visiting: visiting).map { Self.marked($0, naming: naming) }
 				}
 			}
 			let name = bareName(of: prefixedName)
