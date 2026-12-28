@@ -341,7 +341,8 @@ final class Walk {
 	/// The label and type under which types receive what stands for the parameter. Two parameters of one label are told apart by their types' names behind it.
 	private func received(_ parameter: Parameter, _ type: TypeExpression, _ context: TypeContext) throws -> (key: String, form: String)? {
 		let normal = try rules.normal(type, context)
-		let asked = Set(rules.kinds.values.flatMap { $0.properties.filter { $0.kind == .received }.map(\.from) })
+		// What only optional readers ask for is never a parameter that has to be passed: that one fills a library's place of the same label.
+		let asked = Set(rules.kinds.values.flatMap { $0.properties.filter { $0.kind == .received && (parameter.initial != nil || !$0.onlyIfAvailable) }.map(\.from) })
 		var label = parameter.name
 		while true {
 			let key = label + "|" + (normal.isBuilder ? "b" : "") + normal.core
@@ -350,6 +351,16 @@ final class Walk {
 			}
 			guard let cut = label.lastIndex(of: "_"), cut > label.startIndex else { return nil }
 			label = String(label[..<cut])
+		}
+	}
+
+	private func identifiers(_ value: Value) -> [Int] {
+		switch value {
+		case let .token(token): [token.identifier]
+		case let .closure(closure): [closure.identifier]
+		case let .lazy(lazy): [lazy.identifier, lazy.closure.identifier]
+		case let .builder(builder): [builder.identifier, builder.closure.identifier]
+		default: []
 		}
 	}
 
@@ -368,7 +379,16 @@ final class Walk {
 			// Two parameters of one name are told apart by a suffix, so a name alone doesn't say which types get the value: the first one to receive it does.
 			let value = try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
 			if isPassed {
-				if let asked = try self.received(parameter, type, code.context) {
+				let asked = try self.received(parameter, type, code.context)
+				// Where a required parameter shares its label and type with another, one of them can be a type's own value, so it only has to arrive somewhere.
+				let isShared = try parameter.initial == nil && asked != nil && mock.code.parameters.contains { other in
+					guard other.name != parameter.name, var type = other.type else { return false }
+					if other.isAutoclosure, case let .function(_, returned) = type {
+						type = returned
+					}
+					return try self.received(other, type, code.context)?.key == asked?.key
+				}
+				if let asked, !isShared {
 					self.passed = (value, asked.key, asked.form)
 					for other in mock.code.parameters where other.name != parameter.name {
 						guard var type = other.type else { continue }
@@ -384,14 +404,15 @@ final class Walk {
 					self.hasLoosePassed = true
 					// An initializer that doesn't keep what it is given has been given it all the same.
 					self.interpreter.watch = { value in
-						if case let .token(token) = value, self.loosePassed.contains(token.identifier) {
-							self.count("arrived")
-						}
+						self.noteArrival(of: value)
 					}
 					let use = TypeUse(expression: type, context: code.context), name = parameter.name
 					if case let .token(token) = value {
 						if case let .function(_, returned) = type.withoutOptional {
-							return .closure(Closure(identifier: self.interpreter.next(), body: .inventing(name) {
+							let identifier = self.interpreter.next()
+							// Who keeps the closure itself has been given it, called or not.
+							self.loosePassed.insert(identifier)
+							return .closure(Closure(identifier: identifier, body: .inventing(name) {
 								let made = try self.madeUp(use.with(returned), name)
 								if case let .token(token) = made {
 									self.loosePassed.insert(token.identifier)
@@ -404,7 +425,9 @@ final class Walk {
 					}
 					self.isMakingPassed = true
 					defer { self.isMakingPassed = false }
-					return try self.madeUp(use, name)
+					let made = try self.madeUp(use, name)
+					self.loosePassed.formUnion(self.identifiers(made))
+					return made
 				}
 			}
 			return value
@@ -534,7 +557,7 @@ final class Walk {
 	// MARK: Following
 
 	private func noteArrival(of value: Value) {
-		if case let .token(token) = value, loosePassed.contains(token.identifier) {
+		if identifiers(value).contains(where: loosePassed.contains) {
 			count("arrived")
 		}
 	}
@@ -709,9 +732,7 @@ final class Walk {
 		met.insert(ObjectIdentifier(object.nominal))
 		if hasLoosePassed {
 			for value in object.fields.values {
-				if case let .token(token) = value, loosePassed.contains(token.identifier) {
-					count("arrived")
-				}
+				noteArrival(of: value)
 			}
 		}
 		let here = Surroundings(identifier: interpreter.next(), entries: above.entries, outer: above)
@@ -1416,12 +1437,25 @@ public func read(_ modules: [ModuleSource], conditions: Set<String> = [], stateL
 	}
 }
 
+/// Which of a mock's parameters are followed one by one to the types that receive them.
+public enum FollowedParameters: String, Sendable {
+	case none
+	/// Those that a test can leave out.
+	case optional = "passed"
+	/// Those that a test has to pass: two of one type that are swapped show here, and one that no type is given.
+	case required
+}
+
 /// Reads every mock SafeDI wrote for an app, each from its own type on, by name.
-public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], passingEach: Bool = false, stateLimit: Int = 20_000) -> [(name: String, reading: Reading)] {
+public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], following: FollowedParameters = .none, stateLimit: Int = 20_000) -> [(name: String, reading: Reading)] {
 	do {
 		let program = try Program(modules, conditions: conditions.union(["DEBUG"])), rules = try Rules(program), interpreter = Interpreter(program)
 		return Walk.mocks(of: program).flatMap { mock -> [(name: String, reading: Reading)] in
-			let passed: [Parameter?] = passingEach ? mock.code.parameters.filter { $0.initial != nil && $0.name != "safeDIOverrides" } : [nil]
+			let passed: [Parameter?] = switch following {
+			case .none: [nil]
+			case .optional: mock.code.parameters.filter { $0.initial != nil && $0.name != "safeDIOverrides" }
+			case .required: mock.code.parameters.filter { $0.initial == nil }
+			}
 			return passed.map { parameter in
 				interpreter.startOver()
 				return (mock.name + (parameter.map { "(\($0.name))" } ?? ""), Walk(program, rules, interpreter, stateLimit: stateLimit).read(mock, passing: parameter))

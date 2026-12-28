@@ -9,7 +9,7 @@ read-generated-code TOOL APPS.jsonl OUT.jsonl [JOBS]
 
 - `TOOL` is a built `SafeDITool`, or `-` where a row already holds the generated code under `made`.
 - A row of `APPS.jsonl` has `id`, `order` and `text`. The text holds the app’s modules, each after a line `// module: NAME package: PACKAGE`.
-- `KEEP=FILE` stores the generated code, `STATES=N` sets the most places read per app, and `MOCKS=1` reads each generated mock function in place of the roots.
+- `KEEP=FILE` stores the generated code, `STATES=N` sets the most places read per app, and `MOCKS=1` reads each generated mock function in place of the roots. `MOCKS=passed` reads each mock once per optional parameter, with that one given, and `MOCKS=required` once per required parameter, following what is given for it.
 
 | Verdict | Meaning |
 |---|---|
@@ -26,9 +26,9 @@ Each row of the result has the SHA-256 of the app’s text in `sha256`, and `rea
 
 With `FORMS=run-forms.txt` a row also gets `newForms`: statements, calls, closures and declarations of its generated code that no really run app has shown, with the app’s names taken out, and an example each. The verdict of such a row needs a real run of at least one app with that form. `LEARN=FILE` writes the forms of the apps read, to add those of a new real run.
 
-It can’t see races, crashes of an actor check, or whether Swift accepts the code. With `MOCKS=1` it passes made-up values for required parameters and leaves the others at their defaults, so it doesn’t yet say whether a passed override arrives.
+It can’t see races, crashes of an actor check, or whether Swift accepts the code. With `MOCKS=1` it passes made-up values for required parameters and leaves the others at their defaults; `MOCKS=passed` and `MOCKS=required` say whether a given parameter arrives. Where two required parameters share a label and a type, it only sees that each arrives somewhere. It doesn’t follow what `safeDIOverrides` puts in.
 
-`sum.py` adds a result up, `plant.py` plants mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.
+`sum.py` adds a result up, `plant.py` and, for mocks, `plant-mocks.py` plant mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.
 
 What a root’s caller hands in is read twice: first every value and place is handed in, then every optional one is left out. A place that only the caller can fill has to hold what the caller hands in at every depth, or it reads as `WINDOW`; `(nil)` behind a root’s name marks the second reading. `plant-callers.py` plants a lost optional protocol, array and closure. A way of more than 1,000 steps ends as `NOT-READ`: values that hold the last round’s value inside them never repeat.
 
