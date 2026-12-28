@@ -111,6 +111,9 @@ final class ScopeRecord: Sendable {
 	let receivesOfOwnLabel: Set<Property>
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
+	/// The indices of the fills among `holeArguments`, so that a fill is found by its position without reading the others
+	/// (`ConstructionScope.hole(ofFillBeforeLast:)`).
+	let fillIndices: [Int]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
 	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
 	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
@@ -215,6 +218,7 @@ final class ScopeRecord: Sendable {
 		self.instantiatedTypeIDs = instantiatedTypeIDs
 		receivesOfOwnLabel = Self.receivesOfOwnLabel(among: propertiesToGenerate)
 		holeArguments = []
+		fillIndices = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
 		labelsNotHandedToFillBySite = [:]
@@ -287,9 +291,17 @@ final class ScopeRecord: Sendable {
 		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
 		// the inner seams' readers nor the called seam's place query.
 		var filledPlaces = [SeamSignature.Hole]()
-		for case let .fill(hole, _, _) in holeArguments {
-			filledPlaces.append(hole)
+		var fillIndices = [Int]()
+		for (index, argument) in holeArguments.enumerated() {
+			switch argument {
+			case let .fill(hole, _, _):
+				filledPlaces.append(hole)
+				fillIndices.append(index)
+			case .passUp:
+				break
+			}
 		}
+		self.fillIndices = fillIndices
 		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
 		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
