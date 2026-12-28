@@ -495,9 +495,10 @@ public struct SeamSignature: Sendable {
 				/// properties as an instantiator: a lazy wrapper is handed none.
 				case sendableLazyWrapper(builtType: TypeDescription)
 				/// A function no forwarded value can reach: a `@Sendable` fill, whose fulfiller takes what the hole's type, which
-				/// another module declares, forwards; the `Sendable` wrapper the place is held in; or the builder function of a
+				/// another module declares, forwards; the `Sendable` wrapper the place is held in; the builder function of a
 				/// value built by value, which a cycle makes `@Sendable`, where a forwarded property would need an instantiator the
-				/// cycle cannot build by value.
+				/// cycle cannot build by value; or the builder function of a type that another property of the module builds
+				/// without an instantiator, which would pass it no forwarded value.
 				case other
 			}
 
