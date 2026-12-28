@@ -632,11 +632,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				38, 59, 526, 527, 529,
 			]),
-			exemptions(.seam, .valuesDiffer, reason: createdInOrderOfOneModuleReason, seeds: [
-				26, 30, 69, 83, 108, 187, 227, 241, 273, 347, 407, 494, 517, 562, 564, 699, 701, 709, 751, 850, 858,
-				864, 883, 886, 905, 929, 934, 947, 969, 990, 1_046, 1_139, 1_154, 1_168, 1_180, 1_301, 1_317, 1_464,
-				1_471, 1_475, 1_678, 1_763, 1_798, 1_823,
-			]),
 			exemptions(.crossModuleFills, .currentRejects, reason: refusesFillThatReadsEarlierRoundReason, seeds: [
 				52,
 			]),
@@ -726,10 +721,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// value before or after the property that leads back into the loop, whichever entry stands first in the library. This tree
 	/// builds what leads back first in both property orders. The objects and their values are the same.
 	static let oneOrderWhereLastReleaseHasTwoReason = "the same objects and values, created in one order where 2.4.6’s order depends on which entry of a loop a library declares first"
-	/// A loop through a library that an app re-enters. This tree creates the objects of each round in the order one module
-	/// creates them, a value before the call that hands it back into the library’s place; 2.4.6 creates them in another in one
-	/// of the two property orders. The lead accepted the seeds on 2026-12-27.
-	static let createdInOrderOfOneModuleReason = "same values and the same number of objects; created in the order of one module, which 2.4.6 doesn’t follow here"
 	/// The error names the cure. 2.4.6 builds the app and hands the fill an earlier round’s value from the second round on.
 	static let refusesFillThatReadsEarlierRoundReason = "refuses a fill whose value the library makes after it, where 2.4.6 silently hands it an earlier round’s"
 	/// The app’s types are named `S34_Box`, and the probes name `Box`. Compared by hand, the values are equal.
