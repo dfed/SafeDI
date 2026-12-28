@@ -1,4 +1,5 @@
 import Foundation
+
 /// What a reading of one app found.
 public struct Reading {
 	public enum Verdict: String { case right = "RIGHT", wrong = "WRONG", window = "WINDOW", crash = "CRASH", cut = "CUT", notRead = "NOT-READ", notCompared = "NOT-COMPARED", noRoot = "NO-ROOT" }
@@ -474,7 +475,9 @@ final class Walk {
 			edges += 1
 			edge.number = edges
 			var step = name ?? relative(edge.way)
-			while states[state].next[step] != nil { step += "'" }
+			while states[state].next[step] != nil {
+				step += "'"
+			}
 			states[state].next[step] = edges
 		}
 		queue.append(edge)
@@ -494,7 +497,9 @@ final class Walk {
 				opening += 1
 				guard opening <= limit else { return true }
 				try open(edge)
-				if index > 4_096 { queue.removeFirst(index); index = 0 }
+				if index > 4_096 {
+					queue.removeFirst(index); index = 0
+				}
 				continue
 			}
 			if overriding != nil {
@@ -534,7 +539,9 @@ final class Walk {
 			}
 		}
 		queue = []
-		if Self.unmerged != nil { reading.deepest = 100_000 }
+		if Self.unmerged != nil {
+			reading.deepest = 100_000
+		}
 		return true
 	}
 
@@ -555,7 +562,11 @@ final class Walk {
 			traits[object.nominal.name + "." + property.label] = "\(property.kind)" + (property.onlyIfAvailable ? " only if available" : "")
 			var text = values[property.label].map { describe($0, property.kind == .received ? property : nil, above) } ?? "?"
 			if property.kind == .instantiated, !property.isBuilder, let value = values[property.label] {
-				let owner: String? = if case let .lazy(lazy) = value { lazy.owner } else { self.object(value)?.owner }
+				let owner: String? = if case let .lazy(lazy) = value {
+					lazy.owner
+				} else {
+					self.object(value)?.owner
+				}
 				if let owner, owner != "\(object.nominal.name).\(property.label) #\(object.identifier)" {
 					text += " shared"
 				}
@@ -600,7 +611,9 @@ final class Walk {
 
 	private func relation(_ value: Value, _ key: String, _ above: Surroundings) -> String {
 		var entry = above.entries[key] ?? promoted[key], isNearest = true
-		if entry == nil { return "from the mock" }
+		if entry == nil {
+			return "from the mock"
+		}
 		while let here = entry {
 			if !here.value.isNone {
 				if (try? same(value, here.value)) == true || isOneBuilder(value, here.value) {
@@ -670,7 +683,9 @@ final class Walk {
 		let result = whole.with(returned)
 		return .closure(Closure(identifier: interpreter.next(), body: .overriding(mark) { arguments in
 			var nominal = made
-			if case let .nominal(named, _, _)? = try self.program.resolve(returned.withoutOptional, whole.context, whole.bindings), named.kind != .proto { nominal = named }
+			if case let .nominal(named, _, _)? = try self.program.resolve(returned.withoutOptional, whole.context, whole.bindings), named.kind != .proto {
+				nominal = named
+			}
 			if let nominal, nominal.isInstantiable {
 				let fitting = nominal.initializers.filter { !$0.isGenerated && $0.parameters.count == arguments.count }
 				if fitting.count == 1, case let .object(object) = try self.interpreter.make(nominal, by: fitting[0], { index, _ in arguments[index] }) {
@@ -679,7 +694,9 @@ final class Walk {
 				}
 			}
 			let value = try self.madeUp(result, mark)
-			if case let .token(token) = value { self.handedOn[token.identifier] = arguments }
+			if case let .token(token) = value {
+				self.handedOn[token.identifier] = arguments
+			}
 			return value
 		}, returnType: result))
 	}
@@ -1392,7 +1409,9 @@ final class Walk {
 				print.add(-53)
 				guard isNew(object.identifier) else { return }
 				text(object.nominal.name)
-				if let setBy = object.setBy { text(setBy) }
+				if let setBy = object.setBy {
+					text(setBy)
+				}
 				let received = Set((rules.kind(object.nominal)?.properties ?? []).filter { $0.kind == .received }.map(\.label))
 				for (name, field) in object.fields.sorted(by: { $0.key < $1.key }) {
 					text(name)
@@ -1424,7 +1443,9 @@ final class Walk {
 			case let .boolean(value): print.add(value ? -15 : -16)
 			case let .token(token):
 				print.add(-17)
-				if isNew(token.identifier), isOverriding { text(token.name) }
+				if isNew(token.identifier), isOverriding {
+					text(token.name)
+				}
 			case let .object(object):
 				print.add(-18)
 				// Which overrides are the nearest: the reader never sets one, so they are the same everywhere.
@@ -1440,7 +1461,9 @@ final class Walk {
 				}
 				guard isNew(object.identifier) else { return }
 				text(object.nominal.name)
-				if let setBy = object.setBy { text(setBy) }
+				if let setBy = object.setBy {
+					text(setBy)
+				}
 				// Generated code hands an app's own objects on without looking inside.
 				if object.nominal.isInstantiable {
 					return
@@ -1723,7 +1746,9 @@ private final class EntriesHeld {
 				for field in object.fields.values {
 					look(field)
 				}
-			case let .token(token): if token.name.hasPrefix("SET ") { found.insert(token.name) }
+			case let .token(token): if token.name.hasPrefix("SET ") {
+					found.insert(token.name)
+				}
 			case let .closure(closure): switch closure.body {
 				case let .overriding(name, _): found.insert(name)
 				case let .madeUp(value): look(value)
@@ -1767,7 +1792,9 @@ private final class EntriesHeld {
 		for (name, field) in object.fields.sorted(by: { $0.key < $1.key }) {
 			switch field {
 			case let .boolean(value): text += " \(name)=\(value)"
-			case let .integer(value): if name == "slot" || name == "sharedWalkKey" { text += " \(name)=\(value)" }
+			case let .integer(value): if name == "slot" || name == "sharedWalkKey" {
+					text += " \(name)=\(value)"
+				}
 			case .none, .void, .number, .string, .object, .closure, .builder, .lazy, .tuple, .array, .metatype, .wrapperType, .token, .enumeration: break
 			}
 		}
@@ -1907,7 +1934,9 @@ public func compareOverrides(_ versions: [(name: String, modules: [ModuleSource]
 			}
 			for (version, other, theirs) in others {
 				guard let other else {
-					if setting.isEmpty { rows.append(.init(mock: name, set: title, against: version.name, verdict: "NO-MOCK")) }
+					if setting.isEmpty {
+						rows.append(.init(mock: name, set: title, against: version.name, verdict: "NO-MOCK"))
+					}
 					continue
 				}
 				if setting.count == 1, own.contains(setting[0]) != theirs.contains(setting[0]) {
@@ -1919,7 +1948,9 @@ public func compareOverrides(_ versions: [(name: String, modules: [ModuleSource]
 					rows.append(.init(mock: name, set: title, against: version.name, verdict: "OTHER-NOT-READ \(its.reading.reason)"))
 				}
 				let found = differences(mine, its)
-				if setting.isEmpty { known[version.name] = Set(found.map { [$0[1], $0[2], $0[3]] }) }
+				if setting.isEmpty {
+					known[version.name] = Set(found.map { [$0[1], $0[2], $0[3]] })
+				}
 				let new = setting.isEmpty ? found : found.filter { !(known[version.name]?.contains([$0[1], $0[2], $0[3]]) ?? false) }
 				if !new.isEmpty {
 					rows.append(.init(mock: name, set: title, against: version.name, verdict: "DIFFERS", differences: new, states: mine.states.count))
@@ -1933,7 +1964,7 @@ public func compareOverrides(_ versions: [(name: String, modules: [ModuleSource]
 
 /// Both walks side by side: two places are the same when the same ways lead to them, however either walk merged its rounds.
 private func differences(_ mine: Seen, _ its: Seen) -> [[String]] {
-	var found: [[String]] = [], known: Set<[String]> = [], pairs: Set<[Int]> = [[0, 0]], queue: [(Int, Int, String)] = [(0, 0, "")], index = 0
+	var found: [[String]] = [], known: Set<[String]> = [], pairs: Set<[Int]> = [[0, 0]], queue = [(0, 0, "")], index = 0
 	func add(_ way: String, _ place: String, _ ours: String, _ theirs: String) {
 		guard known.insert([place, ours, theirs]).inserted, found.count < 200 else { return }
 		found.append([way, place, ours, theirs, mine.traits[place] ?? its.traits[place] ?? ""])
