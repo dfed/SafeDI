@@ -911,9 +911,11 @@ struct SeamPlaceWays {
 			end.flatMap { end in way(to: end.owner).map { $0 + [end] } }
 		}
 
-		/// The properties that the stops the walk went on from lead on through, each by the place it is.
+		/// The properties that the stops the walk went on from lead on through, each by the place it is: a look at each property
+		/// the walk read, once for all the places that share the walk.
 		func stepByPlace() -> [Place: Step] {
-			Dictionary(stops.lazy.flatMap { stepsByStop[$0] ?? [] }.map { ($0.place, $0) }, uniquingKeysWith: { first, _ in first })
+			let steps = stops.flatMap { stepsByStop[$0] ?? [] }
+			return Dictionary(GenerationWork.taking(steps, by: .findingPlaceWays).lazy.map { ($0.place, $0) }, uniquingKeysWith: { first, _ in first })
 		}
 
 		/// Whether the walk came to `stop`.

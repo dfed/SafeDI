@@ -1023,7 +1023,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
 		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(stepsFound == [140, 156, 172])
+		#expect(stepsFound == [172, 188, 204])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
@@ -1076,7 +1076,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
 		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(stepsFound == [32, 32, 32])
+		#expect(stepsFound == [36, 36, 36])
 	}
 
 	/// `Keeper` instantiates every type of the ring that `Vault`’s mock builds, whose last type owns the place. An error
@@ -1104,7 +1104,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
 		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(stepsFound == [2_176, 4_176, 8_176])
+		#expect(stepsFound == [3_096, 6_696, 13_896])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
