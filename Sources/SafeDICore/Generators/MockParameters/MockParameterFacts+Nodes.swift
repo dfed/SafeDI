@@ -73,10 +73,13 @@ extension MockParameterFacts {
 		return FillFindingsFromFacts.haveFindings(roots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 	}
 
-	/// The error of each declaration built as an erased instantiator whose first generic argument is not the `@Forwarded`
-	/// properties of the type it builds, by the declaration's `Edge.key`.
+	/// The error of each edge along which `graph` builds a type for an erased instantiator whose first generic argument is not
+	/// the `@Forwarded` properties of that type, by the edge's `Edge.key`: a declaration's own property, or a place of another
+	/// module's public mock or library, which a fill of the call builds.
 	func erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: DeclaredTypeNames) -> [Int64: ErasedInstantiatorForwardedPropertiesMismatchError] {
 		var errors = [Int64: ErasedInstantiatorForwardedPropertiesMismatchError]()
+		// The fill edges, in the order of the declarations they leave.
+		var fillHoles = (fillJudgeWorld?.fillHoles ?? [])[...]
 		for (node, declaration) in graph.nodes.enumerated() {
 			let parent = declaration.scope.instantiable
 			for child in children[node].built {
@@ -91,7 +94,45 @@ extension MockParameterFacts {
 					declaredTypeNames: declaredTypeNames,
 				)
 			}
+			let edges = graph.edgeIndices(from: node)
+			while let (fillEdge, hole) = fillHoles.first, Int(fillEdge) < edges.upperBound {
+				fillHoles.removeFirst()
+				let filler = Int(graph.edgeTargets[Int(fillEdge)])
+				let edge = Edge(parent: node, child: filler).key
+				errors[edge] = errors[edge] ?? ErasedInstantiatorForwardedPropertiesMismatchError(
+					property: hole.property,
+					declarationLocation: hole.declarationLocation,
+					parent: hole.ownerType,
+					builtInstantiable: graph.nodes[filler].scope.instantiable,
+					declaringModuleNames: hole.declaringModuleNames,
+					declaredTypeNames: declaredTypeNames,
+				)
+			}
 		}
 		return errors
+	}
+
+	/// The first of `errors`, each held by its edge's `Edge.key`, that the mock of the root at `index` of `roots` meets, depth
+	/// first in build order: what the fills of its calls build is read too, each fill where the call it belongs to is built.
+	func firstErasedInstantiatorError(ofRoot index: Int, among errors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError]) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		guard !errors.isEmpty else { return nil }
+		var visitedEdgeCount = 0
+		defer { GenerationWork.record(visitedEdgeCount, by: .readingMockRootBuiltNodes) }
+		var entered = Set([roots[index]])
+		// Each child before the next, so the last pushed is visited first.
+		func built(by parent: Int) -> [Edge] {
+			(children[parent].built.map(\.node) + fills.fillTargets(ofCallAt: parent).map(Int.init)).reversed().map { Edge(parent: parent, child: $0) }
+		}
+		var pending = built(by: roots[index])
+		while let edge = pending.popLast() {
+			visitedEdgeCount += 1
+			if let error = errors[edge.key] {
+				return error
+			}
+			if entered.insert(edge.child).inserted {
+				pending.append(contentsOf: built(by: edge.child))
+			}
+		}
+		return nil
 	}
 }
