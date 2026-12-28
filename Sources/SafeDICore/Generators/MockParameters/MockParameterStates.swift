@@ -144,21 +144,21 @@ struct MockParameterLists<Item: Sendable> {
 	/// times its size. Each such mock writes the loop's functions itself, so the steps grow no faster than the lines written.
 	/// Once mocks share those functions, this walk has to shrink with them.
 	private func walk(from states: [Int32], needsStates: Bool) -> [(item: Item, state: Int32)] {
-		// Most mocks take nothing of their trees, and make no list of the module's items to say so.
+		// Most mocks take nothing of their trees.
 		guard states.contains(where: { !rows.isEmpty(of: $0) }) else { return [] }
-		// A bit per item, and per loop how many words of its row are listed already, since all its types share that row.
-		var listed = [UInt64](repeating: 0, count: (items.count + 63) / 64)
+		// A walk lists only what the rows of the states it starts from hold, so it sets aside a word for each of theirs and
+		// none for the module's other items. Per loop, how many words of its row are listed already, since all its types
+		// share that row.
+		var listed = BitRows.HeldColumns(ofRows: states.map { Int(rows.nodeByState[Int($0)]) }, in: rows.rows)
 		var listedWordCountByComponent = [Int32: Int]()
 		var listedInOrder = [(item: Item, state: Int32)]()
 		func list(_ item: Int32, state: Int32) {
-			let (word, bit) = Int(item).quotientAndRemainder(dividingBy: 64)
-			guard listed[word] & 1 << UInt64(bit) == 0 else { return }
-			listed[word] |= 1 << UInt64(bit)
+			guard listed.insert(item) else { return }
 			listedInOrder.append((items[Int(item)], state))
 		}
 		var visited = Set<Int32>()
 		var pending = Array(states.reversed())
-		var stepCount = 0
+		var stepCount = listed.wordCount
 		defer { GenerationWork.record(stepCount, by: .workingOutMockParameters) }
 		while let entered = pending.popLast() {
 			stepCount += 1

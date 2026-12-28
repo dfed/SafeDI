@@ -110,11 +110,11 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 				[.settlingReadsOfMock: [46, 141, 481]]
 			case .loopThatDeclaresLabelOfManyValues:
 				// The parameters' steps count the values beneath each way out of the loop too.
-				[.settlingReadsOfMock: [765, 5_030, 36_060], .workingOutMockParameters: [525, 1_250, 3_300]]
+				[.settlingReadsOfMock: [765, 5_030, 36_060], .workingOutMockParameters: [535, 1_270, 3_340]]
 			case .separateLoops:
 				[:]
 			case .chainOfMocksOverSharedType:
-				[.settlingReadsOfMock: [148, 668, 2_833], .workingOutMockParameters: [342, 842, 2_292]]
+				[.settlingReadsOfMock: [148, 668, 2_833], .workingOutMockParameters: [352, 862, 2_332]]
 			case .chainOfPublicMocksWithValues:
 				// Each mock asks which modules receive the values it takes, once for each parameter its `mock()` spells.
 				[.settlingReadsOfMock: [85, 670, 5_340], .workingOutMockParameters: [191, 461, 1_226]]

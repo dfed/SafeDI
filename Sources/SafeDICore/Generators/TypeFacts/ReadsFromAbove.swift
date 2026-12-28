@@ -152,19 +152,19 @@ struct BitRows: Sendable {
 		return columns
 	}
 
-	/// The first column set in a row that `held`, a bit per column, lacks, and whether it is the only one: `nil` where it
-	/// lacks none. For rows with no space, whose columns are their IDs.
+	/// The first column set in a row that `held` lacks, and whether it is the only one: `nil` where it lacks none. For rows
+	/// with no space, whose columns are their IDs.
 	///
 	/// - Parameters:
 	///   - passedWordCount: How many of the row's first words `held` is known to hold, raised to what this read finds.
 	///   - readWordCount: Raised by how many words this reads.
-	func firstColumn(inRow row: Int, lackedBy held: [UInt64], passedWordCount: inout Int, readWordCount: inout Int) -> (column: Int32, isOnlyOne: Bool)? {
+	func firstColumn(inRow row: Int, lackedBy held: HeldColumns, passedWordCount: inout Int, readWordCount: inout Int) -> (column: Int32, isOnlyOne: Bool)? {
 		let words = wordRange(ofRow: row)
 		var first: Int32?
 		for index in words.dropFirst(passedWordCount) {
 			readWordCount += 1
 			let word = wordIndices[index]
-			let lacked = wordBits[index] & ~held[Int(word)]
+			let lacked = wordBits[index] & ~held.bits(ofWord: word)
 			if lacked != 0 {
 				if let first {
 					return (first, false)
@@ -180,6 +180,56 @@ struct BitRows: Sendable {
 			passedWordCount = words.count
 		}
 		return first.map { ($0, true) }
+	}
+
+	/// Columns met so far among those that some rows hold: a word for each word of those rows, whatever the rows of the
+	/// module can hold. For rows with no space, whose columns are their IDs.
+	struct HeldColumns {
+		/// None met yet, of the columns that `rowNumbers` of `rows` hold.
+		init(ofRows rowNumbers: [Int], in rows: BitRows) {
+			if let row = rowNumbers.first, rowNumbers.count == 1 {
+				words = rows.wordIndices[rows.wordRange(ofRow: row)]
+			} else {
+				words = ArraySlice(Set(rowNumbers.flatMap { rows.wordIndices[rows.wordRange(ofRow: $0)] }).sorted())
+			}
+			bits = [UInt64](repeating: 0, count: words.count)
+		}
+
+		var wordCount: Int {
+			bits.count
+		}
+
+		/// The columns met in a word: none where the rows don't hold it.
+		func bits(ofWord word: Int32) -> UInt64 {
+			position(ofWord: word).map { bits[$0] } ?? 0
+		}
+
+		/// Meets a column, and returns whether it is one the rows hold that was not met yet.
+		mutating func insert(_ column: Int32) -> Bool {
+			let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
+			guard let position = position(ofWord: Int32(word)), bits[position] & 1 << UInt64(bit) == 0 else { return false }
+			bits[position] |= 1 << UInt64(bit)
+			return true
+		}
+
+		/// The words the rows hold, in increasing order.
+		private let words: ArraySlice<Int32>
+		private var bits: [UInt64]
+
+		private func position(ofWord word: Int32) -> Int? {
+			var candidates = words.indices
+			while !candidates.isEmpty {
+				let middle = candidates.lowerBound + candidates.count / 2
+				if words[middle] == word {
+					return middle - words.startIndex
+				} else if words[middle] < word {
+					candidates = middle + 1..<candidates.upperBound
+				} else {
+					candidates = candidates.lowerBound..<middle
+				}
+			}
+			return nil
+		}
 	}
 
 	/// How many IDs a row holds.

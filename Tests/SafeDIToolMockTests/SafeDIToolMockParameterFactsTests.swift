@@ -1050,6 +1050,38 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		])
 	}
 
+	/// Mocks apart from one another, each of which leaves to its callers a value that a type beneath it instantiates and
+	/// nothing fulfills. The module’s values fill one, two and four words of 64, so a mock that set aside a bit for each of
+	/// them would take more steps in the larger modules.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func mockParameterFacts_takesAsManyStepsPerMock_whenMoreMocksEachLeaveAValueOfTheirOwn() async throws {
+		var counts = [Int]()
+		for mockCount in [64, 128, 256] {
+			let source = (0..<mockCount).map { mock in
+				"""
+				@Instantiable
+				public final class Leaf\(mock): Instantiable {
+				    public init(value\(mock): Value\(mock)) {}
+				    @Instantiated let value\(mock): Value\(mock)
+				}
+				@Instantiable(generateMock: true)
+				public final class Screen\(mock): Instantiable {
+				    public init(leaf: Leaf\(mock)) {}
+				    @Instantiated let leaf: Leaf\(mock)
+				}
+				"""
+			}.joined(separator: "\n")
+			let count = GenerationWorkCount(of: [.workingOutMockParameters])
+			let parameters = try await GenerationWork.$observer.withValue(count.observer) {
+				try await MockParameterFactsAnswers(ofMocksIn: source).parameters
+			}
+			#expect(parameters["Screen\(mockCount - 1)"] == ["value\(mockCount - 1): Value\(mockCount - 1)"])
+			counts.append(count.elementCount)
+		}
+		#expect(counts == [1_728, 3_456, 6_912])
+	}
+
 	/// Each mock writes the loop it enters itself, so its share of the work may grow as those lines do. Mocks that share the
 	/// lines have to share the work.
 	@Test
