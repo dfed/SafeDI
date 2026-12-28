@@ -240,6 +240,30 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsUnavailableInSendableFunction_whenOnlyCallAboveTheLibraryHandsItsOwnLazyValue() async {
+		// Each function between the root and the second `Room` gets `nil` from every call but the one that comes from the root. That
+		// one hands `room` on through all of them, up to the `@Sendable` function that can’t capture it.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Rooms"]!["Room.swift"]):7:5: error: @Received property `room: LazilyInstantiated<Room>?` cannot be received inside a `@Sendable` function in chain: Root -> Room -> LocalView -> Room. SafeDI builds `nextBuilder: SendableInstantiator<Room>` on `LocalView` in a `@Sendable` function, which cannot capture `room: LazilyInstantiated<Room>?` on `Room`, because `LazilyInstantiated<Room>` is not `Sendable`. Declare `room` on `Root` and `Room`, and this property, as `SendableLazilyInstantiated<Room>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Room`, to be `Sendable`.
+			\(fixtures["Rooms"]!["Room.swift"]):7:5: note: `room: LazilyInstantiated<Room>?` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: [
+				ModuleFixture(name: "Rooms", packageName: "Shop", swiftFileContent: [
+					"public protocol View: Sendable {}",
+					seamFixtureType(named: "Room", isSeam: true, isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let room: LazilyInstantiated<Room>?", "@Instantiated public let view: any View"], conformances: ", @unchecked Sendable"),
+				]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let room: LazilyInstantiated<Room>", "@Instantiated public let other: Room"]),
+					seamFixtureType(named: "LocalView", isFinalClass: true, declarations: ["@Instantiated public let nextBuilder: SendableInstantiator<Room>"], conformances: ", View, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [View.self])"),
+				].map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
+			], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: ["actor-with-own-tree-receives-lazy-value-in-loop", "actors-with-own-tree-receive-lazy-value-from-one-function"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorTheLazyValue_whenLibraryTypesTreeBuildsActorWithItsOwnTree(app: String, reversed: Bool) async throws {
