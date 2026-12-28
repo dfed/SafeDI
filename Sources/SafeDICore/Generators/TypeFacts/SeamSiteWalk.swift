@@ -760,33 +760,32 @@ struct SeamSiteWalk {
 		/// The levels whose every label `outsideReenteredFills` has or the call passes. Where a fill's own calls enter all the
 		/// fills beside it, as many routes as triples of fills end in such a call, nearly all of them through these levels only.
 		var levelsTold = Set<LevelBeneathReenteredFill>()
-		var labelsToTellByLevel = [Int: [String]]()
-		/// The labels that `level` binds before its next property, which a call beneath it can tell of. A parameter of the seam is
-		/// the caller's own, and what the level builds after its next property isn't bound yet: `RouteAnswers` leaves neither
-		/// outside a function.
-		func labelsToTell(ofLevel level: Int) -> [String] {
-			if let known = labelsToTellByLevel[level] {
-				return known
-			}
-			let declarations = GenerationWork.taking(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), by: .findingValuesOfLaterRounds)
-			var labels = [String]()
-			for (index, declaration) in declarations.enumerated() where !declaration.isSeamParameter && places.places.isBoundBeforeNextProperty(level: level, declaration: index) {
-				labels.append(declaration.field.property.label)
-			}
-			labelsToTellByLevel[level] = labels
-			return labels
+		/// The labels that a level binds before its next property, read once for each level.
+		struct LabelsOfLevel {
+			/// What a call beneath the level can tell of. A parameter of the seam is the caller's own, and what the level builds
+			/// after its next property isn't bound yet: `RouteAnswers` leaves neither outside a function.
+			var toTell = [String]()
+			/// The labels whose declarations above the level it hides from a call beneath it, also where it binds its own only
+			/// after its next property. A cycle parameter isn't among them: not every call hands one.
+			var hidden = Set<String>()
 		}
-		var labelsHiddenByLevel = [Int: Set<String>]()
-		/// The labels whose declarations above `level` the level hides from a call beneath it, also where the level binds its
-		/// own only after its next property. A cycle parameter isn't among them: not every call hands one.
-		func labelsHidden(byLevel level: Int) -> Set<String> {
-			if let known = labelsHiddenByLevel[level] {
+		var labelsByLevel = [Int: LabelsOfLevel]()
+		func labels(ofLevel level: Int) -> LabelsOfLevel {
+			if let known = labelsByLevel[level] {
 				return known
+			} else {
+				var labels = LabelsOfLevel()
+				for (index, declaration) in GenerationWork.taking(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), by: .findingValuesOfLaterRounds).enumerated() {
+					if !declaration.isSeamParameter, places.places.isBoundBeforeNextProperty(level: level, declaration: index) {
+						labels.toTell.append(declaration.field.property.label)
+					}
+					if !declaration.isCycleParameter {
+						labels.hidden.insert(declaration.field.property.label)
+					}
+				}
+				labelsByLevel[level] = labels
+				return labels
 			}
-			let declarations = GenerationWork.taking(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), by: .findingValuesOfLaterRounds)
-			let labels = Set(declarations.filter { !$0.isCycleParameter }.map(\.field.property.label))
-			labelsHiddenByLevel[level] = labels
-			return labels
 		}
 		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
 		/// the fills around it, with its position in the order the tree's walk of calls reaches it (`holesPassedUp`), which
@@ -1072,13 +1071,13 @@ struct SeamSiteWalk {
 					let atAnyPlace = LevelBeneathReenteredFill(fill: fillEntered, place: nil, level: level)
 					let atPlace = LevelBeneathReenteredFill(fill: fillEntered, place: reentered.level, level: level)
 					guard !levelsTold.contains(atAnyPlace), !levelsTold.contains(atPlace) else { return false }
-					let labelsNotFound = GenerationWork.taking(labelsToTell(ofLevel: level), by: .findingValuesOfLaterRounds).filter { labelsFound[$0] == nil }
+					let labelsNotFound = GenerationWork.taking(labels(ofLevel: level).toTell, by: .findingValuesOfLaterRounds).filter { labelsFound[$0] == nil }
 					guard labelsPassed.isSuperset(of: labelsNotFound) else {
 						// A level beneath may declare the label again, which this call then can't tell of: the next route may.
 						return labelsNotFound.contains { label in
 							!labelsPassed.contains(label) && !route.levels.dropFirst(position + 1).contains { levelBeneath in
 								GenerationWork.record(1, by: .findingValuesOfLaterRounds)
-								return labelsHidden(byLevel: levelBeneath).contains(label)
+								return labels(ofLevel: levelBeneath).hidden.contains(label)
 							}
 						}
 					}
