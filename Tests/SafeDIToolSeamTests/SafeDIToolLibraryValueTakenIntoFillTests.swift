@@ -279,17 +279,18 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		#expect(message == Self.refusalOfAtticsLock)
 	}
 
-	/// A `@Sendable` function of the lamp’s own library stands between the lock and the house’s call, and captures no lock.
-	@Test
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyTheAtticAroundTheHallMakesTheLock() async throws {
+	/// A `@Sendable` function of the lamp’s own library stands between the lock and the house’s call, and captures no lock, so a lamp
+	/// that a later cellar builds would miss the attic’s.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsFieldOfReenteringPlace_whenOnlyTheAtticAroundTheHallMakesTheLock(isCellarOpenedFirst: Bool) async throws {
 		let message = try await diagnostics(of: Self.modules(
 			hall: ["@Instantiated public let house: House"],
 			hallBuilder: "SendableInstantiator<Hall>",
 			receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
-			isCellarOpenedFirst: false,
+			isCellarOpenedFirst: isCellarOpenedFirst,
 		))
 
-		#expect(message == Self.refusalOfAtticsLock)
+		#expect(message == "`Shade` receives `lock: Lock?`, which the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) carries from `Attic`, and that builder’s fill instantiates `House` again (`house`). Inline, `Shade` would read `Attic`’s `lock` inside that `House`, but the call passes the builder on as module `Store` fills it, whose scope there does not carry `lock`, so `Shade` would get `nil` or another value. SafeDI hands the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) only what a `@Sendable` function binds, so no value `House` receives reaches it: declare an @Instantiable type that fulfills `Lamp` in module `Feature` or a module it lists among its SafeDI dependencies.")
 	}
 
 	/// No library type is called again beneath its own fill, so no call is handed a level: the lamp is a library type that fills

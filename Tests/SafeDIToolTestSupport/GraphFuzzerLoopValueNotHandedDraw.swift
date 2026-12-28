@@ -23,11 +23,14 @@ import Foundation
 /// the value that an app’s type reads there. SafeDI once built such an app with `nil` in place of the value, or of what stands
 /// at the place, where it has to stop it.
 ///
-/// The draw has two shapes (`Shape`), each on a loop through two library types of `Porches`, whose places `Houses` fills:
+/// The draw has three shapes (`Shape`), each on a loop through library types of `Porches`, whose places `Houses` fills:
 /// - `builderReadByWhatItBuilds`: `Room` builds `Gate`s, `Gate` holds a `Shed`, and `Pole` at the `Shed`’s place builds `Room`s
 ///   again. `Pole` has the place `window`, whose `Pane` reads the very builder that led there.
 /// - `levelNoRoundOpened`: `Yard` builds `Hatch`es, and `Loft` at the `Hatch`’s place builds `Door`s, at whose place `Passage`
 ///   makes a `lamp` and holds a `Yard` again. `Loft` has the place `window`, whose `Pane` reads the `lamp`.
+/// - `valueMadeOnOneWay`: `Yard` builds `Chat`s, which make a `lamp`, and `News`, which don’t, and each builds a `Row`. `Pole` at the
+///   `Row`’s place builds `Yard`s again and has the place `window`, whose `Pane` reads the `lamp`. The seeds from
+///   `firstSeedOfOneWay` draw it, so that those before keep their graphs.
 ///
 /// Every type’s name starts with `N<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
@@ -38,11 +41,15 @@ import Foundation
 /// - What `House` opens the loop at: drawn, one type or two, and whether it makes the value too.
 /// - How each type holds the next: drawn, by value and in plain and `Sendable` builders.
 /// - Whether `Room` holds a `Shed` beside its `Gate`s, and `Loft` a `Hatch` beside its `Door`s: drawn.
+/// - Whether plain or `Sendable` builders open and close the loop of `valueMadeOnOneWay`: drawn. Only plain ones alone hand the
+///   `lamp` on.
 /// - Declaration order: drawn, of every type that holds two or more.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
 /// - A required read, or a required place: the generated code then lacks a value that Swift asks for, so no such app is silent.
+/// - A `lamp` of `House` in `valueMadeOnOneWay` where `Yard` holds `Sendable` builders. SafeDI loses that `lamp` on the way that makes
+///   none, as it does without a loop.
 /// - A lazy step: it holds what it builds as a plain builder does, and opens no level of its own.
 /// - A mock: `mock()` takes a library type’s places as its own parameters, and hands them nothing.
 ///
@@ -55,7 +62,11 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 	enum Shape: CaseIterable, Equatable {
 		case builderReadByWhatItBuilds
 		case levelNoRoundOpened
+		case valueMadeOnOneWay
 	}
+
+	/// The first seed whose graph has the shape `valueMadeOnOneWay`, as all after it have.
+	static let firstSeedOfOneWay: UInt64 = 80
 
 	/// How a type holds another.
 	enum Holder: CaseIterable, Equatable {
@@ -94,7 +105,7 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 		/// The type with the place `window`.
 		var placeOwner: String {
 			switch shape {
-			case .builderReadByWhatItBuilds: "Pole"
+			case .builderReadByWhatItBuilds, .valueMadeOnOneWay: "Pole"
 			case .levelNoRoundOpened: "Loft"
 			}
 		}
@@ -104,7 +115,7 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 			switch shape {
 			case .builderReadByWhatItBuilds:
 				("gateBuilder", "\(stepsByType["Room", default: []].contains { $0.type == "Gate" && $0.holder == .sendableInstantiator } ? "Sendable" : "")Instantiator<\(typePrefix)Gate>")
-			case .levelNoRoundOpened:
+			case .levelNoRoundOpened, .valueMadeOnOneWay:
 				("lamp", "\(typePrefix)Lamp")
 			}
 		}
@@ -114,23 +125,24 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 			switch shape {
 			case .builderReadByWhatItBuilds: stepsByType[type, default: []].contains { $0.type == "Gate" }
 			case .levelNoRoundOpened: type == "Passage" || type == "House" && houseMakesLamp
+			case .valueMadeOnOneWay: type == "Chat" || type == "House" && houseMakesLamp
 			}
 		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
-		let shape = random.element(of: Shape.allCases)
+		let shape = seed < firstSeedOfOneWay ? random.element(of: [Shape.builderReadByWhatItBuilds, .levelNoRoundOpened]) : .valueMadeOnOneWay
 		let isSendable = random.percentChance(15)
 		let builder: Holder = isSendable ? .sendableInstantiator : .instantiator
 		// Most of the lost values showed where `House` opens the loop short of what makes the value.
 		let entersAtBoth = random.percentChance(shape == .levelNoRoundOpened ? 60 : 20)
-		let entersAtFirst = random.percentChance(75)
+		let entersAtFirst = random.percentChance(40)
 		var stepsByType = [String: [Step]]()
 		switch shape {
 		case .builderReadByWhatItBuilds:
 			let poleHoldsRoom = random.percentChance(30)
-			let roomHoldsShed = random.percentChance(75)
+			let roomHoldsShed = random.percentChance(40)
 			// By value both ways round, `Room` would be built inside itself.
 			let shedInRoom: Holder = poleHoldsRoom || random.percentChance(30) ? .instantiator : .value
 			stepsByType["Shed"] = []
@@ -149,6 +161,14 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 			stepsByType["Loft"] = [Step(type: "Door", holder: random.percentChance(70) ? .instantiator : .value)] + (loftHoldsHatch ? [Step(type: "Hatch", holder: .instantiator)] : [])
 			stepsByType["House"] = (entersAtBoth || entersAtFirst ? [Step(type: "Yard", holder: .value)] : [])
 				+ (entersAtBoth || !entersAtFirst ? [Step(type: "Passage", holder: .value)] : [])
+		case .valueMadeOnOneWay:
+			let ofYard: Holder = random.percentChance(40) ? .sendableInstantiator : .instantiator
+			stepsByType["Row"] = []
+			stepsByType["Chat"] = [Step(type: "Row", holder: random.percentChance(70) ? .value : .instantiator)]
+			stepsByType["News"] = [Step(type: "Row", holder: random.percentChance(50) ? .value : .instantiator)]
+			stepsByType["Yard"] = [Step(type: "Chat", holder: ofYard), Step(type: "News", holder: ofYard)]
+			stepsByType["Pole"] = [Step(type: "Yard", holder: random.percentChance(60) ? .sendableInstantiator : .instantiator)]
+			stepsByType["House"] = [Step(type: "Yard", holder: .value)]
 		}
 		var positionByType = [String: Int]()
 		for type in stepsByType.keys.sorted() {
@@ -158,12 +178,13 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 			}
 			positionByType[type] = random.element(of: Array(0...steps.count))
 		}
+		let houseMakesLamp = random.percentChance(60)
 		return Draw(
 			seed: seed,
 			shape: shape,
 			stepsByType: stepsByType,
 			positionByType: positionByType,
-			houseMakesLamp: random.percentChance(60),
+			houseMakesLamp: houseMakesLamp && !(shape == .valueMadeOnOneWay && stepsByType["Yard", default: []].contains { $0.holder == .sendableInstantiator }),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 		)
 	}
@@ -180,7 +201,7 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 		let library = "@Instantiable(generateDependencyTree: true)"
 		func place(_ type: String) -> Member? {
 			switch type {
-			case "Shed": Member(attribute: "@Instantiated", label: "post", type: "any \(prefix)Post")
+			case "Shed", "Row": Member(attribute: "@Instantiated", label: "post", type: "any \(prefix)Post")
 			case "Door": Member(attribute: "@Instantiated", label: "hall", type: "any \(prefix)Hall")
 			case "Hatch": Member(attribute: "@Instantiated", label: "attic", type: "any \(prefix)Attic")
 			case draw.placeOwner: Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "window", type: "(any \(prefix)Window)?")
@@ -196,7 +217,7 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 				}
 				return Member(attribute: "@Instantiated", label: step.label, type: wrapper)
 			}
-			let lamp = draw.shape == .levelNoRoundOpened && draw.makesValueRead(type) ? Member(attribute: "@Instantiated", label: "lamp", type: "\(prefix)Lamp") : nil
+			let lamp = draw.shape != .builderReadByWhatItBuilds && draw.makesValueRead(type) ? Member(attribute: "@Instantiated", label: "lamp", type: "\(prefix)Lamp") : nil
 			members.insert(contentsOf: [place(type), lamp].compactMap(\.self), at: draw.positionByType[type, default: 0])
 			return Self.declaration(
 				of: "\(prefix)\(type)",
@@ -219,6 +240,9 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 				declaration(of: "Hatch", macro: library),
 			]
 			fillsAndTypes = [declaration(of: "Lamp"), declaration(of: "Passage", fulfilling: "Hall"), declaration(of: "Yard"), declaration(of: "Loft", fulfilling: "Attic")]
+		case .valueMadeOnOneWay:
+			porches = ["public protocol \(prefix)Post: Sendable {}\n", declaration(of: "Lamp"), declaration(of: "Row"), declaration(of: "Chat"), declaration(of: "News"), declaration(of: "Yard", macro: library)]
+			fillsAndTypes = [declaration(of: "Pole", fulfilling: "Post")]
 		}
 		let app = [
 			Self.declaration(
@@ -248,7 +272,7 @@ enum GraphFuzzerLoopValueNotHandedDraw {
 				for step in draw.stepsByType[way.type, default: []] {
 					let opened = "step\(distance - 1).\(step.label)\(step.holder == .value ? "" : ".instantiate()")"
 					let (type, statement) = switch step.type {
-					case "Shed": ("Pole", "let step\(distance) = \(opened).post as! \(prefix)Pole; ")
+					case "Shed", "Row": ("Pole", "let step\(distance) = \(opened).post as! \(prefix)Pole; ")
 					case "Door": ("Passage", "let step\(distance) = \(opened).hall as! \(prefix)Passage; ")
 					case "Hatch": ("Loft", "let step\(distance) = \(opened).attic as! \(prefix)Loft; ")
 					case let type: (type, "let step\(distance) = \(opened); ")

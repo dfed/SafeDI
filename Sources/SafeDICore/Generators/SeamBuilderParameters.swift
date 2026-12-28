@@ -916,10 +916,16 @@ extension DependencyTreeGenerator {
 		///   - hidden: What the calls inside the fills of the seam call hide from the fill.
 		///   - hole: The hole it fills.
 		///   - labelsCarried: The labels that the call’s places filled alike carry (`SeamSiteWalk.LabelsCarriedByFills`). One that a way
-		///     lacks is read as if no way had it, unless each call inside the fills hands its own round’s value on.
+		///     lacks is read as if no way had it, unless each call inside the fills hands its own round’s value on. A place built inside
+		///     a `@Sendable` function also has to carry it on its own way, the first declared: on a way that lacks it, a value that a
+		///     library type makes further out stays outside that function, and `hole` doesn’t say so. So such an app can be refused in
+		///     one order of the properties and built in the other.
 		///   - fillingModule: The module of the seam whose call the fill is of.
 		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels, fillingModule: ModuleIdentity) {
-			var labelsReadElsewhere = labelsCarried.onEveryWay.union(labelsCarried.onSomeWay.lazy.filter(hidden.isHandedOnByEveryCall))
+			let labelsOfFields = Set(hole.fields.map(\.property.label))
+			var labelsReadElsewhere = labelsCarried.onEveryWay.union(labelsCarried.onSomeWay.lazy.filter { label in
+				(!hole.isSendable || labelsOfFields.contains(label)) && hidden.isHandedOnByEveryCall(label)
+			})
 			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }

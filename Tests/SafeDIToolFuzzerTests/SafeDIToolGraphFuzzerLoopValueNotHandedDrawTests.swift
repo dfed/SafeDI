@@ -50,31 +50,39 @@ struct SafeDIToolGraphFuzzerLoopValueNotHandedDrawTests {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLoopValueNotHandedDraw.draw(seed:))
 		for shape in GraphFuzzerLoopValueNotHandedDraw.Shape.allCases {
 			let draws = draws.filter { $0.shape == shape }
-			for entranceCount in 1...2 {
+			let entranceCounts = shape == .valueMadeOnOneWay ? 1...1 : 1...2
+			for entranceCount in entranceCounts {
 				#expect(draws.contains { $0.stepsByType["House", default: []].count == entranceCount }, "\(shape), \(entranceCount) entrances")
 			}
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.integration == integration }, "\(shape), \(integration)")
 			}
 			// Each type that holds two others, in both orders, and each step by value and in a plain builder.
-			let typeWithTwoSteps = shape == .builderReadByWhatItBuilds ? "Room" : "Loft"
-			for label in shape == .builderReadByWhatItBuilds ? ["gate", "shed"] : ["door", "hatch"] {
+			let (typeWithTwoSteps, labels) = switch shape {
+			case .builderReadByWhatItBuilds: ("Room", ["gate", "shed"])
+			case .levelNoRoundOpened: ("Loft", ["door", "hatch"])
+			case .valueMadeOnOneWay: ("Yard", ["chat", "news"])
+			}
+			for label in labels {
 				#expect(draws.contains { $0.stepsByType[typeWithTwoSteps, default: []].count == 2 && $0.stepsByType[typeWithTwoSteps]?.first?.label.hasPrefix(label) == true }, "\(shape), \(label) first")
 			}
-			#expect(draws.contains { $0.stepsByType[typeWithTwoSteps]?.count == 1 }, "\(shape), one step alone")
+			if shape != .valueMadeOnOneWay {
+				#expect(draws.contains { $0.stepsByType[typeWithTwoSteps]?.count == 1 }, "\(shape), one step alone")
+			}
 			for holder in GraphFuzzerLoopValueNotHandedDraw.Holder.allCases {
 				#expect(draws.contains { $0.stepsByType.values.joined().contains { $0.holder == holder } }, "\(shape), \(holder)")
 			}
 		}
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.shape == .levelNoRoundOpened && $0.houseMakesLamp == isDrawn }, "lamp of the house \(isDrawn)")
+			#expect(draws.contains { $0.shape == .valueMadeOnOneWay && $0.houseMakesLamp == isDrawn }, "lamp of the house where one way makes another \(isDrawn)")
 			#expect(draws.contains { $0.shape == .builderReadByWhatItBuilds && $0.makesValueRead("House") == isDrawn }, "builder of the house \(isDrawn)")
 		}
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator: each graph that SafeDI builds reads the nearest value in
-	/// every round, and SafeDI goes on building those of `seedsBuilt`. It once built 27 more, 20 of them with a window left `nil` or a
-	/// value missing.
+	/// every round, and SafeDI goes on building those of `seedsBuilt`. Of the first 80 it once built 27 more, 20 of them with a
+	/// window left `nil` or a value missing.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_passOrAreRefused_inTheFloorsSeeds() async throws {
@@ -112,8 +120,8 @@ struct SafeDIToolGraphFuzzerLoopValueNotHandedDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 80
+	private static let floorSeedCount: UInt64 = 120
 
 	/// The floor's seeds whose graphs SafeDI builds.
-	private static let seedsBuilt: Set<UInt64> = [0, 2, 14, 24, 37, 48, 61, 66, 70]
+	private static let seedsBuilt: Set<UInt64> = [0, 2, 14, 24, 37, 48, 61, 66, 70, 87, 93, 94, 95, 96, 101, 103, 105, 110, 112, 113, 114, 115, 116, 117, 118, 119]
 }
