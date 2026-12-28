@@ -102,7 +102,8 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 			}
 			try await totals.append(steps(of: .readingPlacesOfEveryHoleType, in: loop))
 		}
-		#expect(totals == [726, 1_206, 2_166])
+		// Whether a `@Sendable` function reads a level bound outside it takes 12 more steps, however many labels there are.
+		#expect(totals == [738, 1_218, 2_178])
 	}
 
 	// MARK: Loop

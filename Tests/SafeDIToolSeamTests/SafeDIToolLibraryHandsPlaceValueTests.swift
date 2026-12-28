@@ -92,7 +92,8 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [593, 833, 1_313])
+		// The labels that each step hands on are read once for every level, the `Sendable` ones too.
+		#expect(steps == [597, 837, 1_317])
 	}
 
 	// MARK: Apps
