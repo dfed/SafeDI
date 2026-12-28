@@ -42,7 +42,8 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - A fill, or an app that SafeDI writes the call of: such a call hands one closure to both, so nothing tells them apart.
 /// - Forwarded and received values, and a place filled only if available: none of them chooses between the two builders.
-/// - A mock: it takes one builder for each place.
+/// - A mock: a test passes either builder of a place, or both. `GraphFuzzerPublicMockPlaceOnBothWaysDraw` lists both, and
+///   `GraphFuzzerSendableFormAloneInMockDraw` the `Sendable` one alone.
 /// - A `House` that takes the `@Sendable` builder alone, which is then every place's:
 ///   `SafeDIToolSeamPlainInitializerTests` holds it.
 ///
