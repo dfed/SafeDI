@@ -204,8 +204,10 @@ extension DependencyTreeGenerator {
 		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
+		if let error = facts.firstErasedInstantiatorError(ofRoot: position, among: erasedInstantiatorErrors) {
+			throw error
+		}
 		let treeNodes = facts.builtNodes(ofRoot: position)
-		try Self.validateErasedInstantiators(amongNodes: treeNodes, errors: erasedInstantiatorErrors)
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: promoted.surfacedByPublicMockCalls)
 		// The query builds the declarations of every module it reads as one, so its roots call no other module's mock and hold
 		// no place: a public mock takes no builder.
