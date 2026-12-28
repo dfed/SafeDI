@@ -207,7 +207,8 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		for libraries in [5, 10, 20] {
 			await steps.append(stepsAnsweringReads(of: Self.librariesKeepingTypeOfTheNameOfOneInTheLoop(count: libraries), countedAs: .comparingLibraryLevels))
 		}
-		#expect(steps == [234, 474, 954])
+		// 36, 66 and 126 ask which levels give a value, one for each call of a level.
+		#expect(steps == [270, 540, 1_080])
 	}
 
 	/// The library also builds the type that holds the place outside the loop, so its file lists the place by that way or by
