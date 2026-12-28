@@ -281,6 +281,9 @@ extension SeamSignature.Hole {
 	/// hole's own hold more, and of as many the ones that leave fewer uncarried. Every way after the second repeats some facts
 	/// of each label it says nothing new of, and what each way holds of labels is the largest thing a hole holds: with the
 	/// hole's own repeated, a place that many siblings lead to held each sibling's declaration once more for every one of them.
+	///
+	/// The label alone is the key: a place holds one value for a label, and whether its type and form fit a fill’s read is asked of
+	/// the place’s field.
 	private func fewestFacts() -> [FactsOfOtherWay] {
 		var countsByLabel = [String: (declarations: Int, uncarried: Int)]()
 		for field in fields {
