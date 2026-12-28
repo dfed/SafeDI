@@ -309,7 +309,8 @@ public struct GenerationWork: Sendable {
 		case findingSeamWays
 		/// Listing the types beneath each library type of a module (`DependencyTreeGenerator.typesReachable(fromRoots:in:)`), once to
 		/// order the library types and once for each time a library type's scopes are made: each type listed. In a chain of library
-		/// types this grows with the chain's square, as in 2.4.6.
+		/// types this grows with the chain's square, as in 2.4.6. And once for each module whose library types' signatures a caller
+		/// computes itself, the types beneath that module's own roots too.
 		case listingTypesBeneathLibraryTypes
 		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level
 		/// once, with the places and levels it holds, whose places are united as bits, 64 at a time. Each library type
