@@ -782,8 +782,8 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
-	/// The parts from which some way leads to one that builds one of `owners`, those included: every part where the tree builds
-	/// none of them.
+	/// The parts from which some way leads to one that builds one of `owners`, those included. An owner declares a place of the
+	/// tree’s, so the tree has a part that builds it.
 	private func partsLeading(to owners: Set<TypeDescription>) -> PartsLeadingToPlace {
 		var leading = Set<Int>()
 		var toVisit = [Int]()
@@ -791,9 +791,6 @@ struct SeamLoopsThroughFills {
 			for part in partsByType[owner, default: []] where leading.insert(part).inserted {
 				toVisit.append(part)
 			}
-		}
-		if toVisit.isEmpty {
-			leading = Set(parts.indices)
 		}
 		while let part = toVisit.popLast() {
 			for source in partsAbove[part] where leading.insert(source).inserted {
