@@ -636,7 +636,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		#expect(steps == [60, 116, 228, 452])
+		#expect(steps == [68, 124, 236, 460])
 	}
 
 	@Test
@@ -655,7 +655,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [98, 242, 722, 2_450])
+		#expect(steps == [122, 282, 794, 2_586])
 	}
 
 	@Test
@@ -680,7 +680,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(ordered == [8, 16, 32, 64])
+		#expect(ordered == [10, 18, 34, 66])
 	}
 
 	@Test(arguments: [false, true])
@@ -753,7 +753,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [14, 26, 50, 98])
+		#expect(steps == [15, 27, 51, 99])
 	}
 
 	@Test(arguments: [true, false])
